@@ -86,7 +86,7 @@ def _categories(frame, columns):
         raise ValueError('分类变量的列名须唯一。')
     valid = data.notna().all(axis=1).to_numpy()
     for column in data.select_dtypes(include='number').columns:
-        valid &= np.isfinite(data[column].to_numpy(dtype=complex, na_value=np.nan))
+        valid = valid & np.isfinite(data[column].to_numpy(dtype=complex, na_value=np.nan))
     if not valid.any():
         raise ValueError('所选分类变量没有完整观测。')
     # Factorize observed levels only, preserving the worksheet order.

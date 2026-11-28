@@ -362,13 +362,9 @@
   "producers": {
     "correspondence_dialog.py::CorrespondenceDialog.report": {
       "sites": [
-        "emit:structured:print#1",
         "construct:StatTable#1",
-        "emit:structured:print#2",
         "construct:StatTable#2",
-        "emit:structured:print#3",
         "construct:StatTable#3",
-        "emit:structured:print#4",
         "construct:StatTable#4"
       ],
       "classification": "statistical",

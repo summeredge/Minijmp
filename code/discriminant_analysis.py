@@ -133,7 +133,7 @@ def fit_discriminant(frame, response, columns, *, method='lda', prior='equal', l
         raise ValueError('分类响应的列名须唯一。')
     present = target.notna().to_numpy()
     if pd.api.types.is_numeric_dtype(target.dtype):
-        present &= np.isfinite(target.to_numpy(dtype=complex, na_value=np.nan))
+        present = present & np.isfinite(target.to_numpy(dtype=complex, na_value=np.nan))
     valid = numeric & present
     values = values[present[numeric]]
     actual = target.iloc[np.flatnonzero(valid)].to_numpy()

@@ -115,3 +115,18 @@ def test_discriminant_dialog(tk_root, monkeypatch, method):
         tk_root.configure(menu='')
         for widget in set(tk_root.winfo_children()) - previous:
             widget.destroy()
+
+
+@pytest.mark.parametrize('method', ['lda', 'qda'])
+@pytest.mark.parametrize('dtype, invalid', [('Int64', [None]), ('Float64', [None, np.inf])])
+def test_numeric_discriminant_matches_gaussian_reference(method, dtype, invalid):
+    frame = training_frame()
+    predictors = ['x', 'y']
+    numeric = frame.assign(状态=pd.array(frame['状态'].map({'A': 0, 'B': 1, 'C': 2}), dtype=dtype))
+    invalid_rows = pd.DataFrame({'x': 1., 'y': 1., '状态': pd.array(invalid, dtype=dtype)})
+    result = fit_discriminant(pd.concat([numeric, invalid_rows], ignore_index=True),
+                              '状态', predictors, method=method, prior='empirical')
+    assert result.training.valid.tolist() == [True] * len(frame) + [False] * len(invalid)
+    np.testing.assert_array_equal(result.actual, numeric['状态'])
+    np.testing.assert_allclose(result.training.posterior,
+                               probability_reference(frame, frame[predictors].to_numpy(), method, 'empirical'))

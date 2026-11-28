@@ -1,15 +1,34 @@
 """简单和多重对应分析的 Tk 输入、图形与报告。"""
 
+import csv
+import json
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
 from correspondence_analysis import correspondence_categories, correspondence_table, multiple_correspondence
 from help_link import open_help
 from pandastable_local.dialogs import apply_dialog_theme
+from pandastable_local.import_limits import MAX_METADATA_BYTES
+from pandastable_local.util import atomic_output, escape_text
+from project_results import report_block
 from sheet_context import SheetApp
 from stat_table import StatTable
+
+
+def _frequency_headers(columns):
+    headers = ['行标签']
+    used = set(headers)
+    for label in map(str, columns):
+        candidate = label
+        suffix = 2
+        while candidate in used:
+            candidate = f'{label} ({suffix})'
+            suffix += 1
+        headers.append(candidate)
+        used.add(candidate)
+    return headers
 
 
 class CorrespondenceDialog:
@@ -51,6 +70,10 @@ class CorrespondenceDialog:
         actions.pack(fill='x')
         self.run_button = ttk.Button(actions, text='开始分析', command=self.run)
         self.run_button.pack(side='left')
+        if mode == 'mca':
+            self.export_button = ttk.Button(actions, text='导出完整明细', command=self.export_details,
+                                            state='disabled')
+            self.export_button.pack(side='left', padx=6)
         ttk.Button(actions, text='关闭', command=self.main.destroy).pack(side='right')
         ttk.Button(actions, text='帮助', command=self.help).pack(side='right', padx=6)
 
@@ -72,6 +95,8 @@ class CorrespondenceDialog:
 
     def run(self):
         self.result = None
+        if self.mode == 'mca':
+            self.export_button.state(['disabled'])
         names = [self.names[i] for i in self.columns.curselection()]
         try:
             if self.mode == 'mca':
@@ -100,10 +125,17 @@ class CorrespondenceDialog:
             self.app.run_analysis(self.title, list(map(str, names)), parameters,
                                   lambda: self.publish(result, parameters))
             self.result = result
+            if self.mode == 'mca':
+                self.export_button.state(['!disabled'])
         except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
             messagebox.showerror(self.title, str(exc), parent=self.main)
 
     def publish(self, result, parameters):
+        blocks = self.report(result, parameters)
+        if self.mode == 'mca':
+            encoded = json.dumps([report_block(block, '\n') for block in blocks], ensure_ascii=False)
+            if len(encoded.encode('utf-8')) > MAX_METADATA_BYTES // 2:
+                raise ValueError('多重对应分析报告超过单次输出上限，请减少分类水平或标签长度。')
         viewer = self.app.showPlotViewer(deferred=True)
         try:
             fig = viewer.fig
@@ -136,7 +168,35 @@ class CorrespondenceDialog:
         except Exception:
             viewer.close()
             raise
-        self.report(result, parameters)
+        for block in blocks:
+            self.app.print(block)
+
+    def export_details(self):
+        filename = filedialog.asksaveasfilename(
+            parent=self.main, defaultextension='.csv', filetypes=[('CSV', '*.csv')])
+        if not filename:
+            return
+        try:
+            with atomic_output(filename) as temporary:
+                with open(temporary, 'w', newline='', encoding='utf-8-sig') as stream:
+                    self.write_details(csv.writer(stream), self.result)
+        except OSError as exc:
+            messagebox.showerror(self.title, str(exc), parent=self.main)
+
+    @staticmethod
+    def write_details(writer, result):
+        writer.writerow(['类型', '来源行号', '变量', '水平', '质量', '维度',
+                         '主坐标', '标准坐标', '贡献度', 'cos²'])
+        for kind, labels, mass, principal, standard, contribution, cos2 in [
+            ('个体', result.frequencies.index, result.row_mass, result.row_principal,
+             result.row_standard, result.row_contribution, result.row_cos2),
+            ('类别', result.frequencies.columns, result.column_mass, result.column_principal,
+             result.column_standard, result.column_contribution, result.column_cos2),
+        ]:
+            for i, label in enumerate(labels):
+                identity = (label, '', '') if kind == '个体' else ('', *map(escape_text, label))
+                for axis, values in enumerate(zip(principal[i], standard[i], contribution[i], cos2[i]), 1):
+                    writer.writerow([kind, *identity, mass[i], axis, *values])
 
     def map_points(self, ax, title, result, series):
         for (labels, values), marker in zip(series, ['o', '^']):
@@ -161,7 +221,15 @@ class CorrespondenceDialog:
         rows = list(map(str, freq.index))
         cols = ([f'{variable}={level}' for variable, level in freq.columns]
                 if mca else list(map(str, freq.columns)))
-        summary = {**parameters, '总惯量': result.inertia, '有效维度': len(result.eigenvalues)}
+        rank = len(result.eigenvalues)
+        shown_dims = min(rank, 5) if mca else rank
+        summary = {**parameters, '总惯量': result.inertia, '有效维度': rank}
+        if mca:
+            summary.update({
+                '明细展示': (f'前 {shown_dims}/{rank} 维、前 {min(len(rows), 100)}/{len(rows)} 个体、'
+                             f'前 {min(len(cols), 200)}/{len(cols)} 类别'),
+                '省略范围': '超出上述范围的明细可在分析窗口导出；下表保留全部维度的惯量。',
+            })
         if result.valid is not None:
             summary['有效观测数'] = int(result.valid.sum())
             summary['排除观测数'] = int((~result.valid).sum())
@@ -169,19 +237,24 @@ class CorrespondenceDialog:
             summary['总频数'] = freq.to_numpy(dtype=float).sum()
             summary['零边际行'] = '、'.join(map(str, result.zero_rows)) or '无'
             summary['零边际列'] = '、'.join(map(str, result.zero_columns)) or '无'
-        self.app.print(StatTable(title=self.title, headers=['项目', '结果'], values=list(summary.items())))
+        blocks = [StatTable(title=self.title, headers=['项目', '结果'], values=list(summary.items()))]
         if not mca:
-            self.app.print(StatTable(title='有效频数列联表', headers=['行标签', *cols],
-                                     values=[(label, *row) for label, row in zip(rows, freq.to_numpy())]))
-        self.app.print(StatTable(title='维度惯量', headers=['维度', '奇异值', '特征值', '惯量比例'],
-                                 values=list(zip(range(1, len(result.eigenvalues)+1),
-                                                 np.sqrt(result.eigenvalues), result.eigenvalues, result.explained))))
-        dims = range(1, len(result.eigenvalues)+1)
+            blocks.append(StatTable(title='有效频数列联表', headers=_frequency_headers(freq.columns),
+                                    values=[(label, *row) for label, row in zip(rows, freq.to_numpy())]))
+        blocks.append(StatTable(title='维度惯量', headers=['维度', '奇异值', '特征值', '惯量比例'],
+                                values=zip(range(1, rank+1), np.sqrt(result.eigenvalues),
+                                           result.eigenvalues, result.explained)))
+        dims = range(1, shown_dims+1)
         headers = ['标签', '质量', *[f'主坐标 {i}' for i in dims], *[f'贡献度 {i}' for i in dims],
                    *[f'cos² {i}' for i in dims]]
         for name, labels, mass, coord, contrib, cos2 in [
-            ('个体' if mca else '行', rows, result.row_mass, result.row_principal, result.row_contribution, result.row_cos2),
-            ('类别' if mca else '列', cols, result.column_mass, result.column_principal, result.column_contribution, result.column_cos2),
+            ('个体' if mca else '行', rows[:100] if mca else rows, result.row_mass,
+             result.row_principal, result.row_contribution, result.row_cos2),
+            ('类别' if mca else '列', cols[:200] if mca else cols, result.column_mass,
+             result.column_principal, result.column_contribution, result.column_cos2),
         ]:
-            self.app.print(StatTable(title=f'{name}坐标及表示质量', headers=headers,
-                                     values=[(k, m, *xy, *ct, *cs) for k,m,xy,ct,cs in zip(labels,mass,coord,contrib,cos2)]))
+            blocks.append(StatTable(
+                title=f'{name}坐标及表示质量', headers=headers,
+                values=[(label, weight, *xy[:shown_dims], *ct[:shown_dims], *cs[:shown_dims])
+                        for label, weight, xy, ct, cs in zip(labels, mass, coord, contrib, cos2)]))
+        return blocks
