@@ -97,13 +97,21 @@ class KMeansDialog:
                            tolerance=float(fields['tolerance']), scale=self.scale.get(),
                            seed=int(fields['seed']) if fields['seed'] else None)
             k = int(fields['clusters'])
-            result = kmeans_cluster(self.df, cols, k, silhouette=self.silhouette.get(), **options)
             raw, _ = complete_numeric(self.df, cols)
+            limit = int(fields['elbow']) if fields['elbow'] else None
+            if limit is not None:
+                if not 2 <= limit <= 50:
+                    raise ValueError('K 评价上限必须介于 2 和 50 之间。')
+                total_k = limit * (limit + 1) // 2 + (k if k > limit else 0)
+                starts = options['starts']
+                work = raw.size * total_k * starts * (options['max_iter'] + 1)
+                if starts * limit > 500 or work > 3_000_000_000:
+                    raise ValueError('K 评价工作量过大，请减少 K 上限、初始化次数、迭代上限或数据规模。')
+                if limit > len(np.unique(raw, axis=0)):
+                    raise ValueError('K 评价上限不能超过不同有效观测的数量。')
+            result = kmeans_cluster(self.df, cols, k, silhouette=self.silhouette.get(), **options)
             elbow = []
-            if fields['elbow']:
-                limit = int(fields['elbow'])
-                if not 2 <= limit <= len(np.unique(raw, axis=0)):
-                    raise ValueError('K 评价上限必须介于 2 和不同有效观测的数量之间。')
+            if limit is not None:
                 elbow = [(i, (result if i == k else kmeans_cluster(
                     self.df, cols, i, **options)).total_sse) for i in range(1, limit + 1)]
             parameters = {'聚类数': k, '初始化次数': options['starts'], '迭代上限': options['max_iter'],

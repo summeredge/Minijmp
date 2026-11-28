@@ -55,13 +55,37 @@ def hierarchical_cluster(frame, columns, *, mode="observations", metric="euclide
     if method not in {"single", "complete", "average", "ward"}:
         raise ValueError("不支持的连接方法。")
 
+    if mode not in {"observations", "variables"}:
+        raise ValueError("不支持的聚类对象。")
+    observations = mode == "observations"
+    rows, variables = values.shape
+    count = rows if observations else variables
+    if clusters is not None and (
+        not isinstance(clusters, (int, np.integer)) or not 1 <= clusters <= count
+    ):
+        raise ValueError(f"聚类数必须是 1 至 {count} 之间的整数。")
+    if height is not None and (not np.isfinite(height) or height < 0):
+        raise ValueError("切割高度必须是有限的非负数。")
+
+    pairs = count * (count - 1) // 2
+    distance_bytes = 8 * pairs
+    if distance_bytes > 128 * 1024**2:
+        raise ValueError(f"{count:,} 个聚类对象的距离向量至少需要 "
+                         f"{distance_bytes / 1024**2:,.1f} MiB，超过 128 MiB 上限，请减少观测或变量。")
+    # Leave room for linkage scratch space and the persisted merge/correlation tables.
+    report_groups = count if clusters is None else int(clusters)
+    report_cells = (7 * rows + report_groups * (variables + 2) if observations
+                    else variables * (variables + 8))
+    work = pairs * variables if observations else rows * variables**2
+    if work > 200_000_000 or report_cells > 100_000:
+        raise ValueError("层次聚类的距离计算或完整报告超过工作量上限，请减少观测、变量或聚类数。")
+
     correlation = None
-    if mode == "observations":
+    if observations:
         if metric not in {"euclidean", "cityblock"} or (method == "ward" and metric != "euclidean"):
             raise ValueError("观测聚类支持欧氏距离和曼哈顿距离，Ward 法仅支持欧氏距离。")
         distances = pdist(standardize(values) if scale else values, metric)
-        count = len(values)
-    elif mode == "variables":
+    else:
         if metric not in {"pearson", "absolute_pearson"} or method == "ward":
             raise ValueError("变量聚类仅支持相关距离及单连接、完全连接和平均连接。")
         standardized = standardize(values)
@@ -69,16 +93,6 @@ def hierarchical_cluster(frame, columns, *, mode="observations", metric="euclide
         correlation = pd.DataFrame(coefficients, index=columns, columns=columns)
         differences = 1 - (np.abs(coefficients) if metric == "absolute_pearson" else coefficients)
         distances = squareform(differences, checks=False)
-        count = len(columns)
-    else:
-        raise ValueError("不支持的聚类对象。")
-
-    if clusters is not None and (
-        not isinstance(clusters, (int, np.integer)) or not 1 <= clusters <= count
-    ):
-        raise ValueError(f"聚类数必须是 1 至 {count} 之间的整数。")
-    if height is not None and (not np.isfinite(height) or height < 0):
-        raise ValueError("切割高度必须是有限的非负数。")
     tree = linkage(distances, method=method)
     if height is None:
         labels = (np.arange(count) if clusters == count

@@ -102,3 +102,32 @@ def test_observation_linkage_against_scipy_direct_input(method, metric):
     reference = fcluster(direct, height, criterion='distance')
     np.testing.assert_array_equal(result.labels[:, None] == result.labels,
                                   reference[:, None] == reference)
+
+
+def test_observation_distance_budget_prevents_allocation(monkeypatch):
+    from unittest.mock import Mock
+
+    pdist = Mock(side_effect=AssertionError('distance allocation must be skipped'))
+    monkeypatch.setattr('multivariate_cluster.pdist', pdist)
+    frame = pd.DataFrame(np.zeros((50_000, 2)))
+    with pytest.raises(ValueError, match='9,536.6 MiB.*128 MiB'):
+        hierarchical_cluster(frame, frame.columns, clusters=2)
+    pdist.assert_not_called()
+    frame.iloc[10:, 0] = np.nan
+    pdist.side_effect = None
+    pdist.return_value = np.zeros(45)
+    result = hierarchical_cluster(frame, frame.columns, clusters=2)
+    assert result.valid.sum() == 10
+    assert len(result.labels) == 10
+
+
+def test_variable_report_budget_precedes_square_distance_allocation(monkeypatch):
+    from unittest.mock import Mock
+
+    squareform = Mock()
+    monkeypatch.setattr('multivariate_cluster.squareform', squareform)
+    frame = pd.DataFrame(np.zeros((3, 400)))
+    with pytest.raises(ValueError, match='完整报告超过'):
+        hierarchical_cluster(frame, frame.columns, mode='variables',
+                             metric='pearson', method='complete', clusters=2)
+    squareform.assert_not_called()

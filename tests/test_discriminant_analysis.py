@@ -130,3 +130,21 @@ def test_numeric_discriminant_matches_gaussian_reference(method, dtype, invalid)
     np.testing.assert_array_equal(result.actual, numeric['状态'])
     np.testing.assert_allclose(result.training.posterior,
                                probability_reference(frame, frame[predictors].to_numpy(), method, 'empirical'))
+
+
+def test_loo_budget_precedes_refits_and_uses_complete_cases(monkeypatch):
+    from unittest.mock import Mock
+
+    valid = training_frame()
+    missing = pd.DataFrame({'x': np.zeros(2200), 'y': np.nan, '状态': 'A'})
+    mask_case = pd.concat([valid, missing], ignore_index=True)
+    result = fit_discriminant(mask_case, '状态', ['x', 'y'], loo=True)
+    assert result.training.valid.sum() == len(valid)
+    assert len(result.cross_validation.predicted) == len(valid)
+
+    too_many = pd.concat([valid] * 67, ignore_index=True)
+    fit = Mock()
+    monkeypatch.setattr('discriminant_analysis._fit', fit)
+    with pytest.raises(ValueError, match='留一交叉验证工作量过大'):
+        fit_discriminant(too_many, '状态', ['x', 'y'], loo=True)
+    fit.assert_not_called()

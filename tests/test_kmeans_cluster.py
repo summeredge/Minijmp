@@ -107,3 +107,49 @@ def test_kmeans_dialog(tk_root, monkeypatch):
         tk_root.configure(menu='')
         for widget in set(tk_root.winfo_children()) - previous:
             widget.destroy()
+
+
+@pytest.mark.parametrize('limit, starts, max_iter, message', [
+    (51, 1, 100, '2 和 50'), (30, 20, 100, '工作量过大'), (30, 10, 4000, '工作量过大'),
+])
+def test_k_scan_is_rejected_before_any_fit(tk_root, monkeypatch, limit, starts, max_iter, message):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
+    showerror = Mock()
+    fit = Mock()
+    monkeypatch.setattr('kmeans_dialog.messagebox.showerror', showerror)
+    monkeypatch.setattr('kmeans_dialog.kmeans_cluster', fit)
+    previous = set(tk_root.winfo_children())
+    app = Minijmp(parent=tk_root)
+    table = app.getCurrentTable()
+    frame = pd.DataFrame(np.arange(200).reshape(100, 2))
+    table.model.df = frame
+    try:
+        dialog = KMeansDialog(table, frame, app)
+        dialog.columns.selection_set(0, 'end')
+        dialog.fields['elbow'].set(str(limit))
+        dialog.fields['starts'].set(str(starts))
+        dialog.fields['max_iter'].set(str(max_iter))
+        dialog.run_button.invoke()
+        assert message in showerror.call_args.args[1]
+        fit.assert_not_called()
+        assert not app.project_results
+    finally:
+        tk_root.configure(menu='')
+        for widget in set(tk_root.winfo_children()) - previous:
+            widget.destroy()
+
+
+@pytest.mark.parametrize('size', [5000, 5001])
+def test_kmeans_single_fit_preserves_silhouette_size_boundary(monkeypatch, size):
+    from unittest.mock import Mock
+
+    scorer = Mock(return_value=np.zeros(size))
+    monkeypatch.setattr('multivariate_cluster._silhouette', scorer)
+    rng = np.random.default_rng(17)
+    frame = pd.DataFrame(rng.normal(size=(size, 2)))
+    frame.iloc[size//2:, :] += 10
+    result = kmeans_cluster(frame, frame.columns, 2, starts=1, seed=17, silhouette=True)
+    assert scorer.call_count == int(size == 5000)
+    assert (result.silhouette is not None) == (size == 5000)

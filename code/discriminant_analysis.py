@@ -138,6 +138,11 @@ def fit_discriminant(frame, response, columns, *, method='lda', prior='equal', l
     values = values[present[numeric]]
     actual = target.iloc[np.flatnonzero(valid)].to_numpy()
     codes, classes = pd.factorize(actual, sort=False)
+    if loo:
+        rows, predictors = values.shape
+        work = rows**2 * (predictors**2 + len(classes))
+        if rows > 2000 or work > 200_000_000:
+            raise ValueError('留一交叉验证工作量过大，请减少有效观测或预测变量，或改用回代评估。')
     model = _fit(values, codes, classes, method, prior, coordinates=True)
     training = model._predict(values, valid)
     cross_validation = None

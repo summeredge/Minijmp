@@ -41,7 +41,7 @@ class DiscriminantDialog:
         self.method = self.field(controls, 2, '模型', ['线性判别', '二次判别'])
         self.prior = self.field(controls, 3, '类别先验', ['相等', '样本比例'])
         self.loo = tk.BooleanVar(self.main)
-        ttk.Checkbutton(controls, text='留一交叉验证', variable=self.loo).grid(row=4, column=2, padx=6, sticky='w')
+        ttk.Checkbutton(controls, text='留一交叉验证（逐行重拟合）', variable=self.loo).grid(row=4, column=2, padx=6, sticky='w')
         actions = ttk.Frame(self.main, padding=8)
         actions.pack(fill='x')
         self.run_button = ttk.Button(actions, text='开始分析', command=self.run)
