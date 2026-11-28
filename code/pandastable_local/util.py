@@ -97,11 +97,38 @@ def protected_frame(frame, index=False):
     return result
 
 
+def _long_excel_int(value):
+    # Excel guarantees 15 significant digits. Keep longer identifiers as text.
+    return (isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+            and abs(int(value)) >= 10**15)
+
+
+def _excel_axis(axis):
+    if isinstance(axis, pd.MultiIndex):
+        levels = [_excel_axis(level) for level in axis.levels]
+        return axis.set_levels(levels) if any(a is not b for a, b in zip(levels, axis.levels)) else axis
+    if any(_long_excel_int(value) for value in axis):
+        return pd.Index([str(value) if _long_excel_int(value) else value for value in axis],
+                        dtype=object, name=axis.name, tupleize_cols=False)
+    return axis
+
+
 def save_frame(frame, filename, *, index=False, encoding="utf-8-sig"):
     """Write a user table to CSV or Excel without formula-injecting its text."""
     if os.path.splitext(filename)[1].lower() == ".csv":
         protected_frame(frame, index).to_csv(filename, index=index, encoding=encoding)
         return
+    frame = frame.copy(deep=False)
+    for position, dtype in enumerate(frame.dtypes):
+        if not (_textual(dtype) or pd.api.types.is_integer_dtype(dtype)):
+            continue
+        column = frame.iloc[:, position]
+        if any(_long_excel_int(value) for value in column):
+            frame.isetitem(position, [str(value) if _long_excel_int(value) else value
+                                     for value in column])
+    frame.columns = _excel_axis(frame.columns)
+    if index:
+        frame.index = _excel_axis(frame.index)
     frame.to_excel(filename, index=index)
     if not _written_as_formula(frame, index):
         return

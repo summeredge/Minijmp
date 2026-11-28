@@ -197,7 +197,7 @@ def test_split_worksheet_names_use_existing_rules():
 def test_project_category_codes_restore_ordered_labels_and_reject_invalid_position():
     labels = pd.date_range('2026-11-19', periods=3, tz='Asia/Shanghai')
     frame = pd.DataFrame({'日期类别': pd.Categorical.from_codes([1, -1], labels, ordered=True)})
-    content, columns, attrs, metadata, nulls = worksheets._write_frame(frame)
+    content, columns, attrs, metadata, nulls, _ = worksheets._write_frame(frame)
     assert_frame_equal(worksheets._read_frame(content, columns, attrs, metadata, nulls), frame)
     metadata['minijmp_categories'][0][0] = 1
     with pytest.raises(ValueError, match='无效的分类列信息'):
@@ -881,3 +881,25 @@ def test_multivariate_project_navigation_and_exports(workbook, tmp_path, monkeyp
     app.pdfReport()
     assert pdf.read_bytes().startswith(b'%PDF-')
     error.assert_not_called()
+
+
+@pytest.mark.parametrize('limit, cap, message', [
+    ('MAX_SHEETS', 256, '256 个工作表'),
+    ('MAX_CELLS', 3, '总计'),
+    ('MAX_MEMORY_BYTES', 64, '解析内存'),
+])
+def test_failed_project_save_preserves_existing_file(tmp_path, monkeypatch, limit, cap, message):
+    import hashlib
+
+    filename = tmp_path / '预算.dexpl'
+    frame = pd.DataFrame({'值': [1, 2]}, index=pd.Index([20, 10], name='ID'))
+    record = {'table': frame}
+    worksheets.write_project_file(filename, {'原表': record})
+    digest = hashlib.sha256(filename.read_bytes()).digest()
+    count = 257 if limit == 'MAX_SHEETS' else 3
+    monkeypatch.setattr(worksheets.import_limits, limit, cap)
+
+    with pytest.raises(ValueError, match=message):
+        worksheets.write_project_file(filename, {f'表{i}': record for i in range(count)})
+    assert hashlib.sha256(filename.read_bytes()).digest() == digest
+    assert_frame_equal(worksheets.read_project_file(filename)['原表']['table'], frame)

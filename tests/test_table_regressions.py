@@ -1128,3 +1128,38 @@ def test_transform_whole_table_maps_every_cell(table, monkeypatch):
     table.transform()
     assert_frame_equal(table.model.df, original.round(1))
     assert_frame_equal(table.prevdf[-1] if isinstance(table.prevdf, list) else table.prevdf, original)
+
+
+@pytest.mark.parametrize('index', [
+    pd.date_range('2026-01-01', periods=3), pd.Index([9, 9, 4], name='标识'),
+    pd.RangeIndex(3),
+])
+def test_mtable_delete_preserves_index_and_undo(tk_root, monkeypatch, index):
+    from modified_table import messagebox
+
+    frame = tk.Frame(tk_root)
+    widget = MTable(frame)
+    widget.show()
+    original = pd.DataFrame({'值': [1, 2, 3]}, index=index)
+    try:
+        replace(widget, original)
+        widget.setSelectedRow(1)
+        history = widget.prevdf, getattr(widget, "prevdf_end", None)
+        monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: False)
+        widget.deleteRow(ask=True)
+        assert_frame_equal(widget.model.df, original)
+        assert widget.prevdf is history[0]
+        assert getattr(widget, "prevdf_end", None) == history[1]
+
+        monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: True)
+        widget.deleteRow(ask=True)
+        expected = original.iloc[[0, 2]]
+        if isinstance(index, pd.RangeIndex):
+            expected = expected.reset_index(drop=True)
+        assert_frame_equal(widget.model.df, expected)
+        widget.undo()
+        assert_frame_equal(widget.model.df, original)
+        widget.redo()
+        assert_frame_equal(widget.model.df, expected)
+    finally:
+        frame.destroy()

@@ -365,8 +365,8 @@ class TableModel(object):
 
         df = self.df
         if unique == True:
-            rows = list(set(range(len(df))) - set(rowlist))
-            self.df = df.iloc[rows]
+            removed = set(rowlist)
+            self.df = df.iloc[[row for row in range(len(df)) if row not in removed]]
         else:
             df.drop(df.index[rowlist],inplace=True)
         return

@@ -395,3 +395,28 @@ def test_project_real_save_and_load_chinese_mixed_roundtrip(tmp_path, mixed_fram
     restored = loaded.newProject.call_args.args[0]
     assert_frame_equal(restored["中文工作表"]["table"], mixed_frame)
     assert restored["中文工作表"]["meta"] == metadata
+
+
+def test_excel_export_keeps_long_integer_cells_and_index(tmp_path):
+    from openpyxl import load_workbook
+
+    frame = pd.DataFrame({
+        'integer': [9007199254740993, 1234567890123456789, 42],
+        'nullable': pd.array([None, -1234567890123456, 23], dtype='Int64'),
+        'mixed': pd.array([1234567890123456, '=1+1', 1.25], dtype=object),
+    }, index=pd.Index([1234567890123456, 7, 8], name='ID'))
+    baseline = frame.copy(deep=True)
+    filename = tmp_path / 'ids.xlsx'
+    TableModel(frame).save(filename)
+    with filename.open('rb') as stream:
+        book = load_workbook(stream)
+        assert list(book.active.values) == [
+            ('ID', 'integer', 'nullable', 'mixed'),
+            ('1234567890123456', '9007199254740993', None, '1234567890123456'),
+            (7, '1234567890123456789', '-1234567890123456', '=1+1'),
+            (8, 42, 23, 1.25),
+        ]
+        assert book.active['D3'].data_type == 's'
+        assert book.active['B4'].data_type == 'n'
+        book.close()
+    assert_frame_equal(frame, baseline)

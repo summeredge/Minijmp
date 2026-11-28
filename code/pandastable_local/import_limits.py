@@ -41,16 +41,26 @@ def check_archive(archive):
         raise ValueError('压缩文件超过导入资源上限（4096 项或解压后 512 MiB），请拆分后重试。')
 
 
-def check_frames(frames):
-    cells = memory = 0
-    if len(frames) > MAX_SHEETS:
+def check_sheet_count(count):
+    if count > MAX_SHEETS:
         raise ValueError('文件超过 256 个工作表导入上限。')
+
+
+def check_frame_budget(frame, cells, memory):
+    rows, columns = frame.shape
+    cells += rows * columns
+    check_shape(rows, columns, cells=cells)
+    memory += int(frame.memory_usage(index=True, deep=True).sum())
+    if memory > MAX_MEMORY_BYTES:
+        raise ValueError('数据超过 1 GiB 解析内存上限，请拆分后重试。')
+    return cells, memory
+
+
+def check_frames(frames):
+    check_sheet_count(len(frames))
+    cells = memory = 0
     for frame in frames.values():
-        cells += frame.shape[0] * frame.shape[1]
-        check_shape(*frame.shape, cells=cells)
-        memory += int(frame.memory_usage(index=True, deep=True).sum())
-        if memory > MAX_MEMORY_BYTES:
-            raise ValueError('数据超过 1 GiB 解析内存上限，请拆分后重试。')
+        cells, memory = check_frame_budget(frame, cells, memory)
 
 
 def read_csv_bounded(filename, **options):

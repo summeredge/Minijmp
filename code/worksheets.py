@@ -147,7 +147,9 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls):
         raise ValueError('不支持包含 Arrow 扩展类型的工作表')
     source = io.BytesIO(content)
     parquet_info = pq.read_metadata(source)
-    import_limits.check_shape(parquet_info.num_rows, parquet_info.num_columns)
+    # Physical Parquet columns include stored index levels. Count workbook
+    # cells from the restored logical shape, below the serialization boundary.
+    import_limits.check_shape(parquet_info.num_rows, parquet_info.num_columns, cells=0)
     if sum(parquet_info.row_group(i).total_byte_size for i in range(parquet_info.num_row_groups)) > import_limits.MAX_EXPANDED_BYTES:
         raise ValueError('工作表超过 512 MiB 解压上限，请拆分后重试。')
     metadata = parquet_info.metadata or {}
@@ -276,7 +278,7 @@ def _write_frame(frame):
                 raise ValueError('对象列中的值或缺失值类型发生变化')
     except Exception as error:
         raise ValueError(f'工作表无法使用安全格式无损保存：{error}') from error
-    return content, columns, attrs, pandas_metadata, object_nulls
+    return content, columns, attrs, pandas_metadata, object_nulls, restored
 
 
 def _reject_legacy_overwrite(filename):
@@ -290,6 +292,13 @@ def write_project_file(filename, data):
     """Write a project atomically, leaving an old project untouched on failure."""
     if not isinstance(data, dict) or not any(name != 'meta' for name in data):
         raise ValueError('工程中没有工作表')
+    sheets = {name: record for name, record in data.items() if name != 'meta'}
+    for name, record in sheets.items():
+        if (not Worksheets._valid_name(name) or not isinstance(record, dict)
+                or not isinstance(record.get('table'), pd.DataFrame)
+                or not isinstance(record.get('meta', {}), dict)):
+            raise ValueError('无效的工作表信息')
+    import_limits.check_sheet_count(len(sheets))
     _reject_legacy_overwrite(filename)
     metadata = dict(data.get('meta', {}))
     results = metadata.pop('results', [])
@@ -301,10 +310,11 @@ def write_project_file(filename, data):
         with os.fdopen(fd, 'w+b') as raw:
             with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED,
                                  compresslevel=1) as archive:
-                for index, (name, record) in enumerate((item for item in data.items() if item[0] != 'meta'), 1):
-                    if not Worksheets._valid_name(name) or not isinstance(record, dict):
-                        raise ValueError('无效的工作表信息')
-                    content, columns, attrs, pandas_metadata, object_nulls = _write_frame(record.get('table'))
+                cells = memory = 0
+                for index, (name, record) in enumerate(sheets.items(), 1):
+                    content, columns, attrs, pandas_metadata, object_nulls, restored = _write_frame(record['table'])
+                    cells, memory = import_limits.check_frame_budget(restored, cells, memory)
+                    del restored
                     path = f'worksheets/sheet_{index:03d}.parquet'
                     archive.writestr(path, content)
                     manifest['sheets'].append({'name': name, 'file': path, 'columns': columns,
@@ -349,13 +359,12 @@ def read_project_file(filename):
                     or type(manifest.get('version')) is not int or manifest['version'] != 1
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
-            if len(manifest['sheets']) > import_limits.MAX_SHEETS:
-                raise ValueError('文件超过 256 个工作表导入上限。')
+            import_limits.check_sheet_count(len(manifest['sheets']))
             data = {'meta': _decode_json(manifest.get('metadata'))}
             if not isinstance(data['meta'], dict):
                 raise ValueError('无效的工程信息')
             paths = {'manifest.json'}
-            total_cells = total_memory = 0
+            cells = memory = 0
             for index, entry in enumerate(manifest['sheets'], 1):
                 if not isinstance(entry, dict):
                     raise ValueError('无效的工作表信息')
@@ -370,12 +379,7 @@ def read_project_file(filename):
                 data[name] = {'table': _read_frame(archive.read(path), entry.get('columns'),
                                                     entry.get('attrs'), entry.get('pandas'),
                                                     entry.get('object_nulls')), 'meta': meta}
-                frame = data[name]['table']
-                total_cells += frame.shape[0] * frame.shape[1]
-                total_memory += int(frame.memory_usage(index=True, deep=True).sum())
-                import_limits.check_shape(*frame.shape, cells=total_cells)
-                if total_memory > import_limits.MAX_MEMORY_BYTES:
-                    raise ValueError('工程超过 1 GiB 解析内存上限，请拆分后重试。')
+                cells, memory = import_limits.check_frame_budget(data[name]['table'], cells, memory)
             if 'results' in manifest:
                 data['meta']['results'] = read_results(archive, manifest['results'], paths,
                                                        set(data) - {'meta'})

@@ -1113,32 +1113,27 @@ class MTable(Table):
         if not self.requireUnfiltered():
             return
 
-        n = True
-        if ask:
-            n = messagebox.askyesno("Delete",
-                                    "Delete selected rows?",
-                                    parent=self.parentframe)
+        if ask and not messagebox.askyesno("Delete", "Delete selected rows?",
+                                          parent=self.parentframe):
+            return
 
-        if len(self.multiplerowlist) > 1:
-            if n:
-                self.storeCurrent()
-                rows = self.multiplerowlist
-                self.model.deleteRows(rows)
-                self.setSelectedRow(0)
-                self.clearSelected()
-                self.update_rowcolors()
-                self.redraw()
-        else:
-            if n:
-                self.storeCurrent()
-                row = self.getSelectedRow()
-                self.model.deleteRows([row])
-                self.setSelectedRow(row - 1)
-                self.clearSelected()
-                self.update_rowcolors()
-                self.redraw()
-        self.updateIndex()
-        return
+        row = self.getSelectedRow()
+        multiple = len(self.multiplerowlist) > 1
+        rows = self.multiplerowlist if multiple else [row]
+        if not all(0 <= pos < len(self.model.df) for pos in rows):
+            return
+        index = self.model.df.index
+        renumber = (isinstance(index, pd.RangeIndex) and index.name is None
+                    and index.start == 0 and index.step == 1)
+        self.storeCurrent()
+        self.model.deleteRows(rows)
+        if renumber:
+            self.model.df.reset_index(drop=True, inplace=True)
+        self.setSelectedRow(0 if multiple else max(0, row - 1))
+        self.clearSelected()
+        self.update_rowcolors()
+        self.redraw()
+        self.tableChanged()
 
     def deleteCells(self, rows, cols, answer=None):
         """Association must be removed before a formula column is cleared."""
