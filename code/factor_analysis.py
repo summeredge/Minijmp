@@ -47,7 +47,8 @@ def fit_factors(frame, columns, factors, *, method='pa', rotation='varimax'):
 
     z = standardize(raw)
     corr = z.T @ z / (n - 1)
-    eigenvalues = np.linalg.eigvalsh(corr)[::-1]
+    spectrum, basis = eigh(corr)
+    eigenvalues = spectrum[::-1]
     if eigenvalues[-1] <= p * np.finfo(float).eps * eigenvalues[0]:
         raise ValueError('相关矩阵奇异，无法提取因子。请移除线性相关的变量。')
     chol = cho_factor(corr)
@@ -72,7 +73,11 @@ def fit_factors(frame, columns, factors, *, method='pa', rotation='varimax'):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', ConvergenceWarning)
             warnings.simplefilter('ignore', EstimationWarning)
-            fitted = model.fit(maxiter=1000, tol=1e-8) if method == 'pa' else model.fit(rng=0)
+            if method == 'pa':
+                fitted = model.fit(maxiter=1000, tol=1e-8)
+            else:
+                initial = basis[:, -factors:] * np.sqrt(spectrum[-factors:] / 2)
+                fitted = model.fit(start=(initial, 1 - np.square(initial).sum(axis=1)))
     except (np.linalg.LinAlgError, FloatingPointError) as exc:
         raise ValueError('因子提取失败，请核对变量的相关结构和因子数。') from exc
     loadings = fitted.loadings.copy()

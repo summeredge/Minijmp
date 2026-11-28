@@ -246,14 +246,6 @@ class Minijmp(Worksheets, Minijmp_pre):
             '20名义多分类 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Nominal')},
             '21有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
             '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
-            '23K-means 聚类': {'cmd': self.kmeans_cluster},
-            '23判别分析': {'cmd': self.discriminant_analysis},
-            '23简单对应分析': {'cmd': lambda: self.correspondence_analysis('ca')},
-            '23多重对应分析': {'cmd': lambda: self.correspondence_analysis('mca')},
-            '23因子分析': {'cmd': self.factor_analysis},
-            '23主成分分析': {'cmd': self.pca_analysis},
-            '23观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
-            '23变量聚类': {'cmd': lambda: self.hierarchical_cluster('variables')},
             '23时间序列分析': {'cmd': self.time_series_analysis},
             '25单样本均值 t 检验': {'cmd': self.mean_1sample},
             '26单样本均值 Z 检验': {'cmd': self.mean_1sampleZ},
@@ -276,6 +268,17 @@ class Minijmp(Worksheets, Minijmp_pre):
             '43比率卡方检验': {'cmd': self.chi2prop},
             '06sep': '', '24sep': '', '33sep': '', '40sep': ''}
         self.stats_menu = self.createPulldown(self.menu, self.stats_menu)
+        multivariate = self.createPulldown(self.stats_menu['var'], {
+            '01主成分分析': {'cmd': self.pca_analysis},
+            '02观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
+            '03变量聚类': {'cmd': lambda: self.hierarchical_cluster('variables')},
+            '04K-means 聚类': {'cmd': self.kmeans_cluster},
+            '05因子分析': {'cmd': self.factor_analysis},
+            '06判别分析': {'cmd': self.discriminant_analysis},
+            '07简单对应分析': {'cmd': lambda: self.correspondence_analysis('ca')},
+            '08多重对应分析': {'cmd': lambda: self.correspondence_analysis('mca')},
+        })
+        self.stats_menu['var'].add_cascade(label='多变量分析', menu=multivariate['var'])
         from sample_test_dialog import EQUIVALENCE_TITLES, NONPARAMETRIC_TITLES
         nonparametric = Menu(self.stats_menu['var'], tearoff=False)
         for kind, label in NONPARAMETRIC_TITLES.items():
@@ -470,7 +473,7 @@ class Minijmp(Worksheets, Minijmp_pre):
                       time=time.strftime('%Y-%m-%d %H:%M:%S'))
         if scope is not None and scope['table'] is table:
             result.update(title=scope['title'] or title, columns=scope['columns'],
-                          parameters=scope['parameters'])
+                          parameters={key: str(value) for key, value in scope['parameters'].items()})
             scope['records'].append(result)
         else:
             self.project_results.append(result)

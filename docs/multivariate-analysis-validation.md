@@ -54,3 +54,22 @@ D 包菜单、帮助及 G12 回归通过 114 项。
 
 D 包提交 2697d78。
 E 包菜单、帮助及 G12 回归通过 116 项。
+
+## V1.4-F 功能整合及验收
+
+统计 → 多变量分析集中放置 PCA 与七个新增分析入口。PLS 保留统计菜单现有回归入口。PCA、PLS 计算模块和 Windows 打包配置与 V1.3.1 基线一致。中文帮助和搜索索引已同步。覆盖矩阵仍为 208 条唯一记录，F0-NEW-023 作为一个功能组合更新，可靠性与寿命分析继续记为未实现并从开发待办移除。
+
+综合 Tk 工程测试在两张表分别生成观测聚类和 K-means 结果，验证切表后仍写入来源表。首次重开暴露分析历史参数的文本格式约定，修正生成端后验证 .dexpl 保存与重开、报告和图形导航、写回列与缺失位置恢复、Excel 报告、PNG 快照、PDF 报告导出。
+
+定向联合回归 403 项通过，覆盖新增方法、菜单、帮助、G12、工作表上下文、工程往返以及 PCA 和 PLS 计算。之后按项目依赖版本范围复核 SciPy 与 statsmodels 接口，K-means 使用 SciPy 1.10 已有的 seed 参数，最大似然因子使用 statsmodels 0.14.1 已有的 start 参数。兼容调整后重跑受影响的 11 项测试，并新增 1 项强制主轴早停的未收敛回归，均通过。运行环境使用项目 .venv 中的 SciPy 1.15.3 和 statsmodels 0.15.0；依赖最低版本按官方 API 核对，未用最低版本重跑测试。[SciPy 1.10.1](https://docs.scipy.org/doc/scipy-1.10.1/reference/generated/scipy.cluster.vq.kmeans2.html) · [statsmodels 0.14.1](https://www.statsmodels.org/v0.14.1/_modules/statsmodels/multivariate/factor.html)
+
+最大似然的起点为按相关矩阵领先特征对构造的确定性载荷及对应特殊方差。最大似然初始报告载荷为 statsmodels 定向的解，选择不旋转时无需额外 Varimax。留一验证逐行重拟合，计算量随数据规模增加。未增加依赖，未执行 Minitab 原生对照或正式打包。
+
+| 工作包 | 本地提交 |
+|---|---|
+| V1.4-A  层次聚类 | 23bd331 |
+| V1.4-B  K-means | d02682e |
+| V1.4-C  因子分析 | 9dee607 |
+| V1.4-D  判别分析 | 2697d78 |
+| V1.4-E  对应分析 | 6fc2ae3 |
+| V1.4-F  集成和验收 | 包含本节的提交 |

@@ -821,3 +821,63 @@ def test_analysis_navigation_groups_publishes_and_restores_history(workbook, tmp
     view_menu.invoke(command)
     assert not nav.winfo_manager()
     error.assert_not_called()
+
+
+def test_multivariate_project_navigation_and_exports(workbook, tmp_path, monkeypatch):
+    from hierarchical_dialog import HierarchicalDialog
+    from kmeans_dialog import KMeansDialog
+    from stat_table import export_excel
+
+    app, error = workbook
+    app.toggle_result_navigation()
+    first = app.getCurrentTable()
+    first.model.df = pd.DataFrame({'流量':[1.,2.,10.,11.,float('nan')], '压力':[2.,3.,10.,12.,1.]})
+    clusters = HierarchicalDialog(first, first.model.df, app, 'observations')
+    second = app.addSheet('批次', pd.DataFrame({'温度':[1.,2.,10.,11.], '流量':[2.,3.,10.,12.]}))
+    clusters.columns.selection_set(0,'end')
+    clusters.run_button.invoke()
+    clusters.store_button.invoke()
+    assert '聚类编号' in first.model.df and '聚类编号' not in second.model.df
+    assert pd.isna(first.model.df['聚类编号'].iloc[-1])
+    clusters.main.destroy()
+
+    kmeans = KMeansDialog(second, second.model.df, app)
+    kmeans.columns.selection_set(0,'end')
+    kmeans.fields['seed'].set('42')
+    kmeans.run_button.invoke()
+    kmeans.main.destroy()
+    assert [(r['source'], r['title']) for r in app.project_results] == [
+        ('工作表1','观测聚类'), ('批次','K-means 聚类')]
+
+    filename = tmp_path / 'multivariate.dexpl'
+    assert app._save_project(filename)
+    assert app.new_file()
+    assert app.load_file(filename)
+    saved = app.sheets['工作表1'].model.df['聚类编号']
+    assert saved.iloc[:4].tolist() == [1,1,2,2]
+    assert pd.isna(saved.iloc[-1])
+
+    nav = app.result_navigation
+    result = app.project_results[-1]
+    for kind in (None, 'plot'):
+        entry = next(item for item, (record, tag) in nav.by_item.items()
+                     if record is result and tag == kind)
+        nav.tree.selection_set(entry)
+        window = nav.open_selected()
+        try:
+            if kind == 'plot':
+                png = tmp_path / 'clusters.png'
+                window.savePlot(png)
+                assert png.read_bytes().startswith(b'\x89PNG')
+            else:
+                xlsx = tmp_path / 'clusters.xlsx'
+                export_excel(window.table_blocks[0].table, xlsx)
+                values = pd.read_excel(xlsx, header=None).astype(str).to_numpy().ravel()
+                assert '总簇内平方和' in values
+        finally:
+            window.close()
+    pdf = tmp_path / 'clusters.pdf'
+    monkeypatch.setattr('tkinter.filedialog.asksaveasfilename', lambda **kwargs: str(pdf))
+    app.pdfReport()
+    assert pdf.read_bytes().startswith(b'%PDF-')
+    error.assert_not_called()

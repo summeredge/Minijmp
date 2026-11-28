@@ -185,14 +185,6 @@
 | Nominal Logistic Regression | 名义多分类 Logistic 回归 |
 | Ordinal Logistic Regression | 有序 Logistic 回归 |
 | Partial Least Squares Regression (PLS) | 偏最小二乘回归（PLS） |
-| Principal Component Analysis (PCA) | 主成分分析 |
-| Simple Correspondence Analysis | 简单对应分析 |
-| Multiple Correspondence Analysis | 多重对应分析 |
-| Discriminant Analysis | 判别分析 |
-| Factor Analysis | 因子分析 |
-| K-means Cluster | K-means 聚类 |
-| Cluster Observations | 观测聚类 |
-| Cluster Variables | 变量聚类 |
 | Time Series Analysis | 时间序列分析 |
 | One Sample Mean t-test | 单样本均值 t 检验 |
 | One Sample Mean Z-test | 单样本均值 Z 检验 |
@@ -407,3 +399,16 @@
 - 文件选择框标题（如 `Import from CSV`、`Export to CSV`）。
 - `code/pandastable_local/app.py` 中 `DataExplore.createMenuBar()` 的菜单。该类是上游 pandastable 遗留实现，Minijmp 覆盖了 `createMenuBar()`，运行时不可达。
 
+
+## 多变量分析（Multivariate Analysis）
+
+| 英文原文 | 简体中文 |
+| --- | --- |
+| Principal Component Analysis (PCA) | 主成分分析 |
+| Simple Correspondence Analysis | 简单对应分析 |
+| Multiple Correspondence Analysis | 多重对应分析 |
+| Discriminant Analysis | 判别分析 |
+| Factor Analysis | 因子分析 |
+| K-means Cluster | K-means 聚类 |
+| Cluster Observations | 观测聚类 |
+| Cluster Variables | 变量聚类 |

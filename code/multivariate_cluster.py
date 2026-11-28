@@ -153,7 +153,7 @@ def kmeans_cluster(frame, columns, clusters, *, scale=False, starts=10, max_iter
     rejected = 0
     for _ in range(starts):
         try:
-            centers, labels = kmeans2(values, clusters, iter=1, minit='++', missing='raise', rng=rng)
+            centers, labels = kmeans2(values, clusters, iter=1, minit='++', missing='raise', seed=rng)
             for iteration in range(1, max_iter + 1):
                 next_labels, _ = vq(values, centers)
                 stable = np.array_equal(next_labels, labels)

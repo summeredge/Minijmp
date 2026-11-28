@@ -103,3 +103,15 @@ def test_factor_dialog(tk_root, monkeypatch, method):
         tk_root.configure(menu='')
         for widget in set(tk_root.winfo_children()) - previous:
             widget.destroy()
+
+
+def test_principal_axis_fixed_point_reports_nonconvergence(monkeypatch):
+    from statsmodels.multivariate.factor import Factor
+
+    original_fit = Factor.fit
+    def one_iteration(self, **options):
+        return original_fit(self, maxiter=1, tol=options['tol'])
+    monkeypatch.setattr(Factor, 'fit', one_iteration)
+    frame, _, _ = known_population()
+    with pytest.raises(ValueError, match='未收敛'):
+        fit_factors(frame, frame.columns, 2, method='pa')
