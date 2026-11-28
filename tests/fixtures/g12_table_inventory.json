@@ -112,6 +112,7 @@
     "icon_resource.py",
     "improvement_chart.py",
     "improvement_dialog.py",
+    "kmeans_dialog.py",
     "linear_fit.py",
     "linear_plot.py",
     "modified_app.py",
@@ -280,6 +281,7 @@
     "icon_resource.py": "既有内嵌 Tk PhotoImage 图标资源，无统计计算、报告表格构造或输出位置；补齐历史文件清单遗漏。",
     "improvement_chart.py": "改善前后控制图的阶段划分、指标、适用性检验、统一报告与阶段图；报告表见 producers。",
     "improvement_dialog.py": "改善前后窗口复用 StatTable、TableBlock、PlotViewer 与 SheetApp；结果表展示见 producers。",
+    "kmeans_dialog.py": "K-means 对话框和结构化报告。",
     "linear_fit.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "linear_plot.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "modified_app.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
@@ -346,6 +348,37 @@
     "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
   },
   "producers": {
+    "kmeans_dialog.py::KMeansDialog.report": {
+      "sites": [
+        "emit:structured:print#1",
+        "construct:StatTable#1",
+        "emit:structured:print#2",
+        "construct:StatTable#2",
+        "emit:structured:print#3",
+        "construct:StatTable#3",
+        "emit:structured:print#4",
+        "construct:StatTable#4",
+        "emit:structured:print#5",
+        "construct:StatTable#5"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 → K-means 聚类"
+      ],
+      "titles": [
+        "K-means 聚类",
+        "簇摘要",
+        "聚类中心（计算空间）",
+        "聚类均值（原始量纲）",
+        "聚类归属"
+      ],
+      "status": "StatTable",
+      "exception_reason": "",
+      "logical_tables": 5,
+      "tests": [
+        "tests/test_kmeans_cluster.py::test_kmeans_dialog"
+      ]
+    },
     "hierarchical_dialog.py::HierarchicalDialog.publish": {
       "sites": [
         "emit:structured:print#1",
@@ -2335,6 +2368,9 @@
     }
   },
   "output_entry_review": {
+    "kmeans_dialog.py::KMeansDialog.report": {
+      "self.app.print": 5
+    },
     "hierarchical_dialog.py::HierarchicalDialog.publish": {
       "self.app.print": 6
     },
@@ -3623,17 +3659,17 @@
     }
   ],
   "summary": {
-    "python_files": 164,
-    "files_with_production_sites": 39,
-    "producer_scopes": 73,
-    "constructor_calls": 148,
+    "python_files": 165,
+    "files_with_production_sites": 40,
+    "producer_scopes": 74,
+    "constructor_calls": 153,
     "constructors": {
       "gen_table": 55,
-      "StatTable": 89,
+      "StatTable": 94,
       "PrettyTable": 4
     },
-    "statistical_source_positions": 84,
-    "logical_statistical_tables": 237,
+    "statistical_source_positions": 89,
+    "logical_statistical_tables": 242,
     "table_text_conversions": {
       "to_string": 2,
       "pred_table": 1,

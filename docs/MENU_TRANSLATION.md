@@ -186,6 +186,7 @@
 | Ordinal Logistic Regression | 有序 Logistic 回归 |
 | Partial Least Squares Regression (PLS) | 偏最小二乘回归（PLS） |
 | Principal Component Analysis (PCA) | 主成分分析 |
+| K-means Cluster | K-means 聚类 |
 | Cluster Observations | 观测聚类 |
 | Cluster Variables | 变量聚类 |
 | Time Series Analysis | 时间序列分析 |

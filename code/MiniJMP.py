@@ -246,6 +246,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             '20名义多分类 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Nominal')},
             '21有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
             '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
+            '23K-means 聚类': {'cmd': self.kmeans_cluster},
             '23主成分分析': {'cmd': self.pca_analysis},
             '23观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
             '23变量聚类': {'cmd': lambda: self.hierarchical_cluster('variables')},
@@ -707,6 +708,10 @@ class Minijmp(Worksheets, Minijmp_pre):
     def pca_analysis(self):
         from pca_dialog import PCADialog
         PCADialog(parent=self.table, df=self.table.model.df, app=self)
+
+    def kmeans_cluster(self):
+        from kmeans_dialog import KMeansDialog
+        KMeansDialog(parent=self.table, df=self.table.model.df, app=self)
 
     def hierarchical_cluster(self, mode):
         from hierarchical_dialog import HierarchicalDialog

@@ -90,3 +90,102 @@ def hierarchical_cluster(frame, columns, *, mode="observations", metric="euclide
     if mode == "observations":
         means = pd.DataFrame(values, columns=columns).groupby(labels).mean()
     return HierarchicalResult(valid, labels, tree, sizes, means, correlation)
+
+
+@dataclass
+class KMeansResult:
+    valid: np.ndarray
+    labels: np.ndarray
+    centers: np.ndarray
+    raw_centers: np.ndarray
+    sizes: np.ndarray
+    distances: np.ndarray
+    sums_of_squares: np.ndarray
+    iterations: int
+    converged: bool
+    rejected_starts: int
+    silhouette: np.ndarray | None
+
+    @property
+    def total_sse(self):
+        return float(self.sums_of_squares.sum())
+
+
+def _silhouette(values, labels, sizes):
+    from scipy.spatial.distance import cdist
+
+    result = np.empty(len(values))
+    groups = [values[labels == cluster] for cluster in range(len(sizes))]
+    for start in range(0, len(values), 256):
+        block = values[start:start + 256]
+        own = labels[start:start + len(block)]
+        totals = np.column_stack([cdist(block, group).sum(axis=1) for group in groups])
+        rows = np.arange(len(block))
+        within = totals[rows, own] / np.maximum(sizes[own] - 1, 1)
+        averages = totals / sizes
+        averages[rows, own] = np.inf
+        nearest = averages.min(axis=1)
+        denominator = np.maximum(within, nearest)
+        result[start:start + len(block)] = np.divide(
+            nearest - within, denominator, out=np.zeros(len(block)),
+            where=(denominator > 0) & (sizes[own] > 1))
+    return result
+
+
+def kmeans_cluster(frame, columns, clusters, *, scale=False, starts=10, max_iter=100,
+                   tolerance=1e-6, seed=None, silhouette=False):
+    """Minimize within-cluster squared Euclidean distance with multiple starts."""
+    from scipy.cluster.vq import ClusterError, kmeans2, vq
+
+    raw, valid = complete_numeric(frame, columns)
+    for value, name in [(clusters, '聚类数'), (starts, '初始化次数'), (max_iter, '迭代上限')]:
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 1:
+            raise ValueError(f'{name}必须是正整数。')
+    if not np.isfinite(tolerance) or tolerance < 0:
+        raise ValueError('收敛容差必须是有限的非负数。')
+    if len(raw) < 2:
+        raise ValueError('至少需要两行有效观测。')
+    if clusters > len(np.unique(raw, axis=0)):
+        raise ValueError('聚类数不能超过不同有效观测的数量。')
+    values = standardize(raw) if scale else raw
+    rng = np.random.default_rng(seed)
+    best = None
+    rejected = 0
+    for _ in range(starts):
+        try:
+            centers, labels = kmeans2(values, clusters, iter=1, minit='++', missing='raise', rng=rng)
+            for iteration in range(1, max_iter + 1):
+                next_labels, _ = vq(values, centers)
+                stable = np.array_equal(next_labels, labels)
+                if stable:
+                    converged = True
+                    break
+                if iteration == max_iter:
+                    converged = False
+                    break
+                updated, membership = kmeans2(values, centers, iter=1, missing='raise')
+                change = np.linalg.norm(updated - centers, axis=1).max()
+                centers, labels = updated, membership
+                if change <= tolerance:
+                    converged = True
+                    iteration += 1
+                    break
+        except ClusterError:
+            rejected += 1
+            continue
+        distances = np.linalg.norm(values - centers[labels], axis=1)
+        sse = np.bincount(labels, weights=distances**2, minlength=clusters)
+        if not np.isfinite(sse.sum()):
+            rejected += 1
+            continue
+        if best is None or sse.sum() < best.total_sse:
+            sizes = np.bincount(labels, minlength=clusters)
+            raw_centers = pd.DataFrame(raw).groupby(labels).mean().to_numpy()
+            best = KMeansResult(valid, labels + 1, centers, raw_centers, sizes,
+                                distances, sse, iteration, converged, 0, None)
+    if best is None:
+        raise ValueError('所有初始化均失败，可能存在空簇或距离超出计算范围。')
+    best.rejected_starts = rejected
+    if silhouette and 2 <= clusters < len(values) <= 5000:
+        best.silhouette = _silhouette(values, best.labels - 1, best.sizes)
+    return best
