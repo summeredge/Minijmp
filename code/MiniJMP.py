@@ -247,6 +247,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             '21有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
             '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
             '23K-means 聚类': {'cmd': self.kmeans_cluster},
+            '23判别分析': {'cmd': self.discriminant_analysis},
             '23因子分析': {'cmd': self.factor_analysis},
             '23主成分分析': {'cmd': self.pca_analysis},
             '23观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
@@ -713,6 +714,10 @@ class Minijmp(Worksheets, Minijmp_pre):
     def kmeans_cluster(self):
         from kmeans_dialog import KMeansDialog
         KMeansDialog(parent=self.table, df=self.table.model.df, app=self)
+
+    def discriminant_analysis(self):
+        from discriminant_dialog import DiscriminantDialog
+        DiscriminantDialog(parent=self.table, df=self.table.model.df, app=self)
 
     def factor_analysis(self):
         from factor_dialog import FactorDialog
