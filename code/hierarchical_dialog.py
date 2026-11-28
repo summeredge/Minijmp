@@ -81,6 +81,7 @@ class HierarchicalDialog:
             self.store_button.state(['disabled'])
         columns = [self.names[i] for i in self.columns.curselection()]
         try:
+            self.app.require_current_data(self.df)
             threshold = self.threshold.get()
             cut = (dict(clusters=int(threshold)) if self.cut.get() == '聚类数'
                    else dict(height=float(threshold)))

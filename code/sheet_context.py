@@ -36,6 +36,11 @@ class SheetApp:
         self._check_table()
         return self._app.print(txt, end=end, table=self.table)
 
+    def require_current_data(self, snapshot):
+        table = self.getCurrentTable()
+        if not table.model.df.equals(snapshot):
+            raise RuntimeError('来源工作表的数据或筛选视图已变化，请重新打开分析窗口。')
+
     def run_analysis(self, title, columns, parameters, action):
         self._check_table()
         return self._app.run_sheet_analysis(self.table, title, columns, parameters, action)

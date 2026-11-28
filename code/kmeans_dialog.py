@@ -89,6 +89,7 @@ class KMeansDialog:
         self.update_axes()
         x, y = [box.current() for box in self.axes]
         try:
+            self.app.require_current_data(self.df)
             if min(x, y) < 0 or x == y:
                 raise ValueError('请选择两个不同的散点图坐标变量。')
             fields = {key: value.get().strip() for key, value in self.fields.items()}

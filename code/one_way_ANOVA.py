@@ -46,7 +46,7 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
     MSW = SSW / df_within
     F = MSB / MSW
 
-    p = 1 - f_dist.cdf(F, df_between, df_within)
+    p = f_dist.sf(F, df_between, df_within)
 
     if print_out:
         print = print_port

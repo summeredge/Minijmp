@@ -67,6 +67,7 @@ class DiscriminantDialog:
         self.result = None
         self.predict_button.state(['disabled'])
         try:
+            self.app.require_current_data(self.df)
             if self.response.current() < 0:
                 raise ValueError('请选择分类响应列。')
             response = self.df.columns[self.response.current()]

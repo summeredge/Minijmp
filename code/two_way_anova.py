@@ -126,12 +126,12 @@ def two_way_anova(data, factor_listA=None, print_port=print, interaction=True,
     MSE = SSE / DFE
     FA = MSA / MSE
     FB = MSB / MSE
-    PA = 1 - f_stat.cdf(FA, DFA, DFE)
-    PB = 1 - f_stat.cdf(FB, DFB, DFE)
+    PA = f_stat.sf(FA, DFA, DFE)
+    PB = f_stat.sf(FB, DFB, DFE)
     if interaction:
         MSAB = SSAB / DFAB
         FAB = MSAB / MSE
-        PAB = 1 - f_stat.cdf(FAB, DFAB, DFE)
+        PAB = f_stat.sf(FAB, DFAB, DFE)
     else:
         FAB = MSAB = PAB = -1
     #  print(y_bar, y_bar_a, y_bar_b, n_b, n_a)

@@ -591,7 +591,7 @@ def test_long_error_is_hidden_and_keeps_buttons_visible(csv_app, monkeypatch):
 
 
 @pytest.mark.parametrize('operation', ['search', 'query'])
-@pytest.mark.parametrize('failure', ['authentication', 'query', 'timeout'])
+@pytest.mark.parametrize('failure', ['authentication', 'query', 'timeout', 'json', 'launch', 'connection', 'missing'])
 def test_pi_failure_hides_password_and_allows_retry(
         tk_root, monkeypatch, tmp_path, caplog, capsys, operation, failure):
     secret = 'Fake-GUI-PI-Password-For-Tests!'
@@ -608,9 +608,18 @@ def test_pi_failure_hides_password_and_allows_retry(
     def fake_run(command, **kwargs):
         if failure == 'timeout':
             raise subprocess.TimeoutExpired([connection], 300, output=connection, stderr=secret)
+        if failure == 'json':
+            return subprocess.CompletedProcess(command, 0, connection, secret)
+        if failure == 'launch':
+            raise OSError(connection)
+        if failure == 'connection':
+            return subprocess.CompletedProcess(command, 1, connection,
+                                               'PIReader: COMException (HRESULT 0x800706BA)')
         return subprocess.CompletedProcess(command, 1, connection, f'{failure}: {secret}')
 
     monkeypatch.setattr(pi_reader.subprocess, 'run', fake_run)
+    if failure == 'missing':
+        reader.unlink()
     window = PIImportDialog(tk_root)
     try:
         window.config.set(str(config))
@@ -619,8 +628,13 @@ def test_pi_failure_hides_password_and_allows_retry(
         getattr(window, operation)()
         pump(tk_root, lambda: not window.busy)
         status = window.status_view.get('1.0', 'end-1c')
-        assert '失败' in status
+        expected = {'authentication': '退出码 1', 'query': '退出码 1',
+                    'timeout': '超时', 'json': 'JSON 无效', 'launch': '启动或通信失败',
+                    'connection': 'PI 服务器连接失败', 'missing': '程序组件缺失'}
+        assert expected[failure] in status
         assert secret not in status and connection not in status
+        if failure == 'missing':
+            reader.touch()
         assert window.df is None
         for button in (window.import_button, window.search_button):
             assert str(button.cget('state')) == 'normal'

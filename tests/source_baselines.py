@@ -370,3 +370,36 @@ def normalize_review003(tree):
                         node.orelse = ast.parse(
                             'SSA, SSB = SSA_SSB_simple(d)\nSSAB = 0\nSSE = SST - SSB - SSA - SSAB').body
     return tree
+
+
+def normalize_v14_finite_tails(tree, filename):
+    """Only the approved tail expressions are covered by independent V1.4 tests."""
+    expressions = {
+        'linear_fit.py': [
+            ('f_dist.sf(F_reg, dfn=1, dfd=n - 2)', '1 - f_dist.cdf(F_reg, dfn=1, dfd=n - 2)'),
+            ('f_dist.sf(F_lack, dfn=DFLF, dfd=DFPE)', '1 - f_dist.cdf(F_lack, dfn=DFLF, dfd=DFPE)'),
+            ('2 * t_dist.sf(slope_t, n - 2)', '(1 - t_dist.cdf(slope_t, n - 2)) * 2'),
+            ('2 * t_dist.sf(int_t, n - 2)', '(1 - t_dist.cdf(int_t, n - 2)) * 2'),
+        ],
+        'cpk.py': [(f'norm.sf((usl - u) / {sd})', f'1 - norm.cdf((usl - u) / {sd})')
+                   for sd in ('sw', 'so')],
+        'one_way_ANOVA.py': [('f_dist.sf(F, df_between, df_within)', '1 - f_dist.cdf(F, df_between, df_within)')],
+        'two_way_anova.py': [(f'f_stat.sf(F{k}, DF{k}, DFE)', f'1 - f_stat.cdf(F{k}, DF{k}, DFE)')
+                             for k in ('A', 'B', 'AB')],
+        'GRR.py': [('f_dist.sf(FO, DFO, DFPO)', '1 - f_dist.cdf(FO, DFO, DFPO)'),
+                   ('f_dist.sf(FPO, DFPO, DFR)', '1 - f_dist.cdf(FPO, DFPO, DFR)')],
+    }
+    originals = {new: old for new, old in expressions.get(filename, ())}
+
+    class Restore(ast.NodeTransformer):
+        def visit_BinOp(self, node):
+            return self.replace(node)
+
+        def visit_Call(self, node):
+            return self.replace(node)
+
+        def replace(self, node):
+            expression = originals.get(ast.unparse(node))
+            return ast.parse(expression, mode='eval').body if expression else self.generic_visit(node)
+
+    return Restore().visit(tree)

@@ -64,6 +64,7 @@ class FactorDialog:
         self.store_button.state(['disabled'])
         columns = [self.names[i] for i in self.columns.curselection()]
         try:
+            self.app.require_current_data(self.df)
             method = 'pa' if self.method.get() == '主轴因子法' else 'ml'
             rotation = 'varimax' if self.rotation.get() == 'Varimax' else 'none'
             factors = int(self.factors.get())

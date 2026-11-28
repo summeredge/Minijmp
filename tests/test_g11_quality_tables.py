@@ -20,7 +20,8 @@ from MiniJMP import Minijmp
 from stat_table import StatTable, export_excel, export_png
 from test_g1_text_output import viewer
 from test_g4_quality_reports import Y, PART, OP, NEST_Y, NEST_PART, NEST_OP, equal_result
-from test_g4_quality_reports import equal_capability_result
+from test_g4_quality_reports import (equal_capability_result, equal_tail_result,
+                                     NESTED_TAILS, NONCONFORMANCE_TAILS)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,6 +108,10 @@ def test_all_report_producers_keep_txt_results_and_export_real_files(case, basel
     before, old_lines = report(case, baseline.GRR, baseline.cpk, baseline.control_chart)
     if case[0] in ('cpk', 'indices'):
         equal_capability_result(result, before)
+    elif case[0] == 'nested':
+        equal_tail_result(result, before, NESTED_TAILS)
+    elif case[0] == 'nonconformance':
+        equal_tail_result(result, before, NONCONFORMANCE_TAILS)
     else:
         equal_result(result, before)
     assert '\n'.join(lines) == '\n'.join(old_lines)
@@ -199,6 +204,17 @@ def test_raw_values_match_unrounded_baseline_expressions(case, baseline, monkeyp
                 else:
                     equal_result(row, old)
             assert len(table.values) == len(expected)
+        elif table.title in ('方差分析 ANOVA', '不合格比例（单位：%）') and case[0] in (
+                'nested', 'cpk', 'nonconformance'):
+            assert len(table.values) == len(expected)
+            for row, old in zip(table.values, expected):
+                tail_columns = ()
+                if table.title == '不合格比例（单位：%）' and row[0] != '实际观测':
+                    tail_columns = (2, 3)
+                if table.title == '方差分析 ANOVA' and row[0] in ('操作者', '零件（操作者内）'):
+                    tail_columns = (5,)
+                equal_tail_result(dict(enumerate(row)), dict(enumerate(old)),
+                                  tail_columns, abs_tol=2e-14 if case[0] != 'nested' else 2e-16)
         else:
             equal_result(table.values, expected)
 
@@ -246,9 +262,9 @@ def test_every_spc_type_exports_exact_chart_values_and_limits(kind, baseline, mo
                                   ('cpk', True, 'unbalanced', True), ('spc', 'U')])
 def test_real_application_route_gui_and_txt(viewer, tmp_path, case, monkeypatch):
     _, lines = report(case)
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+    app = SimpleNamespace(table=viewer.table, tOut=viewer, _result_scope=None)
     for line in lines:
-        Minijmp.print(app, line)
+        Minijmp.print(app, line, record_result=False)
     viewer.main.geometry('480x320')
     viewer.main.update()
     tables = [line for line in lines if isinstance(line, StatTable)]
@@ -270,7 +286,7 @@ def test_real_application_route_gui_and_txt(viewer, tmp_path, case, monkeypatch)
 
 
 def test_plot_dialog_and_statistical_dependencies_unchanged():
-    from source_baselines import normalize_f2_f3_approved, normalize_phase3_press
+    from source_baselines import normalize_f2_f3_approved, normalize_phase3_press, normalize_v14_finite_tails
     for name in ('qc_dialog.py', 'ctrlchart_dialog.py', 'cpk_plot.py', 'grr_plot.py',
                  'chart_style.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
         # 合并时 main 已含 G9/G10 呈现迁移；仍逐字保护这三个共享模块。
@@ -311,6 +327,7 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             normalize_phase3_press(trees[1])
             from source_baselines import normalize_review003
             normalize_review003(trees[1])
+            normalize_v14_finite_tails(trees[1], name)
             for tree in trees:
                 function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
                                 and n.name == 'two_way_anova')
@@ -330,6 +347,7 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             import hashlib
             trees = [ast.parse(source) for source in (before, current)]
             normalize_phase3_press(trees[1])
+            normalize_v14_finite_tails(trees[1], name)
             function = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
                             and n.name == 'JMP_ANOVA_t_test')
             # 667bf6f 的完整已批准函数；LSD 独立参考见 test_statistical_batch2。

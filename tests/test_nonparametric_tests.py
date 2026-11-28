@@ -29,6 +29,11 @@ def test_signed_rank_exact_by_enumeration_and_tied_ranks():
     tied = signed_rank_test([0, 1, 1, -2, 4])
     assert (tied["positive"], tied["negative"]) == (7, 3)
     assert tied["interval"] is None
+    from math import erfc, sqrt
+    # Ranks 1.5, 1.5, 3, 4, 5. W+ = 11, E(W+) = 7.5; variance is sum(r²)/4.
+    sd = sqrt((2 * 1.5**2 + 3**2 + 4**2 + 5**2) / 4)
+    result = signed_rank_test([1, 1, 2, -3, 4])
+    assert result['pvalue'] == pytest.approx(erfc((11 - 7.5 - .5) / (sd * sqrt(2))))
     assert signed_rank_test([0, 0])["pvalue"] == 1
 
 

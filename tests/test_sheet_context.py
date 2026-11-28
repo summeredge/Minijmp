@@ -76,3 +76,43 @@ def test_dialog_binds_only_explicit_sheet_hook(tk_root, monkeypatch, hook):
             assert 'sheet_app' not in app._mock_children
     finally:
         dialog.quit()
+
+
+@pytest.mark.parametrize('module_name, dialog_name, mode', [
+    ('hierarchical_dialog', 'HierarchicalDialog', 'observations'),
+    ('kmeans_dialog', 'KMeansDialog', None),
+    ('factor_dialog', 'FactorDialog', None),
+    ('discriminant_dialog', 'DiscriminantDialog', None),
+    ('correspondence_dialog', 'CorrespondenceDialog', 'ca'),
+])
+def test_multivariate_dialog_rejects_changed_source_before_computation(
+        tk_root, monkeypatch, module_name, dialog_name, mode):
+    from importlib import import_module
+    from MiniJMP import Minijmp
+
+    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
+    errors = []
+    module = import_module(module_name)
+    monkeypatch.setattr(module.messagebox, 'showerror', lambda title, text, **kw: errors.append(text))
+    previous = set(tk_root.winfo_children())
+    app = Minijmp(parent=tk_root)
+    source = app.getCurrentTable()
+    source.model.df = pd.DataFrame({'x': [1.0, 2.0], 'y': [3.0, 4.0]})
+    try:
+        args = [source, source.model.df, app] + ([mode] if mode else [])
+        dialog = getattr(module, dialog_name)(*args)
+        app.addSheet(name='另一张表')
+        assert app.getCurrentTable() is not source
+        dialog.app.require_current_data(dialog.df)
+        original = source.model.df
+        source.model.df = original.iloc[:1]
+        dialog.run_button.invoke()
+        source.model.df = original
+        source.model.df.iloc[0, 0] = 99
+        dialog.run_button.invoke()
+        assert len(errors) == 2 and all('来源工作表的数据或筛选视图已变化' in msg for msg in errors)
+        assert not app.project_results
+    finally:
+        tk_root.configure(menu='')
+        for widget in set(tk_root.winfo_children()) - previous:
+            widget.destroy()

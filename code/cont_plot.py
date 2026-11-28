@@ -30,9 +30,9 @@ def cont_dist(dist=None, pvalue=None, x=None, print_out=True, plot_out=False,
         if x is not None:
             res["px"] = rv.pdf(x)
             res["left_acc_p"] = rv.cdf(x)
-            res["right_acc_p"] = 1 - rv.cdf(x)
+            res["right_acc_p"] = rv.sf(x)
             if res["left_acc_p"] < res["right_acc_p"]:
-                right_acc_p, right_x = res["left_acc_p"], rv.ppf(1 - res["left_acc_p"])
+                right_acc_p, right_x = res["left_acc_p"], rv.isf(res["left_acc_p"])
                 left_acc_p, left_x = res["left_acc_p"], x
             else:
                 left_acc_p, left_x = res["right_acc_p"], rv.ppf(res["right_acc_p"])
@@ -52,9 +52,9 @@ def cont_dist(dist=None, pvalue=None, x=None, print_out=True, plot_out=False,
 
         elif pvalue is not None:
             res["left_acc_p"], res["x_left"] = pvalue, rv.ppf(pvalue)
-            res["right_acc_p"], res["x_right"] = pvalue, rv.ppf(1 - pvalue)
+            res["right_acc_p"], res["x_right"] = pvalue, rv.isf(pvalue)
             left_acc_p, left_x = pvalue / 2, rv.ppf(pvalue / 2)
-            right_acc_p, right_x = pvalue / 2, rv.ppf(1 - pvalue / 2)
+            right_acc_p, right_x = pvalue / 2, rv.isf(pvalue / 2)
             res["equal_tail"] = {
                 "x_left": left_x, "x_right": right_x,
                 "acc_p_left": left_acc_p, "acc_p_right": right_acc_p

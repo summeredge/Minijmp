@@ -485,8 +485,8 @@ def grr_nested(y=None, op=None, part=None, print_out=False, print_port=print,
     FO = MSO / MSPO if MSPO > 0 else float('nan')
     FPO = MSPO / MSR if MSR > 0 else float('nan')
 
-    p_o = 1 - f_dist.cdf(FO, DFO, DFPO)
-    p_po = 1 - f_dist.cdf(FPO, DFPO, DFR)
+    p_o = f_dist.sf(FO, DFO, DFPO)
+    p_po = f_dist.sf(FPO, DFPO, DFR)
 
     Repeatability = MSR
     Reproducibility = max(0, (MSO - MSPO) / a / n)

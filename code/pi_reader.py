@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from decimal import Decimal
@@ -18,6 +19,28 @@ _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 MAX_TAGS = 20
 INTERVAL_OPTIONS = ("1m", "5m", "10m", "30m", "1h")
 PI_READER_TIMEOUT_SECONDS = 300
+
+
+class PIReaderError(RuntimeError):
+    """A sanitized adapter error that can be shown directly to the user."""
+
+
+class PIReaderProtocolError(ValueError, PIReaderError):
+    pass
+
+
+class PIReaderFileError(FileNotFoundError, PIReaderError):
+    pass
+
+
+def _process_failure(result, operation):
+    # The fixed reader emits an exception type and HRESULT without a message.
+    details = re.fullmatch(r"PIReader: (\w+) \(HRESULT (0x[0-9A-F]{8})\)",
+                           result.stderr.strip())
+    if details and (details[1] == "SocketException" or details[2] == "0x800706BA"):
+        return PIReaderError(f"PI 服务器连接失败（退出码 {result.returncode}），请检查服务器和网络")
+    return PIReaderError(
+        f"PIReader {operation}失败（退出码 {result.returncode}），请检查 PI 连接、认证配置及{operation}条件")
 
 
 def application_root():
@@ -71,25 +94,25 @@ def read_pi_data(tags, start_time, end_time, interval="1m", *, config_path=None)
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except subprocess.TimeoutExpired:
-        raise RuntimeError(
+        raise PIReaderError(
             "PIReader 查询超时，请缩短时间范围或检查 PI 服务器连接"
         ) from None
-    except (OSError, UnicodeError):
-        raise RuntimeError("PIReader 启动或通信失败，请检查程序组件和运行环境") from None
+    except OSError:
+        raise PIReaderError("PIReader 启动或通信失败，请检查程序组件和运行环境") from None
+    except UnicodeError:
+        raise PIReaderProtocolError("PIReader 返回的协议编码无效") from None
 
     if result.returncode != 0:
-        raise RuntimeError(
-            f"PIReader 查询失败（退出码 {result.returncode}），请检查 PI 连接、认证配置及查询条件"
-        )
+        raise _process_failure(result, "查询")
 
     try:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError:
-        raise ValueError("PIReader 返回的 JSON 无效") from None
+        raise PIReaderProtocolError("PIReader 返回的 JSON 无效") from None
     try:
         return _read_reader_json(payload)
     except (ValueError, TypeError, OverflowError):
-        raise ValueError("PIReader 返回的数据格式无效") from None
+        raise PIReaderProtocolError("PIReader 返回的数据格式无效") from None
 
 
 def search_pi_tags(mask, *, config_path=None) -> dict[str, object]:
@@ -123,25 +146,25 @@ def search_pi_tags(mask, *, config_path=None) -> dict[str, object]:
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except subprocess.TimeoutExpired:
-        raise RuntimeError("PIReader 搜索超时，请检查 PI 服务器连接") from None
-    except (OSError, UnicodeError):
-        raise RuntimeError("PIReader 启动或通信失败，请检查程序组件和运行环境") from None
+        raise PIReaderError("PIReader 搜索超时，请检查 PI 服务器连接") from None
+    except OSError:
+        raise PIReaderError("PIReader 启动或通信失败，请检查程序组件和运行环境") from None
+    except UnicodeError:
+        raise PIReaderProtocolError("PIReader 返回的协议编码无效") from None
 
     if result.returncode != 0:
-        raise RuntimeError(
-            f"PIReader 搜索失败（退出码 {result.returncode}），请检查 PI 连接、认证配置及搜索条件"
-        )
+        raise _process_failure(result, "搜索")
 
     try:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError:
-        raise ValueError("PIReader 搜索返回的 JSON 无效") from None
+        raise PIReaderProtocolError("PIReader 搜索返回的 JSON 无效") from None
     if not isinstance(payload, dict):
-        raise ValueError("PIReader 搜索 JSON 必须是对象")
+        raise PIReaderProtocolError("PIReader 搜索 JSON 必须是对象")
 
     tags = payload.get("tags")
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
-        raise ValueError("PIReader 搜索 JSON 缺少有效的 tags 数组")
+        raise PIReaderProtocolError("PIReader 搜索 JSON 缺少有效的 tags 数组")
     return {
         "tags": tags,
         "count": len(tags),
@@ -197,18 +220,19 @@ def _format_time(value, name: str) -> str:
 def _config_path(configured=None) -> Path:
     configured = configured or os.environ.get(_CONFIG_ENV)
     path = Path(configured).expanduser() if configured else application_root() / "PIReader" / "config.txt"
+    path = path.resolve()
     if not path.is_file():
-        raise FileNotFoundError(
+        raise PIReaderFileError(
             f"找不到 PI 配置文件：{path}。请将 {_CONFIG_ENV} 指向现有的 config.txt。"
         )
-    return path.resolve()
+    return path
 
 
 def _executable_path() -> Path:
     # Security review P1 5.4: user input must never select the executable.
     path = application_root() / "PIReader" / _PI_READER_EXE
     if not path.is_file():
-        raise FileNotFoundError(
+        raise PIReaderFileError(
             f"PIReader 程序组件缺失：{path}。请重新安装 MiniJMP 或恢复该文件。"
         )
     return path.resolve()

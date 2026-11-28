@@ -99,6 +99,7 @@ class CorrespondenceDialog:
             self.export_button.state(['disabled'])
         names = [self.names[i] for i in self.columns.curselection()]
         try:
+            self.app.require_current_data(self.df)
             if self.mode == 'mca':
                 result = multiple_correspondence(self.df, names)
                 parameters = {'输入': '分类变量', '惯量口径': '完整指示矩阵原始惯量'}

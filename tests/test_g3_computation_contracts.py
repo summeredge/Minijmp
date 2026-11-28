@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from source_baselines import normalize_phase3_press, normalize_review003
+from source_baselines import normalize_phase3_press, normalize_review003, normalize_v14_finite_tails
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = json.loads((ROOT / 'tests/fixtures/g3_computation_baseline.json').read_text(encoding='utf-8'))
@@ -75,6 +75,8 @@ def computation_dump(source, function):
             body.append(statement)
         assert calls == 1
         node.body = body
+    filename = {'one_way_anova': 'one_way_ANOVA.py', 'grr_nested': 'GRR.py'}.get(function, function + '.py')
+    normalize_v14_finite_tails(node, filename)
     if function == 'two_way_anova':
         normalize_phase3_press(node)
         normalize_review003(node)

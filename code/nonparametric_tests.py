@@ -55,7 +55,7 @@ def signed_rank_test(values, target=0, alternative="two-sided", alpha=.05):
     pvalue = 1.
     if len(d):
         pvalue = stats.wilcoxon(
-            d, alternative=alternative, method="exact" if exact else "asymptotic",
+            d, alternative=alternative, method="exact" if exact else "approx",
             correction=not exact,
         ).pvalue
     else:

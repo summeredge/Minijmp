@@ -22,7 +22,7 @@ from cpk_plot import cpk_plot
 from utilities import format_stat
 from test_g1_text_output import viewer
 from source_baselines import (read_source_baseline, normalize_p1_numeric, normalize_p2_legacy, normalize_phase3_press,
-                              normalize_spec_calls, strip_main_guard)
+                              normalize_spec_calls, strip_main_guard, normalize_v14_finite_tails)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,11 +63,30 @@ def equal_result(actual, expected):
         assert actual == expected
 
 
+NONCONFORMANCE_TAILS = ('above_w', 'above_o', 'ttl_w', 'ttl_o')
+NESTED_TAILS = ('P value operator', 'P value part')
+
+
+def equal_tail_result(actual, expected, keys, *, abs_tol=2e-16):
+    actual, expected = dict(actual), dict(expected)
+    assert list(actual) == list(expected)
+    for key in keys:
+        a, b = actual.pop(key), expected.pop(key)
+        if math.isnan(b):
+            assert math.isnan(a)
+        else:
+            assert type(a) is type(b)
+            assert a == pytest.approx(b, rel=1e-12, abs=abs_tol)
+    equal_result(actual, expected)
+
+
 def equal_capability_result(actual, expected):
-    """只有非中心 t 反演的四个端点允许求根舍入差异。"""
+    """保留精确契约，仅允许已批准的 t 反演及上尾误差。"""
     # 正确性由 test_review_p1_statistics 的非中心 t 独立积分验证；此处仅保护旧契约。
     actual, expected = dict(actual), dict(expected)
     assert list(actual) == list(expected)
+    if 'nonconformance' in expected:
+        equal_tail_result(actual.pop('nonconformance'), expected.pop('nonconformance'), NONCONFORMANCE_TAILS)
     for key in ('Within', 'Overall'):
         if key in expected:
             equal_capability_result(actual.pop(key), expected.pop(key))
@@ -149,7 +168,7 @@ def test_nonconformance_observed_within_overall_are_distinct(monkeypatch, within
     tables = capture_tables(monkeypatch, cpk)
     args = dict(data=[-1., 2., 3., 7., 12.], t=4, lsl=0, usl=10, u=4, sw=1, so=3, within=within)
     result = cpk.nonconformance(**args, print_port=lambda s: None)
-    equal_result(result, originals['cpk'].nonconformance(**args, print_out=False))
+    equal_tail_result(result, originals['cpk'].nonconformance(**args, print_out=False), NONCONFORMANCE_TAILS)
     assert tables[0].rows[0] == ['实际观测', '20.000', '20.000', '40.000']
     if within:
         assert tables[0].rows[1] == ['正态预测（组内）'] + [format_stat(100 * result[k]) for k in ('below_w', 'above_w', 'ttl_w')]
@@ -209,7 +228,7 @@ def test_master_screening_total_ss_and_original_interaction_decision(monkeypatch
 def test_nested_exact_returns(originals, hist, y, print_out):
     args = dict(y=y, part=NEST_PART, op=NEST_OP, hist_std=hist,
                 print_out=print_out, print_port=lambda s: None)
-    equal_result(GRR.grr_nested(**args), originals['GRR'].grr_nested(**args))
+    equal_tail_result(GRR.grr_nested(**args), originals['GRR'].grr_nested(**args), NESTED_TAILS)
 
 
 @pytest.mark.parametrize('method', ['grr_anova_AIAG', 'grr_anova_EMP', 'grr_xbar_r'])
@@ -606,6 +625,7 @@ def test_original_computations_signatures_and_defaults_are_unchanged(originals, 
         # 原函数由固定基线编译，逐函数取 AST，保留所有非报告计算和保护逻辑。
         old = next(n for n in old_tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
         new = next(n for n in new_tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+        normalize_v14_finite_tails(new, module.__name__ + '.py')
         if not optimized and not (module is GRR and name in {'GRR_xbar', 'grr_simple', 'grr_no_op'}):
             # 第二批维度校验及 EV 常数由 test_statistical_batch2 接管；有效输入数值对照仍保留。
             assert ast.dump(ComputationOnly().visit(new)) == ast.dump(ComputationOnly().visit(old)), name
@@ -639,6 +659,7 @@ def test_shared_modules_and_plot_implementations_remain_at_baseline():
         if name in {'one_way_ANOVA.py', 'two_way_anova.py'}:
             # G9 仅迁移报告；计算守卫继续保留，完整 TXT 由 G9 固定夹具验证。
             current = normalize_phase3_press(ast.parse((ROOT / 'code' / name).read_text(encoding='utf-8')))
+            normalize_v14_finite_tails(current, name)
             current.body = [node for node in current.body if not (
                 isinstance(node, ast.ImportFrom) and node.module == 'stat_table')]
             original = ast.parse(old)

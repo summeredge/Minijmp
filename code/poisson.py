@@ -1,5 +1,24 @@
+import math
+
 from scipy.stats import poisson as ps
 from chart_style import style_axes
+
+
+def _right_cutoff(rv, probability):
+    """Smallest x with P(X >= x) <= probability, away from rounded 1 - p."""
+    mean = rv.mean()
+    if not 0 < probability < 1 or not math.isfinite(mean):
+        return rv.ppf(1 - probability) + 1
+    lo, hi = 0, max(1, math.ceil(mean) + 1)
+    while rv.sf(hi - 1) > probability:
+        hi *= 2
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if rv.sf(mid - 1) > probability:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
 
 
 def poisson(mu, x=None, pvalue=None, print_out=False, print_port=print, ax=None, grid=True, color='black'):
@@ -22,10 +41,10 @@ def poisson(mu, x=None, pvalue=None, print_out=False, print_port=print, ax=None,
         x = int(x)
         res["px"] = rv.pmf(x)
         res["left_acc_p"] = rv.cdf(x)
-        res["right_acc_p"] = 1 - rv.cdf(x - 1)
+        res["right_acc_p"] = rv.sf(x - 1)
         if res["left_acc_p"] < res["right_acc_p"]:
-            right_x = rv.ppf(1 - res["left_acc_p"]) + 1
-            right_acc_p = 1 - rv.cdf(right_x - 1)
+            right_x = _right_cutoff(rv, res["left_acc_p"])
+            right_acc_p = rv.sf(right_x - 1)
             left_acc_p, left_x = res["left_acc_p"], x
         else:
             #  left_acc_p, left_x = acc_p(0, x + 1, 1, res["right_acc_p"])
@@ -56,14 +75,14 @@ def poisson(mu, x=None, pvalue=None, print_out=False, print_port=print, ax=None,
         if rv.cdf(res["x_left"]) > pvalue:
             res["x_left"] -= 1
         res["left_acc_p"] = rv.cdf(res["x_left"])
-        res["x_right"] = rv.ppf(1 - pvalue) + 1
-        res["right_acc_p"] = 1 - rv.cdf(res["x_right"] - 1)
+        res["x_right"] = _right_cutoff(rv, pvalue)
+        res["right_acc_p"] = rv.sf(res["x_right"] - 1)
         left_x = rv.ppf(pvalue / 2)
         if rv.cdf(left_x) > pvalue / 2:
             left_x -= 1
         left_acc_p = rv.cdf(left_x)
-        right_x = rv.ppf(1 - pvalue / 2) + 1
-        right_acc_p = 1 - rv.cdf(right_x - 1)
+        right_x = _right_cutoff(rv, pvalue / 2)
+        right_acc_p = rv.sf(right_x - 1)
         res["equal_tail"] = {
             "x_left": left_x, "x_right": right_x,
             "acc_p_left": left_acc_p, "acc_p_right": right_acc_p

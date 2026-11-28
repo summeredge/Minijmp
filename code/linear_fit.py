@@ -62,7 +62,7 @@ def linear_fit(x, y, print_out=True, print_port=print):
     # F value
     if MSE != 0:
         F_reg = MSR / MSE
-        p_reg = 1 - f_dist.cdf(F_reg, dfn=1, dfd=n - 2)
+        p_reg = f_dist.sf(F_reg, dfn=1, dfd=n - 2)
     else:
         F_reg = -1
         p_reg = 0
@@ -115,7 +115,7 @@ def linear_fit(x, y, print_out=True, print_port=print):
     # Reject the null hypothesis. There is evidence of lack of fit,
     # suggesting the linear model may not be adequate. A more complex
     # model (e.g., polynomial) might be more appropriate.
-        p_lack = 1 - f_dist.cdf(F_lack, dfn=DFLF, dfd=DFPE)
+        p_lack = f_dist.sf(F_lack, dfn=DFLF, dfd=DFPE)
     else:
         MSPE = F_lack = p_lack = -1
 
@@ -142,14 +142,14 @@ def linear_fit(x, y, print_out=True, print_port=print):
 # 双侧检验：各总体回归系数为零。
     if SEb1 != 0:
         slope_t = abs(b1 / SEb1)
-        p_slope = (1 - t_dist.cdf(slope_t, n - 2)) * 2
+        p_slope = 2 * t_dist.sf(slope_t, n - 2)
     else:
         slope_t = -1
         p_slope = 0
 
     if SEb0 != 0:
         int_t = abs(b0 / SEb0)  # two tails test needs abs
-        p_int = (1 - t_dist.cdf(int_t, n - 2)) * 2
+        p_int = 2 * t_dist.sf(int_t, n - 2)
     else:
         int_t = -1
         p_int = 1 if b0 == 0 else 0

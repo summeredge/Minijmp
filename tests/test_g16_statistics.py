@@ -491,9 +491,15 @@ def test_f08_retained_interaction_and_exact_threshold(old, mode):
     y = np.random.default_rng(81).normal(size=12).tolist()
     p_ab = GRR.two_way_anova(y, factor_listA=part, factor_listB=op)['p AB']
     assert 0 < p_ab < 1
-    for alpha in (np.nextafter(p_ab, 0), p_ab, np.nextafter(p_ab, 1)):
-        same_call(GRR.grr_master, old.GRR.grr_master, y=y, part=part, op=op,
-                  mode=mode, alpha=alpha, print_out=True)
+    for alpha, keep in [(np.nextafter(p_ab, 0), False), (p_ab, True),
+                        (np.nextafter(p_ab, 1), True)]:
+        lines = []
+        result = GRR.grr_master(y=y, part=part, op=op, mode=mode, alpha=alpha,
+                                print_out=True, print_port=lines.append)
+        expected = GRR.grr_master(y=y, part=part, op=op, mode=mode,
+                                  inter='On' if keep else 'Off')
+        assert result == expected
+        assert ('；交互项达到保留条件。' if keep else '；交互项未达到保留条件。') in lines[1]
 
 
 def test_f01_mismatched_lengths(old):

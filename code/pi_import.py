@@ -283,15 +283,12 @@ class PIImportDialog(tk.Toplevel):
         self.import_button.configure(state='disabled')
         self.set_status('正在查询…（最多等待 300 秒）')
         mailbox = queue.Queue()
-        config_path = Path(self.config.get()).expanduser().resolve()
 
         def worker():
             try:
                 mailbox.put((True, operation()))
-            except FileNotFoundError:
-                message = (f'找不到 PI 配置文件：{config_path}' if not config_path.is_file()
-                           else 'PIReader 程序组件缺失，请重新安装 MiniJMP。')
-                mailbox.put((False, message))
+            except pi_reader.PIReaderError as error:
+                mailbox.put((False, str(error)))
             except Exception:
                 mailbox.put((False, 'PI 连接、认证或查询失败，请检查配置和查询条件后重试。'))
 

@@ -105,9 +105,9 @@ def nonconformance(data, t, lsl, usl, u, sw, so, print_out=True,
     N = len(data)
     below = len([i for i in data if i < lsl])
     above = len([i for i in data if i > usl])
-    wu = 1 - norm.cdf((usl - u) / sw)
+    wu = norm.sf((usl - u) / sw)
     wl = norm.cdf((lsl - u) / sw)
-    ou = 1 - norm.cdf((usl - u) / so)
+    ou = norm.sf((usl - u) / so)
     ol = norm.cdf((lsl - u) / so)
     if print_out:
         print = print_port
