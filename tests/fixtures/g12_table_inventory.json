@@ -33,6 +33,8 @@
     "chi_sq.py",
     "cont_plot.py",
     "control_chart.py",
+    "correspondence_analysis.py",
+    "correspondence_dialog.py",
     "cpk.py",
     "cpk_plot.py",
     "ctrl_chart_const.py",
@@ -212,6 +214,8 @@
     "chi_sq.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "cont_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "control_chart.py": "存在已逐函数分类的表格生产位置；见 producers。",
+    "correspondence_analysis.py": "对应分析纯计算。",
+    "correspondence_dialog.py": "对应分析对话框和结构化报告。",
     "cpk.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "cpk_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "ctrl_chart_const.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
@@ -356,6 +360,37 @@
     "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
   },
   "producers": {
+    "correspondence_dialog.py::CorrespondenceDialog.report": {
+      "sites": [
+        "emit:structured:print#1",
+        "construct:StatTable#1",
+        "emit:structured:print#2",
+        "construct:StatTable#2",
+        "emit:structured:print#3",
+        "construct:StatTable#3",
+        "emit:structured:print#4",
+        "construct:StatTable#4"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 → 简单对应分析、多重对应分析"
+      ],
+      "titles": [
+        "分析摘要",
+        "有效频数列联表",
+        "维度惯量",
+        "行坐标及表示质量",
+        "列坐标及表示质量",
+        "个体坐标及表示质量",
+        "类别坐标及表示质量"
+      ],
+      "status": "StatTable",
+      "exception_reason": "",
+      "logical_tables": 7,
+      "tests": [
+        "tests/test_correspondence_analysis.py::test_correspondence_dialog"
+      ]
+    },
     "discriminant_dialog.py::DiscriminantPredictionDialog.report": {
       "sites": [
         "emit:structured:print#1",
@@ -2462,6 +2497,9 @@
     }
   },
   "output_entry_review": {
+    "correspondence_dialog.py::CorrespondenceDialog.report": {
+      "self.app.print": 4
+    },
     "discriminant_dialog.py::DiscriminantPredictionDialog.report": {
       "target.print": 1
     },
@@ -3762,17 +3800,17 @@
     }
   ],
   "summary": {
-    "python_files": 169,
-    "files_with_production_sites": 42,
-    "producer_scopes": 77,
-    "constructor_calls": 162,
+    "python_files": 171,
+    "files_with_production_sites": 43,
+    "producer_scopes": 78,
+    "constructor_calls": 166,
     "constructors": {
       "gen_table": 55,
-      "StatTable": 103,
+      "StatTable": 107,
       "PrettyTable": 4
     },
-    "statistical_source_positions": 98,
-    "logical_statistical_tables": 262,
+    "statistical_source_positions": 102,
+    "logical_statistical_tables": 269,
     "table_text_conversions": {
       "to_string": 2,
       "pred_table": 1,

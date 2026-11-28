@@ -248,6 +248,8 @@ class Minijmp(Worksheets, Minijmp_pre):
             '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
             '23K-means 聚类': {'cmd': self.kmeans_cluster},
             '23判别分析': {'cmd': self.discriminant_analysis},
+            '23简单对应分析': {'cmd': lambda: self.correspondence_analysis('ca')},
+            '23多重对应分析': {'cmd': lambda: self.correspondence_analysis('mca')},
             '23因子分析': {'cmd': self.factor_analysis},
             '23主成分分析': {'cmd': self.pca_analysis},
             '23观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
@@ -718,6 +720,10 @@ class Minijmp(Worksheets, Minijmp_pre):
     def discriminant_analysis(self):
         from discriminant_dialog import DiscriminantDialog
         DiscriminantDialog(parent=self.table, df=self.table.model.df, app=self)
+
+    def correspondence_analysis(self, mode):
+        from correspondence_dialog import CorrespondenceDialog
+        CorrespondenceDialog(parent=self.table, df=self.table.model.df, app=self, mode=mode)
 
     def factor_analysis(self):
         from factor_dialog import FactorDialog
