@@ -104,10 +104,13 @@ def test_multivariate_dialog_rejects_changed_source_before_computation(
         app.addSheet(name='另一张表')
         assert app.getCurrentTable() is not source
         dialog.app.require_current_data(dialog.df)
-        original = source.model.df
-        source.model.df = original.iloc[:1]
+        source.queryBar()
+        query = source.qframe
+        query.queryvar.set('x < 2')
+        query.query()
+        assert source.filtered and source.model.df['x'].tolist() == [1.0]
         dialog.run_button.invoke()
-        source.model.df = original
+        query.close()
         source.model.df.iloc[0, 0] = 99
         dialog.run_button.invoke()
         assert len(errors) == 2 and all('来源工作表的数据或筛选视图已变化' in msg for msg in errors)

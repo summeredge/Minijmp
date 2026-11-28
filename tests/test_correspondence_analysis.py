@@ -181,13 +181,10 @@ def test_mca_large_report_save_restore_and_full_csv(tk_root, monkeypatch, tmp_pa
         with filename.open(encoding='utf-8-sig', newline='') as stream:
             reader = csv.reader(stream)
             next(reader)
-            count = sum(1 for row in reader if int(row[5]) < 158)
-            assert count == (1500 + 160) * 157
-        with filename.open(encoding='utf-8-sig', newline='') as stream:
-            reader = csv.reader(stream)
-            next(reader)
             for _ in range(158):
                 row = next(reader)
+            assert row[:6] == ['个体', '1', '', '', row[4], '158']
+            assert sum(1 for _ in reader) + 158 == (1500 + 160) * 158
             np.testing.assert_array_equal(list(map(float, row[6:])),
                                           [result.row_principal[0, -1], result.row_standard[0, -1],
                                            result.row_contribution[0, -1], result.row_cos2[0, -1]])

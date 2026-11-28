@@ -16,6 +16,7 @@ from pandas.testing import assert_frame_equal
 from pandastable_local import dialogs
 from pandastable_local.data import TableModel
 from pandastable_local.data_orig import TableModel as OriginalTableModel
+from test_csv_import import csv_app
 
 
 MODELS = [OriginalTableModel, TableModel]
@@ -397,7 +398,7 @@ def test_project_real_save_and_load_chinese_mixed_roundtrip(tmp_path, mixed_fram
     assert restored["中文工作表"]["meta"] == metadata
 
 
-def test_excel_export_keeps_long_integer_cells_and_index(tmp_path):
+def test_excel_export_keeps_long_integer_cells_and_index(csv_app, monkeypatch, tmp_path):
     from openpyxl import load_workbook
 
     frame = pd.DataFrame({
@@ -407,7 +408,11 @@ def test_excel_export_keeps_long_integer_cells_and_index(tmp_path):
     }, index=pd.Index([1234567890123456, 7, 8], name='ID'))
     baseline = frame.copy(deep=True)
     filename = tmp_path / 'ids.xlsx'
-    TableModel(frame).save(filename)
+    app, error = csv_app
+    app.getCurrentTable().model.df = frame
+    monkeypatch.setattr('worksheets.filedialog.asksaveasfilename', lambda **kw: str(filename))
+    app.export_sheet()
+    error.assert_not_called()
     with filename.open('rb') as stream:
         book = load_workbook(stream)
         assert list(book.active.values) == [
@@ -420,3 +425,24 @@ def test_excel_export_keeps_long_integer_cells_and_index(tmp_path):
         assert book.active['B4'].data_type == 'n'
         book.close()
     assert_frame_equal(frame, baseline)
+
+
+def test_excel_export_mixed_long_multiindex_levels(tmp_path):
+    from openpyxl import load_workbook
+
+    identifier = 1234567890123456
+    index = pd.MultiIndex.from_tuples([(identifier, 1), (str(identifier), 2)],
+                                      names=[identifier, '位置'])
+    frame = pd.DataFrame({'数值': [1, 2]}, index=index)
+    path = tmp_path / 'labels.xlsx'
+    TableModel(frame).save(path)
+    book = load_workbook(path)
+    try:
+        assert list(book.active.values) == [
+            (str(identifier), '位置', '数值'),
+            (str(identifier), 1, 1),
+            (str(identifier), 2, 2),
+        ]
+    finally:
+        book.close()
+    assert frame.index[0][0] == identifier

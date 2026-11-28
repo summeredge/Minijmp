@@ -103,14 +103,23 @@ def _long_excel_int(value):
             and abs(int(value)) >= 10**15)
 
 
+def _excel_int_cell(value):
+    return str(value) if _long_excel_int(value) else value
+
+
 def _excel_axis(axis):
     if isinstance(axis, pd.MultiIndex):
         levels = [_excel_axis(level) for level in axis.levels]
-        return axis.set_levels(levels) if any(a is not b for a, b in zip(levels, axis.levels)) else axis
+        if any(new is not old for new, old in zip(levels, axis.levels)):
+            # Distinct source levels can intentionally match as Excel text.
+            axis = axis.set_levels(levels, verify_integrity=False)
+        if any(_long_excel_int(name) for name in axis.names):
+            axis = axis.set_names(list(map(_excel_int_cell, axis.names)))
+        return axis
+    name = _excel_int_cell(axis.name)
     if any(_long_excel_int(value) for value in axis):
-        return pd.Index([str(value) if _long_excel_int(value) else value for value in axis],
-                        dtype=object, name=axis.name, tupleize_cols=False)
-    return axis
+        return pd.Index(list(map(_excel_int_cell, axis)), dtype=object, name=name, tupleize_cols=False)
+    return axis.rename(name) if name is not axis.name else axis
 
 
 def save_frame(frame, filename, *, index=False, encoding="utf-8-sig"):
@@ -124,12 +133,14 @@ def save_frame(frame, filename, *, index=False, encoding="utf-8-sig"):
             continue
         column = frame.iloc[:, position]
         if any(_long_excel_int(value) for value in column):
-            frame.isetitem(position, [str(value) if _long_excel_int(value) else value
-                                     for value in column])
+            frame.isetitem(position, list(map(_excel_int_cell, column)))
     frame.columns = _excel_axis(frame.columns)
     if index:
         frame.index = _excel_axis(frame.index)
-    frame.to_excel(filename, index=index)
+    axes = (frame.columns, frame.index) if index else (frame.columns,)
+    merge_cells = not any(not level.is_unique for axis in axes
+                          if isinstance(axis, pd.MultiIndex) for level in axis.levels)
+    frame.to_excel(filename, index=index, merge_cells=merge_cells)
     if not _written_as_formula(frame, index):
         return
     # Reopen and rewrite only the formula cells openpyxl produced; nothing else moves.

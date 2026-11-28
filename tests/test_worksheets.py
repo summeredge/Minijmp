@@ -903,3 +903,6 @@ def test_failed_project_save_preserves_existing_file(tmp_path, monkeypatch, limi
         worksheets.write_project_file(filename, {f'表{i}': record for i in range(count)})
     assert hashlib.sha256(filename.read_bytes()).digest() == digest
     assert_frame_equal(worksheets.read_project_file(filename)['原表']['table'], frame)
+    small = tmp_path / '边界内.dexpl'
+    worksheets.write_project_file(small, {'原表': record})
+    assert_frame_equal(worksheets.read_project_file(small)['原表']['table'], frame)
