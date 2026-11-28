@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多变量分析 - MiniJMP</title>
+  <link rel="stylesheet" href="../assets/content.css">
+</head>
+<body><main>
+<h1>多变量分析</h1>
+<section class="topic" id="stats.cluster_observations">
+  <h2>观测聚类</h2>
+  <p>从“统计 → 观测聚类”选择两列或更多实数变量。例如用压力和流量将生产批次归入相似工况。所选变量含缺失或无穷值的行排除，报告列出有效观测数。</p>
+  <p>欧氏距离强调较大的单项差异，曼哈顿距离累加绝对差。单连接、完全连接和平均连接分别使用最小、最大及平均跨簇距离。Ward 法按最小簇内平方和增量合并，仅支持欧氏距离。Z-score 以样本标准差统一各变量尺度，需要非常数列。</p>
+  <p>可按聚类数切割，也可指定包含等于该高度合并的距离上限。等高合并可能使高度切割跨过某些聚类数。树状图纵轴为合并距离，大树折叠部分叶节点。报告中的均值采用原始量纲，编号只标识成员归属。可将编号写回原工作表，排除的行留空。</p>
+</section>
+<section class="topic" id="stats.cluster_variables">
+  <h2>变量聚类</h2>
+  <p>从“统计 → 变量聚类”选择多个非常数实数变量。例如将多个温度和压力测点按变化模式分组。计算使用所选变量均为有限数值的完整观测。</p>
+  <p>Pearson 距离 1−r 区分同向和反向变化，1−|r| 将高度同向和高度反向变化均视为相似。支持单连接、完全连接和平均连接，也支持按簇数或距离高度切割。</p>
+  <p>报告给出变量分组、Pearson 矩阵和合并过程。树状图较早合并的变量距离较小。使用绝对相关距离时，结合相关矩阵查看方向。</p>
+</section>
+</main></body></html>

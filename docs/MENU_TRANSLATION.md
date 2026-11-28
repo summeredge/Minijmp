@@ -186,6 +186,8 @@
 | Ordinal Logistic Regression | 有序 Logistic 回归 |
 | Partial Least Squares Regression (PLS) | 偏最小二乘回归（PLS） |
 | Principal Component Analysis (PCA) | 主成分分析 |
+| Cluster Observations | 观测聚类 |
+| Cluster Variables | 变量聚类 |
 | Time Series Analysis | 时间序列分析 |
 | One Sample Mean t-test | 单样本均值 t 检验 |
 | One Sample Mean Z-test | 单样本均值 Z 检验 |

@@ -247,6 +247,8 @@ class Minijmp(Worksheets, Minijmp_pre):
             '21有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
             '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
             '23主成分分析': {'cmd': self.pca_analysis},
+            '23观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
+            '23变量聚类': {'cmd': lambda: self.hierarchical_cluster('variables')},
             '23时间序列分析': {'cmd': self.time_series_analysis},
             '25单样本均值 t 检验': {'cmd': self.mean_1sample},
             '26单样本均值 Z 检验': {'cmd': self.mean_1sampleZ},
@@ -705,6 +707,10 @@ class Minijmp(Worksheets, Minijmp_pre):
     def pca_analysis(self):
         from pca_dialog import PCADialog
         PCADialog(parent=self.table, df=self.table.model.df, app=self)
+
+    def hierarchical_cluster(self, mode):
+        from hierarchical_dialog import HierarchicalDialog
+        HierarchicalDialog(parent=self.table, df=self.table.model.df, app=self, mode=mode)
 
     def time_series_analysis(self):
         from advanced_time_series_dialog import TimeSeriesAnalysisDialog

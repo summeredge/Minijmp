@@ -108,6 +108,7 @@
     "generalized_regression.py",
     "grr_plot.py",
     "help_link.py",
+    "hierarchical_dialog.py",
     "icon_resource.py",
     "improvement_chart.py",
     "improvement_dialog.py",
@@ -115,6 +116,7 @@
     "linear_plot.py",
     "modified_app.py",
     "modified_table.py",
+    "multivariate_cluster.py",
     "nonpara_cor.py",
     "nonparametric_tests.py",
     "one_way_ANOVA.py",
@@ -274,6 +276,7 @@
     "generalized_regression.py": "Poisson、名义多分类和有序回归纯计算；复用固定设计编码并返回原精度 DataFrame，报告统一由 RegressionDialog 构造，无独立格式化表格生产位置。",
     "grr_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "help_link.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
+    "hierarchical_dialog.py": "层次聚类对话框和结构化报告。",
     "icon_resource.py": "既有内嵌 Tk PhotoImage 图标资源，无统计计算、报告表格构造或输出位置；补齐历史文件清单遗漏。",
     "improvement_chart.py": "改善前后控制图的阶段划分、指标、适用性检验、统一报告与阶段图；报告表见 producers。",
     "improvement_dialog.py": "改善前后窗口复用 StatTable、TableBlock、PlotViewer 与 SheetApp；结果表展示见 producers。",
@@ -281,6 +284,7 @@
     "linear_plot.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "modified_app.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "modified_table.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
+    "multivariate_cluster.py": "层次聚类纯计算。",
     "nonpara_cor.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "one_way_ANOVA.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "ortho_fit.py": "存在已逐函数分类的表格生产位置；见 producers。",
@@ -342,6 +346,40 @@
     "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
   },
   "producers": {
+    "hierarchical_dialog.py::HierarchicalDialog.publish": {
+      "sites": [
+        "emit:structured:print#1",
+        "construct:StatTable#1",
+        "emit:structured:print#2",
+        "construct:StatTable#2",
+        "emit:structured:print#3",
+        "construct:StatTable#3",
+        "emit:structured:print#4",
+        "construct:StatTable#4",
+        "emit:structured:print#5",
+        "construct:StatTable#5",
+        "emit:structured:print#6",
+        "construct:StatTable#6"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 → 观测聚类、变量聚类"
+      ],
+      "titles": [
+        "聚类摘要",
+        "聚类成员数",
+        "聚类归属",
+        "聚类均值",
+        "Pearson 相关矩阵",
+        "合并过程"
+      ],
+      "status": "StatTable",
+      "exception_reason": "",
+      "logical_tables": 6,
+      "tests": [
+        "tests/test_hierarchical_cluster.py::test_hierarchical_dialog"
+      ]
+    },
     "project_results.py::restore_block": {
       "sites": [
         "construct:StatTable#1"
@@ -2297,6 +2335,9 @@
     }
   },
   "output_entry_review": {
+    "hierarchical_dialog.py::HierarchicalDialog.publish": {
+      "self.app.print": 6
+    },
     "GRR.py::GRR_xbar": {
       "ports": [
         "print"
@@ -3582,17 +3623,17 @@
     }
   ],
   "summary": {
-    "python_files": 162,
-    "files_with_production_sites": 38,
-    "producer_scopes": 72,
-    "constructor_calls": 142,
+    "python_files": 164,
+    "files_with_production_sites": 39,
+    "producer_scopes": 73,
+    "constructor_calls": 148,
     "constructors": {
       "gen_table": 55,
-      "StatTable": 83,
+      "StatTable": 89,
       "PrettyTable": 4
     },
-    "statistical_source_positions": 78,
-    "logical_statistical_tables": 231,
+    "statistical_source_positions": 84,
+    "logical_statistical_tables": 237,
     "table_text_conversions": {
       "to_string": 2,
       "pred_table": 1,
