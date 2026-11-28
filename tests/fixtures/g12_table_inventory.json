@@ -103,6 +103,8 @@
     "doe_taguchi_sn.py",
     "doe_variability.py",
     "doe_variability_dialog.py",
+    "factor_analysis.py",
+    "factor_dialog.py",
     "fit_dialog.py",
     "freeze.py",
     "generalized_regression.py",
@@ -272,6 +274,8 @@
     "doe_stepwise.py": "DSD 逐步选模核心，不构造统计报告表或执行表格输出。",
     "doe_variability.py": "变异性预处理与 ln(SD) 模型纯计算，不构造统计报告表。",
     "doe_variability_dialog.py": "变异性窗口的结果表由 producers 分类。",
+    "factor_analysis.py": "公共因子分析纯计算。",
+    "factor_dialog.py": "因子分析对话框和结构化报告。",
     "fit_dialog.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "freeze.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "generalized_regression.py": "Poisson、名义多分类和有序回归纯计算；复用固定设计编码并返回原精度 DataFrame，报告统一由 RegressionDialog 构造，无独立格式化表格生产位置。",
@@ -348,6 +352,33 @@
     "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
   },
   "producers": {
+    "factor_dialog.py::FactorDialog.report": {
+      "sites": [
+        "emit:structured:print#1",
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 → 因子分析"
+      ],
+      "titles": [
+        "因子分析",
+        "相关矩阵",
+        "相关矩阵特征值",
+        "初始因子载荷",
+        "最终因子载荷",
+        "共同度与特殊方差",
+        "因子解释方差",
+        "得分系数",
+        "因子得分"
+      ],
+      "status": "StatTable",
+      "exception_reason": "",
+      "logical_tables": 9,
+      "tests": [
+        "tests/test_factor_analysis.py::test_factor_dialog"
+      ]
+    },
     "kmeans_dialog.py::KMeansDialog.report": {
       "sites": [
         "emit:structured:print#1",
@@ -2368,6 +2399,9 @@
     }
   },
   "output_entry_review": {
+    "factor_dialog.py::FactorDialog.report": {
+      "self.app.print": 1
+    },
     "kmeans_dialog.py::KMeansDialog.report": {
       "self.app.print": 5
     },
@@ -3659,17 +3693,17 @@
     }
   ],
   "summary": {
-    "python_files": 165,
-    "files_with_production_sites": 40,
-    "producer_scopes": 74,
-    "constructor_calls": 153,
+    "python_files": 167,
+    "files_with_production_sites": 41,
+    "producer_scopes": 75,
+    "constructor_calls": 154,
     "constructors": {
       "gen_table": 55,
-      "StatTable": 94,
+      "StatTable": 95,
       "PrettyTable": 4
     },
-    "statistical_source_positions": 89,
-    "logical_statistical_tables": 242,
+    "statistical_source_positions": 90,
+    "logical_statistical_tables": 251,
     "table_text_conversions": {
       "to_string": 2,
       "pred_table": 1,
