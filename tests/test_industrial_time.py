@@ -176,10 +176,11 @@ def test_calendar_grid_capacity_before_aggregation(monkeypatch):
 
 
 def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
+    from stat_table import StatTable
+
     app, error = csv_app
     source = industrial_frame()
-    # CSV 导入中的质量变量保留为文本，支持工程无损往返。
-    source['A'] = source['A'].astype('str')
+    monkeypatch.setattr('worksheets.messagebox.askyesnocancel', lambda *a, **k: False)
     table = app.addSheet('工业数据', source.copy(deep=True))
     menu = app.data_menu['var']
     entries = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
@@ -222,11 +223,19 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     result = app.table.model.df.copy()
     assert result.columns.tolist() == ['采集时间', 'A_raw_2', 'A_filtered', 'A_raw_raw', 'A_raw_filtered']
     assert result['A_filtered'].isna().tolist() == [False, True, False, True, False, False]
+    stats = describe(result['A_filtered'])
+    app.print('\n---- 滤波后描述性统计 ----')
+    app.print(StatTable(title='统计表', headers=['N'], values=[(stats['N'],)]))
     project = tmp_path / '工业项目.dexpl'
     assert app._save_project(project), error.call_args
+    assert app.new_file()
     assert app.load_file(project)
     assert_frame_equal(app.table.model.df, result)
-    assert_frame_equal(app.sheets['工业数据'].model.df, source)
+    original = app.sheets['工业数据'].model.df
+    assert_frame_equal(original, source)
+    assert [type(value) for value in original['A']] == [type(value) for value in source['A']]
+    assert app.project_results[-1]['title'] == '滤波后描述性统计'
+    assert app.project_results[-1]['source'] == app.getCurrentSheet()
     assert describe(app.table.model.df['A_filtered'])['N'] == 4
     for extension, reader in [('csv', pd.read_csv), ('xlsx', pd.read_excel)]:
         target = tmp_path / f'趋势.{extension}'

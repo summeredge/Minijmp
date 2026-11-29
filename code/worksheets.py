@@ -131,9 +131,54 @@ def _restore_columns(info):
 _OBJECT_NULLS = {'none': None, 'nan': float('nan'), 'na': pd.NA, 'nat': pd.NaT,
                  'float16': np.float16('nan'), 'float32': np.float32('nan'),
                  'float64': np.float64('nan')}
+_MIXED_SCALARS = {bool, int, float, str, *_NUMPY_SCALARS.values()}
 
 
-def _read_frame(content, columns, attrs, pandas_metadata, object_nulls):
+def _encode_mixed_cell(value):
+    # Keep JSON scalars as scalars. A float tag handles infinities, while
+    # missing values remain Parquet nulls with their original type in object_nulls.
+    native = value.item() if isinstance(value, np.generic) else value
+    if type(native) is float and math.isinf(native):
+        name = type(value).__name__
+        payload = {'$inf': [name, 1 if native > 0 else -1]}
+    else:
+        payload = _encode_json(value)
+    return json.dumps(payload, allow_nan=False, separators=(',', ':'))
+
+
+def _decode_mixed_cell(value):
+    if pd.isna(value):
+        return None
+    error = ValueError('无效的混合类型单元格')
+    try:
+        payload = json.loads(value)
+    except (ValueError, TypeError) as exc:
+        raise error from exc
+    if type(payload) in (bool, int, str) or (type(payload) is float and math.isfinite(payload)):
+        return payload
+    if type(payload) is dict and set(payload) in ({'$numpy'}, {'$inf'}):
+        tag, parts = next(iter(payload.items()))
+        if not isinstance(parts, list) or len(parts) != 2 or not isinstance(parts[0], str):
+            raise error
+        name, item = parts
+        scalar = _NUMPY_SCALARS.get(name)
+        if tag == '$inf':
+            if (name not in ('float', 'float16', 'float32', 'float64')
+                    or type(item) is not int or item not in (-1, 1)):
+                raise error
+            number = math.copysign(math.inf, item)
+            return number if name == 'float' else scalar(number)
+        if scalar is not None and type(item) in (bool, int, float, str):
+            try:
+                decoded = scalar(item)
+                if _encode_json(decoded) == payload and type(decoded.item()) is type(item):
+                    return decoded
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise error from exc
+    raise error
+
+
+def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, version=1):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -161,6 +206,12 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls):
     categories = pandas_metadata.get('minijmp_categories', [])
     if not isinstance(categories, list):
         raise ValueError('无效的分类列信息')
+    mixed_columns = pandas_metadata.get('minijmp_mixed_columns', [])
+    if (not isinstance(mixed_columns, list)
+            or any(type(position) is not int for position in mixed_columns)
+            or len(set(mixed_columns)) != len(mixed_columns)
+            or ('minijmp_mixed_columns' in pandas_metadata and (version != 2 or not mixed_columns))):
+        raise ValueError('无效的混合类型列信息')
     column_metadata = pandas_metadata.get('columns')
     column_indexes = pandas_metadata.get('column_indexes')
     if (not isinstance(column_metadata, list) or not isinstance(column_indexes, list)
@@ -173,7 +224,7 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls):
         raise ValueError('工作表包含不支持的数据类型')
     # Attributes are restored from our explicitly typed JSON, never Parquet metadata.
     pandas_metadata = {key: value for key, value in pandas_metadata.items()
-                       if key != 'minijmp_categories'}
+                       if key not in ('minijmp_categories', 'minijmp_mixed_columns')}
     pandas_metadata['attributes'] = {}
     source.seek(0)
     batches = []
@@ -189,6 +240,17 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls):
     table = table.replace_schema_metadata({b'pandas': json.dumps(pandas_metadata).encode('utf-8')})
     frame = table.to_pandas()
     object_fields = {c.get('field_name') for c in column_metadata if c['numpy_type'] == 'object'}
+    for position in mixed_columns:
+        if not 0 <= position < frame.shape[1]:
+            raise ValueError('无效的混合类型列位置')
+        name = frame.columns[position]
+        field = table.schema.field(name)
+        if not (pa.types.is_string(field.type) or pa.types.is_large_string(field.type)):
+            raise ValueError('混合类型列必须使用 Parquet 文本存储')
+        values = np.fromiter((_decode_mixed_cell(value) for value in frame.iloc[:, position]),
+                             dtype=object, count=len(frame))
+        frame.isetitem(position, pd.Series(values, index=frame.index, dtype=object))
+        object_fields.add(name)
     for index, name in enumerate(frame.columns):
         if name in object_fields:
             frame.isetitem(index, frame.iloc[:, index].astype(object))
@@ -232,9 +294,12 @@ def _write_frame(frame):
         raise ValueError('无效的工作表数据')
     columns, attrs = _column_info(frame.columns), _encode_json(frame.attrs)
     object_nulls = []
+    mixed = []
     for column, dtype in enumerate(frame.dtypes):
         if dtype != object:
             continue
+        scalar_types = set()
+        first_null = len(object_nulls)
         for row, value in enumerate(frame.iloc[:, column]):
             if value is None:
                 kind = 'none'
@@ -247,13 +312,20 @@ def _write_frame(frame):
                 if kind not in _OBJECT_NULLS:
                     raise ValueError(f'不支持的缺失值类型：{kind}')
             else:
+                scalar_types.add(type(value))
                 continue
             object_nulls.append([column, row, kind])
+        if len(scalar_types) > 1 and scalar_types <= _MIXED_SCALARS:
+            mixed.append((column, {row for _, row, _ in object_nulls[first_null:]}))
     normalized = frame.copy(deep=False)
     normalized.attrs = {}
     normalized.columns = [f'column_{index:06d}' for index in range(frame.shape[1])]
     try:
         categories = []
+        for position, null_rows in mixed:
+            values = (None if row in null_rows else _encode_mixed_cell(value)
+                      for row, value in enumerate(frame.iloc[:, position]))
+            normalized.isetitem(position, pd.array(list(values), dtype='str'))
         for index, dtype in enumerate(frame.dtypes):
             if isinstance(dtype, pd.CategoricalDtype):
                 labels = dtype.categories
@@ -265,11 +337,14 @@ def _write_frame(frame):
         pandas_metadata = json.loads(table.schema.metadata[b'pandas'])
         if categories:
             pandas_metadata['minijmp_categories'] = categories
+        if mixed:
+            pandas_metadata['minijmp_mixed_columns'] = [position for position, _ in mixed]
         output = io.BytesIO()
         # Statistics can copy cell text into the footer checked for extension markers.
         pq.write_table(table, output, store_schema=False, write_statistics=False)
         content = output.getvalue()
-        restored = _read_frame(content, columns, attrs, pandas_metadata, object_nulls)
+        restored = _read_frame(content, columns, attrs, pandas_metadata, object_nulls,
+                               version=2 if mixed else 1)
         pd.testing.assert_frame_equal(frame, restored, check_exact=True,
                                       check_index_type=True, check_column_type=True)
         for index, dtype in enumerate(frame.dtypes):
@@ -313,6 +388,8 @@ def write_project_file(filename, data):
                 cells = memory = 0
                 for index, (name, record) in enumerate(sheets.items(), 1):
                     content, columns, attrs, pandas_metadata, object_nulls, restored = _write_frame(record['table'])
+                    if 'minijmp_mixed_columns' in pandas_metadata:
+                        manifest['version'] = 2
                     cells, memory = import_limits.check_frame_budget(restored, cells, memory)
                     del restored
                     path = f'worksheets/sheet_{index:03d}.parquet'
@@ -356,7 +433,7 @@ def read_project_file(filename):
                 raise ValueError('工程元数据超过 16 MiB 上限。')
             manifest = json.loads(archive.read('manifest.json'))
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
-                    or type(manifest.get('version')) is not int or manifest['version'] != 1
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2)
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
             import_limits.check_sheet_count(len(manifest['sheets']))
@@ -378,7 +455,8 @@ def read_project_file(filename):
                     raise ValueError('无效的工作表信息')
                 data[name] = {'table': _read_frame(archive.read(path), entry.get('columns'),
                                                     entry.get('attrs'), entry.get('pandas'),
-                                                    entry.get('object_nulls')), 'meta': meta}
+                                                    entry.get('object_nulls'),
+                                                    version=manifest['version']), 'meta': meta}
                 cells, memory = import_limits.check_frame_budget(data[name]['table'], cells, memory)
             if 'results' in manifest:
                 data['meta']['results'] = read_results(archive, manifest['results'], paths,

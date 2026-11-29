@@ -465,6 +465,10 @@ def test_object_null_types_and_metadata_are_preserved(workbook, tmp_path):
     app.addSheet('数据', frame)
     path = tmp_path / 'nulls.dexpl'
     assert app._save_project(path), error.call_args
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    assert manifest['version'] == 1
+    assert all('minijmp_mixed_columns' not in sheet['pandas'] for sheet in manifest['sheets'])
     assert app.load_file(path)
     actual = app.sheets['数据'].model.df
     assert_frame_equal(actual, frame)
@@ -472,6 +476,39 @@ def test_object_null_types_and_metadata_are_preserved(workbook, tmp_path):
     assert actual.attrs == frame.attrs
     assert type(actual.attrs['类型']) is np.int64
     error.assert_not_called()
+
+
+def test_mixed_project_cells_are_lossless_and_require_v2(tmp_path):
+    values = [23.5, 100, '23.5', 'Bad', 'Scan Off', True, False, 2**80 + 3,
+              None, float('nan'), pd.NA, pd.NaT, np.float32('nan'),
+              np.uint64(2**64 - 1), np.str_('001'), np.float32(0.125),
+              float('inf'), np.float64('-inf'), -0.0]
+    frame = pd.DataFrame({'读数': pd.Series(values, dtype=object), '普通列': range(len(values))})
+    path = tmp_path / 'mixed.dexpl'
+    worksheets.write_project_file(path, {'原始': {'table': frame}})
+    restored = worksheets.read_project_file(path)['原始']['table']
+    assert_frame_equal(restored, frame, check_exact=True)
+    assert [type(cell) for cell in restored['读数']] == [type(cell) for cell in values]
+    assert np.signbit(restored['读数'].iloc[-1])
+    with zipfile.ZipFile(path) as archive:
+        entries = {name: archive.read(name) for name in archive.namelist()}
+    manifest = json.loads(entries['manifest.json'])
+    assert manifest['version'] == 2
+    assert manifest['sheets'][0]['pandas']['minijmp_mixed_columns'] == [0]
+
+    original = path.read_bytes()
+    invalid = pd.DataFrame({'读数': pd.Series([23.5, 'Bad', object()], dtype=object)})
+    with pytest.raises(ValueError, match='无法使用安全格式无损保存'):
+        worksheets.write_project_file(path, {'原始': {'table': invalid}})
+    assert path.read_bytes() == original
+
+    manifest['version'] = 1
+    entries['manifest.json'] = json.dumps(manifest).encode('utf-8')
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name, content in entries.items():
+            archive.writestr(name, content)
+    with pytest.raises(ValueError, match='无效的混合类型列信息'):
+        worksheets.read_project_file(path)
 
 
 def test_unsupported_value_refuses_save_without_overwriting(workbook, tmp_path):
