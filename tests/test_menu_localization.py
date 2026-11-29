@@ -117,8 +117,9 @@ EXPECTED_LAYOUT = {
                             'Taguchi 设计', '自定义设计', '设计管理', '设计分析'],
     '质量': ['测量系统分析', '过程能力分析', '控制图', '容差区间', '质量工具'],
     '质量 → 控制图': ['单值控制图', '子组控制图', '计数控制图', '高级控制图'],
-    '图形': ['通用绘图器', '分布图', '分类图', '关系图', '趋势图', '概率图',
+    '图形': ['通用绘图器', '多图布局', 'sep', '分布图', '分类图', '关系图', '趋势图', '概率图',
              '等值线与三维图', '图形管理'],
+    '图形 → 图形管理': ['保存图形', '清除图形', 'PDF 报告'],
     '帮助': ['帮助文档', '查看错误日志', '打印数据框', '关于'],
 }
 
@@ -421,7 +422,7 @@ def test_translation_inventory_matches_live_menus(app):
     ('plots.store_plot', '图形 → 图形管理', '保存图形'),
     ('plots.clear_plots', '图形 → 图形管理', '清除图形'),
     ('plots.pdf_report', '图形 → 图形管理', 'PDF 报告'),
-    ('plots.graph_layout', '图形 → 图形管理', '多图布局'),
+    ('plots.graph_layout', '图形', '多图布局'),
     ('plots.histogram_fit', '统计 → 基本统计', '分布拟合'),
 ])
 def test_help_operation_paths_match_live_menu_labels(app, topic, cascade, label):

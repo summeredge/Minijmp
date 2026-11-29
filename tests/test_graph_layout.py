@@ -131,7 +131,7 @@ def test_windows_layout_workflow(csv_app, tk_root, tmp_path, monkeypatch):
     saved_labels = set(app.plots)
     assert len(saved_labels) == 2
 
-    menu = pulldown(app, "图形 → 图形管理")
+    menu = pulldown(app, "图形")
     command = next(i for i in range(menu.index("end") + 1) if menu.entrycget(i, "label").strip() == "多图布局")
     menu.invoke(command)
     editor = app.graph_layout_editor
@@ -393,7 +393,7 @@ def test_windows_graph_layout_context_menu(csv_app, tk_root, tmp_path, monkeypat
     assert warning.call_args.args[0] == "网格空间不足"
     assert cells == full
 
-    menu = pulldown(app, "图形 → 图形管理")
+    menu = pulldown(app, "图形")
     command = next(i for i in range(menu.index("end") + 1)
                    if menu.entrycget(i, "label").strip() == "多图布局")
     menu.invoke(command)

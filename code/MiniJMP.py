@@ -371,7 +371,9 @@ class Minijmp(Worksheets, Minijmp_pre):
         plots_menu = add_group(self.menu, '图形')
         self.createPulldown(plots_menu, {
             '01通用绘图器': {'cmd': self.plot_selected, 'img': plot_icons['carbon-chart--custom']},
+            '02多图布局': {'cmd': self.open_graph_layout},
         }, var=plots_menu)
+        plots_menu.add_separator()
         add_group(plots_menu, '分布图', {
             '01直方图与分布拟合': {'cmd': self.singleHisto, 'img': plot_icons['carbon-chart--histogram']},
             '02分组直方图': {'cmd': self.multiHisto, 'img': plot_icons['carbon-chart--cluster-bar']},
@@ -414,7 +416,6 @@ class Minijmp(Worksheets, Minijmp_pre):
             '01保存图形': {'cmd': self.addPlot},
             '02清除图形': {'cmd': self.updatePlotsMenu},
             '03PDF 报告': {'cmd': self.pdfReport},
-            '04多图布局': {'cmd': self.open_graph_layout},
         })
         self.plots_menu = {'var': plots_menu}
         self.plot_menu_orig_len = plots_menu.index(END) + 1
