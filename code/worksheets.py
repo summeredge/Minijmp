@@ -620,6 +620,15 @@ class Worksheets:
         from worksheet_calculations import WorksheetCalculationDialog
         WorksheetCalculationDialog(self, mode)
 
+    def industrial_time(self, mode):
+        from industrial_time_dialog import IndustrialTimeDialog
+
+        table = self.getCurrentTable()
+        if not table.model.df.columns.is_unique:
+            messagebox.showerror(mode, '请先为重复列名重命名', parent=self.main)
+            return
+        return IndustrialTimeDialog(self, mode)
+
     def subset_sheet(self):
         dialog = SubsetWorksheetDialog(self.main, self.getCurrentTable().model.df,
                                        self.getCurrentSheet()[:67] + ' 子集', self._valid_name)

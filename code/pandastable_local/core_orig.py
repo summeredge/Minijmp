@@ -1496,7 +1496,7 @@ class Table(Canvas):
 
         df = self.model.df
         cols = [''] + list(df.columns)
-        fillopts = ['fill scalar', '', 'ffill', 'bfill', 'interpolate']
+        fillopts = ['', 'fill scalar', 'ffill', 'bfill', 'interpolate']
         d = MultipleValDialog(title='Clean Data',
                               initialvalues=(fillopts,
                                              '',

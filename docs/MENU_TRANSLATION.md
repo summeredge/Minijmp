@@ -125,6 +125,10 @@
 | Create Categorical | 创建分类变量 |
 | Apply Function | 应用函数 |
 | Resample/Transform | 重抽样/变换 |
+| Timestamp and Sampling Interval Check | 时间戳与采样周期检查 |
+| Time Alignment and Resampling | 时间对齐与重采样 |
+| Missing Values and Outlier Handling | 缺失值与异常值处理 |
+| Time Series Filtering | 时序滤波 |
 | Value Counts | 取值计数 |
 | String Operation | 字符串处理 |
 | Date/Time Conversion | 日期/时间转换 |
@@ -144,7 +148,6 @@
 | --- | --- |
 | Convert Column Names | 转换列名 |
 | Convert Numeric | 转换为数值 |
-| Clean Data | 清理数据 |
 | Find Duplicates | 查找重复项 |
 | Table to Text | 表格转换为文本 |
 | Table Info | 表格信息 |
@@ -155,7 +158,6 @@
 | Merge/Concat Tables | 合并/拼接表 |
 | Pivot Table | 透视表 |
 | Melt Table | 逆透视表 |
-| Time Series Resampling | 时间序列重抽样 |
 | Sample From Columns | 从列随机抽样 |
 | Random Data | 生成随机数据 |
 | Probability Distributions | 概率分布 |
