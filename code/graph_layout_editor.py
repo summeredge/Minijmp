@@ -89,66 +89,84 @@ class GraphLayoutEditor(tk.Toplevel):
         self.preview_job = None
         self.title("多图布局")
         self.transient(app.main)
-        self.geometry("1050x680")
-        self.minsize(870, 440)
+        self.geometry("1020x680")
         self.protocol("WM_DELETE_WINDOW", self.close)
 
-        bar = ttk.Frame(self, padding=6)
+        bar = ttk.Frame(self, padding=(12, 8))
         bar.pack(fill="x")
-        self.saved_choice = ttk.Combobox(bar, width=16, state="readonly")
-        self.saved_choice.pack(side="left", padx=(0, 3))
-        for label, action in (("打开", self.open_saved), ("新建", self.new), ("保存布局", self.save),
-                              ("重命名", self.rename), ("删除布局", self.delete_saved),
-                              ("页面设置", self.page_settings), ("复制整页", self.copy),
-                              ("导出…", self.export)):
-            ttk.Button(bar, text=label, command=action).pack(side="left", padx=2)
-
+        for label, action in (("新建", self.new), ("保存", self.save)):
+            ttk.Button(bar, text=label, command=action, width=6).pack(side="left", padx=(0, 4))
+        choices = [f"{rows}×{cols}" for rows, cols in GRID_SIZES]
+        self.grid_choice = ttk.Combobox(bar, width=9, state="readonly",
+                                         values=(*choices, "自定义", "推荐网格"))
+        self.grid_choice.pack(side="left", padx=(4, 4))
+        self.grid_choice.bind("<<ComboboxSelected>>", self.change_grid)
+        ttk.Button(bar, text="页面设置…", command=self.page_settings).pack(side="left")
+        for label, action in (("导出…", self.export), ("复制", self.copy)):
+            ttk.Button(bar, text=label, command=action).pack(side="right", padx=(4, 0))
+        ttk.Separator(self).pack(fill="x")
         body = ttk.Panedwindow(self, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=6, pady=(0, 6))
-        sources_pane = ttk.Frame(body)
+        body.pack(fill="both", expand=True, padx=12, pady=12)
+        sources_pane = ttk.Frame(body, padding=(0, 0, 8, 0))
         preview_pane = ttk.Frame(body)
         body.add(sources_pane, weight=0)
         body.add(preview_pane, weight=1)
 
+        ttk.Label(sources_pane, text="可用图形").pack(anchor="w", pady=(0, 6))
         source_panel = ttk.Frame(sources_pane)
         source_panel.pack(fill="both", expand=True)
         style = ttk.Style(self)
-        style.configure("GraphLayout.Treeview", rowheight=max(48, int(self.winfo_fpixels("12m"))))
-        self.source_list = ttk.Treeview(source_panel, columns=("source", "analysis"),
+        style.configure("GraphLayout.Treeview", rowheight=max(34, int(self.winfo_fpixels("8m"))))
+        self.source_list = ttk.Treeview(source_panel, columns=("analysis",),
                                         style="GraphLayout.Treeview", selectmode="extended", height=8)
-        for col, label, width in (("#0", "图形", 210), ("source", "工作表", 85), ("analysis", "分析类型", 100)):
+        for col, label, width in (("#0", "图形", 184), ("analysis", "分析类型", 84)):
             self.source_list.heading(col, text=label)
             self.source_list.column(col, width=width, minwidth=45)
         scrollbar = ttk.Scrollbar(source_panel, command=self.source_list.yview)
         self.source_list.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         self.source_list.pack(fill="both", expand=True)
+        groups = {}
         for index, (graph, _) in enumerate(sources):
+            source = graph["source"]
+            if source not in groups:
+                groups[source] = self.source_list.insert("", "end", text=source, open=True)
             thumb = png_image(graph["png"])
-            thumb.thumbnail((54, 38), Image.Resampling.LANCZOS)
+            thumb.thumbnail((42, 28), Image.Resampling.LANCZOS)
             image = ImageTk.PhotoImage(thumb, master=self)
             self.thumbnails.append(image)
-            self.source_list.insert("", "end", iid=str(index), text=graph["name"], image=image,
-                                    values=(graph["source"], graph["analysis"]))
-        self.source_list.bind("<Double-1>", lambda event: self.add_selected())
-        ttk.Button(sources_pane, text="添加所选图形", command=self.add_selected).pack(anchor="w", pady=4)
+            self.source_list.insert(groups[source], "end", iid=str(index), text=graph["name"], image=image,
+                                    values=(graph["analysis"],))
+        self.source_list.bind("<Double-1>", self.add_clicked_graph)
+        self.source_list.bind("<Return>", lambda event: self.add_selected())
+        ttk.Button(sources_pane, text="添加到布局 →", command=self.add_selected).pack(fill="x", pady=(8, 0))
 
-        controls = ttk.Frame(preview_pane)
-        controls.pack(fill="x", pady=(0, 4))
-        choices = [f"{rows}×{cols}" for rows, cols in GRID_SIZES]
-        self.grid_choice = ttk.Combobox(controls, width=9, state="readonly",
-                                         values=(*choices, "自定义", "推荐网格"))
-        self.grid_choice.pack(side="left", padx=(0, 4))
-        self.grid_choice.bind("<<ComboboxSelected>>", self.change_grid)
-        ttk.Button(controls, text="移除所选图形", command=self.remove_selected).pack(side="left")
-        self.canvas = tk.Canvas(preview_pane, background="#dfe3e8", highlightthickness=0, takefocus=True)
+        self.canvas = tk.Canvas(preview_pane, background="#ededed", highlightthickness=0, takefocus=True,
+                                width=440, height=320)
         self.canvas.pack(fill="both", expand=True)
+        footer = ttk.Frame(preview_pane)
+        footer.pack(fill="x", pady=(6, 0))
+        self.saved_choice = ttk.Combobox(footer, width=13, state="readonly")
+        self.saved_choice.pack(side="left")
+        manage = ttk.Menubutton(footer, text="管理布局")
+        manage.pack(side="left", padx=(4, 0))
+        menu = tk.Menu(manage, tearoff=False)
+        manage.configure(menu=menu)
+        for label, action in (("打开所选布局", self.open_saved), ("重命名当前布局", self.rename),
+                              ("删除所选布局", self.delete_saved)):
+            menu.add_command(label=label, command=action)
+        self.saved_choice.bind("<Return>", lambda event: self.open_saved())
+        ttk.Button(footer, text="移除图形", command=self.remove_selected).pack(side="right")
+        self.preview_status = ttk.Label(preview_pane, anchor="center")
+        self.preview_status.pack(fill="x", before=footer, pady=(4, 0))
         self.canvas.bind("<Configure>", lambda event: self.queue_preview())
         self.canvas.bind("<ButtonPress-1>", self.press_cell)
         self.canvas.bind("<ButtonRelease-1>", self.release_cell)
         self.canvas.bind("<Delete>", lambda event: self.remove_selected())
         self.canvas.bind("<Key>", self.navigate_cell)
         self.load(layout)
+        self.update_idletasks()
+        self.minsize(max(770, bar.winfo_reqwidth(), sources_pane.winfo_reqwidth() + footer.winfo_reqwidth() + 32), 440)
         self.wait_visibility()
         self.grab_set()
         self.source_list.focus_set()
@@ -164,7 +182,7 @@ class GraphLayoutEditor(tk.Toplevel):
         self.saved_choice["values"] = [layout["name"] for layout in self.app.graph_layouts]
         self.saved_choice.set(self.saved["name"] if self.saved is not None else "")
         self.grid_choice.set(f"{self.layout['rows']}×{self.layout['columns']}")
-        self.title(f"多图布局 · {self.layout['name'] or '未命名'}")
+        self.title(f"MiniJMP — 多图布局 · {self.layout['name'] or '未命名'}")
 
     def confirm_draft(self):
         if self.layout == (self.saved if self.saved is not None else new_layout()):
@@ -241,8 +259,9 @@ class GraphLayoutEditor(tk.Toplevel):
         choice = self.grid_choice.get()
         if choice == "推荐网格":
             count = max(len(self.layout["cells"]), 1)
-            if self.source_list.selection():
-                count = len(self.layout["cells"]) + len(self.source_list.selection())
+            selected = self.selected_sources()
+            if selected:
+                count = len(self.layout["cells"]) + len(selected)
             rows, cols = recommended_grid(count, self.layout["width"], self.layout["height"])
             for index in self.layout["cells"]:
                 row, col = divmod(index, self.layout["columns"])
@@ -272,8 +291,15 @@ class GraphLayoutEditor(tk.Toplevel):
             self.layout = settings.result
             self.queue_preview()
 
+    def selected_sources(self):
+        return sorted(int(item) for item in self.source_list.selection() if item.isdecimal())
+
+    def add_clicked_graph(self, event):
+        if self.source_list.identify_row(event.y).isdecimal():
+            self.add_selected()
+
     def add_selected(self):
-        source_indices = sorted(map(int, self.source_list.selection()))
+        source_indices = self.selected_sources()
         if not source_indices:
             return
         cells = self.layout["cells"]
@@ -312,7 +338,8 @@ class GraphLayoutEditor(tk.Toplevel):
 
     def refresh_preview(self):
         self.preview_job = None
-        width, height = self.canvas.winfo_width() - 20, self.canvas.winfo_height() - 20
+        inset = 20
+        width, height = self.canvas.winfo_width() - 2 * inset, self.canvas.winfo_height() - 2 * inset
         if min(width, height) < 1:
             return
         scale = min(width / self.layout["width"], height / self.layout["height"])
@@ -324,14 +351,22 @@ class GraphLayoutEditor(tk.Toplevel):
             self.canvas.create_text(10, 10, text=str(error), anchor="nw", width=width)
             return
         self.preview = ImageTk.PhotoImage(page, master=self)
-        offset_x, offset_y = (width + 20 - page.width) // 2, (height + 20 - page.height) // 2
+        offset_x, offset_y = (width - page.width) // 2 + inset, (height - page.height) // 2 + inset
         self.canvas.create_image(offset_x, offset_y, image=self.preview, anchor="nw")
+        self.canvas.create_rectangle(offset_x - 1, offset_y - 1, offset_x + page.width,
+                                     offset_y + page.height, outline="#c5c8ce", tags="page-border")
         self.preview_boxes = [(l + offset_x, t + offset_y, r + offset_x, b + offset_y) for l, t, r, b in boxes]
         for index, box in enumerate(self.preview_boxes):
             if index == self.selected_cell:
-                self.canvas.create_rectangle(*box, outline="#1765a5", width=2)
+                self.canvas.create_rectangle(*box, outline="#1765a5", width=2, tags="cell-border")
             elif index not in self.layout["cells"]:
-                self.canvas.create_rectangle(*box, outline="#828e9b", dash=(3, 3))
+                self.canvas.create_rectangle(*box, outline="#828e9b", dash=(3, 3), tags="cell-border")
+            else:
+                self.canvas.create_rectangle(*box, outline="#d4d7dd", tags="cell-border")
+        size = self.layout["width"], self.layout["height"]
+        page_name = next((name for name, dimensions in PAGE_SIZES.items() if dimensions == size),
+                         f"{size[0]:g} × {size[1]:g} mm")
+        self.preview_status.configure(text=f"{page_name} · {self.grid_choice.get()} · {len(self.layout['cells'])} 张图形")
 
     def cell_at(self, event):
         return next((index for index, (left, top, right, bottom) in enumerate(self.preview_boxes)

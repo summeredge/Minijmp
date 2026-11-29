@@ -136,7 +136,13 @@ def test_windows_layout_workflow(csv_app, tk_root, tmp_path, monkeypatch):
     menu.invoke(command)
     editor = app.graph_layout_editor
     editor.update()
-    ids = {editor.source_list.item(item, "values")[0]: item for item in editor.source_list.get_children()}
+    tree = editor.source_list
+    groups = {tree.item(group, "text"): group for group in tree.get_children()}
+    assert set(groups) == {"回归数据", "能力数据"}
+    tree.selection_set(groups["能力数据"])
+    editor.add_selected()
+    assert not editor.layout["cells"]
+    ids = {name: tree.get_children(group)[-1] for name, group in groups.items()}
     editor.source_list.selection_set([ids["回归数据"], ids["能力数据"]])
     editor.add_selected()
     editor.update()
@@ -190,7 +196,17 @@ def test_windows_layout_workflow(csv_app, tk_root, tmp_path, monkeypatch):
     monkeypatch.setattr(simpledialog, "askinteger", lambda *a, **k: 150)
     assert editor.save()
     editor.update()
+    editor.canvas.event_generate("<ButtonPress-1>", **point(0))
+    editor.canvas.event_generate("<ButtonRelease-1>", **point(0))
+    editor.update()
+    assert len(editor.canvas.find_withtag("cell-border")) == 4
+    assert editor.preview_status.cget("text") == "A4 横向 · 2×2 · 4 张图形"
     ImageGrab.grab(window=editor.winfo_id()).save(tmp_path / "editor.png")
+    min_width, min_height = editor.minsize()
+    editor.geometry(f"{min_width}x{min_height}")
+    editor.update()
+    assert editor.grid_choice.winfo_ismapped() and editor.saved_choice.winfo_ismapped()
+    assert editor.preview.width() > 0 and len(editor.canvas.find_withtag("cell-border")) == 4
     for suffix in ("png", "pdf"):
         path = tmp_path / f"page.{suffix}"
         monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **kw: str(path))
@@ -213,8 +229,9 @@ def test_windows_layout_workflow(csv_app, tk_root, tmp_path, monkeypatch):
     editor = nav.open_selected()
     editor.update()
     assert len(editor.layout["cells"]) == 4
-    assert saved_labels <= {editor.source_list.item(item, "text")
-                            for item in editor.source_list.get_children()}
+    tree = editor.source_list
+    assert saved_labels <= {tree.item(item, "text")
+                            for group in tree.get_children() for item in tree.get_children(group)}
     assert all(figure is None for _, figure in editor.sources)
     editor.rename()
     assert editor.save() and editor.close()
