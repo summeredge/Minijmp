@@ -79,6 +79,13 @@ class ResultNavigation(ttk.Frame):
                     self.by_item[child] = record, kind
             if record is self.selected:
                 selected_item = item
+        if self.app.graph_layouts:
+            group = self.tree.insert("", "end", text="多图布局", open=True)
+            for layout in self.app.graph_layouts:
+                item = self.tree.insert(group, "end", text=layout["name"])
+                self.by_item[item] = layout, "layout"
+                if layout is self.selected:
+                    selected_item = item
         if focus_sheet and current in self.groups:
             selected_item = self.groups[current]
             self.selected = None
@@ -100,6 +107,8 @@ class ResultNavigation(ttk.Frame):
         if item is None:
             return
         record, kind = item
+        if kind == "layout":
+            return self.app.open_graph_layout(record)
         source = record["source_label"] + ("（已删除）" if record["source"] is None else "")
         title = f"{source} · {record['title']} · 历史快照"
         if kind != "plot" and (record["blocks"] or record.get("columns") or record.get("parameters")):
@@ -108,7 +117,15 @@ class ResultNavigation(ttk.Frame):
             return self.app.show_result_plot(record["png"], title)
 
     def delete_selected(self):
-        record = self.selected
+        selection = self.tree.selection()
+        item = self.by_item.get(selection[0]) if selection else None
+        if item is None:
+            return
+        record, kind = item
+        if kind == "layout":
+            if messagebox.askyesno("删除布局", f"删除“{record['name']}”及其快照？", parent=self.app.main):
+                self.app.delete_graph_layout(record)
+            return
         if record is not None and messagebox.askyesno(
                 "删除分析结果", f"删除“{record['title']}”及其报告和图形？", parent=self.app.main):
             self.app.delete_result(record)

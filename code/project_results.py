@@ -45,11 +45,19 @@ def restore_block(block):
                      display=block["display"], number_formats=block["number_formats"]), block["end"]
 
 
-def figure_png(figure):
+def figure_png(figure, *, dpi=110., tight=False):
     width, height = figure.get_size_inches()
-    dpi = min(110., 2300. / max(width, height))
+    dpi = min(dpi, 2300. / max(width, height))
     with io.BytesIO() as stream:
-        figure.savefig(stream, format="png", dpi=dpi)
+        figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+        if tight:
+            stream.seek(0)
+            with Image.open(stream) as image:
+                if max(image.size) > 2300:
+                    image.thumbnail((2300, 2300), Image.Resampling.LANCZOS)
+                    with io.BytesIO() as cropped:
+                        image.save(cropped, format="PNG")
+                        return cropped.getvalue()
         return stream.getvalue()
 
 
@@ -63,16 +71,25 @@ def png_image(data, *, verify=False):
         return image.convert("RGB")
 
 
-def write_results(archive, records):
+def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):
         metadata = {key: value for key, value in record.items() if key != "png"}
         if "png" in record:
-            path = f"results/figure_{i:04d}.png"
+            path = f"{prefix}/figure_{i:04d}.png"
             archive.writestr(path, record["png"])
             metadata["image"] = path
         entries.append(metadata)
     return entries
+
+
+def read_snapshot(archive, entry, paths, expected):
+    image_path = entry.pop("image")
+    if image_path != expected or image_path in paths:
+        raise ValueError("无效的工程图形路径。")
+    paths.add(image_path)
+    entry["png"] = archive.read(image_path)
+    png_image(entry["png"], verify=True)
 
 
 def read_results(archive, entries, paths, sheet_names):
@@ -84,6 +101,7 @@ def read_results(archive, entries, paths, sheet_names):
         source = entry.get("source")
         if (source is not None and (not isinstance(source, str) or source not in sheet_names)
                 or not all(isinstance(entry.get(k), str) for k in ("title", "time", "source_label"))
+                or ("saved_name" in entry and not isinstance(entry["saved_name"], str))
                 or not isinstance(entry.get("blocks"), list)):
             raise ValueError("无效的工程结果来源或内容。")
         for block in entry["blocks"]:
@@ -96,11 +114,8 @@ def read_results(archive, entries, paths, sheet_names):
                 or not isinstance(parameters, dict)
                 or not all(isinstance(value, str) for value in parameters.values())):
             raise ValueError("无效的分析历史参数。")
-        image_path = entry.pop("image", None)
-        if image_path is not None:
-            if image_path != f"results/figure_{i:04d}.png" or image_path in paths:
-                raise ValueError("无效的工程图形路径。")
-            paths.add(image_path)
-            entry["png"] = archive.read(image_path)
-            png_image(entry["png"], verify=True)
+        if entry.get("image") is not None:
+            read_snapshot(archive, entry, paths, f"results/figure_{i:04d}.png")
+        else:
+            entry.pop("image", None)
     return entries

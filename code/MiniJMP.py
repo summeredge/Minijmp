@@ -1,4 +1,5 @@
 from tkinter import Frame, Menu, BOTH, Toplevel, END, Tk
+from copy import deepcopy
 import pickle
 import os
 import platform
@@ -413,6 +414,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             '01保存图形': {'cmd': self.addPlot},
             '02清除图形': {'cmd': self.updatePlotsMenu},
             '03PDF 报告': {'cmd': self.pdfReport},
+            '04多图布局': {'cmd': self.open_graph_layout},
         })
         self.plots_menu = {'var': plots_menu}
         self.plot_menu_orig_len = plots_menu.index(END) + 1
@@ -453,8 +455,14 @@ class Minijmp(Worksheets, Minijmp_pre):
         fig = pickle.loads(p)
         self.plots[label] = fig
         record = self.capture_result_plot(table.pf, label)
+        if 'saved_name' in record:
+            record = dict(record, blocks=[], saved_name=label, png=figure_png(fig))
+            self.project_results.append(record)
+        else:
+            record['saved_name'] = label
         self._plot_records[label] = record
         self._add_stored_plot_menu(label)
+        self.refresh_result_navigation()
 
     def _add_stored_plot_menu(self, label):
         def func(label):
@@ -477,6 +485,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             self._plot_records.clear()
             for record in self.project_results:
                 record.pop('png', None)
+                record.pop('saved_name', None)
             self.project_results[:] = [record for record in self.project_results if record['blocks']]
             self.refresh_result_navigation()
         menu = self.plots_menu['var']
@@ -526,7 +535,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             self.refresh_result_navigation()
         return result
 
-    def capture_result_plot(self, viewer, label=None):
+    def capture_result_plot(self, viewer, label=None, *, copy_figure=False):
         if label is None and (not any(axis.has_data() for axis in viewer.fig.axes)
                               or getattr(viewer, '_skip_project_result', False)):
             return
@@ -534,30 +543,31 @@ class Minijmp(Worksheets, Minijmp_pre):
         staged = self._result_scope['records'] if self._result_scope is not None else []
         if record is not None and (any(item is record for item in self.project_results)
                                    or any(item is record for item in staged)):
-            if label is not None:
+            if label is not None and 'saved_name' not in record:
                 record['png'] = figure_png(viewer.fig)
             return record
         if viewer.table in self.sheets.values():
             titles = [ax.get_title() for ax in viewer.fig.axes if ax.get_title()]
-            png = figure_png(viewer.fig)
-            record = self._new_result(viewer.table, titles[0] if titles else 'Matplotlib 图形',
+            title = viewer.fig.get_suptitle() or next(iter(titles), 'Matplotlib 图形')
+            png = figure_png(deepcopy(viewer.fig) if copy_figure else viewer.fig)
+            record = self._new_result(viewer.table, title,
                                       additional=bool(staged and 'png' in staged[0]))
             viewer._project_result = record
             record['png'] = png
             return record
 
-    def capture_live_result_plots(self):
+    def capture_live_result_plots(self, *, copy_figure=False):
         for table in self.sheets.values():
             viewer = getattr(table, 'pf', None)
             if viewer is not None:
-                self.capture_result_plot(viewer)
+                self.capture_result_plot(viewer, copy_figure=copy_figure)
 
     def restore_result_plots(self):
         for index, record in enumerate(self.project_results, 1):
             if 'png' not in record:
                 continue
             source = record['source_label'] + ('（已删除）' if record['source'] is None else '')
-            label = f"{source} · {record['title']} ({index})"
+            label = record.get('saved_name', f"{source} · {record['title']} ({index})")
             while label in self.plots:
                 label += ' · 快照'
             self.plots[label] = record['png']
@@ -583,6 +593,20 @@ class Minijmp(Worksheets, Minijmp_pre):
         self._snapshot_figure(png, viewer.fig)
         viewer.canvas.draw()
         return viewer
+
+    def open_graph_layout(self, layout=None):
+        from graph_layout_editor import GraphLayoutEditor
+
+        editor = getattr(self, 'graph_layout_editor', None)
+        if editor is not None and editor.winfo_exists():
+            editor.lift()
+            return editor
+        self.graph_layout_editor = GraphLayoutEditor(self, layout)
+        return self.graph_layout_editor
+
+    def delete_graph_layout(self, layout):
+        self.graph_layouts.remove(layout)
+        self.refresh_result_navigation()
 
     def pdfReport(self):
         from tkinter import filedialog

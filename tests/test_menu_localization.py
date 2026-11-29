@@ -421,6 +421,7 @@ def test_translation_inventory_matches_live_menus(app):
     ('plots.store_plot', '图形 → 图形管理', '保存图形'),
     ('plots.clear_plots', '图形 → 图形管理', '清除图形'),
     ('plots.pdf_report', '图形 → 图形管理', 'PDF 报告'),
+    ('plots.graph_layout', '图形 → 图形管理', '多图布局'),
     ('plots.histogram_fit', '统计 → 基本统计', '分布拟合'),
 ])
 def test_help_operation_paths_match_live_menu_labels(app, topic, cascade, label):

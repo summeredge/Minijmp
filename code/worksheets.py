@@ -210,7 +210,7 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
     if (not isinstance(mixed_columns, list)
             or any(type(position) is not int for position in mixed_columns)
             or len(set(mixed_columns)) != len(mixed_columns)
-            or ('minijmp_mixed_columns' in pandas_metadata and (version != 2 or not mixed_columns))):
+            or ('minijmp_mixed_columns' in pandas_metadata and (version < 2 or not mixed_columns))):
         raise ValueError('无效的混合类型列信息')
     column_metadata = pandas_metadata.get('columns')
     column_indexes = pandas_metadata.get('column_indexes')
@@ -377,6 +377,7 @@ def write_project_file(filename, data):
     _reject_legacy_overwrite(filename)
     metadata = dict(data.get('meta', {}))
     results = metadata.pop('results', [])
+    layouts = metadata.pop('layouts', [])
     manifest = {'format': 'MiniJMP', 'version': 1,
                 'metadata': _encode_json(metadata), 'sheets': []}
     temporary = None
@@ -400,6 +401,11 @@ def write_project_file(filename, data):
                                                'metadata': _encode_json(record.get('meta', {}))})
                 if results:
                     manifest['results'] = write_results(archive, results)
+                if layouts:
+                    from graph_layout import write_layouts
+
+                    manifest['layouts'] = write_layouts(archive, layouts)
+                    manifest['version'] = 3
                 content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
                 if len(content) > import_limits.MAX_METADATA_BYTES:
                     raise ValueError('工程元数据超过 16 MiB 上限。')
@@ -433,7 +439,8 @@ def read_project_file(filename):
                 raise ValueError('工程元数据超过 16 MiB 上限。')
             manifest = json.loads(archive.read('manifest.json'))
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
-                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2)
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3)
+                    or ('layouts' in manifest and manifest['version'] != 3)
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
             import_limits.check_sheet_count(len(manifest['sheets']))
@@ -461,6 +468,10 @@ def read_project_file(filename):
             if 'results' in manifest:
                 data['meta']['results'] = read_results(archive, manifest['results'], paths,
                                                        set(data) - {'meta'})
+            if 'layouts' in manifest:
+                from graph_layout import read_layouts
+
+                data['meta']['layouts'] = read_layouts(archive, manifest['layouts'], paths)
             if set(names) != paths:
                 raise ValueError('工程文件结构无效')
             active = data['meta'].get('active')
@@ -581,6 +592,7 @@ class Worksheets:
         self.sheets = {}
         self.sheetframes = {}
         self.project_results = []
+        self.graph_layouts = []
         self._plot_records = {}
         self._result_scope = None
         self.filename = None
@@ -881,16 +893,20 @@ class Worksheets:
                 for n, t in self.sheets.items()}
         data['meta'] = {'active': self.getCurrentSheet(), 'minijmp': 1,
                         'results': self.project_results,
+                        'layouts': self.graph_layouts,
                         'navigation': self.result_navigation_state()}
         return data
 
     def _state(self):
         data = self._payload(validate_doe=False)
         # Selecting a tab alone is not a data change.
-        results = data.pop('meta')['results']
-        return pickle.dumps((data, results), protocol=pickle.HIGHEST_PROTOCOL)
+        meta = data.pop('meta')
+        return pickle.dumps((data, meta['results'], meta['layouts']), protocol=pickle.HIGHEST_PROTOCOL)
 
     def _confirm_discard(self):
+        editor = getattr(self, 'graph_layout_editor', None)
+        if editor is not None and editor.winfo_exists() and not editor.close():
+            return False
         self._finish_edit()
         if self._state() == self._saved_state:
             return True
@@ -945,6 +961,7 @@ class Worksheets:
         self.project_results = []
         self.updatePlotsMenu()
         self.project_results = data.get('meta', {}).get('results', [])
+        self.graph_layouts = data.get('meta', {}).get('layouts', [])
         self.restore_result_plots()
         self.restore_result_navigation(data.get('meta', {}).get('navigation', {}))
         self.filename = filename
