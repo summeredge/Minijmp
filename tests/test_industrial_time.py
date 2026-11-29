@@ -175,6 +175,58 @@ def test_calendar_grid_capacity_before_aggregation(monkeypatch):
         process_data(source, None, config)
 
 
+@pytest.mark.parametrize('aggregation', ['first', 'last', 'min', 'max', 'sum'])
+def test_integer_resampling_preserves_precision_and_empty_bins(aggregation):
+    large = 9007199254740993
+    source = pd.DataFrame({'整数': [large, 'Bad', large + 2, large + 4]},
+                          index=pd.to_datetime(['2026-11-29 00:00:01', '2026-11-29 00:00:02',
+                                                '2026-11-29 00:02:01', '2026-11-29 00:02:02']))
+    result = process_data(source, None, ProcessConfig('1min', aggregation=aggregation)).frame['整数']
+    assert str(result.dtype) == 'Int64'
+    assert result.iloc[0] == large and pd.isna(result.iloc[1])
+    assert result.iloc[2] == {
+        'first': large + 2, 'min': large + 2, 'last': large + 4, 'max': large + 4,
+        'sum': 2 * large + 6,
+    }[aggregation]
+
+
+def test_integer_sum_checks_overflow_and_accepts_exact_cancellation():
+    index = pd.date_range('2026-11-29', periods=3, freq='s')
+    config = ProcessConfig('1min', aggregation='sum')
+    values = pd.DataFrame({'整数': [2**62, 2**62, -(2**62)]}, index=index)
+    with pytest.raises(ValueError, match='整数求和超出 Int64'):
+        process_data(values.iloc[:2], None, config)
+    assert process_data(values, None, config).frame['整数'].iloc[0] == 2**62
+    unsigned = pd.DataFrame({'无符号': pd.array([2**63 + 1, 2**63], dtype='UInt64')}, index=index[:2])
+    assert process_data(unsigned.iloc[:1], None, config).frame['无符号'].iloc[0] == 2**63 + 1
+    with pytest.raises(ValueError, match='整数求和超出 UInt64'):
+        process_data(unsigned, None, config)
+
+
+@pytest.mark.parametrize('aggregation, expected', [('first', '01'), ('last', 'RUN'), ('count', 4)])
+def test_status_categories_and_blank_values(aggregation, expected):
+    index = pd.date_range('2026-11-29', periods=4, freq='s')
+    source = pd.DataFrame({'模式': pd.Categorical(['01', '02', '03', 'RUN']),
+                           '状态': pd.Series(['STOP', '', None, ' \t'], dtype=object, index=index)}, index=index)
+    config = ProcessConfig('1min', {'模式': VariableConfig(True, EWM)}, aggregation)
+    result = process_data(source, None, config)
+    assert result.frame['模式'].iloc[0] == expected
+    assert result.frame['状态'].iloc[0] == (1 if aggregation == 'count' else 'STOP')
+    assert not result.pairs
+    assert any('状态：缺失或空白 3' in line for line in result.messages)
+    assert source['状态'].tolist() == ['STOP', '', None, ' \t']
+
+
+def test_numeric_timestamp_and_incompatible_tick_are_rejected():
+    with pytest.raises(ValueError, match='数值时间戳.*明确单位'):
+        to_datetime(pd.Series([1704067200, '2024-01-01']))
+    index = pd.date_range('2026-11-29', periods=2, freq='us', unit='us')
+    source = pd.DataFrame({'A': [1, 2]}, index=index)
+    with pytest.raises(ValueError, match='1ns.*精度 us 不兼容'):
+        process_data(source, None, ProcessConfig('1ns'))
+    assert process_data(source, None, ProcessConfig('1us')).frame['A'].tolist() == [1, 2]
+
+
 def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     from stat_table import StatTable
 
@@ -218,7 +270,12 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     assert len(dialog.figure.axes[0].lines) == 2
     assert '忽略非数值列：模式' in dialog.summary.get('1.0', 'end')
     monkeypatch.setattr('industrial_time_dialog.messagebox.askokcancel', lambda *a, **k: True)
-    dialog.write()
+    with monkeypatch.context() as patch:
+        def must_not_recompute(*args, **kwargs):
+            pytest.fail('来源与参数一致时写表应复用预览')
+
+        patch.setattr('industrial_time_dialog.process_data', must_not_recompute)
+        dialog.write()
     assert_frame_equal(table.model.df, source)
     result = app.table.model.df.copy()
     assert result.columns.tolist() == ['采集时间', 'A_raw_2', 'A_filtered', 'A_raw_raw', 'A_raw_filtered']
@@ -244,3 +301,44 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
         exported = reader(target)
         np.testing.assert_allclose(exported['A_filtered'], result['A_filtered'], equal_nan=True)
     error.assert_not_called()
+
+
+def test_write_checks_full_project_capacity_and_offers_export(csv_app, monkeypatch, tmp_path):
+    app, error = csv_app
+    monkeypatch.setattr('worksheets.messagebox.askyesnocancel', lambda *a, **kw: False)
+    source = app.addSheet('输入', pd.DataFrame({'Time': pd.date_range('2026-11-29', periods=3, freq='min'),
+                                             '结果': [9007199254740993, 2, 3]}))
+    names = list(app.sheets)
+    existing_sheet = app.sheets[names[0]]
+    existing_sheet.dataframe = existing_sheet.model.df.copy()
+    existing_sheet.model.df = existing_sheet.model.df.iloc[:0].copy()
+    existing_sheet.filtered = True
+    cap = existing_sheet.dataframe.size + source.model.df.size
+    monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', cap)
+    path = tmp_path / '结果.csv'
+    monkeypatch.setattr('industrial_time_dialog.filedialog.asksaveasfilename', lambda **kw: str(path))
+    monkeypatch.setattr('industrial_time_dialog.messagebox.askyesno', lambda *a, **kw: True)
+    dialog = IndustrialTimeDialog(app, RESAMPLE)
+    try:
+        dialog.aggregation.current(6)
+        dialog.variables.selection_set('0')
+        dialog.preview()
+        assert not path.exists()
+        source.model.df.loc[1, '结果'] = 7
+        dialog.write()
+        assert '工程将超出保存容量' in dialog.summary.get('1.0', 'end')
+        assert list(app.sheets) == names
+        assert pd.read_csv(path)['结果'].tolist() == [9007199254740993, 7, 3]
+        assert app._save_project(tmp_path / '原工程.dexpl'), error.call_args
+        monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', cap + 6)
+        monkeypatch.setattr('industrial_time_dialog.messagebox.askokcancel', lambda *a, **kw: True)
+        dialog.write()
+        result = app.table.model.df['结果']
+        assert str(result.dtype) == 'Int64'
+        project = tmp_path / '含结果.dexpl'
+        assert app._save_project(project), error.call_args
+        assert app.new_file() and app.load_file(project)
+        pd.testing.assert_series_equal(app.table.model.df['结果'], result, check_exact=True)
+    finally:
+        if dialog.winfo_exists():
+            dialog.destroy()

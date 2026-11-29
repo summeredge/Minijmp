@@ -1,7 +1,7 @@
 """当前工作表的工业时序检查和处理。"""
 
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import pandas as pd
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -12,6 +12,7 @@ from industrial_time import (
     AGGREGATIONS, PRESET_RULES, ProcessConfig, VariableConfig, detect_time_column,
     inspect_quality, inspect_time, numeric_like_frame, process_data, timestamps,
 )
+from pandastable_local import import_limits, util
 from pandastable_local.dialogs import apply_dialog_theme
 from time_series import time_series_plot
 from worksheet_formulas import column_labels
@@ -32,6 +33,7 @@ class IndustrialTimeDialog(tk.Toplevel):
         self.table = app.getCurrentTable()
         self.source_name = app.getCurrentSheet()
         self.frame = self.table.model.df
+        self._last_result = None
         self.title(f"{mode} · {self.source_name}")
         self.transient(app.main)
 
@@ -161,6 +163,7 @@ class IndustrialTimeDialog(tk.Toplevel):
         if self.mode != CHECK:
             self.variables.delete(*self.variables.get_children())
             self.configs = {}
+            self._last_result = None
             self.variable_columns = []
             self.figure.clear()
             self.canvas.draw()
@@ -203,14 +206,30 @@ class IndustrialTimeDialog(tk.Toplevel):
 
     def _process(self):
         self.tabs.select(0)
-        config = ProcessConfig(self.rule.get(), self.configs, AGGREGATIONS[self.aggregation.current()])
+        config = ProcessConfig(self.rule.get(), dict(self.configs), AGGREGATIONS[self.aggregation.current()])
         try:
-            result = process_data(self.frame, self._time_column(), config)
+            if self.table.model.df is not self.frame:
+                raise ValueError("来源工作表已变化，请重新打开时序处理窗口")
+            column = self._time_column()
+            cached = self._last_result
+            if cached is not None and (column, config) == cached[:2] and self._matches_source(cached[2]):
+                result = cached[3]
+            else:
+                result = process_data(self.frame, column, config)
+                self._last_result = (column, config, self.frame.copy(deep=False), result)
         except (ValueError, TypeError, OverflowError) as exc:
             self._show([str(exc)])
             return None
         self._show(result.messages)
         return result
+
+    def _matches_source(self, snapshot):
+        # pandas equality treats equal-valued object scalars such as 1 and 1.0 alike.
+        return self.frame.equals(snapshot) and all(
+            type(current) is type(previous)
+            for column, dtype in self.frame.dtypes.items() if pd.api.types.is_object_dtype(dtype)
+            for current, previous in zip(self.frame[column], snapshot[column])
+        )
 
     def preview(self):
         selected = self.variables.selection()
@@ -240,6 +259,26 @@ class IndustrialTimeDialog(tk.Toplevel):
         result = self._process()
         if result is None:
             return
+        try:
+            frames = {name: self.app._full_frame(table) for name, table in self.app.sheets.items()}
+            import_limits.check_frames({**frames, None: result.frame})
+        except ValueError as exc:
+            detail = f"新增结果后工程将超出保存容量：{exc}"
+            self._show([detail, *result.messages])
+            if messagebox.askyesno("工程容量不足", detail + "\n是否将结果另行导出？", parent=self):
+                self._export_result(result.frame)
+            return
         if messagebox.askokcancel("写入新工作表", "请确认处理摘要后写入。", parent=self):
             self.app.addSheet(self.source_name[:67] + " 时序", result.frame, finish_edits=False)
             self.destroy()
+
+    def _export_result(self, frame):
+        filename = filedialog.asksaveasfilename(
+            parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv"), ("Excel", "*.xlsx")],
+        )
+        if filename:
+            try:
+                with util.atomic_output(filename) as temporary:
+                    util.save_frame(frame, temporary, index=False)
+            except Exception as exc:
+                messagebox.showerror("导出失败", str(exc), parent=self)

@@ -35,7 +35,10 @@ _MIN_POINTS = 4
 
 
 def finite_numeric(series: pd.Series) -> pd.Series:
-    numeric = pd.to_numeric(series, errors="coerce")
+    if pd.api.types.is_numeric_dtype(series):
+        numeric = series
+    else:
+        numeric = pd.to_numeric(series, errors="coerce", dtype_backend="numpy_nullable")
     return numeric.mask(np.isinf(numeric))
 
 
@@ -107,9 +110,11 @@ def _first_order_lowpass(x: np.ndarray, params: dict, index: pd.Index) -> np.nda
     result = np.empty(len(x), dtype=float)
     result[0] = x[0]
     tau_seconds = tau / pd.Timedelta(seconds=1)
-    for position in range(1, len(x)):
-        delta_seconds = (index[position] - index[position - 1]) / pd.Timedelta(seconds=1)
-        alpha = -np.expm1(-delta_seconds / tau_seconds)
+    # Unsigned differences preserve the full nonnegative span of ordered timestamps.
+    seconds_per_tick = pd.Timedelta(1, unit=index.unit) / pd.Timedelta(seconds=1)
+    delta_seconds = np.diff(index.asi8.view(np.uint64)) * seconds_per_tick
+    coefficients = -np.expm1(-delta_seconds / tau_seconds)
+    for position, alpha in enumerate(coefficients, start=1):
         result[position] = result[position - 1] + alpha * (x[position] - result[position - 1])
     return result
 

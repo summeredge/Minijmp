@@ -30,6 +30,7 @@ $env:PYTHONIOENCODING = "utf-8"
 | 新增、删除 `code/` 下的 Python 文件，或修改统计报告生产位置 | `tests/fixtures/g12_table_inventory.json`：复核文件集合、`file_reviews`、生产位置及计数 | `tests/test_g12_inventory.py` |
 | 新增、调整菜单入口 | `code/MiniJMP.py`、`docs/MENU_TRANSLATION.md`、`tests/test_menu_localization.py` 中的菜单预期；图形菜单还需同步 `help/pages/graphs.html` 的目录与章节 | `tests/test_menu_localization.py` |
 | 新增帮助主题、修改主题映射或帮助正文 | `help/help-map.json`、对应 `help/pages/*.html`；执行下方已有工具重新生成 `help/assets/search-index.js` | `tests/test_help_center.py` |
+| 新增或调整会批量生成工作表的功能 | 使用保存入口的整工程容量规则，筛选表按完整数据计入 | 覆盖单表合规但合计超限时拒绝新增，以及限额内生成、保存并重开工程。时序处理示例见 `tests/test_industrial_time.py` |
 
 ```powershell
 # 修改帮助后生成搜索索引

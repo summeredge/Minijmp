@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from numbers import Number
 
 import numpy as np
 import pandas as pd
@@ -14,6 +15,7 @@ from pandastable_local import import_limits
 PRESET_RULES = ("30s", "1min", "5min", "15min", "1h", "1D", "1W", "1ME")
 AGGREGATIONS = ("mean", "sum", "count", "max", "min", "std", "first", "last")
 STATUS_AGGREGATIONS = ("first", "last", "count")
+INTEGER_AGGREGATIONS = ("first", "last", "min", "max", "sum")
 TIME_COLUMN_CANDIDATES = (
     "time", "timestamp", "date", "datetime", "时间", "时间戳", "日期", "日期时间", "采集时间",
 )
@@ -22,18 +24,26 @@ TIME_COLUMN_CANDIDATES = (
 NUMERIC_LIKE_MIN_RATIO = 0.75
 
 
+def _blank_values(series: pd.Series) -> pd.Series:
+    if pd.api.types.is_numeric_dtype(series):
+        return series.isna()
+    return series.isna() | series.astype("string").str.strip().eq("").fillna(False)
+
+
 def numeric_like_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """返回可处理的 numeric-like 列，并将不可转换值变为 NaN。"""
     converted = {}
     for column in frame.columns:
         series = frame[column]
-        if pd.api.types.is_datetime64_any_dtype(series) or pd.api.types.is_timedelta64_dtype(series):
+        if (isinstance(series.dtype, pd.CategoricalDtype)
+                or pd.api.types.is_datetime64_any_dtype(series)
+                or pd.api.types.is_timedelta64_dtype(series)):
             continue
         try:
             numeric = finite_numeric(series)
         except (TypeError, ValueError):
             continue
-        non_empty = series.notna() & series.astype("string").str.strip().ne("")
+        non_empty = ~_blank_values(series)
         if non_empty.any() and numeric[non_empty].notna().mean() >= NUMERIC_LIKE_MIN_RATIO:
             converted[column] = numeric
     return pd.DataFrame(converted, index=frame.index)
@@ -64,6 +74,35 @@ def _check_output_shape(rows, columns):
         ) from exc
 
 
+def _sum_without_integer_overflow(groups, frame, integers):
+    exact = {}
+    max_group_size = int(groups.size().max()) if integers else 0
+    for column, dtype in integers.items():
+        values = frame[column]
+        present = values.dropna()
+        if present.empty:
+            continue
+        limits = np.iinfo(dtype.numpy_dtype)
+        if (int(present.min()) * max_group_size >= limits.min
+                and int(present.max()) * max_group_size <= limits.max):
+            continue
+        totals = {}
+        for label, positions in groups.indices.items():
+            valid = values.iloc[positions].dropna()
+            if not valid.empty:
+                total = sum(map(int, valid))
+                if not limits.min <= total <= limits.max:
+                    raise ValueError(f"列 {column} 在区间 {label} 的整数求和超出 {dtype} 范围")
+                totals[label] = total
+        exact[column] = totals
+    regular = [column for column in frame if column not in exact]
+    result = groups[regular].sum(min_count=1)
+    for column, totals in exact.items():
+        result[column] = pd.array([totals.get(label, pd.NA) for label in result.index],
+                                  dtype=integers[column])
+    return result.reindex(columns=frame.columns) if exact else result
+
+
 def resample(frame: pd.DataFrame, rule: str, aggregation: str = "mean",
              *, output_columns: int) -> pd.DataFrame:
     if frame.empty:
@@ -75,17 +114,26 @@ def resample(frame: pd.DataFrame, rule: str, aggregation: str = "mean",
         first, last = frame.index[0], frame.index[-1]
         # pandas 的定长网格以首日午夜为原点。用 Python 整数计算，避免长跨度溢出。
         unit_ns = pd.Timedelta(1, unit=frame.index.unit).value
+        if offset.nanos % unit_ns:
+            raise ValueError(f"采样周期 {rule} 与时间索引精度 {frame.index.unit} 不兼容，请选择该精度的整数倍")
         origin = int(first.normalize().asm8.view("i8"))
         first_bin, last_bin = (
             (int(ts.asm8.view("i8")) - origin) * unit_ns // offset.nanos
             for ts in (first, last)
         )
         _check_output_shape(last_bin - first_bin + 1, output_columns)
+    integers = {}
+    if aggregation in INTEGER_AGGREGATIONS:
+        for column, dtype in frame.dtypes.items():
+            if pd.api.types.is_integer_dtype(dtype):
+                integers[column] = pd.UInt64Dtype() if dtype.kind == "u" else pd.Int64Dtype()
+    if integers:
+        frame = frame.astype(integers)
     groups = frame.resample(rule)
     # 日历周期由 pandas 确定网格，聚合前使用实际分组数量。
     _check_output_shape(groups.ngroups, output_columns)
     if aggregation == "sum":
-        return groups.sum(min_count=1)
+        return _sum_without_integer_overflow(groups, frame, integers)
     if aggregation == "count":
         return groups.count().where(groups.size().ne(0), axis=0)
     return groups.agg(aggregation)
@@ -93,8 +141,11 @@ def resample(frame: pd.DataFrame, rule: str, aggregation: str = "mean",
 
 def to_datetime(values: pd.Series) -> pd.Series:
     """按 TimePrep 的混合格式解析。带时区的时间统一为 UTC。"""
-    if pd.api.types.is_numeric_dtype(values) and values.notna().any():
-        raise ValueError("时间列需要包含日期时间，请先转换数值时间戳")
+    numeric = pd.api.types.is_numeric_dtype(values) and values.notna().any()
+    if pd.api.types.is_object_dtype(values) or isinstance(values.dtype, pd.CategoricalDtype):
+        numeric = any(isinstance(value, (Number, np.bool_)) for value in values.dropna())
+    if numeric:
+        raise ValueError("时间列含数值时间戳，请先明确单位并转换为日期时间")
     try:
         parsed = pd.to_datetime(values, errors="coerce", format="mixed")
     except ValueError:
@@ -163,14 +214,13 @@ def inspect_quality(frame: pd.DataFrame, numeric: pd.DataFrame) -> list[str]:
     summary = []
     for column in frame:
         values = frame[column]
-        text = values.astype("string").str.strip()
-        blank = values.isna() | text.eq("").fillna(False)
+        blank = _blank_values(values)
         if column in numeric:
             bad = int((~blank & numeric[column].isna()).sum())
             if blank.any() or bad:
                 summary.append(f"{column}：缺失或空白 {blank.sum()}，不可转数值或非有限 {bad}")
         else:
-            quality = text.str.lower().isin(("bad", "scan off")).sum()
+            quality = values.astype("string").str.strip().str.lower().isin(("bad", "scan off")).sum()
             if blank.any() or quality:
                 summary.append(f"{column}：缺失或空白 {blank.sum()}，Bad / Scan Off {quality}")
     return summary
@@ -228,7 +278,10 @@ def process_data(source: pd.DataFrame, time_column, config: ProcessConfig) -> Pr
                 else:
                     # 状态文本保留，数值无穷仍按缺失处理。
                     values = data[column]
-                    data[column] = values.mask(np.isinf(pd.to_numeric(values, errors="coerce")))
+                    invalid = _blank_values(values)
+                    if not isinstance(values.dtype, pd.CategoricalDtype):
+                        invalid |= np.isinf(pd.to_numeric(values, errors="coerce"))
+                    data[column] = values.mask(invalid)
         frame = resample(data, rule, config.aggregation, output_columns=output_columns)
     else:
         _check_output_shape(len(frame), output_columns)
