@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from unittest.mock import Mock
 
 import numpy as np
@@ -280,7 +282,7 @@ def test_mixture_gui_invalid_configuration_keeps_workbook(csv_app, monkeypatch):
 
 def test_mixture_menu_entries_exist(csv_app):
     app, _ = csv_app
-    menu = app.doe_menu['var']
+    menu = pulldown(app, '统计 → 试验设计（DOE） → 混料设计')
     labels = [menu.entrycget(index, 'label') for index in range(menu.index('end') + 1)
               if menu.type(index) == 'command']
     assert any('混料设计' in label for label in labels)

@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from types import SimpleNamespace
 from unittest.mock import Mock
 from pathlib import Path
@@ -36,7 +38,7 @@ def csv_app(tk_root, monkeypatch):
 
 
 def invoke_csv_menu(app, advanced=False):
-    menu = app.file_menu['var']
+    menu = pulldown(app, '文件 → 导入')
     label = '高级导入' if advanced else '导入 CSV'
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == label)

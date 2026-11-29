@@ -54,34 +54,29 @@ class Minijmp(Worksheets, Minijmp_pre):
         """Create the menu bar for the application. """
 
         self.menu = Menu(self.main)
-        file_menu = Menu(self.menu, tearoff=0)
-        # add recent first
-        #  self.createRecentMenu(file_menu)
-        filemenuitems = {'01新建项目': {'cmd': self.new_file},
-                         '02打开项目': {'cmd': self.load_file},
-                         '04保存': {'cmd': self.save_file},
-                         '05另存为': {'cmd': self.save_as_file},
-                         '06sep': '',
-                         '07导入 CSV': {'cmd': self.import_csv},
-                         '08高级导入': {'cmd': lambda: self.import_csv(advanced=True)},
-                         '09导入 PI 数据': {'cmd': self.import_pi_data},
-                         '10导入 Excel': {'cmd': self.load_excel},
-                         '10导出 CSV': {'cmd': lambda: self._call('doExport')},
-                         '10导出当前表（单表 / Excel）': {'cmd': self.export_sheet},
-                         '11sep': '',
-                         '12退出': {'cmd': self.quit}}
 
-        self.file_menu = self.createPulldown(
-            self.menu, filemenuitems, var=file_menu)
-        self.menu.add_cascade(label='文件', menu=self.file_menu['var'])
+        def add_group(parent, label, items=None):
+            submenu = Menu(parent, tearoff=False)
+            self.createPulldown(parent, {} if items is None else items, var=submenu)
+            parent.add_cascade(label=label, menu=submenu)
+            return submenu
 
-        sheetmenu = {'01新增工作表': {'cmd': self.addSheet},
-                     '02复制工作表': {'cmd': self.copySheet},
-                     '03重命名工作表': {'cmd': self.renameSheet},
-                     '04删除工作表': {'cmd': self.deleteSheet},
-                     '05合并项目工作表': {'cmd': self.merge_project_worksheets}}
-        self.sheet_menu = self.createPulldown(self.menu, sheetmenu)
-        self.menu.add_cascade(label='工作表', menu=self.sheet_menu['var'])
+        file_menu = add_group(self.menu, '文件', {
+            '01新建项目': {'cmd': self.new_file},
+            '02打开项目': {'cmd': self.load_file},
+            '03保存': {'cmd': self.save_file},
+            '04另存为': {'cmd': self.save_as_file},
+        })
+        add_group(file_menu, '导入', {
+            '01导入 CSV': {'cmd': self.import_csv},
+            '02导入 Excel': {'cmd': self.load_excel},
+            '03导入 PI 数据': {'cmd': self.import_pi_data},
+            '04高级导入': {'cmd': lambda: self.import_csv(advanced=True)},
+        })
+        self.createPulldown(file_menu, {
+            '01导出工作表': {'cmd': self.export_sheet},
+            '02退出': {'cmd': self.quit},
+        }, var=file_menu)
 
         editmenuitems = {'01撤销 (Ctrl+Z)': {'cmd': self.undo},
                          '02重做': {'cmd': lambda: self._call('redo')},
@@ -92,7 +87,7 @@ class Minijmp(Worksheets, Minijmp_pre):
                          '07删除所选并上移': {'cmd': lambda: self._call('clearDataUp')},
                          '08清除所选 (Del)': {'cmd': lambda: self._call('clearData')},
                          '13查找/替换 (Ctrl+F)': {'cmd': self.findText},
-                         '20sep': 'ddddd',
+                         '20sep': '',
                          '24首选项': {'cmd': self.currentTablePrefs}}
         self.edit_menu = self.createPulldown(self.menu, editmenuitems)
         self.menu.add_cascade(label='编辑', menu=self.edit_menu['var'])
@@ -103,9 +98,7 @@ class Minijmp(Worksheets, Minijmp_pre):
                 'cmd': lambda: self._call('zoomOut')}, '03列宽自动换行': {
                 'cmd': lambda: self._call('setWrap')}, '04sep': '', '05深色主题': {
                     'cmd': lambda: self._call(
-                        'setTheme', name='dark')}, 
-                        # '06Bold Theme': {'cmd': lambda: self._call(
-                        #         'setTheme', name='bold')}, 
+                        'setTheme', name='dark')},
                                 '07浅色主题': {
                                     'cmd': lambda: self._call(
                                         'setTheme', name='default')},
@@ -115,56 +108,13 @@ class Minijmp(Worksheets, Minijmp_pre):
         self.view_menu = self.createPulldown(self.menu, self.view_menu)
         self.menu.add_cascade(label='视图', menu=self.view_menu['var'])
 
-        self.data_menu = {
-            '01创建分类变量': {'cmd': lambda: self._call('createCategorical')},
-            '02应用函数': {'cmd': lambda: self._call('applyColumnFunction')},
-            '03重抽样/变换': {'cmd': lambda: self._call('applyTransformFunction')},
-            '04取值计数': {'cmd': lambda: self._call('valueCounts')},
-            '05字符串处理': {'cmd': lambda: self._call('applyStringMethod')},
-            '06日期/时间转换': {'cmd': lambda: self._call('convertDates')},
-            '10sep': '',
-            '11时间戳与采样周期检查': {'cmd': lambda: self.industrial_time('时间戳与采样周期检查')},
-            '12时间对齐与重采样': {'cmd': lambda: self.industrial_time('时间对齐与重采样')},
-            '13缺失值与异常值处理': {'cmd': lambda: self.industrial_time('缺失值与异常值处理')},
-            '14时序滤波': {'cmd': lambda: self.industrial_time('时序滤波')},
-            '15sep': '',
-            '22筛选行': {'cmd': lambda: self._call('queryBar')},
-            '23子集化工作表': {'cmd': self.subset_sheet},
-            '24按类别拆分工作表': {'cmd': self.split_worksheet},
-            '32拆分数据列': {'cmd': lambda: self._call('splitColumn')},
-            '33逆堆叠列': {'cmd': lambda: self.worksheet_calculation('逆堆叠列')},
-            '33堆叠所选列': {'cmd': lambda: self._call('stackColumn')},
-            '34全部列排序': {'cmd': lambda: self._call('sortAll')},
-            '35所选列排序': {'cmd': lambda: self._call('sortSelected')},
-            '42首行提升为列名': {'cmd': lambda: self._call('row1ToHeader')},
-            '30sep': '', '40sep': ''}
-        self.data_menu = self.createPulldown(self.menu, self.data_menu)
-        self.menu.add_cascade(label='数据', menu=self.data_menu['var'])
-
-        self.table_menu = {
-            #  '01Describe Table': {'cmd': self.describe},
-            '02转换列名': {'cmd': lambda: self._call('convertColumnNames')},
-            '03转换为数值': {'cmd': lambda: self._call('convertNumeric')},
-            '05查找重复项': {'cmd': lambda: self._call('findDuplicates')},
-            #  '06Correlation Matrix': {'cmd': lambda: self._call('corrMatrix')},
-            #  '07Concatenate Tables': {'cmd': self.concat},
-            '08表格转换为文本': {'cmd': lambda: self._call('showasText')},
-            '09表格信息': {'cmd': lambda: self._call('showInfo')},
-            '10sep': '',
-            '10列公式': {'cmd': lambda: self._call('calculator')},
-            '11数值变换': {'cmd': lambda: self._call('transform')},
-            '12分组聚合': {'cmd': lambda: self._call('aggregate')},
-            '13交叉表': {'cmd': lambda: self._call('crosstab')},
-            '14合并/拼接表': {'cmd': lambda: self._call('doCombine')},
-            '15透视表': {'cmd': lambda: self._call('pivot')},
-            '16逆透视表': {'cmd': lambda: self._call('melt')},
-            '18sep': '',
-            '19从列随机抽样': {'cmd': lambda: self.worksheet_calculation('从列随机抽样')},
-            '20生成随机数据': {'cmd': lambda: self.worksheet_calculation('生成随机数据')},
-            '21概率分布': {'cmd': lambda: self.worksheet_calculation('概率分布')},
-        }
-        self.table_menu = self.createPulldown(self.menu, self.table_menu)
-        self.menu.add_cascade(label='工具', menu=self.table_menu['var'])
+        sheetmenu = {'01新增工作表': {'cmd': self.addSheet},
+                     '02复制工作表': {'cmd': self.copySheet},
+                     '03重命名工作表': {'cmd': self.renameSheet},
+                     '04删除工作表': {'cmd': self.deleteSheet},
+                     '05合并项目工作表': {'cmd': self.merge_project_worksheets}}
+        self.sheet_menu = self.createPulldown(self.menu, sheetmenu)
+        self.menu.add_cascade(label='工作表', menu=self.sheet_menu['var'])
 
         from doe_dialog import CreateDOE, CreateGeneralFactorial, AnalyzeDOE
         from doe_foldover_dialog import FoldoverDOE
@@ -183,96 +133,110 @@ class Minijmp(Worksheets, Minijmp_pre):
         from doe_binary_dialog import AnalyzeBinaryDOE
         from doe_variability_dialog import AnalyzeVariabilityDOE
         from doe_power_dialog import AnalyzeDOEPower
-        self.doe_menu = self.createPulldown(self.menu, {
-            '01创建两水平全因子设计': {'cmd': lambda: CreateDOE(self)},
-            '02创建两水平部分因子设计': {
-                'cmd': lambda: CreateDOE(self, fractional=True)},
-            '03分析因子设计': {'cmd': lambda: AnalyzeDOE(self)},
-            '04创建中心复合设计': {'cmd': lambda: CreateDOE(self, ccd=True)},
-            '05分析响应面模型': {'cmd': lambda: AnalyzeDOE(self)},
-            '06优化响应面（DOE-4）': {'cmd': lambda: OptimizeRSM(self)},
-            '07创建 Box-Behnken 设计': {'cmd': lambda: CreateDOE(self, bbd=True)},
-            '08响应面预测': {'cmd': lambda: PredictRSM(self)},
-            '09叠加等高线': {'cmd': lambda: OverlayContours(self)},
-            '10创建 Plackett–Burman 设计': {'cmd': lambda: CreateDOE(self, pb=True)},
-            '11创建筛选设计（DSD）': {'cmd': lambda: CreateDOE(self, dsd=True)},
-            '12分析筛选设计': {'cmd': lambda: AnalyzeDOE(self, screening=True)},
-            '13创建一般全因子设计': {'cmd': lambda: CreateGeneralFactorial(self)},
-            '14折叠两水平部分因子设计': {'cmd': lambda: FoldoverDOE(self)},
-            '15创建多因子裂区设计': {'cmd': lambda: CreateSplitPlot(self)},
-            '16sep': '',
-            '17定义自定义因子设计': {
-                'cmd': lambda: DefineCustomDOE(self, 'custom_factorial')},
-            '18定义自定义响应面设计': {
-                'cmd': lambda: DefineCustomDOE(self, 'custom_rsm')},
-            '19定义自定义筛选设计': {
-                'cmd': lambda: DefineCustomDOE(self, 'custom_screening')},
-            '20sep': '',
-            '21修改设计': {'cmd': lambda: ModifyDesignDialog(self)},
-            '22增加运行': {'cmd': lambda: AugmentDesignDialog(self)},
-            '23选择最优设计': {'cmd': lambda: OptimalDesignDialog(self)},
-            '24评价设计': {'cmd': lambda: EvaluateDesignDialog(self)},
-            '25sep': '',
-            '26创建混料设计': {'cmd': lambda: CreateMixtureDesign(self)},
-            '27分析混料设计': {'cmd': lambda: AnalyzeMixtureDesign(self)},
-            '28混料预测': {'cmd': lambda: PredictMixture(self)},
-            '29优化混料响应': {'cmd': lambda: OptimizeMixture(self)},
-            '30混料最优设计': {'cmd': lambda: MixtureOptimalDesignDialog(self)},
-            '31混料图形': {'cmd': lambda: MixturePlots(self)},
-            '32sep': '',
-            '33创建 Taguchi 设计（静态）': {'cmd': lambda: CreateTaguchi(self)},
-            '34创建 Taguchi 设计（动态）': {
-                'cmd': lambda: CreateTaguchi(self, dynamic=True)},
-            '35分析 Taguchi 设计': {'cmd': lambda: AnalyzeTaguchi(self)},
-            '36因子设计二元响应分析': {
-                'cmd': lambda: AnalyzeBinaryDOE(self, 'factorial')},
-            '37筛选设计二元响应分析': {
-                'cmd': lambda: AnalyzeBinaryDOE(self, 'screening')},
-            '38响应面二元响应分析': {
-                'cmd': lambda: AnalyzeBinaryDOE(self, 'rsm')},
-            '39因子设计变异性分析': {
-                'cmd': lambda: AnalyzeVariabilityDOE(self)},
-        })
+        from sample_test_dialog import EQUIVALENCE_TITLES, NONPARAMETRIC_TITLES
 
-        self.stats_menu = {
+        data_menu = add_group(self.menu, '数据')
+        add_group(data_menu, '数据清洗', {
+            '01缺失值与异常值处理': {'cmd': lambda: self.industrial_time('缺失值与异常值处理')},
+            '02查找重复项': {'cmd': lambda: self._call('findDuplicates')},
+            '03字符串处理': {'cmd': lambda: self._call('applyStringMethod')},
+        })
+        add_group(data_menu, '类型转换', {
+            '01创建分类变量': {'cmd': lambda: self._call('createCategorical')},
+            '02转换为数值': {'cmd': lambda: self._call('convertNumeric')},
+            '03日期/时间转换': {'cmd': lambda: self._call('convertDates')},
+        })
+        add_group(data_menu, '筛选与拆分', {
+            '01筛选行': {'cmd': lambda: self._call('queryBar')},
+            '02子集化工作表': {'cmd': self.subset_sheet},
+            '03按类别拆分工作表': {'cmd': self.split_worksheet},
+        })
+        add_group(data_menu, '列操作与排序', {
+            '01拆分数据列': {'cmd': lambda: self._call('splitColumn')},
+            '02堆叠所选列': {'cmd': lambda: self._call('stackColumn')},
+            '03逆堆叠列': {'cmd': lambda: self.worksheet_calculation('逆堆叠列')},
+            '04转换列名': {'cmd': lambda: self._call('convertColumnNames')},
+            '05首行提升为列名': {'cmd': lambda: self._call('row1ToHeader')},
+            '06全部列排序': {'cmd': lambda: self._call('sortAll')},
+            '07所选列排序': {'cmd': lambda: self._call('sortSelected')},
+        })
+        add_group(data_menu, '汇总与重整', {
+            '01取值计数': {'cmd': lambda: self._call('valueCounts')},
+            '02分组聚合': {'cmd': lambda: self._call('aggregate')},
+            '03交叉表': {'cmd': lambda: self._call('crosstab')},
+            '04合并/拼接表': {'cmd': lambda: self._call('doCombine')},
+            '05透视表': {'cmd': lambda: self._call('pivot')},
+            '06逆透视表': {'cmd': lambda: self._call('melt')},
+        })
+        self.createPulldown(data_menu, {
+            '01时间戳与采样周期检查': {'cmd': lambda: self.industrial_time('时间戳与采样周期检查')},
+            '02时序预处理': {'cmd': lambda: self.industrial_time('时序预处理')},
+            '03表格信息': {'cmd': lambda: self._call('showInfo')},
+            '04表格转换为文本': {'cmd': lambda: self._call('showasText')},
+        }, var=data_menu)
+
+        calculation_menu = add_group(self.menu, '计算')
+        self.createPulldown(calculation_menu, {
+            '01列公式': {'cmd': lambda: self._call('calculator')},
+            '02应用函数': {'cmd': lambda: self._call('applyColumnFunction')},
+            '03数值变换': {'cmd': lambda: self._call('transform')},
+            '04滚动窗口、扩展窗口与移位': {'cmd': lambda: self._call('applyTransformFunction')},
+            '05从列随机抽样': {'cmd': lambda: self.worksheet_calculation('从列随机抽样')},
+            '06生成随机数据': {'cmd': lambda: self.worksheet_calculation('生成随机数据')},
+            '07概率分布': {'cmd': lambda: self.worksheet_calculation('概率分布')},
+        }, var=calculation_menu)
+
+        stats_menu = add_group(self.menu, '统计')
+        add_group(stats_menu, '基本统计', {
             '01描述性统计': {'cmd': self.describe},
             '02多变量描述性统计': {'cmd': self.multi_describe},
-            '04正态性检验': {'cmd': self.norm_test},
-            '05置信区间': {'cmd': self.confidence_interval},
-            '06分布拟合': {'cmd': self.fit_dist},
-            '13相关分析': {'cmd': self.correlation},
-            '16正交回归': {'cmd': self.ortho_fit},
-            '14线性回归': {'cmd': self.linear_fit},
-            '15残差图': {'cmd': self.resid},
-            '17相关系数矩阵': {'cmd': self.multi_cor},
-            '18完整回归分析': {'cmd': self.advanced_regression},
-            '19泊松回归': {'cmd': lambda: self.advanced_regression(model='Poisson')},
-            '20名义多分类 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Nominal')},
-            '21有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
-            '22偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
-            '23时间序列分析': {'cmd': self.time_series_analysis},
-            '25单样本均值 t 检验': {'cmd': self.mean_1sample},
-            '26单样本均值 Z 检验': {'cmd': self.mean_1sampleZ},
-            '27单样本标准差检验': {'cmd': self.var_1sample},
-            '28单比率检验': {'cmd': self.prop_1sample},
-            '29双样本 t 检验': {'cmd': self.mean_2samples},
-            '30配对 t 检验': {'cmd': self.paired_t},
-            '31双比率检验': {'cmd': self.prop_2samples},
-            '32双样本离散度检验': {'cmd': self.variance_ratio},
-            '32多样本标准差检验': {'cmd': self.multi_var},
-            '32单样本泊松率检验': {'cmd': self.poisson_rate_1sample},
-            '32双样本泊松率检验': {'cmd': self.poisson_rate_2samples},
-            '34单因子方差分析': {'cmd': self.anova_1way},
-            #  '33Mean Comparison t': {'cmd': self.JMP_t_test},
-            '35双因子方差分析': {'cmd': self.anova_2way},
-            '35固定效应一般线性模型': {'cmd': self.fixed_effects},
-            '36基础功效与样本量': {'cmd': self.basic_power},
-            '36试验设计功效与样本量': {'cmd': lambda: AnalyzeDOEPower(self)},
-            '42列联表与卡方检验': {'cmd': self.chi2table},
-            '43比率卡方检验': {'cmd': self.chi2prop},
-            '06sep': '', '24sep': '', '33sep': '', '40sep': ''}
-        self.stats_menu = self.createPulldown(self.menu, self.stats_menu)
-        multivariate = self.createPulldown(self.stats_menu['var'], {
+            '03置信区间': {'cmd': self.confidence_interval},
+            '04分布拟合': {'cmd': self.fit_dist},
+        })
+        add_group(stats_menu, '相关分析', {
+            '01相关分析': {'cmd': self.correlation},
+            '02相关系数矩阵': {'cmd': self.multi_cor},
+        })
+        add_group(stats_menu, '回归分析', {
+            '01线性回归': {'cmd': self.linear_fit},
+            '02正交回归': {'cmd': self.ortho_fit},
+            '03完整回归分析': {'cmd': self.advanced_regression},
+            '04泊松回归': {'cmd': lambda: self.advanced_regression(model='Poisson')},
+            '05名义多分类 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Nominal')},
+            '06有序 Logistic 回归': {'cmd': lambda: self.advanced_regression(model='Ordinal')},
+            '07偏最小二乘回归（PLS）': {'cmd': lambda: self.advanced_regression(model='PLS')},
+            '08残差图': {'cmd': self.resid},
+        })
+        add_group(stats_menu, '假设检验', {
+            '01正态性检验': {'cmd': self.norm_test},
+            '02单样本均值 t 检验': {'cmd': self.mean_1sample},
+            '03单样本均值 Z 检验': {'cmd': self.mean_1sampleZ},
+            '04单样本标准差检验': {'cmd': self.var_1sample},
+            '05单比率检验': {'cmd': self.prop_1sample},
+            '06双样本 t 检验': {'cmd': self.mean_2samples},
+            '07配对 t 检验': {'cmd': self.paired_t},
+            '08双比率检验': {'cmd': self.prop_2samples},
+            '09双样本离散度检验': {'cmd': self.variance_ratio},
+            '10多样本标准差检验': {'cmd': self.multi_var},
+            '11单样本泊松率检验': {'cmd': self.poisson_rate_1sample},
+            '12双样本泊松率检验': {'cmd': self.poisson_rate_2samples},
+            '13列联表与卡方检验': {'cmd': self.chi2table},
+            '14比率卡方检验': {'cmd': self.chi2prop},
+        })
+        add_group(stats_menu, '方差分析', {
+            '01单因子方差分析': {'cmd': self.anova_1way},
+            '02双因子方差分析': {'cmd': self.anova_2way},
+            '03固定效应一般线性模型': {'cmd': self.fixed_effects},
+        })
+        submenu = Menu(stats_menu, tearoff=False)
+        for kind, label in NONPARAMETRIC_TITLES.items():
+            submenu.add_command(label=label, command=lambda key=kind: self.nonparametric(key))
+        stats_menu.add_cascade(label='非参数检验', menu=submenu)
+        submenu = Menu(stats_menu, tearoff=False)
+        for kind, label in EQUIVALENCE_TITLES.items():
+            submenu.add_command(label=label, command=lambda key=kind: self.equivalence(key))
+        stats_menu.add_cascade(label='等效性检验', menu=submenu)
+        add_group(stats_menu, '多变量分析', {
             '01主成分分析': {'cmd': self.pca_analysis},
             '02观测聚类': {'cmd': lambda: self.hierarchical_cluster('observations')},
             '03变量聚类': {'cmd': lambda: self.hierarchical_cluster('variables')},
@@ -282,107 +246,183 @@ class Minijmp(Worksheets, Minijmp_pre):
             '07简单对应分析': {'cmd': lambda: self.correspondence_analysis('ca')},
             '08多重对应分析': {'cmd': lambda: self.correspondence_analysis('mca')},
         })
-        self.stats_menu['var'].add_cascade(label='多变量分析', menu=multivariate['var'])
-        from sample_test_dialog import EQUIVALENCE_TITLES, NONPARAMETRIC_TITLES
-        nonparametric = Menu(self.stats_menu['var'], tearoff=False)
-        for kind, label in NONPARAMETRIC_TITLES.items():
-            nonparametric.add_command(label=label, command=lambda key=kind: self.nonparametric(key))
-        self.stats_menu['var'].add_cascade(label='非参数检验', menu=nonparametric)
-        equivalence = Menu(self.stats_menu['var'], tearoff=False)
-        for kind, label in EQUIVALENCE_TITLES.items():
-            equivalence.add_command(label=label, command=lambda key=kind: self.equivalence(key))
-        self.stats_menu['var'].add_cascade(label='等效性检验', menu=equivalence)
-        self.stats_menu['var'].add_cascade(label='试验设计（DOE）', menu=self.doe_menu['var'])
-        self.menu.add_cascade(label='统计', menu=self.stats_menu['var'])
+        self.createPulldown(stats_menu, {
+            '01时间序列分析': {'cmd': self.time_series_analysis},
+        }, var=stats_menu)
+        add_group(stats_menu, '功效与样本量', {
+            '01基础功效与样本量': {'cmd': self.basic_power},
+            '02试验设计功效与样本量': {'cmd': lambda: AnalyzeDOEPower(self)},
+        })
+        doe_menu = add_group(stats_menu, '试验设计（DOE）')
+        add_group(doe_menu, '因子设计', {
+            '01创建两水平全因子设计': {'cmd': lambda: CreateDOE(self)},
+            '02创建两水平部分因子设计': {
+                'cmd': lambda: CreateDOE(self, fractional=True)},
+            '03创建一般全因子设计': {'cmd': lambda: CreateGeneralFactorial(self)},
+            '04创建多因子裂区设计': {'cmd': lambda: CreateSplitPlot(self)},
+        })
+        add_group(doe_menu, '响应面设计', {
+            '01创建中心复合设计': {'cmd': lambda: CreateDOE(self, ccd=True)},
+            '02创建 Box-Behnken 设计': {'cmd': lambda: CreateDOE(self, bbd=True)},
+            '03优化响应面（DOE-4）': {'cmd': lambda: OptimizeRSM(self)},
+            '04响应面预测': {'cmd': lambda: PredictRSM(self)},
+            '05叠加等高线': {'cmd': lambda: OverlayContours(self)},
+        })
+        add_group(doe_menu, '筛选设计', {
+            '01创建 Plackett–Burman 设计': {'cmd': lambda: CreateDOE(self, pb=True)},
+            '02创建筛选设计（DSD）': {'cmd': lambda: CreateDOE(self, dsd=True)},
+        })
+        add_group(doe_menu, '混料设计', {
+            '01创建混料设计': {'cmd': lambda: CreateMixtureDesign(self)},
+            '02混料最优设计': {'cmd': lambda: MixtureOptimalDesignDialog(self)},
+            '03混料预测': {'cmd': lambda: PredictMixture(self)},
+            '04优化混料响应': {'cmd': lambda: OptimizeMixture(self)},
+            '05混料图形': {'cmd': lambda: MixturePlots(self)},
+        })
+        add_group(doe_menu, 'Taguchi 设计', {
+            '01创建 Taguchi 设计（静态）': {'cmd': lambda: CreateTaguchi(self)},
+            '02创建 Taguchi 设计（动态）': {
+                'cmd': lambda: CreateTaguchi(self, dynamic=True)},
+        })
+        add_group(doe_menu, '自定义设计', {
+            '01定义自定义因子设计': {
+                'cmd': lambda: DefineCustomDOE(self, 'custom_factorial')},
+            '02定义自定义响应面设计': {
+                'cmd': lambda: DefineCustomDOE(self, 'custom_rsm')},
+            '03定义自定义筛选设计': {
+                'cmd': lambda: DefineCustomDOE(self, 'custom_screening')},
+        })
+        add_group(doe_menu, '设计管理', {
+            '01修改设计': {'cmd': lambda: ModifyDesignDialog(self)},
+            '02增加运行': {'cmd': lambda: AugmentDesignDialog(self)},
+            '03选择最优设计': {'cmd': lambda: OptimalDesignDialog(self)},
+            '04评价设计': {'cmd': lambda: EvaluateDesignDialog(self)},
+            '05折叠两水平部分因子设计': {'cmd': lambda: FoldoverDOE(self)},
+        })
+        add_group(doe_menu, '设计分析', {
+            '01分析因子与响应面设计': {'cmd': lambda: AnalyzeDOE(self)},
+            '02分析筛选设计': {'cmd': lambda: AnalyzeDOE(self, screening=True)},
+            '03分析混料设计': {'cmd': lambda: AnalyzeMixtureDesign(self)},
+            '04分析 Taguchi 设计': {'cmd': lambda: AnalyzeTaguchi(self)},
+            '05因子设计二元响应分析': {
+                'cmd': lambda: AnalyzeBinaryDOE(self, 'factorial')},
+            '06筛选设计二元响应分析': {
+                'cmd': lambda: AnalyzeBinaryDOE(self, 'screening')},
+            '07响应面二元响应分析': {
+                'cmd': lambda: AnalyzeBinaryDOE(self, 'rsm')},
+            '08因子设计变异性分析': {
+                'cmd': lambda: AnalyzeVariabilityDOE(self)},
+        })
 
-        self.quality_menu = {
-            '50帕累托图': {'cmd': self.pareto_chart},
-            '51运行图': {'cmd': self.run_chart},
-            '52因果图': {'cmd': self.cause_effect},
-            '53多变异图': {'cmd': self.multi_vari},
-            '54属性一致性分析': {'cmd': self.attribute_agreement},
-            '49sep': '',
+        quality_menu = add_group(self.menu, '质量')
+        add_group(quality_menu, '测量系统分析', {
             '01量具 R&R 研究（交叉）': {'cmd': self.grr},
             '02量具 R&R 研究（嵌套）': {'cmd': self.grr_nst},
-            '02量具研究（1 型）': {'cmd': self.type1_gage},
-            '02量具线性与偏倚': {'cmd': self.gage_linearity},
-            '07过程能力分析 (Cpk)': {'cmd': self.cpk},
-            '08含子组的 Cpk': {'cmd': self.cpksub},
-            '09正态过程能力（完整）': {'cmd': lambda: self.capability_analysis('正态能力')},
-            '10非正态过程能力': {'cmd': lambda: self.capability_analysis('非正态能力')},
-            '11Box-Cox / Johnson 变换': {'cmd': lambda: self.capability_analysis('变换诊断')},
-            '12正态能力 Sixpack': {'cmd': lambda: self.capability_analysis('正态 Sixpack')},
-            '13非正态能力 Sixpack': {'cmd': lambda: self.capability_analysis('非正态 Sixpack')},
-            '14二项过程能力': {'cmd': self.binomial_capability},
-            '15泊松过程能力': {'cmd': self.poisson_capability},
-            '22容差区间': {'cmd': self.ti_norm},
-            '32控制图 I-MR': {'cmd': self.cChartIMR},
-            '33控制图 I（单值）': {'cmd': self.cChartI},
-            '34控制图 MR（移动极差）': {'cmd': self.cChartMR},
-            '35控制图 Xbar-R': {'cmd': self.cChartXBR},
-            '36控制图 Xbar-S': {'cmd': self.cChartXBS},
-            '36控制图 Xbar': {'cmd': lambda: self.cChartSubgroup('Xbar')},
-            '36控制图 R': {'cmd': lambda: self.cChartSubgroup('R')},
-            '36控制图 S': {'cmd': lambda: self.cChartSubgroup('S')},
-            '37高级 SPC 控制图': {'cmd': self.advanced_spc},
-            '38罕见事件控制图': {'cmd': self.rare_events},
-            '42控制图 NP': {'cmd': self.cChartNP},
-            '43控制图 P': {'cmd': self.cChartP},
-            '44控制图 C': {'cmd': self.cChartC},
-            '45控制图 U': {'cmd': self.cChartU},
-            '06sep': '', '20sep': '', '30sep': '', '40sep': ''}
-        self.quality_menu = self.createPulldown(self.menu, self.quality_menu)
-        self.menu.add_cascade(label='质量', menu=self.quality_menu['var'])
+            '03量具研究（1 型）': {'cmd': self.type1_gage},
+            '04量具线性与偏倚': {'cmd': self.gage_linearity},
+            '05属性一致性分析': {'cmd': self.attribute_agreement},
+        })
+        add_group(quality_menu, '过程能力分析', {
+            '01过程能力分析 (Cpk)': {'cmd': self.cpk},
+            '02含子组的 Cpk': {'cmd': self.cpksub},
+            '03正态过程能力（完整）': {'cmd': lambda: self.capability_analysis('正态能力')},
+            '04非正态过程能力': {'cmd': lambda: self.capability_analysis('非正态能力')},
+            '05Box-Cox / Johnson 变换': {'cmd': lambda: self.capability_analysis('变换诊断')},
+            '06正态能力 Sixpack': {'cmd': lambda: self.capability_analysis('正态 Sixpack')},
+            '07非正态能力 Sixpack': {'cmd': lambda: self.capability_analysis('非正态 Sixpack')},
+            '08二项过程能力': {'cmd': self.binomial_capability},
+            '09泊松过程能力': {'cmd': self.poisson_capability},
+        })
+        control_menu = add_group(quality_menu, '控制图')
+        add_group(control_menu, '单值控制图', {
+            '01控制图 I-MR': {'cmd': self.cChartIMR},
+            '02控制图 I（单值）': {'cmd': self.cChartI},
+            '03控制图 MR（移动极差）': {'cmd': self.cChartMR},
+        })
+        add_group(control_menu, '子组控制图', {
+            '01控制图 Xbar-R': {'cmd': self.cChartXBR},
+            '02控制图 Xbar-S': {'cmd': self.cChartXBS},
+            '03控制图 Xbar': {'cmd': lambda: self.cChartSubgroup('Xbar')},
+            '04控制图 R': {'cmd': lambda: self.cChartSubgroup('R')},
+            '05控制图 S': {'cmd': lambda: self.cChartSubgroup('S')},
+        })
+        add_group(control_menu, '计数控制图', {
+            '01控制图 NP': {'cmd': self.cChartNP},
+            '02控制图 P': {'cmd': self.cChartP},
+            '03控制图 C': {'cmd': self.cChartC},
+            '04控制图 U': {'cmd': self.cChartU},
+        })
+        add_group(control_menu, '高级控制图', {
+            '01高级 SPC 控制图': {'cmd': self.advanced_spc},
+            '02罕见事件控制图': {'cmd': self.rare_events},
+        })
+        self.createPulldown(quality_menu, {
+            '01容差区间': {'cmd': self.ti_norm},
+        }, var=quality_menu)
+        add_group(quality_menu, '质量工具', {
+            '01帕累托图': {'cmd': self.pareto_chart},
+            '02运行图': {'cmd': self.run_chart},
+            '03因果图': {'cmd': self.cause_effect},
+            '04多变异图': {'cmd': self.multi_vari},
+        })
 
-        plot_icons = create_plot_icon_images(self)
-        self.plots_menu = {
+        self._plot_icons = plot_icons = create_plot_icon_images(self)
+        plots_menu = add_group(self.menu, '图形')
+        self.createPulldown(plots_menu, {
             '01通用绘图器': {'cmd': self.plot_selected, 'img': plot_icons['carbon-chart--custom']},
-            '53保存图形': {'cmd': self.addPlot},
-            '54清除图形': {'cmd': self.updatePlotsMenu},
-            '55PDF 报告': {'cmd': self.pdfReport},
-            '12直方图与分布拟合': {'cmd': self.singleHisto, 'img': plot_icons['carbon-chart--histogram']},
-            '13分组直方图': {'cmd': self.multiHisto, 'img': plot_icons['carbon-chart--cluster-bar']},
-            '14二维直方图': {'cmd': self.xyHisto, 'img': plot_icons['carbon-chart--treemap']},
-            '15多变量箱线图': {'cmd': self.singleBox, 'img': plot_icons['carbon-chart--candlestick']},
-            '16分组箱线图': {'cmd': self.multiBox, 'img': plot_icons['carbon-chart--violin-plot']},
-            '18分组计数图': {'cmd': self.countPlot, 'img': plot_icons['carbon-chart--cluster-bar']},
-            '17条形图': {'cmd': lambda: self.basicPlot('bar'), 'img': plot_icons['carbon-chart--bar']},
-            '19饼图': {'cmd': lambda: self.basicPlot('pie'), 'img': plot_icons['carbon-chart--pie']},
-            '20线条图': {'cmd': self.linePlot, 'img': plot_icons['carbon-chart--line']},
-            '21时间序列图': {'cmd': self.timeSeriesPlot, 'img': plot_icons['carbon-chart--line--data']},
-            '22散点图': {'cmd': self.dotPlot, 'img': plot_icons['carbon-chart--scatter']},
-            '23区域图': {'cmd': lambda: self.basicPlot('area'), 'img': plot_icons['carbon-chart--area-smooth']},
-            '24点图': {'cmd': lambda: self.basicPlot('dotplot'), 'img': plot_icons['carbon-chart--lollipop']},
-            '25矩阵图': {'cmd': lambda: self.basicPlot('scatter_matrix'), 'img': plot_icons['tabler-grid-dots']},
-            '26等值线图': {'cmd': lambda: self.basicPlot('contour'), 'img': plot_icons['tabler-chart-arcs-3']},
-            '27三维散点图': {'cmd': lambda: self.basicPlot('scatter3d'), 'img': plot_icons['tabler-chart-scatter-3d']},
-            '28三维曲面图': {'cmd': lambda: self.basicPlot('surface'), 'img': plot_icons['carbon-chart--3D']},
-            '30sep': '',
-            '34气泡图': {'cmd': lambda: self.statPlot('bubble'), 'img': plot_icons['carbon-chart--bubble']},
-            '35经验累积分布函数图': {'cmd': lambda: self.statPlot('ecdf'), 'img': plot_icons['tabler-chart-area-line']},
-            '36单值图': {'cmd': lambda: self.statPlot('individual'), 'img': plot_icons['carbon-chart--point']},
-            '37区间图': {'cmd': lambda: self.statPlot('interval'), 'img': plot_icons['carbon-chart--error-bar']},
-            '38边际图': {'cmd': lambda: self.statPlot('marginal'), 'img': plot_icons['carbon-chart--multitype']},
-            '39茎叶图': {'cmd': lambda: self.statPlot('stem'), 'img': plot_icons['tabler-chart-dots-3']},
-            '40样本概率图': {'cmd': lambda: self.statPlot('probability'), 'img': plot_icons['carbon-chart--line--data']},
-            '32概率图': {'cmd': self.distDPPlot, 'img': plot_icons['carbon-chart--logistic-regression']},
-            '33概率图对比': {'cmd': self.dist2XPlot, 'img': plot_icons['carbon-chart--multi-line']},
-            '02sep': '', '50sep': '', '60sep': ''}
-        self.plots_menu = self.createPulldown(self.menu, self.plots_menu)
-        self.menu.add_cascade(label='图形', menu=self.plots_menu['var'])
-        self.plot_menu_orig_len = len(self.plots_menu)
+        }, var=plots_menu)
+        add_group(plots_menu, '分布图', {
+            '01直方图与分布拟合': {'cmd': self.singleHisto, 'img': plot_icons['carbon-chart--histogram']},
+            '02分组直方图': {'cmd': self.multiHisto, 'img': plot_icons['carbon-chart--cluster-bar']},
+            '03二维直方图': {'cmd': self.xyHisto, 'img': plot_icons['carbon-chart--treemap']},
+            '04多变量箱线图': {'cmd': self.singleBox, 'img': plot_icons['carbon-chart--candlestick']},
+            '05点图': {'cmd': lambda: self.basicPlot('dotplot'), 'img': plot_icons['carbon-chart--lollipop']},
+            '06茎叶图': {'cmd': lambda: self.statPlot('stem'), 'img': plot_icons['tabler-chart-dots-3']},
+            '07经验累积分布函数图': {'cmd': lambda: self.statPlot('ecdf'), 'img': plot_icons['tabler-chart-area-line']},
+        })
+        add_group(plots_menu, '分类图', {
+            '01分组箱线图': {'cmd': self.multiBox, 'img': plot_icons['carbon-chart--violin-plot']},
+            '02条形图': {'cmd': lambda: self.basicPlot('bar'), 'img': plot_icons['carbon-chart--bar']},
+            '03分组计数图': {'cmd': self.countPlot, 'img': plot_icons['carbon-chart--cluster-bar']},
+            '04饼图': {'cmd': lambda: self.basicPlot('pie'), 'img': plot_icons['carbon-chart--pie']},
+            '05单值图': {'cmd': lambda: self.statPlot('individual'), 'img': plot_icons['carbon-chart--point']},
+            '06区间图': {'cmd': lambda: self.statPlot('interval'), 'img': plot_icons['carbon-chart--error-bar']},
+        })
+        add_group(plots_menu, '关系图', {
+            '01散点图': {'cmd': self.dotPlot, 'img': plot_icons['carbon-chart--scatter']},
+            '02矩阵图': {'cmd': lambda: self.basicPlot('scatter_matrix'), 'img': plot_icons['tabler-grid-dots']},
+            '03气泡图': {'cmd': lambda: self.statPlot('bubble'), 'img': plot_icons['carbon-chart--bubble']},
+            '04边际图': {'cmd': lambda: self.statPlot('marginal'), 'img': plot_icons['carbon-chart--multitype']},
+        })
+        add_group(plots_menu, '趋势图', {
+            '01线条图': {'cmd': self.linePlot, 'img': plot_icons['carbon-chart--line']},
+            '02时间序列图': {'cmd': self.timeSeriesPlot, 'img': plot_icons['carbon-chart--line--data']},
+            '03区域图': {'cmd': lambda: self.basicPlot('area'), 'img': plot_icons['carbon-chart--area-smooth']},
+        })
+        add_group(plots_menu, '概率图', {
+            '01概率图': {'cmd': self.distDPPlot, 'img': plot_icons['carbon-chart--logistic-regression']},
+            '02概率图对比': {'cmd': self.dist2XPlot, 'img': plot_icons['carbon-chart--multi-line']},
+            '03样本概率图': {'cmd': lambda: self.statPlot('probability'), 'img': plot_icons['carbon-chart--line--data']},
+        })
+        add_group(plots_menu, '等值线与三维图', {
+            '01等值线图': {'cmd': lambda: self.basicPlot('contour'), 'img': plot_icons['tabler-chart-arcs-3']},
+            '02三维散点图': {'cmd': lambda: self.basicPlot('scatter3d'), 'img': plot_icons['tabler-chart-scatter-3d']},
+            '03三维曲面图': {'cmd': lambda: self.basicPlot('surface'), 'img': plot_icons['carbon-chart--3D']},
+        })
+        add_group(plots_menu, '图形管理', {
+            '01保存图形': {'cmd': self.addPlot},
+            '02清除图形': {'cmd': self.updatePlotsMenu},
+            '03PDF 报告': {'cmd': self.pdfReport},
+        })
+        self.plots_menu = {'var': plots_menu}
+        self.plot_menu_orig_len = plots_menu.index(END) + 1
 
-        self.debug_menu = {
-            '01打印数据框': {'cmd': self.printDF},
-            '06sep': ''}
-        self.debug_menu = self.createPulldown(self.menu, self.debug_menu)
-        self.menu.add_cascade(label='调试', menu=self.debug_menu['var'])
-
-        self.help_menu = {'01帮助文档': {'cmd': lambda: open_help(parent=self.main)},
-                          '03查看错误日志': {'cmd': self.showErrorLog},
-                          '04关于': {'cmd': self.about}}
-        self.help_menu = self.createPulldown(self.menu, self.help_menu)
-        self.menu.add_cascade(label='帮助', menu=self.help_menu['var'])
+        add_group(self.menu, '帮助', {
+            '01帮助文档': {'cmd': lambda: open_help(parent=self.main)},
+            '02查看错误日志': {'cmd': self.showErrorLog},
+            '03打印数据框': {'cmd': self.printDF},
+            '04关于': {'cmd': self.about},
+        })
 
         self.main.config(menu=self.menu)
         self.main.bind('<F1>', lambda event: open_help(parent=self.main))
@@ -440,7 +480,9 @@ class Minijmp(Worksheets, Minijmp_pre):
             self.project_results[:] = [record for record in self.project_results if record['blocks']]
             self.refresh_result_navigation()
         menu = self.plots_menu['var']
-        menu.delete(self.plot_menu_orig_len - 1, menu.index(END))
+        last = menu.index(END)
+        if last >= self.plot_menu_orig_len:
+            menu.delete(self.plot_menu_orig_len, last)
         return
 
     def run_sheet_analysis(self, table, title, columns, parameters, action):

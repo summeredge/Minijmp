@@ -399,6 +399,7 @@ def test_project_real_save_and_load_chinese_mixed_roundtrip(tmp_path, mixed_fram
 
 
 def test_excel_export_keeps_long_integer_cells_and_index(csv_app, monkeypatch, tmp_path):
+    from test_menu_localization import menu_commands, pulldown
     from openpyxl import load_workbook
 
     frame = pd.DataFrame({
@@ -411,7 +412,9 @@ def test_excel_export_keeps_long_integer_cells_and_index(csv_app, monkeypatch, t
     app, error = csv_app
     app.getCurrentTable().model.df = frame
     monkeypatch.setattr('worksheets.filedialog.asksaveasfilename', lambda **kw: str(filename))
-    app.export_sheet()
+    menu, index = next((menu, index) for menu, index, label in
+                       menu_commands(pulldown(app, '文件')) if label == '导出工作表')
+    menu.invoke(index)
     error.assert_not_called()
     with filename.open('rb') as stream:
         book = load_workbook(stream)
@@ -446,3 +449,23 @@ def test_excel_export_mixed_long_multiindex_levels(tmp_path):
     finally:
         book.close()
     assert frame.index[0][0] == identifier
+
+
+def test_export_worksheet_menu_keeps_filtered_csv_encoding_index_and_precision(csv_app, monkeypatch, tmp_path):
+    from test_menu_localization import menu_commands, pulldown
+
+    app, error = csv_app
+    table = app.getCurrentTable()
+    source = pd.DataFrame({'编号': [7, 9007199254740993]}, index=pd.Index([4, 9], name='行'))
+    table.dataframe = source
+    table.model.df = source.iloc[1:].copy()
+    table.filtered = True
+    filename = tmp_path / '筛选结果.csv'
+    monkeypatch.setattr('worksheets.filedialog.asksaveasfilename', lambda **kw: str(filename))
+    menu, index = next((menu, index) for menu, index, label in
+                       menu_commands(pulldown(app, '文件')) if label == '导出工作表')
+    menu.invoke(index)
+    assert filename.read_bytes().startswith(b'\xef\xbb\xbf')
+    assert_frame_equal(pd.read_csv(filename, index_col=0), source.iloc[1:])
+    assert table.filtered
+    error.assert_not_called()

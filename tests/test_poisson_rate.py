@@ -56,7 +56,7 @@ def test_poisson_rate_menu_report(tk_root, monkeypatch):
     from MiniJMP import Minijmp
     from sample_test_dialog import PoissonRateDialog
     from test_capability_dialog import dispose
-    from test_menu_localization import read_menu
+    from test_menu_localization import pulldown, read_menu
 
     monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
     app = Minijmp(parent=tk_root)
@@ -72,7 +72,7 @@ def test_poisson_rate_menu_report(tk_root, monkeypatch):
     monkeypatch.setattr(app, 'print', lambda text, **kw: output.append((text, kw['table'])))
     try:
         source = app.addSheet('泊松率来源', pd.DataFrame({'值': [1]}))
-        menu = app.stats_menu['var']
+        menu = pulldown(app, '统计 → 假设检验')
         for label, groups in [('单样本泊松率检验',1), ('双样本泊松率检验',2)]:
             menu.invoke(next(i for i, kind, text in read_menu(menu) if text.strip() == label))
             dialog = opened[-1]

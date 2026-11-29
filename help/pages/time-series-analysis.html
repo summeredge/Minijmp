@@ -12,7 +12,7 @@
   <nav class="page-toc" aria-label="本页目录"><a href="#stats.time_series_analysis">相关、平稳性与预测</a></nav>
   <section class="topic" id="stats.time_series_analysis">
     <h2>相关、平稳性与预测</h2>
-    <p><strong>入口：</strong>统计 → 时间序列分析。原有“图形 → 时间序列图”继续用于时间序列绘图。</p>
+    <p><strong>入口：</strong>统计 → 时间序列分析。原有“图形 → 趋势图 → 时间序列图”继续用于时间序列绘图。</p>
     <p class="note">本页说明时间序列分析的输入约定、统计解释与结果管理；阶段验收状态以阶段文档为准，帮助登记不代表全部场景已经通过验证。</p>
     <h3>变量、时间与数据处理</h3>
     <p>选择一个实数数值响应变量 Y；计算交叉相关时再选择数值变量 X。可指定实际时间戳列，或使用固定采样周期 interval（如 1min）。不自动排序；实际时间须按升序排列，时区须统一。数值时间列不能冒充日期列；固定周期只接受正的固定时间间隔，不接受月、年等日历频率。结果保留从 1 起算的来源位置 source_row、原索引 source_index 和来源集合 source_rows/source_indices。</p>

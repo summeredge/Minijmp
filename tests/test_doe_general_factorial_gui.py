@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from unittest.mock import Mock
 
 import numpy as np
@@ -19,7 +21,7 @@ def configure(dialog, *, replicates=3, blocks=True):
 
 def test_general_factorial_menu_and_f1_open_help(csv_app, monkeypatch):
     app, _ = csv_app
-    menu = app.doe_menu['var']
+    menu = pulldown(app, '统计 → 试验设计（DOE） → 因子设计')
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command'
                  and menu.entrycget(i, 'label').strip() == '创建一般全因子设计')

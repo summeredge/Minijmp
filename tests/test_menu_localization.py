@@ -11,8 +11,7 @@ from modified_table import MTable
 from pandastable_local.data import TableModel
 
 
-CASCADES = ['文件', '工作表', '编辑', '视图', '数据', '工具',
-            '统计', '质量', '图形', '调试', '帮助']
+CASCADES = ['文件', '编辑', '视图', '工作表', '数据', '计算', '统计', '质量', '图形', '帮助']
 
 
 @pytest.fixture
@@ -60,7 +59,8 @@ def is_chinese_label(text):
     kept = ('PI', 'CSV', 'Excel', 'PDF', 'SPC', 'DOE', 'Cpk', 'R&R', 'I-MR', 'Del',
             'MR', 'NP', 'Xbar-R', 'Xbar-S', 'hdf5', 'Logistic', 'PLS', 'Box-Cox',
             'Box-Behnken', 'Plackett–Burman', 'DSD', 'Johnson', 'Sixpack',
-            'Taguchi', 'Xbar', 'K-means')
+            'Taguchi', 'Xbar', 'K-means', 'Wilcoxon', 'Mann–Whitney',
+            'Kruskal–Wallis', 'Mood', 'Friedman')
     single = set('PCUtZVCFDIRS')
     if not any('一' <= ch <= '鿿' for ch in text):
         return False
@@ -74,12 +74,19 @@ def is_chinese_label(text):
     return True
 
 
-def pulldown(app, cascade_label):
-    menubar = pulldown(app, '统计') if cascade_label in {'试验设计（DOE）', '多变量分析'} else app.menu
-    for i, kind, label in read_menu(menubar):
-        if kind == 'cascade' and label == cascade_label:
-            return menubar.nametowidget(menubar.entrycget(i, 'menu'))
-    raise AssertionError('缺少菜单 ' + cascade_label)
+def pulldown(app, path):
+    menu = app.menu
+    for part in path.split(' → '):
+        menu = menu.nametowidget(menu.entrycget(part, 'menu'))
+    return menu
+
+
+def menu_commands(menu):
+    for index, kind, label in read_menu(menu):
+        if kind == 'cascade':
+            yield from menu_commands(menu.nametowidget(menu.entrycget(index, 'menu')))
+        elif kind == 'command':
+            yield menu, index, label.strip()
 
 
 def test_menu_bar_shows_only_chinese_top_level_menus(app):
@@ -92,76 +99,32 @@ def test_menu_bar_shows_only_chinese_top_level_menus(app):
 
 
 def test_every_pulldown_entry_is_chinese(app):
-    for cascade in EXPECTED_LAYOUT:
-        menu = pulldown(app, cascade)
-        for index, kind, label in read_menu(menu):
-            if kind != 'command':
-                continue
-            text = label.strip()
-            assert text, (cascade, index)
+    for cascade in CASCADES:
+        for _, index, text in menu_commands(pulldown(app, cascade)):
             assert is_chinese_label(text), (cascade, index, text)
 
 
 EXPECTED_LAYOUT = {
-    '试验设计（DOE）': ['创建两水平全因子设计', '创建两水平部分因子设计', '分析因子设计',
-                        '创建中心复合设计', '分析响应面模型', '优化响应面（DOE-4）',
-                        '创建 Box-Behnken 设计', '响应面预测', '叠加等高线', '创建 Plackett–Burman 设计',
-                        '创建筛选设计（DSD）', '分析筛选设计', '创建一般全因子设计',
-                        '折叠两水平部分因子设计', '创建多因子裂区设计', 'sep',
-                        '定义自定义因子设计', '定义自定义响应面设计',
-                        '定义自定义筛选设计', 'sep',
-                        '修改设计', '增加运行', '选择最优设计', '评价设计', 'sep',
-                        '创建混料设计', '分析混料设计', '混料预测',
-                        '优化混料响应', '混料最优设计', '混料图形', 'sep',
-                        '创建 Taguchi 设计（静态）', '创建 Taguchi 设计（动态）',
-                        '分析 Taguchi 设计', '因子设计二元响应分析',
-                        '筛选设计二元响应分析', '响应面二元响应分析',
-                        '因子设计变异性分析'],
-    '文件': ['新建项目', '打开项目', '保存', '另存为', 'sep',
-            '导入 CSV', '高级导入', '导入 PI 数据', '导入 Excel', '导出 CSV', '导出当前表（单表 / Excel）', 'sep', '退出'],
-    '工作表': ['新增工作表', '复制工作表', '重命名工作表', '删除工作表', '合并项目工作表'],
-    '编辑': ['撤销 (Ctrl+Z)', '重做', '粘贴（不含表头）(Ctrl+V)', '粘贴（含表头）',
-            '复制整表', '复制所选 (Ctrl+C)', '删除所选并上移', '清除所选 (Del)',
-            '查找/替换 (Ctrl+F)', 'sep', '首选项'],
+    '文件': ['新建项目', '打开项目', '保存', '另存为', '导入', '导出工作表', '退出'],
     '视图': ['放大', '缩小', '列宽自动换行', 'sep', '深色主题', '浅色主题', '查看统计结果', '分析导航'],
-    '数据': ['创建分类变量', '应用函数', '重抽样/变换', '取值计数', '字符串处理',
-            '日期/时间转换', 'sep', '时间戳与采样周期检查', '时间对齐与重采样',
-            '缺失值与异常值处理', '时序滤波', 'sep', '筛选行', '子集化工作表', '按类别拆分工作表',
-            'sep', '拆分数据列', '堆叠所选列', '逆堆叠列',
-            '全部列排序', '所选列排序', 'sep', '首行提升为列名'],
-    '工具': ['转换列名', '转换为数值', '查找重复项',
-            '表格转换为文本', '表格信息', 'sep', '列公式', '数值变换', '分组聚合',
-            '交叉表', '合并/拼接表', '透视表', '逆透视表',
-            'sep', '从列随机抽样', '生成随机数据', '概率分布'],
-    '多变量分析': ['主成分分析', '观测聚类', '变量聚类', 'K-means 聚类', '因子分析', '判别分析', '简单对应分析', '多重对应分析'],
-    '统计': ['描述性统计', '多变量描述性统计', '正态性检验', '置信区间', 'sep',
-            '分布拟合', '相关分析', '线性回归', '残差图', '正交回归',
-            '相关系数矩阵', '完整回归分析', '泊松回归', '名义多分类 Logistic 回归',
-            '有序 Logistic 回归', '偏最小二乘回归（PLS）', '时间序列分析', 'sep', '单样本均值 t 检验', '单样本均值 Z 检验',
-            '单样本标准差检验', '单比率检验', '双样本 t 检验', '配对 t 检验',
-            '双比率检验', '单样本泊松率检验', '双样本泊松率检验', '双样本离散度检验', '多样本标准差检验', 'sep', '单因子方差分析',
-            '双因子方差分析', '固定效应一般线性模型', '基础功效与样本量', '试验设计功效与样本量', 'sep',
-            '列联表与卡方检验', '比率卡方检验', '多变量分析', '非参数检验', '等效性检验', '试验设计（DOE）'],
-    '质量': ['量具 R&R 研究（交叉）', '量具 R&R 研究（嵌套）', '量具研究（1 型）', '量具线性与偏倚', 'sep',
-            '过程能力分析 (Cpk)', '含子组的 Cpk', '正态过程能力（完整）', '非正态过程能力',
-            'Box-Cox / Johnson 变换', '正态能力 Sixpack', '非正态能力 Sixpack', '二项过程能力', '泊松过程能力',
-            'sep', '容差区间', 'sep',
-            '控制图 I-MR', '控制图 I（单值）', '控制图 MR（移动极差）',
-            '控制图 Xbar-R', '控制图 R', '控制图 S', '控制图 Xbar', '控制图 Xbar-S', '高级 SPC 控制图', '罕见事件控制图', 'sep',
-            '控制图 NP', '控制图 P',
-            '控制图 C', '控制图 U', 'sep', '帕累托图', '运行图', '因果图', '多变异图', '属性一致性分析'],
-    '图形': ['通用绘图器', 'sep', '直方图与分布拟合', '分组直方图',
-            '二维直方图', '多变量箱线图', '分组箱线图', '条形图', '分组计数图', '饼图',
-            '线条图', '时间序列图', '散点图', '区域图', '点图', '矩阵图',
-            '等值线图', '三维散点图', '三维曲面图', 'sep', '概率图', '概率图对比', '气泡图', '经验累积分布函数图', '单值图', '区间图', '边际图', '茎叶图', '样本概率图', 'sep',
-            '保存图形', '清除图形', 'PDF 报告', 'sep'],
-    '调试': ['打印数据框', 'sep'],
-    '帮助': ['帮助文档', '查看错误日志', '关于'],
+    '数据': ['数据清洗', '类型转换', '筛选与拆分', '列操作与排序', '汇总与重整',
+             '时间戳与采样周期检查', '时序预处理', '表格信息', '表格转换为文本'],
+    '计算': ['列公式', '应用函数', '数值变换', '滚动窗口、扩展窗口与移位',
+             '从列随机抽样', '生成随机数据', '概率分布'],
+    '统计': ['基本统计', '相关分析', '回归分析', '假设检验', '方差分析', '非参数检验',
+             '等效性检验', '多变量分析', '时间序列分析', '功效与样本量', '试验设计（DOE）'],
+    '统计 → 试验设计（DOE）': ['因子设计', '响应面设计', '筛选设计', '混料设计',
+                            'Taguchi 设计', '自定义设计', '设计管理', '设计分析'],
+    '质量': ['测量系统分析', '过程能力分析', '控制图', '容差区间', '质量工具'],
+    '质量 → 控制图': ['单值控制图', '子组控制图', '计数控制图', '高级控制图'],
+    '图形': ['通用绘图器', '分布图', '分类图', '关系图', '趋势图', '概率图',
+             '等值线与三维图', '图形管理'],
+    '帮助': ['帮助文档', '查看错误日志', '打印数据框', '关于'],
 }
 
 
 @pytest.mark.parametrize('cascade', sorted(EXPECTED_LAYOUT))
-def test_pulldown_keeps_original_order_separators_and_count(app, cascade):
+def test_pulldown_shows_expected_groups_in_order(app, cascade):
     menu = pulldown(app, cascade)
     layout = ['sep' if kind == 'separator' else label.strip()
               for _, kind, label in read_menu(menu)]
@@ -172,17 +135,17 @@ def test_pulldown_keeps_original_order_separators_and_count(app, cascade):
 COMMANDS = [
     ('文件', '新建项目', 'new_file', {}),
     ('文件', '打开项目', 'load_file', {}),
-    ('文件', '导入 CSV', 'import_csv', {}),
-    ('文件', '高级导入', 'import_csv', {'advanced': True}),
-    ('文件', '导入 Excel', 'load_excel', {}),
-    ('文件', '导出 CSV', 'doExport', {}),
+    ('文件 → 导入', '导入 CSV', 'import_csv', {}),
+    ('文件 → 导入', '高级导入', 'import_csv', {'advanced': True}),
+    ('文件 → 导入', '导入 Excel', 'load_excel', {}),
+    ('文件', '导出工作表', 'export_sheet', {}),
     ('编辑', '重做', 'redo', {}),
     ('编辑', '粘贴（含表头）', 'paste_header', {}),
     ('编辑', '清除所选 (Del)', 'clearData', {}),
     ('视图', '放大', 'zoomIn', {}),
     ('视图', '深色主题', 'setTheme', {'name': 'dark'}),
-    ('数据', '筛选行', 'queryBar', {}),
-    ('工具', '表格信息', 'showInfo', {}),
+    ('数据 → 筛选与拆分', '筛选行', 'queryBar', {}),
+    ('数据', '表格信息', 'showInfo', {}),
 ]
 
 
@@ -190,7 +153,7 @@ COMMANDS = [
 def test_translated_item_invokes_its_original_command(
         app, monkeypatch, cascade, label, method, expected):
     sentinel = Mock()
-    if method in ('new_file', 'load_file', 'import_csv', 'load_excel'):
+    if method in ('new_file', 'load_file', 'import_csv', 'load_excel', 'export_sheet'):
         monkeypatch.setattr(app, method, sentinel)
         app.createMenuBar()
     else:
@@ -203,10 +166,10 @@ def test_translated_item_invokes_its_original_command(
 
 
 @pytest.mark.parametrize('module,class_name,cascade,label', [
-    ('regression_dialog', 'RegressionDialog', '统计', '完整回归分析'),
-    ('pca_dialog', 'PCADialog', '多变量分析', '主成分分析'),
+    ('regression_dialog', 'RegressionDialog', '统计 → 回归分析', '完整回归分析'),
+    ('pca_dialog', 'PCADialog', '统计 → 多变量分析', '主成分分析'),
     ('advanced_time_series_dialog', 'TimeSeriesAnalysisDialog', '统计', '时间序列分析'),
-    ('advanced_spc_dialog', 'AdvancedSPCDialog', '质量', '高级 SPC 控制图'),
+    ('advanced_spc_dialog', 'AdvancedSPCDialog', '质量 → 控制图 → 高级控制图', '高级 SPC 控制图'),
 ])
 def test_advanced_analysis_menu_uses_current_sheet_and_lazy_dialog(
         app, monkeypatch, module, class_name, cascade, label):
@@ -233,7 +196,7 @@ def test_extended_regression_menu_presets_model_on_current_sheet(app, monkeypatc
 
     dialog = Mock()
     monkeypatch.setitem(sys.modules, 'regression_dialog', SimpleNamespace(RegressionDialog=dialog))
-    menu = pulldown(app, '统计')
+    menu = pulldown(app, '统计 → 回归分析')
     for values in ([1, 2], [3, 4]):
         table = app.addSheet(dataframe=pd.DataFrame({'Y': values}))
         menu.invoke(next(i for i, kind, text in read_menu(menu)
@@ -248,7 +211,8 @@ def test_quality_tools_menu_uses_current_sheet(app, monkeypatch, label, kind):
     import sys
     dialog = Mock()
     monkeypatch.setitem(sys.modules, 'quality_tools_dialog', SimpleNamespace(QualityToolsDialog=dialog))
-    menu = pulldown(app, '质量')
+    group = '测量系统分析' if kind == 'attribute_agreement' else '质量工具'
+    menu = pulldown(app, f'质量 → {group}')
     for values in ([1, 2], [3, 4]):
         table = app.addSheet(dataframe=pd.DataFrame({'x': values}))
         menu.invoke(next(i for i, typ, text in read_menu(menu) if typ == 'command' and text.strip() == label))
@@ -365,14 +329,17 @@ def test_stored_plot_history_menu_stays_usable(app):
     """Fixed 图形 entries survive adding and clearing the dynamic history."""
 
     menu = pulldown(app, '图形')
-    before = labels(menu)
+    before = read_menu(menu)
     app.plots['图一'] = Mock()
     app.plots['图二'] = Mock()
     for name in ('图一', '图二'):
-        menu.add_command(label=name, command=lambda: None)
-    assert labels(menu) == before + ['图一', '图二']
+        app._add_stored_plot_menu(name)
+    assert read_menu(menu)[:-2] == before
+    assert labels(menu)[-2:] == ['图一', '图二']
     app.updatePlotsMenu()
-    assert labels(menu) == before
+    assert read_menu(menu) == before
+    app.updatePlotsMenu()
+    assert read_menu(menu) == before
     assert app.plots == {}
 
 
@@ -392,7 +359,7 @@ def test_dynamic_column_label_uses_chinese_suffix(app, unposted):
 
 
 @pytest.mark.parametrize('label,method', [
-    ('查看错误日志', 'showErrorLog'), ('关于', 'about'),
+    ('查看错误日志', 'showErrorLog'), ('打印数据框', 'printDF'), ('关于', 'about'),
 ])
 def test_help_commands_keep_their_callbacks(app, monkeypatch, label, method):
     command = Mock()
@@ -419,42 +386,42 @@ def test_offline_help_menu_and_f1_open_home(app, monkeypatch):
 
 
 def test_translation_inventory_matches_live_menus(app):
-    from collections import Counter
     from pathlib import Path
 
     inventory = (Path(__file__).resolve().parents[1] / 'docs/MENU_TRANSLATION.md').read_text(encoding='utf-8')
-    for cascade in EXPECTED_LAYOUT:
-        section = inventory.split('## ' + cascade + '（', 1)[1].split('\n## ', 1)[0]
-        translated = [line.split('|')[2].strip() for line in section.splitlines()
-                      if line.startswith('| ') and not line.startswith(('| 英文原文', '| ---'))]
-        actual = [label.strip() for label in labels(pulldown(app, cascade))]
-        assert Counter(translated) == Counter(actual), cascade
-        if cascade == '帮助':
-            assert translated == actual
+    main_menus = inventory.split('## 单元格右键菜单', 1)[0]
+    paths = [line[2:] for line in main_menus.splitlines() if line.startswith('- ')]
+    for cascade in CASCADES:
+        actual = [label for _, _, label in menu_commands(pulldown(app, cascade))]
+        documented = [path.split(' → ')[-1] for path in paths if path.startswith(cascade + ' → ')]
+        assert actual == documented, cascade
+    for path in paths:
+        cascade, label = path.rsplit(' → ', 1)
+        assert label in [text.strip() for text in labels(pulldown(app, cascade))]
 
 
 @pytest.mark.parametrize('topic,cascade,label', [
-    ('files.csv_import', '文件', '导入 CSV'),
-    ('files.csv_advanced_import', '文件', '高级导入'),
-    ('files.pi_import', '文件', '导入 PI 数据'),
-    ('files.csv_export', '文件', '导出 CSV'),
-    ('stats.describe', '统计', '描述性统计'),
-    ('stats.advanced_regression', '统计', '完整回归分析'),
-    ('stats.ca', '多变量分析', '简单对应分析'),
-    ('stats.mca', '多变量分析', '多重对应分析'),
-    ('stats.discriminant', '多变量分析', '判别分析'),
-    ('stats.factor', '多变量分析', '因子分析'),
-    ('stats.kmeans', '多变量分析', 'K-means 聚类'),
-    ('stats.cluster_observations', '多变量分析', '观测聚类'),
-    ('stats.cluster_variables', '多变量分析', '变量聚类'),
-    ('stats.pca', '多变量分析', '主成分分析'),
+    ('files.csv_import', '文件 → 导入', '导入 CSV'),
+    ('files.csv_advanced_import', '文件 → 导入', '高级导入'),
+    ('files.pi_import', '文件 → 导入', '导入 PI 数据'),
+    ('files.csv_export', '文件', '导出工作表'),
+    ('stats.describe', '统计 → 基本统计', '描述性统计'),
+    ('stats.advanced_regression', '统计 → 回归分析', '完整回归分析'),
+    ('stats.ca', '统计 → 多变量分析', '简单对应分析'),
+    ('stats.mca', '统计 → 多变量分析', '多重对应分析'),
+    ('stats.discriminant', '统计 → 多变量分析', '判别分析'),
+    ('stats.factor', '统计 → 多变量分析', '因子分析'),
+    ('stats.kmeans', '统计 → 多变量分析', 'K-means 聚类'),
+    ('stats.cluster_observations', '统计 → 多变量分析', '观测聚类'),
+    ('stats.cluster_variables', '统计 → 多变量分析', '变量聚类'),
+    ('stats.pca', '统计 → 多变量分析', '主成分分析'),
     ('stats.time_series_analysis', '统计', '时间序列分析'),
-    ('stats.fit_distribution', '图形', '直方图与分布拟合'),
+    ('stats.fit_distribution', '图形 → 分布图', '直方图与分布拟合'),
     ('plots.plot_wizard', '图形', '通用绘图器'),
-    ('plots.store_plot', '图形', '保存图形'),
-    ('plots.clear_plots', '图形', '清除图形'),
-    ('plots.pdf_report', '图形', 'PDF 报告'),
-    ('plots.histogram_fit', '统计', '分布拟合'),
+    ('plots.store_plot', '图形 → 图形管理', '保存图形'),
+    ('plots.clear_plots', '图形 → 图形管理', '清除图形'),
+    ('plots.pdf_report', '图形 → 图形管理', 'PDF 报告'),
+    ('plots.histogram_fit', '统计 → 基本统计', '分布拟合'),
 ])
 def test_help_operation_paths_match_live_menu_labels(app, topic, cascade, label):
     import json
@@ -472,11 +439,11 @@ def test_graph_help_directory_and_headings_match_live_menu(app):
     from pathlib import Path
 
     page = (Path(__file__).resolve().parents[1] / 'help/pages/graphs.html').read_text(encoding='utf-8')
-    actual = [label.strip() for label in labels(pulldown(app, '图形'))]
+    actual = [label for _, _, label in menu_commands(pulldown(app, '图形'))]
     directory = [unescape(text) for text in re.findall(r'<a href="#plots\.[^"]+">([^<]+)</a>', page)]
     headings = [unescape(text) for text in re.findall(r'<h2>([^<]+)</h2>', page) if text != '目录']
     assert directory == headings
-    assert sorted(directory) == sorted(actual)
+    assert directory == actual
 
 
 @pytest.mark.parametrize("kind,columns", [
@@ -569,7 +536,7 @@ def test_variance_ratio_command_publishes_reports(app, monkeypatch):
         opened.append(constructor(*args))
 
     monkeypatch.setattr(sample_test_dialog, "VarianceRatioDialog", capture)
-    menu = pulldown(app, "统计")
+    menu = pulldown(app, "统计 → 假设检验")
     menu.invoke(next(i for i, _, label in read_menu(menu) if label.strip() == "双样本离散度检验"))
     dialog = opened[0]
     dialog.first.set("x")
@@ -630,7 +597,7 @@ def test_independent_subgroup_chart_menu_report_and_export(app, monkeypatch, tmp
         opened.append(original(*args))
 
     monkeypatch.setattr(ctrlchart_dialog, "SubgroupChartDialog", capture)
-    menu = pulldown(app, "质量")
+    menu = pulldown(app, "质量 → 控制图 → 子组控制图")
     menu.invoke(next(i for i, _, label in read_menu(menu) if label.strip() == f"控制图 {kind}"))
     dialog = opened[0]
     dialog.wide.selection_clear(0, "end")

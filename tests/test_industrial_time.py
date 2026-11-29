@@ -1,4 +1,5 @@
 """TimePrep 组合基准、采样边界及 MiniJMP 真实菜单流程。"""
+from test_menu_localization import pulldown
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +8,7 @@ from pandas.testing import assert_frame_equal
 from describe import describe
 from industrial_filter import EWM, FIRST_ORDER_LOWPASS, MOVING_AVERAGE, filter_column
 from industrial_time import ProcessConfig, VariableConfig, inspect_time, process_data, timestamps, to_datetime
-from industrial_time_dialog import CHECK, CLEAN, FILTER, RESAMPLE, IndustrialTimeDialog
+from industrial_time_dialog import CHECK, CLEAN, PREPROCESS, IndustrialTimeDialog
 from test_csv_import import csv_app
 
 
@@ -234,12 +235,16 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     source = industrial_frame()
     monkeypatch.setattr('worksheets.messagebox.askyesnocancel', lambda *a, **k: False)
     table = app.addSheet('工业数据', source.copy(deep=True))
-    menu = app.data_menu['var']
+    menu = pulldown(app, '数据')
     entries = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
                if menu.type(i) == 'command'}
 
     def open_dialog(label):
-        menu.invoke(entries[label])
+        if label == CLEAN:
+            clean_menu = pulldown(app, '数据 → 数据清洗')
+            clean_menu.invoke(0)
+        else:
+            menu.invoke(entries[label])
         return next(widget for widget in app.main.winfo_children()
                     if isinstance(widget, IndustrialTimeDialog))
 
@@ -250,13 +255,13 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     dialog = open_dialog(CLEAN)
     assert '不可转数值或非有限 1' in dialog.summary.get('1.0', 'end')
     dialog.destroy()
-    dialog = open_dialog(RESAMPLE)
-    assert dialog.rule.get() == '1min'
-    dialog.destroy()
-    dialog = open_dialog(FILTER)
+    dialog = open_dialog(PREPROCESS)
+    assert dialog.rule.get() == '不重采样'
     dialog.time.current(0)
     dialog._change_time()
     dialog.rule.set('1min')
+    assert not dialog._process().pairs
+    dialog.rule.set('不重采样')
     dialog.variables.selection_set('0', '1')
     dialog.method.current(1)
     dialog._default_parameter()
@@ -265,6 +270,8 @@ def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
     dialog.method.current(3)
     dialog._default_parameter()
     dialog._apply()
+    assert set(dialog._process().pairs) == {'A', 'A_raw'}
+    dialog.rule.set('1min')
     dialog.variables.selection_set('0')
     dialog.preview()
     assert len(dialog.figure.axes[0].lines) == 2
@@ -318,8 +325,9 @@ def test_write_checks_full_project_capacity_and_offers_export(csv_app, monkeypat
     path = tmp_path / '结果.csv'
     monkeypatch.setattr('industrial_time_dialog.filedialog.asksaveasfilename', lambda **kw: str(path))
     monkeypatch.setattr('industrial_time_dialog.messagebox.askyesno', lambda *a, **kw: True)
-    dialog = IndustrialTimeDialog(app, RESAMPLE)
+    dialog = IndustrialTimeDialog(app, PREPROCESS)
     try:
+        dialog.rule.set('1min')
         dialog.aggregation.current(6)
         dialog.variables.selection_set('0')
         dialog.preview()

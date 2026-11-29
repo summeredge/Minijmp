@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from unittest.mock import Mock
 
 import pytest
@@ -146,7 +148,7 @@ def test_fractional_center_points_enable_independent_curvature_test(csv_app, mon
 
 def test_fractional_menu_opens_creation_dialog(csv_app):
     app, _ = csv_app
-    menu = app.doe_menu['var']
+    menu = pulldown(app, '统计 → 试验设计（DOE） → 因子设计')
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command' and
                  menu.entrycget(i, 'label').strip() == '创建两水平部分因子设计')

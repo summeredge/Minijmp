@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from math import exp, factorial, log, sqrt
 
 from matplotlib.figure import Figure
@@ -99,7 +101,7 @@ def test_poisson_menu_workflow(tk_root, monkeypatch):
     app = Minijmp(parent=tk_root)
     source = app.addSheet('泊松来源', pd.DataFrame({'缺陷': [0, 0, 24], '小时 ': [2, 3, 1]}))
     try:
-        menu = app.quality_menu['var']
+        menu = pulldown(app, '质量 → 过程能力分析')
         index = next(i for i in range(menu.index('end') + 1)
                      if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == '泊松过程能力')
         menu.invoke(index)

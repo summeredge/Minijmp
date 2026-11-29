@@ -44,7 +44,7 @@ def test_gage_menu_and_report(tk_root, monkeypatch, tmp_path):
     from MiniJMP import Minijmp
     from qc_dialog import Type1GageDialog
     from stat_table import StatTable
-    from test_menu_localization import read_menu
+    from test_menu_localization import pulldown, read_menu
     from test_regression_dialog import dispose
 
     monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
@@ -62,7 +62,7 @@ def test_gage_menu_and_report(tk_root, monkeypatch, tmp_path):
     monkeypatch.setattr(Type1GageDialog,'__init__',capture)
     monkeypatch.setattr(app,'print',lambda value,**kw: reports.append((value,kw['table'])))
     try:
-        menu = app.quality_menu['var']
+        menu = pulldown(app, '质量 → 测量系统分析')
         for label, fields in [
             ('量具研究（1 型）',{'reference':'2','tolerance':'8','percent':'20','multiplier':'6'}),
             ('量具线性与偏倚',{'reference':'参考','part':'标准件'}),

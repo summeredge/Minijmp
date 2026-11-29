@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 import json
 import subprocess
 import threading
@@ -255,7 +257,7 @@ def open_menu(app, monkeypatch, action):
         assert window.grab_current() == window
         action(window)
     monkeypatch.setattr(app.main, 'wait_window', respond)
-    menu = app.file_menu['var']
+    menu = pulldown(app, '文件 → 导入')
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == '导入 PI 数据')
     menu.invoke(index)

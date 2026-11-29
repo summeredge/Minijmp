@@ -1,4 +1,5 @@
 """Taguchi 创建/分析/最佳设置的真实 Tk 工程闭环。"""
+from test_menu_localization import pulldown
 from unittest.mock import Mock
 
 import pytest
@@ -9,7 +10,7 @@ from test_csv_import import csv_app
 
 
 def invoke(app, label):
-    menu = app.doe_menu['var']
+    menu = pulldown(app, '统计 → 试验设计（DOE） → Taguchi 设计')
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command'
                  and menu.entrycget(i, 'label').strip() == label)

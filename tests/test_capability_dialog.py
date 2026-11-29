@@ -1,4 +1,5 @@
 """真实 Tk 菜单、后台生命周期、来源快照和导出。"""
+from test_menu_localization import pulldown
 from concurrent.futures import Future
 import time
 from unittest.mock import Mock
@@ -213,7 +214,7 @@ def test_quality_menu_opens_all_five_dialogs(tk_root, monkeypatch, tmp_path):
         opened.append(self)
     monkeypatch.setattr(CapabilityDialog, '__init__', capture)
     try:
-        menu = app.quality_menu['var']
+        menu = pulldown(app, '质量 → 过程能力分析')
         wanted = ['正态过程能力（完整）', '非正态过程能力', 'Box-Cox / Johnson 变换',
                   '正态能力 Sixpack', '非正态能力 Sixpack']
         for label in wanted:

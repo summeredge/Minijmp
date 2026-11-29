@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
@@ -37,7 +39,7 @@ def fill_response(table):
 
 
 def invoke_foldover_menu(app):
-    menu = app.doe_menu['var']
+    menu = pulldown(app, '统计 → 试验设计（DOE） → 设计管理')
     index = next(i for i in range(menu.index('end') + 1)
                  if menu.type(i) == 'command'
                  and menu.entrycget(i, 'label').strip() == '折叠两水平部分因子设计')

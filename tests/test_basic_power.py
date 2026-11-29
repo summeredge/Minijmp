@@ -76,7 +76,7 @@ def test_s2_menu_power_report_and_plot(tk_root,monkeypatch,tmp_path):
     from MiniJMP import Minijmp
     from sample_test_dialog import BasicPowerDialog
     from stat_table import StatTable
-    from test_menu_localization import read_menu
+    from test_menu_localization import pulldown, read_menu
     from test_regression_dialog import dispose
 
     monkeypatch.setattr(Minijmp,'start_logging',lambda self:None)
@@ -92,7 +92,7 @@ def test_s2_menu_power_report_and_plot(tk_root,monkeypatch,tmp_path):
     monkeypatch.setattr(BasicPowerDialog,'__init__',capture)
     monkeypatch.setattr(app,'print',lambda value,**kw: reports.append((value,kw['table'])))
     try:
-        menu=app.stats_menu['var']
+        menu=pulldown(app, '统计 → 功效与样本量')
         menu.invoke(next(i for i,_,label in read_menu(menu) if label.strip()=='基础功效与样本量'))
         dialog=opened[-1]
         dialog.fields['target'].set('.8')

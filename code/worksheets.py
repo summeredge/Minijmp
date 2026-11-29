@@ -1160,11 +1160,17 @@ class Worksheets:
 
     def export_sheet(self):
         self._finish_edit()
+        table = self.getCurrentTable()
         filename = filedialog.asksaveasfilename(parent=self.main, defaultextension='.xlsx',
+                     initialdir=table.currentdir,
                      filetypes=[('Excel', '*.xlsx'), ('CSV', '*.csv')])
         if filename:
             try:
-                self.getCurrentTable().saveAs(filename)
+                # Preserve the CSV export of visible rows while the filter is active.
+                if table.filtered and os.path.splitext(filename)[1].lower() == '.csv':
+                    table.doExport(filename)
+                else:
+                    table.saveAs(filename)
             except Exception as error:
                 messagebox.showerror('导出失败', str(error), parent=self.main)
 

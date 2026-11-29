@@ -1,4 +1,5 @@
 """Real Windows Tk/MTable workbook acceptance checks."""
+from test_menu_localization import pulldown
 import gzip
 import json
 import pickle
@@ -68,7 +69,7 @@ def test_subset_menu_dialog_creates_independent_sheet(workbook, tmp_path, monkey
     from pandastable_local.dialogs import SubsetWorksheetDialog
 
     app, error = workbook
-    menu = app.data_menu['var']
+    menu = pulldown(app, '数据 → 筛选与拆分')
     commands = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
                 if menu.type(i) == 'command'}
     if case == 'doe':
@@ -211,7 +212,7 @@ def test_split_worksheet_menu_dialog_preview_and_creation(workbook, tmp_path, mo
     from pandastable_local.dialogs import SplitWorksheetDialog
 
     app, error = workbook
-    menu = app.data_menu['var']
+    menu = pulldown(app, '数据 → 筛选与拆分')
     commands = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
                 if menu.type(i) == 'command'}
     if case == 'doe':
@@ -715,7 +716,7 @@ def test_dialogs_keep_source_after_switch(workbook):
     error.assert_not_called()
 
 
-def test_project_restores_structured_reports_and_matplotlib_snapshots(workbook, tmp_path):
+def test_project_restores_structured_reports_and_matplotlib_snapshots(workbook, tmp_path, monkeypatch):
     from stat_table import StatTable, export_excel
 
     app, error = workbook
@@ -758,7 +759,18 @@ def test_project_restores_structured_reports_and_matplotlib_snapshots(workbook, 
         assert "文本快照" in (tmp_path / "statistics.txt").read_text(encoding="utf-8")
     finally:
         report.close()
-    plot = app.show_result_plot(next(iter(app.plots.values())), "图形快照")
+    opened = []
+    show_result_plot = app.show_result_plot
+
+    label, snapshot = next(iter(app.plots.items()))
+
+    def capture(png, title):
+        assert (png, title) == (snapshot, label)
+        opened.append(show_result_plot(png, title))
+
+    monkeypatch.setattr(app, 'show_result_plot', capture)
+    pulldown(app, '图形').invoke(label)
+    plot, = opened
     try:
         plot.savePlot(tmp_path / "snapshot.png")
         assert (tmp_path / "snapshot.png").read_bytes().startswith(b"\x89PNG")

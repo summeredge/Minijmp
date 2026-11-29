@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from dataclasses import replace
 import math
 from threading import Event
@@ -128,8 +130,8 @@ def test_h_binary_variability_and_power_windows_use_real_tk(csv_app, monkeypatch
     assert {
         "因子设计二元响应分析", "筛选设计二元响应分析",
         "响应面二元响应分析", "因子设计变异性分析",
-    } <= _menu_labels(app.doe_menu["var"])
-    assert "试验设计功效与样本量" in _menu_labels(app.stats_menu["var"])
+    } <= _menu_labels(pulldown(app, '统计 → 试验设计（DOE） → 设计分析'))
+    assert "试验设计功效与样本量" in _menu_labels(pulldown(app, '统计 → 功效与样本量'))
     table = _add_h_design(app)
 
     binary = AnalyzeBinaryDOE(app, "factorial")

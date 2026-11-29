@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 import json
 from pathlib import Path
 
@@ -19,7 +21,7 @@ PHASE2 = json.loads((Path(__file__).parent / "fixtures" / "doe_phase2_splitplot_
 
 
 def invoke_splitplot_menu(app):
-    menu = app.doe_menu["var"]
+    menu = pulldown(app, '统计 → 试验设计（DOE） → 因子设计')
     index = next(i for i in range(menu.index("end") + 1)
                  if menu.type(i) == "command"
                  and menu.entrycget(i, "label").strip() == "创建多因子裂区设计")

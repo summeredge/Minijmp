@@ -305,7 +305,7 @@ def test_parameter_pages_keep_actions_visible_at_minimum_size(tk_root, monkeypat
 def test_fixed_effects_menu_fit_and_diagnostics(tk_root, monkeypatch, tmp_path):
     from MiniJMP import Minijmp
     from regression_dialog import FixedEffectsDialog
-    from test_menu_localization import read_menu
+    from test_menu_localization import pulldown, read_menu
 
     monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
     app = Minijmp(parent=tk_root)
@@ -321,7 +321,7 @@ def test_fixed_effects_menu_fit_and_diagnostics(tk_root, monkeypatch, tmp_path):
 
     monkeypatch.setattr(FixedEffectsDialog, '__init__', capture)
     try:
-        menu = app.stats_menu['var']
+        menu = pulldown(app, '统计 → 方差分析')
         menu.invoke(next(i for i, _, label in read_menu(menu) if label.strip() == '固定效应一般线性模型'))
         dialog = opened[-1]
         dialog.error = Mock()

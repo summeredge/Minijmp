@@ -320,6 +320,8 @@ def test_display_traces_are_released_when_dialog_closes(tk_root):
 
 
 def test_actual_menu_commands_open_original_dialogs(tk_root):
+    from test_menu_localization import menu_commands, pulldown
+
     app = MiniJMP.Minijmp.__new__(MiniJMP.Minijmp)
     tk.Frame.__init__(app, tk_root)
     app.main = tk_root
@@ -332,24 +334,25 @@ def test_actual_menu_commands_open_original_dialogs(tk_root):
     try:
         app.createMenuBar()
         reached = set()
-        for name in ('stats_menu', 'quality_menu', 'plots_menu'):
-            entries = getattr(app, name)
-            menu = entries['var']
-            index = 0
-            for key in sorted(k for k in entries if k != 'var'):
-                if key.endswith('sep'):
-                    index += 1
+        methods = {callback for callback, _, _ in CALLS} - {'JMP_t_test'}
+        create = next(node for node in ast.walk(TREE)
+                      if isinstance(node, ast.FunctionDef) and node.name == 'createMenuBar')
+        callbacks = {key.value[2:]: entry.values[0].attr
+                     for node in ast.walk(create) if isinstance(node, ast.Dict)
+                     for key, entry in zip(node.keys, node.values)
+                     if isinstance(key, ast.Constant) and isinstance(entry, ast.Dict)
+                     and isinstance(entry.values[0], ast.Attribute) and entry.values[0].attr in methods}
+        for root in ('统计', '质量', '图形'):
+            for menu, index, label in menu_commands(pulldown(app, root)):
+                if label not in callbacks:
                     continue
-                callback = entries[key]['cmd'].__name__
-                if callback in {c[0] for c in CALLS}:
-                    before = set(tk_root.winfo_children())
-                    menu.invoke(index)
-                    top = next(w for w in set(tk_root.winfo_children()) - before if isinstance(w, tk.Toplevel))
-                    assert re.search('[\u4e00-\u9fff]', top.title())
-                    close = next(w for w in widgets(top) if 'text' in w.keys() and w.cget('text') in ('取消','关闭'))
-                    close.invoke()
-                    reached.add(callback)
-                index += 1
+                before = set(tk_root.winfo_children())
+                menu.invoke(index)
+                top = next(w for w in set(tk_root.winfo_children()) - before if isinstance(w, tk.Toplevel))
+                assert re.search('[\u4e00-\u9fff]', top.title())
+                close = next(w for w in widgets(top) if 'text' in w.keys() and w.cget('text') in ('取消','关闭'))
+                close.invoke()
+                reached.add(callbacks[label])
         assert reached == {c[0] for c in CALLS} - {'JMP_t_test'}
         assert not errors
     finally:

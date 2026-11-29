@@ -1,3 +1,5 @@
+from test_menu_localization import menu_commands, pulldown
+
 """真实菜单/对话框及独立数值参考；不替代人工操作验收。"""
 import numpy as np
 import pandas as pd
@@ -72,9 +74,8 @@ def test_real_menu_output_and_export(app, sample, kind, monkeypatch, tmp_path):
         init(self, *args, **kwargs)
         dialogs.append(self)
     monkeypatch.setattr(StatPlotDialog, '__init__', record)
-    menu = app.plots_menu['var']
-    index = next(i for i in range(menu.index('end') + 1)
-                 if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == TITLES[kind])
+    menu, index = next((menu, index) for menu, index, label
+                       in menu_commands(pulldown(app, '图形')) if label == TITLES[kind])
     menu.invoke(index)
     dialog, = dialogs
     if kind == 'bubble':

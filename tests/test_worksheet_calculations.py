@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -91,17 +93,17 @@ def test_menu_creates_worksheet_outputs_and_appends_probability_column(tk_root, 
         assert not dialog.main.winfo_exists()
 
     try:
-        run(app.data_menu['var'], '逆堆叠列', {'data': 'C1  x', 'group': 'C2  g'})
+        run(pulldown(app, '数据 → 列操作与排序'), '逆堆叠列', {'data': 'C1  x', 'group': 'C2  g'})
         pd.testing.assert_frame_equal(app.getCurrentTable().model.df,
                                       pd.DataFrame({'a': [0., np.nan], 'b': [1., np.nan]}))
-        run(app.table_menu['var'], '从列随机抽样', {'count': '3', 'seed': '77'}, (0, 1))
+        run(pulldown(app, '计算'), '从列随机抽样', {'count': '3', 'seed': '77'}, (0, 1))
         assert len(app.getCurrentTable().model.df) == 3
-        run(app.table_menu['var'], '生成随机数据', {'count': '7', 'seed': '77'})
+        run(pulldown(app, '计算'), '生成随机数据', {'count': '7', 'seed': '77'})
         assert len(app.getCurrentTable().model.df) == 7
-        run(app.table_menu['var'], '概率分布', {'input': 'C1  x', 'name': '新表结果'})
+        run(pulldown(app, '计算'), '概率分布', {'input': 'C1  x', 'name': '新表结果'})
         np.testing.assert_allclose(app.getCurrentTable().model.df['新表结果'], stats.norm.pdf(original.x))
         pd.testing.assert_frame_equal(source.model.df, original)
-        run(app.table_menu['var'], '概率分布', {'input': 'C1  x', 'output': '当前工作表新列'})
+        run(pulldown(app, '计算'), '概率分布', {'input': 'C1  x', 'output': '当前工作表新列'})
         assert app.getCurrentTable() is source
         np.testing.assert_allclose(source.model.df['概率分布结果'], stats.norm.pdf(original.x))
         pd.testing.assert_frame_equal(source.model.df.iloc[:, :2], original)

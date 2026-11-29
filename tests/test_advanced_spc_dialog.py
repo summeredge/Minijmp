@@ -326,7 +326,7 @@ def test_subgroup_control_chart_gui(tk_root, monkeypatch):
 
 def test_rare_event_menu_plot_report_and_export(tk_root,monkeypatch,tmp_path):
     from advanced_spc_dialog import RareEventDialog
-    from test_menu_localization import read_menu
+    from test_menu_localization import pulldown, read_menu
 
     monkeypatch.setattr(Minijmp,'start_logging',lambda self:None)
     app = Minijmp(parent=tk_root)
@@ -341,7 +341,7 @@ def test_rare_event_menu_plot_report_and_export(tk_root,monkeypatch,tmp_path):
 
     monkeypatch.setattr(RareEventDialog,'__init__',capture)
     try:
-        menu=app.quality_menu['var']
+        menu=pulldown(app, '质量 → 控制图 → 高级控制图')
         menu.invoke(next(i for i,_,label in read_menu(menu) if label.strip()=='罕见事件控制图'))
         dialog=opened[-1]
         dialog.error=Mock()

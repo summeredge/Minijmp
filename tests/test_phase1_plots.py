@@ -1,3 +1,5 @@
+from test_menu_localization import menu_commands, pulldown
+
 from types import SimpleNamespace
 import tkinter as tk
 
@@ -209,26 +211,17 @@ def test_plot_menu_icons_cover_chart_entries_and_retain_images_after_gc(app):
         '32概率图': 'carbon-chart--logistic-regression',
         '33概率图对比': 'carbon-chart--multi-line',
     }
-    menu = app.plots_menu['var']
-    chart_keys = {key for key, value in app.plots_menu.items()
-                  if key != 'var' and isinstance(value, dict) and 'cmd' in value and 'img' in value}
-
-    assert chart_keys == set(expected)
-    image_names = {}
-    for key in expected:
-        image = app.plots_menu[key]['img']
-        index = next(i for i in range(menu.index('end') + 1)
-                     if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == key[2:])
-        assert image.width() == image.height() == 16
-        assert menu.entrycget(index, 'image') == str(image)
-        image_names[key] = str(image)
-
-    del image
+    expected = {key[2:]: icon for key, icon in expected.items()}
+    commands = {label: (menu, index) for menu, index, label
+                in menu_commands(pulldown(app, '图形'))}
     gc.collect()
-    for key in expected:
-        index = next(i for i in range(menu.index('end') + 1)
-                     if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == key[2:])
-        assert menu.entrycget(index, 'image') == image_names[key]
+    icons = {label: menu.entrycget(index, 'image')
+             for label, (menu, index) in commands.items() if menu.entrycget(index, 'image')}
+    assert set(icons) == set(expected)
+    for label, name in icons.items():
+        assert name == str(app._plot_icons[expected[label]])
+        assert app.main.tk.call('image', 'width', name) == 16
+        assert app.main.tk.call('image', 'height', name) == 16
 
 
 @pytest.mark.parametrize('kind,label', [
@@ -245,9 +238,8 @@ def test_real_menu_dialog_plot_save(app, sample, kind, label, monkeypatch, tmp_p
         init(self, *args, **kwargs)
         dialogs.append(self)
     monkeypatch.setattr(basic.BasicPlotDialog, '__init__', record)
-    menu = app.plots_menu['var']
-    index = next(i for i in range(menu.index('end') + 1)
-                 if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == label)
+    menu, index = next((menu, index) for menu, index, name
+                       in menu_commands(pulldown(app, '图形')) if name == label)
     menu.invoke(index)
     dialog, = dialogs
     errors = []

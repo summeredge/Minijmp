@@ -1,323 +1,254 @@
-# Minijmp 菜单中文化翻译清单
+# MiniJMP 菜单索引
 
-本次只翻译实际运行界面中的菜单文字，不改动功能逻辑、统计结果与数据格式。
+一级菜单从左到右为文件、编辑、视图、工作表、数据、计算、统计、质量、图形、帮助。
 
-## 一级菜单
+## 文件
 
-源码位置：`code/MiniJMP.py` 的 `createMenuBar()`。
+- 文件 → 新建项目
+- 文件 → 打开项目
+- 文件 → 保存
+- 文件 → 另存为
+- 文件 → 导入 → 导入 CSV
+- 文件 → 导入 → 导入 Excel
+- 文件 → 导入 → 导入 PI 数据
+- 文件 → 导入 → 高级导入
+- 文件 → 导出工作表
+- 文件 → 退出
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| File | 文件 |
-| Worksheets | 工作表 |
-| Edit | 编辑 |
-| View | 视图 |
-| Data | 数据 |
-| Tools | 工具 |
-| Stats | 统计 |
-| Quality | 质量 |
-| Plots | 图形 |
-| Debug | 调试 |
-| Help | 帮助 |
+## 编辑
 
-列计算入口为“工具 → 列公式”，位于“数值变换”之前。
+- 编辑 → 撤销 (Ctrl+Z)
+- 编辑 → 重做
+- 编辑 → 粘贴（不含表头）(Ctrl+V)
+- 编辑 → 粘贴（含表头）
+- 编辑 → 复制整表
+- 编辑 → 复制所选 (Ctrl+C)
+- 编辑 → 删除所选并上移
+- 编辑 → 清除所选 (Del)
+- 编辑 → 查找/替换 (Ctrl+F)
+- 编辑 → 首选项
 
-## 试验设计（DOE）（Design of Experiments）
+## 视图
 
-入口位于“统计 → 试验设计（DOE）”。
+- 视图 → 放大
+- 视图 → 缩小
+- 视图 → 列宽自动换行
+- 视图 → 深色主题
+- 视图 → 浅色主题
+- 视图 → 查看统计结果
+- 视图 → 分析导航
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Create Two-Level Full Factorial | 创建两水平全因子设计 |
-| Create General Full Factorial Design | 创建一般全因子设计 |
-| Create Two-Level Fractional Factorial | 创建两水平部分因子设计 |
-| Foldover Two-Level Fractional Design | 折叠两水平部分因子设计 |
-| Create Two-Level Split-Plot Design | 创建多因子裂区设计 |
-| Analyze Factorial Design | 分析因子设计 |
-| Create Central Composite Design | 创建中心复合设计 |
-| Analyze Response Surface Model | 分析响应面模型 |
-| Optimize Response Surface (DOE-4) | 优化响应面（DOE-4） |
-| Create Box-Behnken Design | 创建 Box-Behnken 设计 |
-| Response Surface Prediction | 响应面预测 |
-| Overlaid Contour Plot | 叠加等高线 |
-| Create Plackett–Burman Design | 创建 Plackett–Burman 设计 |
-| Create Definitive Screening Design | 创建筛选设计（DSD） |
-| Analyze Screening Design | 分析筛选设计 |
-| Define Custom Factorial Design | 定义自定义因子设计 |
-| Define Custom Response Surface Design | 定义自定义响应面设计 |
-| Define Custom Screening Design | 定义自定义筛选设计 |
-| Modify Design | 修改设计 |
-| Add Runs | 增加运行 |
-| Select Optimal Design | 选择最优设计 |
-| Evaluate Design | 评价设计 |
-| Create Mixture Design | 创建混料设计 |
-| Analyze Mixture Design | 分析混料设计 |
-| Mixture Prediction | 混料预测 |
-| Optimize Mixture Response | 优化混料响应 |
-| Select Optimal Mixture Design | 混料最优设计 |
-| Mixture Plots | 混料图形 |
-| Create Taguchi Design (Static) | 创建 Taguchi 设计（静态） |
-| Create Taguchi Design (Dynamic) | 创建 Taguchi 设计（动态） |
-| Analyze Taguchi Design | 分析 Taguchi 设计 |
-| Analyze Factorial Binary Response | 因子设计二元响应分析 |
-| Analyze Screening Binary Response | 筛选设计二元响应分析 |
-| Analyze Response Surface Binary Response | 响应面二元响应分析 |
-| Analyze Factorial Variability | 因子设计变异性分析 |
+## 工作表
 
+- 工作表 → 新增工作表
+- 工作表 → 复制工作表
+- 工作表 → 重命名工作表
+- 工作表 → 删除工作表
+- 工作表 → 合并项目工作表
 
-## 文件（File）
+## 数据
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| New Project | 新建项目 |
-| Open Project | 打开项目 |
-| Save | 保存 |
-| Save As | 另存为 |
-| Import CSV | 导入 CSV |
-| Advanced Import | 高级导入 |
-| Import PI Data | 导入 PI 数据 |
-| Import Excel | 导入 Excel |
-| Export CSV | 导出 CSV |
-| Export Current Sheet | 导出当前表（单表 / Excel） |
-| Quit | 退出 |
+- 数据 → 数据清洗 → 缺失值与异常值处理
+- 数据 → 数据清洗 → 查找重复项
+- 数据 → 数据清洗 → 字符串处理
+- 数据 → 类型转换 → 创建分类变量
+- 数据 → 类型转换 → 转换为数值
+- 数据 → 类型转换 → 日期/时间转换
+- 数据 → 筛选与拆分 → 筛选行
+- 数据 → 筛选与拆分 → 子集化工作表
+- 数据 → 筛选与拆分 → 按类别拆分工作表
+- 数据 → 列操作与排序 → 拆分数据列
+- 数据 → 列操作与排序 → 堆叠所选列
+- 数据 → 列操作与排序 → 逆堆叠列
+- 数据 → 列操作与排序 → 转换列名
+- 数据 → 列操作与排序 → 首行提升为列名
+- 数据 → 列操作与排序 → 全部列排序
+- 数据 → 列操作与排序 → 所选列排序
+- 数据 → 汇总与重整 → 取值计数
+- 数据 → 汇总与重整 → 分组聚合
+- 数据 → 汇总与重整 → 交叉表
+- 数据 → 汇总与重整 → 合并/拼接表
+- 数据 → 汇总与重整 → 透视表
+- 数据 → 汇总与重整 → 逆透视表
+- 数据 → 时间戳与采样周期检查
+- 数据 → 时序预处理
+- 数据 → 表格信息
+- 数据 → 表格转换为文本
 
-## 工作表（Worksheets）
+## 计算
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Add Sheet | 新增工作表 |
-| Copy Sheet | 复制工作表 |
-| Rename Sheet | 重命名工作表 |
-| Delete Sheet | 删除工作表 |
-| Merge Project Worksheets | 合并项目工作表 |
+- 计算 → 列公式
+- 计算 → 应用函数
+- 计算 → 数值变换
+- 计算 → 滚动窗口、扩展窗口与移位
+- 计算 → 从列随机抽样
+- 计算 → 生成随机数据
+- 计算 → 概率分布
 
-## 编辑（Edit）
+## 统计
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Undo (C-Z) | 撤销 (Ctrl+Z) |
-| Redo | 重做 |
-| Paste w/o header (C-V) | 粘贴（不含表头）(Ctrl+V) |
-| Paste w/ header | 粘贴（含表头） |
-| Copy Table | 复制整表 |
-| Copy Selected (C-C) | 复制所选 (Ctrl+C) |
-| Del selected & move up | 删除所选并上移 |
-| Clear Selected (DEL) | 清除所选 (Del) |
-| Find/Replace (C-F) | 查找/替换 (Ctrl+F) |
-| Preferences | 首选项 |
+- 统计 → 基本统计 → 描述性统计
+- 统计 → 基本统计 → 多变量描述性统计
+- 统计 → 基本统计 → 置信区间
+- 统计 → 基本统计 → 分布拟合
+- 统计 → 相关分析 → 相关分析
+- 统计 → 相关分析 → 相关系数矩阵
+- 统计 → 回归分析 → 线性回归
+- 统计 → 回归分析 → 正交回归
+- 统计 → 回归分析 → 完整回归分析
+- 统计 → 回归分析 → 泊松回归
+- 统计 → 回归分析 → 名义多分类 Logistic 回归
+- 统计 → 回归分析 → 有序 Logistic 回归
+- 统计 → 回归分析 → 偏最小二乘回归（PLS）
+- 统计 → 回归分析 → 残差图
+- 统计 → 假设检验 → 正态性检验
+- 统计 → 假设检验 → 单样本均值 t 检验
+- 统计 → 假设检验 → 单样本均值 Z 检验
+- 统计 → 假设检验 → 单样本标准差检验
+- 统计 → 假设检验 → 单比率检验
+- 统计 → 假设检验 → 双样本 t 检验
+- 统计 → 假设检验 → 配对 t 检验
+- 统计 → 假设检验 → 双比率检验
+- 统计 → 假设检验 → 双样本离散度检验
+- 统计 → 假设检验 → 多样本标准差检验
+- 统计 → 假设检验 → 单样本泊松率检验
+- 统计 → 假设检验 → 双样本泊松率检验
+- 统计 → 假设检验 → 列联表与卡方检验
+- 统计 → 假设检验 → 比率卡方检验
+- 统计 → 方差分析 → 单因子方差分析
+- 统计 → 方差分析 → 双因子方差分析
+- 统计 → 方差分析 → 固定效应一般线性模型
+- 统计 → 非参数检验 → 单样本符号检验
+- 统计 → 非参数检验 → 单样本 Wilcoxon 符号秩检验
+- 统计 → 非参数检验 → Mann–Whitney 检验
+- 统计 → 非参数检验 → Kruskal–Wallis 检验
+- 统计 → 非参数检验 → Mood 中位数检验
+- 统计 → 非参数检验 → Friedman 检验
+- 统计 → 非参数检验 → 游程检验
+- 统计 → 等效性检验 → 单样本等效性检验
+- 统计 → 等效性检验 → 双独立样本等效性检验
+- 统计 → 等效性检验 → 配对样本等效性检验
+- 统计 → 多变量分析 → 主成分分析
+- 统计 → 多变量分析 → 观测聚类
+- 统计 → 多变量分析 → 变量聚类
+- 统计 → 多变量分析 → K-means 聚类
+- 统计 → 多变量分析 → 因子分析
+- 统计 → 多变量分析 → 判别分析
+- 统计 → 多变量分析 → 简单对应分析
+- 统计 → 多变量分析 → 多重对应分析
+- 统计 → 时间序列分析
+- 统计 → 功效与样本量 → 基础功效与样本量
+- 统计 → 功效与样本量 → 试验设计功效与样本量
+- 统计 → 试验设计（DOE） → 因子设计 → 创建两水平全因子设计
+- 统计 → 试验设计（DOE） → 因子设计 → 创建两水平部分因子设计
+- 统计 → 试验设计（DOE） → 因子设计 → 创建一般全因子设计
+- 统计 → 试验设计（DOE） → 因子设计 → 创建多因子裂区设计
+- 统计 → 试验设计（DOE） → 响应面设计 → 创建中心复合设计
+- 统计 → 试验设计（DOE） → 响应面设计 → 创建 Box-Behnken 设计
+- 统计 → 试验设计（DOE） → 响应面设计 → 优化响应面（DOE-4）
+- 统计 → 试验设计（DOE） → 响应面设计 → 响应面预测
+- 统计 → 试验设计（DOE） → 响应面设计 → 叠加等高线
+- 统计 → 试验设计（DOE） → 筛选设计 → 创建 Plackett–Burman 设计
+- 统计 → 试验设计（DOE） → 筛选设计 → 创建筛选设计（DSD）
+- 统计 → 试验设计（DOE） → 混料设计 → 创建混料设计
+- 统计 → 试验设计（DOE） → 混料设计 → 混料最优设计
+- 统计 → 试验设计（DOE） → 混料设计 → 混料预测
+- 统计 → 试验设计（DOE） → 混料设计 → 优化混料响应
+- 统计 → 试验设计（DOE） → 混料设计 → 混料图形
+- 统计 → 试验设计（DOE） → Taguchi 设计 → 创建 Taguchi 设计（静态）
+- 统计 → 试验设计（DOE） → Taguchi 设计 → 创建 Taguchi 设计（动态）
+- 统计 → 试验设计（DOE） → 自定义设计 → 定义自定义因子设计
+- 统计 → 试验设计（DOE） → 自定义设计 → 定义自定义响应面设计
+- 统计 → 试验设计（DOE） → 自定义设计 → 定义自定义筛选设计
+- 统计 → 试验设计（DOE） → 设计管理 → 修改设计
+- 统计 → 试验设计（DOE） → 设计管理 → 增加运行
+- 统计 → 试验设计（DOE） → 设计管理 → 选择最优设计
+- 统计 → 试验设计（DOE） → 设计管理 → 评价设计
+- 统计 → 试验设计（DOE） → 设计管理 → 折叠两水平部分因子设计
+- 统计 → 试验设计（DOE） → 设计分析 → 分析因子与响应面设计
+- 统计 → 试验设计（DOE） → 设计分析 → 分析筛选设计
+- 统计 → 试验设计（DOE） → 设计分析 → 分析混料设计
+- 统计 → 试验设计（DOE） → 设计分析 → 分析 Taguchi 设计
+- 统计 → 试验设计（DOE） → 设计分析 → 因子设计二元响应分析
+- 统计 → 试验设计（DOE） → 设计分析 → 筛选设计二元响应分析
+- 统计 → 试验设计（DOE） → 设计分析 → 响应面二元响应分析
+- 统计 → 试验设计（DOE） → 设计分析 → 因子设计变异性分析
 
-## 视图（View）
+## 质量
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Zoom In | 放大 |
-| Zoom Out | 缩小 |
-| Wrap Columns | 列宽自动换行 |
-| Dark Theme | 深色主题 |
-| Light Theme | 浅色主题 |
-| View Statistical Results | 查看统计结果 |
-| Analysis Navigator | 分析导航 |
+- 质量 → 测量系统分析 → 量具 R&R 研究（交叉）
+- 质量 → 测量系统分析 → 量具 R&R 研究（嵌套）
+- 质量 → 测量系统分析 → 量具研究（1 型）
+- 质量 → 测量系统分析 → 量具线性与偏倚
+- 质量 → 测量系统分析 → 属性一致性分析
+- 质量 → 过程能力分析 → 过程能力分析 (Cpk)
+- 质量 → 过程能力分析 → 含子组的 Cpk
+- 质量 → 过程能力分析 → 正态过程能力（完整）
+- 质量 → 过程能力分析 → 非正态过程能力
+- 质量 → 过程能力分析 → Box-Cox / Johnson 变换
+- 质量 → 过程能力分析 → 正态能力 Sixpack
+- 质量 → 过程能力分析 → 非正态能力 Sixpack
+- 质量 → 过程能力分析 → 二项过程能力
+- 质量 → 过程能力分析 → 泊松过程能力
+- 质量 → 控制图 → 单值控制图 → 控制图 I-MR
+- 质量 → 控制图 → 单值控制图 → 控制图 I（单值）
+- 质量 → 控制图 → 单值控制图 → 控制图 MR（移动极差）
+- 质量 → 控制图 → 子组控制图 → 控制图 Xbar-R
+- 质量 → 控制图 → 子组控制图 → 控制图 Xbar-S
+- 质量 → 控制图 → 子组控制图 → 控制图 Xbar
+- 质量 → 控制图 → 子组控制图 → 控制图 R
+- 质量 → 控制图 → 子组控制图 → 控制图 S
+- 质量 → 控制图 → 计数控制图 → 控制图 NP
+- 质量 → 控制图 → 计数控制图 → 控制图 P
+- 质量 → 控制图 → 计数控制图 → 控制图 C
+- 质量 → 控制图 → 计数控制图 → 控制图 U
+- 质量 → 控制图 → 高级控制图 → 高级 SPC 控制图
+- 质量 → 控制图 → 高级控制图 → 罕见事件控制图
+- 质量 → 容差区间
+- 质量 → 质量工具 → 帕累托图
+- 质量 → 质量工具 → 运行图
+- 质量 → 质量工具 → 因果图
+- 质量 → 质量工具 → 多变异图
 
-## 数据（Data）
+## 图形
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Create Categorical | 创建分类变量 |
-| Apply Function | 应用函数 |
-| Resample/Transform | 重抽样/变换 |
-| Timestamp and Sampling Interval Check | 时间戳与采样周期检查 |
-| Time Alignment and Resampling | 时间对齐与重采样 |
-| Missing Values and Outlier Handling | 缺失值与异常值处理 |
-| Time Series Filtering | 时序滤波 |
-| Value Counts | 取值计数 |
-| String Operation | 字符串处理 |
-| Date/Time Conversion | 日期/时间转换 |
-| Filter Rows | 筛选行 |
-| Subset Worksheet | 子集化工作表 |
-| Split Worksheet | 按类别拆分工作表 |
-| Split Data Column | 拆分数据列 |
-| Stack Selected Columns | 堆叠所选列 |
-| Unstack Columns | 逆堆叠列 |
-| Sort All Columns | 全部列排序 |
-| Sort Selected Colunms | 所选列排序 |
-| Copy Row 1 to Headers | 首行提升为列名 |
+- 图形 → 通用绘图器
+- 图形 → 分布图 → 直方图与分布拟合
+- 图形 → 分布图 → 分组直方图
+- 图形 → 分布图 → 二维直方图
+- 图形 → 分布图 → 多变量箱线图
+- 图形 → 分布图 → 点图
+- 图形 → 分布图 → 茎叶图
+- 图形 → 分布图 → 经验累积分布函数图
+- 图形 → 分类图 → 分组箱线图
+- 图形 → 分类图 → 条形图
+- 图形 → 分类图 → 分组计数图
+- 图形 → 分类图 → 饼图
+- 图形 → 分类图 → 单值图
+- 图形 → 分类图 → 区间图
+- 图形 → 关系图 → 散点图
+- 图形 → 关系图 → 矩阵图
+- 图形 → 关系图 → 气泡图
+- 图形 → 关系图 → 边际图
+- 图形 → 趋势图 → 线条图
+- 图形 → 趋势图 → 时间序列图
+- 图形 → 趋势图 → 区域图
+- 图形 → 概率图 → 概率图
+- 图形 → 概率图 → 概率图对比
+- 图形 → 概率图 → 样本概率图
+- 图形 → 等值线与三维图 → 等值线图
+- 图形 → 等值线与三维图 → 三维散点图
+- 图形 → 等值线与三维图 → 三维曲面图
+- 图形 → 图形管理 → 保存图形
+- 图形 → 图形管理 → 清除图形
+- 图形 → 图形管理 → PDF 报告
 
-## 工具（Tools）
+## 帮助
 
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Convert Column Names | 转换列名 |
-| Convert Numeric | 转换为数值 |
-| Find Duplicates | 查找重复项 |
-| Table to Text | 表格转换为文本 |
-| Table Info | 表格信息 |
-| Calculator | 列公式 |
-| Transform Values | 数值变换 |
-| Group-Aggregate | 分组聚合 |
-| Cross Tabulation | 交叉表 |
-| Merge/Concat Tables | 合并/拼接表 |
-| Pivot Table | 透视表 |
-| Melt Table | 逆透视表 |
-| Sample From Columns | 从列随机抽样 |
-| Random Data | 生成随机数据 |
-| Probability Distributions | 概率分布 |
-
-## 计算（Calculator）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Calculator | 计算器 |
-
-## 统计（Stats）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Describe | 描述性统计 |
-| Describe MutliVar | 多变量描述性统计 |
-| Normality | 正态性检验 |
-| Confidence Intervals | 置信区间 |
-| Fit Distributions | 分布拟合 |
-| Correlation | 相关分析 |
-| Linear Regression | 线性回归 |
-| Residual Plots | 残差图 |
-| Orthogonal Regression | 正交回归 |
-| Correlation Matrix | 相关系数矩阵 |
-| Advanced Regression | 完整回归分析 |
-| Poisson Regression | 泊松回归 |
-| Nominal Logistic Regression | 名义多分类 Logistic 回归 |
-| Ordinal Logistic Regression | 有序 Logistic 回归 |
-| Partial Least Squares Regression (PLS) | 偏最小二乘回归（PLS） |
-| Time Series Analysis | 时间序列分析 |
-| One Sample Mean t-test | 单样本均值 t 检验 |
-| One Sample Mean Z-test | 单样本均值 Z 检验 |
-| One Sample SD | 单样本标准差检验 |
-| One Proportion Test | 单比率检验 |
-| Two Samples t-test | 双样本 t 检验 |
-| Paired t-test | 配对 t 检验 |
-| Two Proportions Test | 双比率检验 |
-| 1-Sample Poisson Rate | 单样本泊松率检验 |
-| 2-Sample Poisson Rate | 双样本泊松率检验 |
-| 2 Variances | 双样本离散度检验 |
-| Multi-Sample SD Test | 多样本标准差检验 |
-| Power and Sample Size for DOE | 试验设计功效与样本量 |
-| One-Way ANOVA | 单因子方差分析 |
-| Two-Way ANOVA | 双因子方差分析 |
-| Fit General Linear Model | 固定效应一般线性模型 |
-| Basic Power and Sample Size | 基础功效与样本量 |
-| Contingency table & Chi2 | 列联表与卡方检验 |
-| Proportion Chi Square | 比率卡方检验 |
-
-“统计 → 非参数检验”提供单样本符号检验、单样本 Wilcoxon 符号秩检验、Mann–Whitney 检验、Kruskal–Wallis 检验、Mood 中位数检验、Friedman 检验及游程检验。
-
-“统计 → 等效性检验”提供单样本、双独立样本及配对样本三个入口。
-
-## 质量（Quality）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Crossed Gage R&R | 量具 R&R 研究（交叉） |
-| Nested Gage R&R | 量具 R&R 研究（嵌套） |
-| Type 1 Gage Study | 量具研究（1 型） |
-| Gage Linearity and Bias | 量具线性与偏倚 |
-| Process Capability (Cpk) | 过程能力分析 (Cpk) |
-| Cpk with Subgroups | 含子组的 Cpk |
-| Normal Capability Analysis (Complete) | 正态过程能力（完整） |
-| Nonnormal Capability Analysis | 非正态过程能力 |
-| Binomial Capability Analysis | 二项过程能力 |
-| Poisson Capability Analysis | 泊松过程能力 |
-| Box-Cox / Johnson Transformation | Box-Cox / Johnson 变换 |
-| Normal Capability Sixpack | 正态能力 Sixpack |
-| Nonnormal Capability Sixpack | 非正态能力 Sixpack |
-| Tolerance Interval | 容差区间 |
-| Control Chart I/MR | 控制图 I-MR |
-| Control Chart I | 控制图 I（单值） |
-| Control Chart MR | 控制图 MR（移动极差） |
-| Control Chart xBar/R | 控制图 Xbar-R |
-| Control Chart R | 控制图 R |
-| Control Chart S | 控制图 S |
-| Control Chart Xbar | 控制图 Xbar |
-| Control Chart xBar/S | 控制图 Xbar-S |
-| Control Chart NP | 控制图 NP |
-| Control Chart P | 控制图 P |
-| Control Chart C | 控制图 C |
-| Control Chart U | 控制图 U |
-| Advanced SPC Control Charts | 高级 SPC 控制图 |
-| Rare Event Charts | 罕见事件控制图 |
-| Pareto Chart | 帕累托图 |
-| Run Chart | 运行图 |
-| Cause-and-Effect Diagram | 因果图 |
-| Multi-Vari Chart | 多变异图 |
-| Attribute Agreement Analysis | 属性一致性分析 |
-
-高级 SPC 入口位于“质量”菜单，调用 `Minijmp.advanced_spc`，延迟打开
-`code/advanced_spc_dialog.py` 中的 `AdvancedSPCDialog`；离线帮助主题为
-`quality.advanced_spc`。提供 EWMA、CUSUM、Nelson 和 Hotelling T² 模式，
-既有控制图入口保留。菜单文字保留统计缩写 SPC。
-
-阶段对比不是独立菜单项：I-MR、Xbar-R、Xbar-S 原窗口的“启用阶段对比
-（改善前/改善后）”默认不勾选，勾选后展开阶段划分、控制限模式与显著性水平设置，
-由 `code/stage_compare.py` 调用 `improvement_chart.analyze_improvement`，
-并在 `ImprovementChartDialog` 中展示结果表和阶段图。离线帮助主题为
-`quality.improvement_chart`。未勾选时保持原有控制图流程与输出。
-
-完整过程能力的五个入口共用 `code/capability_dialog.py:CapabilityDialog`，分别调用
-`capability_normal`、`capability_nonnormal`、`capability_transform`、
-`capability_sixpack_normal`、`capability_sixpack_nonnormal`，通过
-`capability_analysis(mode)` 选择初始模式。窗口帮助统一使用
-`quality.capability_analysis`。旧 Cpk 与含子组的 Cpk 入口、算法及帮助主题保留。
-五项初始模式依次为“正态能力”“非正态能力”“变换诊断”“正态 Sixpack”“非正态 Sixpack”；
-离线帮助页面为 `help/pages/capability-analysis.html`，窗口帮助与 F1 均使用同一主题。
-方法、公式、Minitab 对标差异及证据状态见 [过程能力分析](capability-analysis.md)。
-
-## 图形（Plots）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Plot Wizard (Legacy) | 通用绘图器 |
-| Store plot | 保存图形 |
-| Clear plots | 清除图形 |
-| PDF report | PDF 报告 |
-| Histogram & Dist. Fit | 直方图与分布拟合 |
-| Histogram w/ Groups | 分组直方图 |
-| Histogram 2D | 二维直方图 |
-| Box Plot Multiple Y | 多变量箱线图 |
-| Box Plot w/ Groups | 分组箱线图 |
-| Count Plot w/ Grps | 分组计数图 |
-| Bar Plot | 条形图 |
-| Pie Plot | 饼图 |
-| Area Plot | 区域图 |
-| Dot Plot | 点图 |
-| Scatter Matrix | 矩阵图 |
-| Contour Plot | 等值线图 |
-| 3D Scatter | 三维散点图 |
-| 3D Surface | 三维曲面图 |
-| Line Plot w/ Grps | 线条图 |
-| Time Series Plot | 时间序列图 |
-| Dot Plot w/ Groups | 散点图 |
-| Display Probability | 概率图 |
-| Prob. Plot Compare | 概率图对比 |
-| Bubble Plot | 气泡图 |
-| Empirical CDF | 经验累积分布函数图 |
-| Individual Value Plot | 单值图 |
-| Interval Plot | 区间图 |
-| Marginal Plot | 边际图 |
-| Stem-and-Leaf Plot | 茎叶图 |
-| Sample Probability Plot | 样本概率图 |
-
-## 调试（Debug）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Print DF | 打印数据框 |
-
-## 帮助（Help）
-
-| 英文原文 | 中文译名 |
-| --- | --- |
-| Help documentation | 帮助文档 |
-| View Error Log | 查看错误日志 |
-| About | 关于 |
-
+- 帮助 → 帮助文档
+- 帮助 → 查看错误日志
+- 帮助 → 打印数据框
+- 帮助 → 关于
 
 ## 单元格右键菜单
 
@@ -400,17 +331,3 @@
 - 统计分析输出报告正文、帮助文档。
 - 文件选择框标题（如 `Import from CSV`、`Export to CSV`）。
 - `code/pandastable_local/app.py` 中 `DataExplore.createMenuBar()` 的菜单。该类是上游 pandastable 遗留实现，Minijmp 覆盖了 `createMenuBar()`，运行时不可达。
-
-
-## 多变量分析（Multivariate Analysis）
-
-| 英文原文 | 简体中文 |
-| --- | --- |
-| Principal Component Analysis (PCA) | 主成分分析 |
-| Simple Correspondence Analysis | 简单对应分析 |
-| Multiple Correspondence Analysis | 多重对应分析 |
-| Discriminant Analysis | 判别分析 |
-| Factor Analysis | 因子分析 |
-| K-means Cluster | K-means 聚类 |
-| Cluster Observations | 观测聚类 |
-| Cluster Variables | 变量聚类 |

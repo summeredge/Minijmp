@@ -19,9 +19,8 @@ from worksheet_formulas import column_labels
 
 
 CHECK = "时间戳与采样周期检查"
-RESAMPLE = "时间对齐与重采样"
+PREPROCESS = "时序预处理"
 CLEAN = "缺失值与异常值处理"
-FILTER = "时序滤波"
 AGGREGATION_LABELS = ("均值", "求和", "计数", "最大值", "最小值", "标准差", "首值", "末值")
 
 
@@ -82,7 +81,7 @@ class IndustrialTimeDialog(tk.Toplevel):
         if self.mode != CHECK:
             ttk.Label(bar, text="采样周期").pack(side="left")
             self.rule = ttk.Combobox(bar, values=("不重采样", *PRESET_RULES), width=12)
-            self.rule.set("1min" if self.mode == RESAMPLE else "不重采样")
+            self.rule.set("不重采样")
             self.rule.pack(side="left", padx=6)
             ttk.Label(bar, text="聚合").pack(side="left")
             self.aggregation = ttk.Combobox(bar, values=AGGREGATION_LABELS, state="readonly", width=8)

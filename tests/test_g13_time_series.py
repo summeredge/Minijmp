@@ -1,4 +1,5 @@
 """G13: real curves, raw values, axes, native dialog and viewer integration."""
+from test_menu_localization import pulldown
 import ast
 import inspect
 from pathlib import Path
@@ -339,7 +340,7 @@ def test_menu_entry_reaches_real_dialog(tk_root, monkeypatch):
     previous = set(tk_root.winfo_children())
     app = Minijmp(parent=tk_root)
     try:
-        menu = app.plots_menu['var']
+        menu = pulldown(app, '图形 → 趋势图')
         labels = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
                   if menu.type(i) == 'command'}
         assert '线条图' in labels and '时间序列图' in labels

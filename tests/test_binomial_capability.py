@@ -1,3 +1,5 @@
+from test_menu_localization import pulldown
+
 from math import comb, inf
 from statistics import NormalDist
 
@@ -58,7 +60,7 @@ def test_binomial_menu_workflow(tk_root, monkeypatch):
     monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
     app = Minijmp(parent=tk_root)
     source = app.addSheet('二项来源', pd.DataFrame({'不合格': [0, 0, 9], '总数': [10, 10, 10]}))
-    menu = app.quality_menu['var']
+    menu = pulldown(app, '质量 → 过程能力分析')
     for index in range(menu.index('end') + 1):
         if menu.type(index) == 'command' and menu.entrycget(index, 'label').strip() == '二项过程能力':
             menu.invoke(index)
