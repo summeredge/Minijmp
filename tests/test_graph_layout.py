@@ -290,3 +290,118 @@ def test_windows_layout_clipboard(tk_root):
             time.sleep(.05)
     page, _ = render_page(layout, 150)
     assert clipboard.size == page.size and clipboard.convert("RGB").tobytes() == page.tobytes()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Tk 图形右键菜单验收")
+def test_windows_graph_layout_context_menu(csv_app, tk_root, tmp_path, monkeypatch):
+    import tkinter as tk
+    import numpy as np
+
+    from basic_plot_dialog import BasicPlotDialog
+    from capability_dialog import CapabilityDialog
+    from graph_layout_editor import messagebox, simpledialog
+    from project_results import figure_png
+    from test_capability_dialog import finish
+
+    app, error = csv_app
+    tk_root.deiconify()
+    historical = dict(source=None, source_label="历史工作表", title="历史分析",
+                      time="", blocks=[], png=graph("blue")["png"])
+    app.project_results.append(historical)
+    path = tmp_path / "history.dexpl"
+    assert app._save_project(path) and app.load_file(path)
+
+    def menu_for(viewer, *, drag=False, locked=False):
+        widget = viewer.canvas.get_tk_widget()
+        viewer.main.lift()
+        tk_root.update()
+        menu, = [child for child in widget.winfo_children() if isinstance(child, tk.Menu)]
+        x_root, y_root = widget.winfo_rootx(), widget.winfo_rooty()
+        with monkeypatch.context() as patch:
+            # Windows posts native popup menus in a blocking loop.
+            popup = Mock()
+            patch.setattr(menu, "tk_popup", popup)
+            widget.event_generate("<Button-3>", x=8, y=8, rootx=x_root + 8, rooty=y_root + 8)
+            x = 32 if drag else 8
+            widget.event_generate("<ButtonRelease-3>", x=x, y=8, rootx=x_root + x, rooty=y_root + 8)
+            tk_root.update()
+        assert popup.call_count == (0 if drag or locked else 1)
+        if not (drag or locked):
+            assert menu.entrycget(0, "label") == "多图布局"
+            menu.unpost()
+            menu.invoke(0)
+            tk_root.update()
+
+    data = pd.DataFrame({"测量": np.random.default_rng(239).lognormal(1, .25, 80)})
+    stats = app.addSheet("过程能力来源", data)
+    capability = CapabilityDialog(stats, data, app, mode="正态 Sixpack")
+    capability.error = Mock()
+    capability.fields["measurement"].set("测量")
+    capability.fields["lsl"].set("1")
+    capability.fields["usl"].set("6")
+    capability.fit()
+    finish(tk_root, capability)
+    capability.plot()
+    capability.close()
+    tk_root.update()
+
+    viewer = stats.pf
+    assert len(viewer.fig.axes) == 6
+    before = (tuple(viewer.fig.get_size_inches()), viewer.fig.dpi,
+              [ax.get_position().bounds for ax in viewer.fig.axes])
+    viewer.navigation.zoom()
+    menu_for(viewer, locked=True)
+    viewer.navigation.zoom()
+    menu_for(viewer, drag=True)
+    assert not getattr(app, "graph_layout_editor", None)
+    from copy import deepcopy
+    expected = figure_png(deepcopy(viewer.fig), dpi=300, tight=True)
+    menu_for(viewer)
+    editor = app.graph_layout_editor
+    cells = editor.layout["cells"]
+    assert list(cells) == [0]
+    assert cells[0]["source"] == "过程能力来源"
+    assert cells[0]["png"] == expected
+    assert before == (tuple(viewer.fig.get_size_inches()), viewer.fig.dpi,
+                      [ax.get_position().bounds for ax in viewer.fig.axes])
+    assert editor.grab_current() is None
+
+    table = app.addSheet("普通绘图来源", data)
+    dialog = BasicPlotDialog(table, app=app, df=data, kind="bar")
+    monkeypatch.setattr(dialog.variables, "getSelectedItem", lambda: ["测量"])
+    dialog.run_analysis()
+    tk_root.update()
+    menu_for(table.pf)
+    assert app.graph_layout_editor is editor
+    assert cells[0]["png"] == expected and cells[1]["source"] == "普通绘图来源"
+
+    app.toggle_result_navigation()
+    nav = app.result_navigation
+    item = next(item for item, (record, _) in nav.by_item.items()
+                if record.get("title") == "历史分析")
+    nav.tree.selection_set(item)
+    snapshot = nav.open_selected()
+    menu_for(snapshot)
+    menu_for(snapshot)
+    assert cells[2]["png"] == cells[3]["png"] == historical["png"]
+    assert cells[2]["source"] == "历史工作表" and cells[2]["analysis"] == "历史分析"
+    warning = Mock()
+    monkeypatch.setattr(messagebox, "showwarning", warning)
+    full = cells.copy()
+    menu_for(snapshot)
+    warning.assert_called_once()
+    assert warning.call_args.args[0] == "网格空间不足"
+    assert cells == full
+
+    menu = pulldown(app, "图形 → 图形管理")
+    command = next(i for i in range(menu.index("end") + 1)
+                   if menu.entrycget(i, "label").strip() == "多图布局")
+    menu.invoke(command)
+    assert app.graph_layout_editor is editor
+    monkeypatch.setattr(simpledialog, "askstring", lambda *args, **kwargs: "右键布局")
+    assert editor.save()
+    assert app.graph_layouts[0]["cells"] == full
+    assert editor.close()
+    snapshot.close()
+    error.assert_not_called()
+    tk_root.withdraw()

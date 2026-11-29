@@ -1,9 +1,10 @@
 from pandastable_local.plotting import PlotViewer, addButton, addFigure
 from pandastable_local import handlers, images, util
 from matplotlib.figure import Figure
+from matplotlib.backend_bases import MouseButton
 from matplotlib import pyplot as plt
 #  from tkinter.ttk import Frame
-from tkinter import BOTH, Toplevel, VERTICAL, TOP, BOTTOM, LEFT, BooleanVar, Checkbutton, IntVar, Label, X, Entry, Frame
+from tkinter import BOTH, Toplevel, VERTICAL, TOP, BOTTOM, LEFT, BooleanVar, Checkbutton, IntVar, Label, Menu, X, Entry, Frame
 import os
 from collections import OrderedDict
 
@@ -286,6 +287,33 @@ body > div { height: 100%; }</style>''', 1)
         if self.directory is not None:
             self.directory.cleanup()
             self.directory = None
+
+
+def bind_graph_layout_menu(canvas, add_to_layout):
+    widget = canvas.get_tk_widget()
+    menu = Menu(widget, tearoff=False)
+    menu.add_command(label="多图布局", command=add_to_layout)
+    origin = None
+
+    def pressed(event):
+        nonlocal origin
+        if event.button is MouseButton.RIGHT and event.guiEvent is not None:
+            origin = event.x, event.y
+
+    def popup(event):
+        nonlocal origin
+        if event.button is not MouseButton.RIGHT or event.guiEvent is None:
+            return
+        click = origin is not None and max(abs(event.x - origin[0]), abs(event.y - origin[1])) <= 3
+        origin = None
+        if click and canvas.figure.axes and not canvas.widgetlock.locked():
+            try:
+                menu.tk_popup(event.guiEvent.x_root, event.guiEvent.y_root)
+            finally:
+                menu.grab_release()
+
+    canvas.mpl_connect("button_press_event", pressed)
+    canvas.mpl_connect("button_release_event", popup)
 
 
 class plot_viewer(PlotViewer):

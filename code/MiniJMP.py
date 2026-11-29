@@ -12,7 +12,7 @@ from worksheets import Worksheets
 from modified_app import Minijmp_pre
 from icon_resource import create_icon_image, create_plot_icon_images
 from modified_table import MTable as Table
-from plots import plot_viewer
+from plots import bind_graph_layout_menu, plot_viewer
 from txt_output import txt_viewer
 from help_link import open_help
 from project_results import figure_png, png_image, report_block, restore_block
@@ -467,12 +467,15 @@ class Minijmp(Worksheets, Minijmp_pre):
     def _add_stored_plot_menu(self, label):
         def func(label):
             item = self.plots[label]
+            record = self._plot_records[label]
             if isinstance(item, bytes):
-                self.show_result_plot(item, label)
+                self.show_result_plot(item, label, record=record)
             else:
                 win = Toplevel()
                 win.title(label)
-                plotting.addFigure(win, item)
+                _, canvas = plotting.addFigure(win, item)
+                bind_graph_layout_menu(canvas, lambda: self.add_graph_to_layout(
+                    figure=item, record=record, name=label))
 
         menu = self.plots_menu['var']
         menu.add_command(label=label, command=lambda: func(label))
@@ -587,25 +590,51 @@ class Minijmp(Worksheets, Minijmp_pre):
         ax.axis('off')
         return figure
 
-    def show_result_plot(self, png, label):
+    def show_result_plot(self, png, label, *, record=None):
         viewer = plot_viewer(table=None, showoptions=False)
         viewer.main.title(label)
         self._snapshot_figure(png, viewer.fig)
         viewer.canvas.draw()
+        bind_graph_layout_menu(viewer.canvas, lambda: self.add_graph_to_layout(
+            record=record, png=png, name=label))
         return viewer
+
+    def add_graph_to_layout(self, *, figure=None, record=None, png=None, name=None, table=None):
+        if record is not None:
+            source, analysis = record['source_label'], record['title']
+            name = name or record.get('saved_name', analysis)
+        else:
+            source = next((label for label, item in self.sheets.items() if item is table), '')
+            analysis = (figure.get_suptitle() or next(
+                (ax.get_title() for ax in figure.axes if ax.get_title()), 'Matplotlib 图形')
+                if figure is not None else '图形快照')
+        graph = dict(name=name or analysis, source=source, analysis=analysis, png=png)
+        self.open_graph_layout().add_graphs([(graph, figure)])
 
     def open_graph_layout(self, layout=None):
         from graph_layout_editor import GraphLayoutEditor
 
         editor = getattr(self, 'graph_layout_editor', None)
         if editor is not None and editor.winfo_exists():
+            editor.deiconify()
             editor.lift()
+            editor.focus_set()
+            if layout is not None and layout is not editor.saved and editor.confirm_draft():
+                editor.load(layout)
             return editor
         self.graph_layout_editor = GraphLayoutEditor(self, layout)
         return self.graph_layout_editor
 
     def delete_graph_layout(self, layout):
         self.graph_layouts.remove(layout)
+        editor = getattr(self, 'graph_layout_editor', None)
+        if editor is not None and editor.winfo_exists():
+            if editor.saved is layout:
+                if editor.layout == layout:
+                    editor.load(None)
+                else:
+                    editor.saved = None
+            editor.sync_choices()
         self.refresh_result_navigation()
 
     def pdfReport(self):
@@ -737,6 +766,8 @@ class Minijmp(Worksheets, Minijmp_pre):
             if getattr(table, 'pf', None) is viewer and viewer.main.winfo_exists():
                 self.capture_result_plot(viewer)
 
+        bind_graph_layout_menu(viewer.canvas, lambda: self.add_graph_to_layout(
+            figure=viewer.fig, record=getattr(viewer, '_project_result', None), table=table))
         if viewer.fig.axes:
             capture()
         else:

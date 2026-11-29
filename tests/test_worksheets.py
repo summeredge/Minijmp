@@ -764,9 +764,9 @@ def test_project_restores_structured_reports_and_matplotlib_snapshots(workbook, 
 
     label, snapshot = next(iter(app.plots.items()))
 
-    def capture(png, title):
+    def capture(png, title, *, record):
         assert (png, title) == (snapshot, label)
-        opened.append(show_result_plot(png, title))
+        opened.append(show_result_plot(png, title, record=record))
 
     monkeypatch.setattr(app, 'show_result_plot', capture)
     pulldown(app, '图形').invoke(label)

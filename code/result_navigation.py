@@ -114,7 +114,7 @@ class ResultNavigation(ttk.Frame):
         if kind != "plot" and (record["blocks"] or record.get("columns") or record.get("parameters")):
             return self.app.show_result_report([record], title, show_history=True)
         if "png" in record:
-            return self.app.show_result_plot(record["png"], title)
+            return self.app.show_result_plot(record["png"], title, record=record)
 
     def delete_selected(self):
         selection = self.tree.selection()

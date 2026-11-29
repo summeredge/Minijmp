@@ -168,7 +168,6 @@ class GraphLayoutEditor(tk.Toplevel):
         self.update_idletasks()
         self.minsize(max(770, bar.winfo_reqwidth(), sources_pane.winfo_reqwidth() + footer.winfo_reqwidth() + 32), 440)
         self.wait_visibility()
-        self.grab_set()
         self.source_list.focus_set()
 
     def load(self, layout):
@@ -249,11 +248,9 @@ class GraphLayoutEditor(tk.Toplevel):
             return
         target = self.app.graph_layouts[index]
         if messagebox.askyesno("删除布局", f"删除“{target['name']}”及其快照？", parent=self):
-            self.app.delete_graph_layout(target)
             if target is self.saved:
                 self.load(None)
-            else:
-                self.sync_choices()
+            self.app.delete_graph_layout(target)
 
     def change_grid(self, event=None):
         choice = self.grid_choice.get()
@@ -300,33 +297,37 @@ class GraphLayoutEditor(tk.Toplevel):
 
     def add_selected(self):
         source_indices = self.selected_sources()
-        if not source_indices:
-            return
+        added = self.add_graphs([self.sources[index] for index in source_indices], start=self.selected_cell)
+        for index, graph in zip(source_indices, added):
+            self.sources[index] = graph, None
+
+    def add_graphs(self, graphs, *, start=None):
+        if not graphs:
+            return []
         cells = self.layout["cells"]
         free = [index for index in range(self.layout["rows"] * self.layout["columns"]) if index not in cells]
-        if self.selected_cell in cells:
+        if start in cells:
             messagebox.showinfo("添加图形", "请选择空白单元格，或先移除该位置的图形。", parent=self)
-            return
-        if self.selected_cell is not None and self.selected_cell in free:
-            free.remove(self.selected_cell)
-            free.insert(0, self.selected_cell)
-        if len(source_indices) > len(free):
+            return []
+        if len(graphs) > len(free):
             messagebox.showwarning("网格空间不足", "请扩展网格或移除图形后再添加。", parent=self)
-            return
+            return []
+        if start is not None and start in free:
+            free.remove(start)
+            free.insert(0, start)
         additions = {}
         try:
-            for position, index in zip(free, source_indices):
-                graph, figure = self.sources[index]
+            for position, (graph, figure) in zip(free, graphs):
                 if figure is not None:
                     graph = dict(graph, png=figure_png(deepcopy(figure), dpi=300, tight=True))
-                    self.sources[index] = graph, None
                 additions[position] = graph
         except Exception as error:
             messagebox.showerror("生成图形快照失败", str(error), parent=self)
-            return
+            return []
         cells.update(additions)
         self.selected_cell = next((index for index in free if index not in cells), None)
         self.queue_preview()
+        return list(additions.values())
 
     def remove_selected(self):
         if self.layout["cells"].pop(self.selected_cell, None) is not None:
