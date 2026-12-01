@@ -1,6 +1,7 @@
 """六项定向修复：独立数值参考、真实消费者和授权范围外不变性。"""
 import ast
 import inspect
+from math import erfc, sqrt
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -84,6 +85,14 @@ def chart(function, **kwargs):
     return result, ax, '\n'.join(lines)
 
 
+def assert_spc_report_matches_legacy_body(old, new):
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    assert old_lines[:-1] == new_lines[:-1]
+    assert new_lines[-1] == (
+        '本报告汇总统计量、控制限和异常点，不能据此认定过程受控或满足产品规格；'
+        '未报警也不代表过程已受控。')
+
+
 @pytest.fixture(autouse=True)
 def no_show(monkeypatch):
     monkeypatch.setattr(spc.plt, 'show', Mock())
@@ -121,7 +130,8 @@ def test_u_paired_cleaning_order_and_invalid_columns(label):
 def test_c_u_correct_direct_path_unchanged(C, n):
     old = chart(before(spc).cu_plot, c=[1, 0, 4], n=n, C=C)
     new = chart(spc.cu_plot, c=[1, 0, 4], n=n, C=C)
-    assert old[0] is new[0] is None and old[2] == new[2]
+    assert old[0] is new[0] is None
+    assert_spc_report_matches_legacy_body(old[2], new[2])
     for a, b in zip(old[1].lines, new[1].lines):
         np.testing.assert_array_equal(a.get_ydata(), b.get_ydata())
 
@@ -140,6 +150,18 @@ def test_fisher_right_tail_and_other_results(n1, n2, e1, e2):
     assert result['p Fisher'] == pytest.approx(
         stats.fisher_exact([[e1, n1-e1], [e2, n2-e2]]).pvalue, rel=1e-12, abs=1e-15)
     changed = {'p p1>p2 Fisher', 'p Fisher'}
+    p1, p2 = e1 / n1, e2 / n2
+    combined = (e1 + e2) / (n1 + n2)
+    for suffix, variance, two_sided in (
+        ('', p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2, 'p sep'),
+        (' Pooled', combined * (1 - combined) * (1 / n1 + 1 / n2), 'p Pooled'),
+    ):
+        z = (p1 - p2) / sqrt(2 * variance)
+        expected = {two_sided: erfc(abs(z)), 'p p1<p2' + suffix: erfc(-z) / 2,
+                    'p p1>p2' + suffix: erfc(z) / 2}
+        for key, value in expected.items():
+            assert result[key] == pytest.approx(value, rel=1e-13, abs=0)
+        changed.update(expected)
     assert {k:v for k,v in result.items() if k not in changed} == {k:v for k,v in old.items() if k not in changed}
     row = next(line for line in '\n'.join(lines).splitlines() if line.startswith('| Fisher'))
     assert row.split('|')[-2].strip() == f'{right:.3f}'
@@ -218,7 +240,7 @@ def test_np_p_per_point_counts_limits_and_reports(NP, n, p, monkeypatch):
         for a,b in zip(old[1].lines,ax.lines):
             np.testing.assert_array_equal(a.get_ydata(),b.get_ydata())
         if not NP:
-            assert old[2] == text
+            assert_spc_report_matches_legacy_body(old[2], text)
 
 
 def blaker_reference(n,p,k):
@@ -362,10 +384,13 @@ def test_legacy_conversion_against_actual_pandas2_fixture(monkeypatch):
 
 @pytest.mark.parametrize('events',[3,8,14])
 @pytest.mark.parametrize('alpha',[.05,.1])
-def test_single_proportion_nonboundary_results_exactly_unchanged(events,alpha):
+def test_single_proportion_normal_tail_and_other_results(events,alpha):
     actual=prop.prop_test_1sample(events,20,.4,alpha=alpha)
     previous=before(prop).prop_test_1sample(events,20,.4,alpha=alpha)
-    assert actual==previous
+    z = (events / 20 - .4) / sqrt(2 * .4 * .6 / 20)
+    assert actual.pop('p norm') == pytest.approx(erfc(abs(z)), rel=1e-13, abs=0)
+    previous.pop('p norm')
+    assert actual == previous
 
 
 @pytest.mark.parametrize('function,kwargs',[(spc.cu_plot,{'c':[1],'n':0}),

@@ -22,6 +22,7 @@ import describe as description
 import basic_dialogs
 import MiniJMP
 from test_g1_text_output import viewer
+from test_csv_import import csv_app
 
 
 def reports():
@@ -55,12 +56,13 @@ def test_real_exports(tmp_path):
             assert image.getbbox()
 
 
-def test_text_contract_order_copy_save_clear(viewer, tmp_path):
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+def test_text_contract_order_copy_save_clear(csv_app, tmp_path):
+    app, _ = csv_app
     lines = reports()
     for line in lines:
-        MiniJMP.Minijmp.print(app, line)
-    MiniJMP.Minijmp.print(app, '普通报告\n+---+\n| a |')
+        app.print(line)
+    app.print('普通报告\n+---+\n| a |')
+    viewer = app.tOut
     expected = ''.join(str(x)+'\n' for x in lines)+'普通报告\n+---+\n| a |\n'
     viewer.main.update()
     assert viewer.T.get('1.0','end-1c') == expected
@@ -161,14 +163,13 @@ def test_native_copy_includes_hidden_ascii(viewer):
     assert copied[-1][-1] == str(table)+'\n结束\n'
 
 
-def test_reopen_and_repeated_output(viewer, monkeypatch):
+def test_reopen_and_repeated_output(csv_app, viewer, monkeypatch):
     factory=Mock(return_value=viewer)
     monkeypatch.setattr(MiniJMP,'txt_viewer',factory)
-    app=SimpleNamespace(table=SimpleNamespace(tOut=None))
+    app, _ = csv_app
     table=next(x for x in reports() if isinstance(x,StatTable))
-    MiniJMP.Minijmp.print(app,table,end='\n')
-    app.table.tOut=viewer
-    MiniJMP.Minijmp.print(app,table,end='\n')
+    app.print(table, end='\n')
+    app.print(table, end='\n')
     assert viewer.T.get('1.0','end-1c') == (str(table)+'\n')*2
     factory.assert_called_once()
 

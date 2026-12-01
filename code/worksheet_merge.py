@@ -3,10 +3,11 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-import numpy as np
 import pandas as pd
 
+from df_combine import _nullable_dtype
 from pandastable_local.dialogs import apply_dialog_theme
+from pandastable_local.import_limits import check_frames, check_shape
 
 
 JOIN_TYPES = {"全外连接": "outer", "内连接": "inner", "左连接": "left", "右连接": "right"}
@@ -17,19 +18,49 @@ def _take_rows(frame, positions, columns):
     if positions.hasnans:
         # Reindexing a NumPy integer column would otherwise cast IDs to float.
         for i, dtype in enumerate(data.dtypes):
-            if isinstance(dtype, np.dtype) and dtype.kind in "iub":
-                name = "boolean" if dtype.kind == "b" else dtype.name.capitalize()
+            name = _nullable_dtype(dtype)
+            if name is not None:
                 data.isetitem(i, data.iloc[:, i].astype(name))
     data = data.reindex(positions).reset_index(drop=True)
     data.attrs.clear()
     return data
 
 
-def merge_worksheets(left, right, left_columns, right_columns, *, keys=None, how="outer"):
+def _estimated_key_join_rows(left_keys, right_keys, key_names, how):
+    left_missing = left_keys[key_names].isna().any(axis=1)
+    right_missing = right_keys[key_names].isna().any(axis=1)
+    left_counts = left_keys.loc[~left_missing, key_names].value_counts(sort=False)
+    right_counts = right_keys.loc[~right_missing, key_names].value_counts(sort=False)
+    right_for_left = right_counts.reindex(left_counts.index, fill_value=0)
+    left_matched = right_for_left.gt(0)
+
+    if how == "inner":
+        rows = int((left_counts * right_for_left).sum())
+    elif how in ("left", "outer"):
+        rows = int((left_counts * right_for_left.where(left_matched, 1)).sum())
+        if how == "outer":
+            rows += int(right_counts.loc[~right_counts.index.isin(left_counts.index)].sum())
+    elif how == "right":
+        left_for_right = left_counts.reindex(right_counts.index, fill_value=0)
+        rows = int((right_counts * left_for_right.where(left_for_right.gt(0), 1)).sum())
+    else:
+        raise ValueError(f"不支持的连接方式：{how}")
+
+    if how in ("left", "outer"):
+        rows += int(left_missing.sum())
+    if how in ("right", "outer"):
+        rows += int(right_missing.sum())
+    return rows
+
+
+def merge_worksheets(left, right, left_columns, right_columns, *, keys=None, how="outer",
+                     existing_cells=0):
     if not left_columns and not right_columns:
         raise ValueError("请至少选择一个输出列。")
+    output_columns = len(left_columns) + len(right_columns)
     if keys is None:
         size = max(len(left), len(right))
+        check_shape(size, output_columns, cells=existing_cells + size * output_columns)
         row_map = pd.DataFrame({"L": pd.RangeIndex(size), "R": pd.RangeIndex(size)})
         row_map.loc[row_map.L >= len(left), "L"] = pd.NA
         row_map.loc[row_map.R >= len(right), "R"] = pd.NA
@@ -48,6 +79,8 @@ def merge_worksheets(left, right, left_columns, right_columns, *, keys=None, how
                 # Compare boxed numbers without rounding integer keys to a common float dtype.
                 lkeys[key] = lkeys[key].astype(object)
                 rkeys[key] = rkeys[key].astype(object)
+        size = _estimated_key_join_rows(lkeys, rkeys, key_names, how)
+        check_shape(size, output_columns, cells=existing_cells + size * output_columns)
         # A null in any component prevents the composite key from matching.
         lkeys["missing"] = lkeys.isna().any(axis=1).astype("int8")
         rkeys["missing"] = rkeys.isna().any(axis=1).astype("int8") * 2
@@ -166,6 +199,11 @@ class WorksheetMergeDialog:
         self.status.configure(text="")
         self.grid.delete(*self.grid.get_children())
 
+    def _check_project_budget(self, result, project_frames=None):
+        if project_frames is None:
+            project_frames = [self.app._full_frame(table) for table in self.app.sheets.values()]
+        check_frames(dict(enumerate([*project_frames, result])))
+
     def preview(self):
         self._invalidate()
         try:
@@ -173,11 +211,15 @@ class WorksheetMergeDialog:
             if names[0] == names[1]:
                 raise ValueError("请选择两张不同的工作表。")
             frames = [self.app._full_frame(self.app.sheets[name]) for name in names]
+            project_frames = [self.app._full_frame(table) for table in self.app.sheets.values()]
+            existing_cells = sum(frame.shape[0] * frame.shape[1] for frame in project_frames)
             keys = [list(box.curselection()) for box in self.key_boxes] if self.mode.get() == "按键匹配" else None
             picks = [list(box.curselection()) for box in self.column_boxes]
             frame, (matched, left_only, right_only) = merge_worksheets(
-                *frames, *picks, keys=keys, how=JOIN_TYPES[self.join.get()]
+                *frames, *picks, keys=keys, how=JOIN_TYPES[self.join.get()],
+                existing_cells=existing_cells
             )
+            self._check_project_budget(frame, project_frames)
         except (ValueError, TypeError, KeyError, MemoryError) as error:
             messagebox.showerror("合并项目工作表", str(error), parent=self.main)
             return
@@ -197,5 +239,10 @@ class WorksheetMergeDialog:
 
     def confirm(self):
         if self.preview_frame is not None:
+            try:
+                self._check_project_budget(self.preview_frame)
+            except (ValueError, TypeError, KeyError, MemoryError) as error:
+                messagebox.showerror("合并项目工作表", str(error), parent=self.main)
+                return
             self.app.addSheet("合并结果", self.preview_frame, finish_edits=False)
             self.main.destroy()

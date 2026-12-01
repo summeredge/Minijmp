@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from types import SimpleNamespace
 from unittest.mock import Mock
 import weakref
 from tkinter import ttk
@@ -15,11 +14,11 @@ from openpyxl import load_workbook
 from PIL import Image
 from prettytable import PrettyTable
 
-from MiniJMP import Minijmp
 import MiniJMP
 import stat_table
 from stat_table import StatTable, TableBlock
 from test_g1_text_output import viewer
+from test_csv_import import csv_app
 
 
 def assert_worker_memory(result):
@@ -65,9 +64,11 @@ def report(rows=100, columns=7, **kwargs):
 
 
 def emit(viewer, *items):
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
     for item in items:
-        Minijmp.print(app, item)
+        if isinstance(item, StatTable):
+            viewer.add_table(item)
+        else:
+            viewer.add_txt(str(item)+'\n')
     viewer.main.update()
     return viewer.table_blocks[-1]
 
@@ -244,12 +245,15 @@ def test_png_pixel_budget_before_allocation(tmp_path, monkeypatch):
     allocate.assert_not_called()
 
 
-def test_twenty_tables_budget_scroll_clear_close_reopen(viewer, monkeypatch):
+def test_twenty_tables_budget_scroll_clear_close_reopen(csv_app, monkeypatch):
+    app, _ = csv_app
     table = report()
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+    viewer = MiniJMP.txt_viewer(table=app.table)
+    app.table.tOut = viewer
+    app.tOut = viewer
     initial = widget_count(viewer.main)
     for _ in range(20):
-        Minijmp.print(app, table)
+        app.print(table, record_result=False)
     assert len(viewer.table_blocks) == 20
     assert len(viewer.T.tk.call('after', 'info')) >= 1
     viewer.main.update()
@@ -263,7 +267,7 @@ def test_twenty_tables_budget_scroll_clear_close_reopen(viewer, monkeypatch):
     viewer.clear()
     assert viewer.table_blocks == [] and widget_count(viewer.main) == initial
     assert all(not block.winfo_exists() and block.table is None for block in blocks)
-    Minijmp.print(app, table)
+    app.print(table, record_result=False)
     block = weakref.ref(viewer.table_blocks[0])
     viewer.close()  # 包括尚未执行的滚动回调。
     gc.collect()
@@ -271,7 +275,7 @@ def test_twenty_tables_budget_scroll_clear_close_reopen(viewer, monkeypatch):
     assert viewer._scroll_job is None
     factory = Mock(wraps=MiniJMP.txt_viewer)
     monkeypatch.setattr(MiniJMP, 'txt_viewer', factory)
-    Minijmp.print(app, report(1000))
+    app.print(report(1000), record_result=False)
     try:
         app.tOut.main.update()
         factory.assert_called_once()

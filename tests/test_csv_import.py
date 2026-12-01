@@ -21,17 +21,28 @@ def csv_app(tk_root, monkeypatch):
     from MiniJMP import Minijmp
 
     previous = set(tk_root.winfo_children())
+    previous_help = tk_root.bind('<F1>')
+    previous_close = tk_root.protocol('WM_DELETE_WINDOW')
+    previous_commands = set(tk_root._tclCommands)
     callbacks = []
     monkeypatch.setattr(tk_root, 'report_callback_exception',
                         lambda *args: callbacks.append(''.join(traceback.format_exception(*args))))
     monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
     app = Minijmp(parent=tk_root)
+    app_help = tk_root.bind('<F1>')
+    app_close = tk_root.protocol('WM_DELETE_WINDOW')
     error = Mock()
     monkeypatch.setattr(core_orig.messagebox, 'showerror', error)
     try:
         yield app, error
         assert not callbacks, callbacks
     finally:
+        # Replacing a root binding does not release its Tcl command and app reference.
+        tk_root.tk.call('bind', tk_root._w, '<F1>', previous_help)
+        tk_root.protocol('WM_DELETE_WINDOW', previous_close)
+        for name in set(tk_root._tclCommands) - previous_commands:
+            if name == app_close or f'[{name} ' in app_help:
+                tk_root.deletecommand(name)
         tk_root.configure(menu='')
         for widget in set(tk_root.winfo_children()) - previous:
             widget.destroy()

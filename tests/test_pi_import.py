@@ -524,6 +524,9 @@ def test_invalid_protocol(payload):
 def test_timestamp_tag_through_reader_and_real_menu(csv_app, monkeypatch, tmp_path,
                                                    tags, time_column):
     app, error = csv_app
+    original_name = app.getCurrentSheet()
+    original_frame = app.table.model.df.copy(deep=True)
+    original_sheets = set(app.sheets)
     exe = tmp_path / 'PIReader' / 'PIReader.exe'
     exe.parent.mkdir()
     exe.touch()
@@ -543,6 +546,10 @@ def test_timestamp_tag_through_reader_and_real_menu(csv_app, monkeypatch, tmp_pa
 
     open_menu(app, monkeypatch, action)
     result = app.table.model.df
+    assert len(app.sheets) == len(original_sheets) + 1
+    assert original_name in app.sheets
+    assert app.getCurrentSheet() != original_name
+    assert_frame_equal(app.sheets[original_name].model.df, original_frame)
     assert result.columns.tolist() == [time_column, *tags]
     assert result.columns.is_unique
     assert result[time_column].tolist() == list(pd.to_datetime([row[0] for row in rows]))

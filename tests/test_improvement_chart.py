@@ -131,6 +131,17 @@ def test_fixed_baseline_xbar_s_uses_after_subgroup_sizes():
     np.testing.assert_allclose(after['ucl1'], [before['bar1'] + 3 * sigma / 5 ** .5] * 4)
     rows = result.tables['limits'].set_index(['阶段', '图表'])
     assert rows.loc[('后', 'S'), 'CL'] == pytest.approx(c4_values(5) * sigma)
+    width = 3 * sigma * (1 - c4_values(5) ** 2) ** .5
+    expected_limits = [max(0., c4_values(5) * sigma - width),
+                       c4_values(5) * sigma,
+                       c4_values(5) * sigma + width]
+    assert rows.loc[('后', 'S'), ['LCL', 'CL', 'UCL']].to_numpy() == pytest.approx(
+        expected_limits)
+    report = []
+    subject.print_report(result, report.append)
+    limits_report = next(line for line in report if getattr(line, 'title', None) == '控制限汇总')
+    after_s = next(row for row in limits_report.values if row[:2] == ['后', 'S'])
+    assert after_s[2:] == pytest.approx(expected_limits)
 
 
 def test_unequal_subgroup_limits_are_reported_per_point():
@@ -389,6 +400,28 @@ def test_short_series_leaves_independence_unevaluated():
     assert tests.loc['波动差异', '结论'].startswith('显著性未评价')
     assert '独立性未充分评价' in ' '.join(result.notes)
     assert tests.loc['改善前自相关', '结论'].startswith('样本不足或常数列')
+
+
+def test_unavailable_brown_forsythe_test_is_not_reported_as_nonsignificant():
+    rng = np.random.default_rng(20261201)
+    before = np.r_[-np.ones(40), np.ones(40)]
+    after = np.r_[-np.ones(40), np.ones(40)]
+    rng.shuffle(before)
+    rng.shuffle(after)
+    before_deviation = np.abs(before - np.median(before))
+    after_deviation = np.abs(after - np.median(after))
+    assert np.ptp(before_deviation) == np.ptp(after_deviation) == 0
+    assert before_deviation.mean() == after_deviation.mean() == 1
+
+    with pytest.warns(RuntimeWarning, match='invalid value encountered'):
+        result = subject.analyze_improvement(two_phase(before, after), '值', stage='阶段')
+    tests = result.tables['tests'].set_index('项目')
+    assert pd.isna(tests.loc['波动差异', '统计量'])
+    assert pd.isna(tests.loc['波动差异', 'p 值'])
+    assert tests.loc['波动差异', '结论'].startswith('显著性未评价')
+    assert 'Brown-Forsythe' in tests.loc['波动差异', '结论']
+    assert '未发现显著差异' not in tests.loc['波动差异', '结论']
+    assert any('Brown-Forsythe' in note for note in result.notes)
 
 
 def test_zero_variance_and_mean_report_not_applicable_with_reason():

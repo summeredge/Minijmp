@@ -2,9 +2,6 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import matplotlib
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -26,9 +23,15 @@ from fit_dialog import LinearFitDialog, ResidDialog, CorrelationDialog
 
 
 @pytest.fixture(autouse=True)
-def close_figures():
-    yield
-    plt.close("all")
+def noninteractive_pyplot():
+    # Other test modules can import the desktop app and select TkAgg during collection.
+    backend = plt.get_backend()
+    plt.switch_backend("Agg")
+    try:
+        yield
+    finally:
+        plt.close("all")
+        plt.switch_backend(backend)
 
 
 def test_describe_zero_mean_preserves_other_statistics():

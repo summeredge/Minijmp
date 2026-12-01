@@ -274,12 +274,18 @@ def _differences(before, after, alpha):
         else:
             welch = stats.ttest_ind(after, before, equal_var=False)
             levene = stats.levene(after, before, center='median')
+            if np.isfinite(levene.pvalue):
+                variance_conclusion = ('两阶段波动存在显著差异'
+                                       if levene.pvalue < alpha else '未发现显著差异')
+            else:
+                variance_conclusion = '显著性未评价：Brown-Forsythe 检验无法计算（p 值不可用）'
+                notes.append('波动差异的 Brown-Forsythe 检验无法计算；显著性未评价。')
             rows += [
                 ['均值差异', 'Welch t 检验', float(welch.statistic), float(welch.pvalue),
                  '两阶段均值存在显著差异' if welch.pvalue < alpha else '未发现显著差异'],
                 ['波动差异', 'Levene（Brown-Forsythe）', float(levene.statistic),
                  float(levene.pvalue),
-                 '两阶段波动存在显著差异' if levene.pvalue < alpha else '未发现显著差异'],
+                 variance_conclusion],
             ]
     else:
         reason = notes[-1] if notes else '数据不足'
@@ -344,16 +350,6 @@ def analyze_improvement(df, value, chart='I-MR', split='stage', stage=None,
                             mean=mean, sigma=sigma)
         if chart == 'I-MR':
             results[1]['bar2'] = CONSTANTS['d2'][2] * sigma
-        elif chart == 'Xbar-S':
-            # xBar_S 在指定 sigma 时把 S 中心线当 sigma 本身，须恢复可绘制的 S 统计量限。
-            sizes = results[1]['n']
-            results[1]['bar2'] = [c4_values(n) * sigma for n in sizes]
-            results[1]['ucl2'] = [c4_values(n) * sigma
-                                  + 3 * sigma * (1 - c4_values(n) ** 2) ** .5
-                                  for n in sizes]
-            results[1]['lcl2'] = [max(0., c4_values(n) * sigma
-                                      - 3 * sigma * (1 - c4_values(n) ** 2) ** .5)
-                                  for n in sizes]
     point_rows = [positions[i] + 1 if chart == 'I-MR' else
                   [positions[i][group[0]] + 1 for group in phase_groups[i]]
                   for i in (0, 1)]

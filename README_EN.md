@@ -66,7 +66,7 @@ Enterprise Defender, TsdEncrypt/DLP transparent encryption, and other security p
 
 ## Optional PI Historical Data Import
 
-Choose **File → Import PI Data**. A public Windows package includes a `PIReader` folder beside `MiniJMP.exe`, containing `PIReader.exe` and `config.txt`, but excludes the proprietary PI SDK DLLs. Internal builds may include three SDK files. The local machine still requires a compatible, lawfully installed **PI SDK/PIPC runtime** and permission to access the server. You can also specify paths through environment variables or the Browse button. Enter a Tag or Tag Mask, historical time range, and sampling interval. A successful import replaces the current worksheet, so save any data you need to keep first.
+Choose **File → Import PI Data**. The application always runs `PIReader/PIReader.exe` from its application folder; the dialog selects only `config.txt`, and Windows remembers a valid configuration path. A successful query creates and selects a new PI worksheet while keeping existing worksheets. A public Windows package includes the fixed reader and a blank configuration template but excludes the proprietary PI SDK DLLs; internal builds may include three SDK files. The local machine still requires a compatible **PI SDK/PIPC runtime** and permission to access the server. Enter a Tag or Tag Mask, historical time range, and sampling interval.
 
 For operating instructions, constraints, and error handling, see the [PI data import guide](docs/PI-data-import.md). Ordinary statistical features do not depend on the PI SDK.
 

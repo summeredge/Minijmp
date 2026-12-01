@@ -174,7 +174,15 @@ def test_nonpooled_and_supplied_sigma_preserved(method):
     namespace = dict(chart.__dict__)
     source = Path(__file__).parent / 'fixtures/g18_before/control_chart.py'
     exec(compile(source.read_text(encoding='utf-8'), str(source), 'exec'), namespace)
+    groups = [[1, 3], [2, 4, 6]]
     for kwargs in ({'pooled': False}, {'sigma': 2., 'pooled': True}):
-        result = method([[1, 3], [2, 4, 6]], **kwargs)
-        expected = namespace[method.__name__]([[1, 3], [2, 4, 6]], **kwargs)
+        result = method(groups, **kwargs)
+        expected = namespace[method.__name__](groups, **kwargs)
+        if method is chart.xBar_S and 'sigma' in kwargs:
+            sigma = kwargs['sigma']
+            c4 = [sqrt(2 / (n - 1)) * gamma(n / 2) / gamma((n - 1) / 2)
+                  for n in map(len, groups)]
+            expected['bar2'] = pytest.approx([sigma * c for c in c4])
+            expected['ucl2'] = pytest.approx([sigma * (c + 3 * sqrt(1 - c*c)) for c in c4])
+            expected['lcl2'] = pytest.approx([max(0, sigma * (c - 3 * sqrt(1 - c*c))) for c in c4])
         assert result == expected

@@ -107,6 +107,10 @@ def test_pairwise_p_values_letter_order_and_contract(monkeypatch, alpha, groups,
             expected[i, j] = expected[j, i] = 2 * stats.t.sf(
                 abs(np.mean(DATA[i]) - np.mean(DATA[j])) / se, 7)
     np.testing.assert_allclose(result['p'], expected, rtol=1e-10)
+    for i in range(3):
+        for j in range(i + 1, 3):
+            shares_letter = any(i in group and j in group for group in result['groups'])
+            assert shares_letter == (expected[i, j] > alpha)
     assert capsys.readouterr().out == ''
     if not print_out:
         assert not lines and not tables
@@ -129,17 +133,26 @@ def test_pairwise_p_values_letter_order_and_contract(monkeypatch, alpha, groups,
 def test_unbalanced_letter_grouping_does_not_override_significant_pair(monkeypatch):
     tables = capture_tables(monkeypatch, one)
     lines = []
-    result = one.JMP_ANOVA_t_test([[-20., 42.], [10.] * 100, [9.] * 100],
+    data = [[-20., 42.], [10.] * 100, [9.] * 100]
+    result = one.JMP_ANOVA_t_test(data,
         ['A', 'B', 'C'], print_out=True, print_port=lines.append)
-    # 原分组算法可令显著不同的 B/C 共用字母；只约束说明，不修改算法。
-    assert result['groups'] == [[0, 1, 2]]
-    assert result['p'][1, 2] == pytest.approx(2 * stats.t.sf(1 / np.sqrt((1922 / 199) * .02), 199))
+    expected = np.ones((3, 3))
+    for i in range(3):
+        for j in range(i + 1, 3):
+            se = np.sqrt((1922 / 199) * (1 / len(data[i]) + 1 / len(data[j])))
+            expected[i, j] = expected[j, i] = 2 * stats.t.sf(
+                abs(np.mean(data[i]) - np.mean(data[j])) / se, 199)
+    np.testing.assert_allclose(result['p'], expected, rtol=1e-12)
+    assert result['groups'] == [[0, 1], [0, 2]]
     assert result['p'][1, 2] < .05
     assert tables[0].rows[-1] == ['C', 'B', '0.024']
-    assert [row[0].strip() for row in tables[1].rows] == ['A', 'A', 'A']
+    assert [row[0].strip() for row in tables[1].rows] == ['A B', 'A', 'B']
+    for i in range(3):
+        for j in range(i + 1, 3):
+            shares_letter = any(i in group and j in group for group in result['groups'])
+            assert shares_letter == (expected[i, j] > .05)
     text = '\n'.join(lines)
-    assert '具体差异以逐对 p 值为准' in text
-    assert '共享字母表示现有逐对检验未发现显著差异' not in text
+    assert '共享字母表示当前未校正的逐对检验未达显著水平' in text
 
 
 @pytest.mark.parametrize('interaction', [False, True])

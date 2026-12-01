@@ -5,7 +5,7 @@ from tkinter import BooleanVar, END, Listbox, StringVar, Toplevel, messagebox, t
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_bool_dtype, is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 from pandastable_local.dialogs import apply_dialog_theme
 from utilities import verifyNewColName
@@ -96,8 +96,12 @@ def _eval(node, series):
         value = _eval(node.operand, series)
         return -value if isinstance(node.op, ast.USub) else value
     if isinstance(node, ast.BinOp) and type(node.op).__name__ in SYMBOLS:
-        return SYMBOLS[type(node.op).__name__](
-            _eval(node.left, series), _eval(node.right, series))
+        left = _eval(node.left, series)
+        right = _eval(node.right, series)
+        if isinstance(node.op, ast.Mult) and all(
+                is_integer_dtype(getattr(value, 'dtype', None)) for value in (left, right)):
+            return np.multiply(left, right, dtype=np.float64)
+        return SYMBOLS[type(node.op).__name__](left, right)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         name = node.func.id.upper()
         if name not in FUNCTIONS:
@@ -242,6 +246,12 @@ def evaluate(formulas, df):
         return result
     for target in formula_order(formulas):
         formula = formulas[target]
+        dependency = next((name for name in formula['sources'].values()
+                           if name in formulas and formulas[name].get('error')), None)
+        if dependency is not None:
+            formula['error'] = f'依赖公式列“{dependency}”未能计算。'
+            formula['stale'] = True
+            continue
         try:
             values, overflow = _evaluate(formula, target, result)
         except FormulaError as error:
@@ -366,7 +376,8 @@ class CalculatorDialog:
             messagebox.showwarning('无法计算', '请选择目标列或输入新列名。', parent=self.main)
             return
         try:
-            self.table.define_formula(target, expression, link=self.auto.get())
+            if self.table.define_formula(target, expression, link=self.auto.get()) is False:
+                return
         except FormulaError as error:
             messagebox.showerror('公式错误', str(error), parent=self.main)
             return

@@ -56,11 +56,42 @@ def test_f3_1_native_inputs_against_fixed_n_formulas():
         np.testing.assert_allclose(actual, expected, atol=.002)
 
 
-def test_unequal_s_chart_with_historical_sigma_against_gamma_formula():
+@pytest.mark.parametrize("kind,panel", [("Xbar-S", 2), ("S", 1)])
+def test_unequal_s_chart_with_historical_sigma_against_gamma_formula(kind, panel):
     groups = [[2, 4], [5, 6, 7], [4, 7, 10, 13]]
-    _, tables = output(groups, "S", historical=True)
-    for row, group in zip(tables[1].values, groups):
+    _, tables = output(groups, kind, historical=True)
+    for row, group in zip(tables[panel].values, groups):
         n = len(group)
         c4 = sqrt(2/(n-1))*gamma(n/2)/gamma((n-1)/2)
-        width = 6*sqrt(1-c4*c4)/c4
-        assert row[2:] == pytest.approx([n, np.std(group, ddof=1), max(0,2-width), 2, 2+width])
+        center = 2*c4
+        width = 6*sqrt(1-c4*c4)
+        assert row[2:] == pytest.approx(
+            [n, np.std(group, ddof=1), max(0, center-width), center, center+width])
+
+
+def test_historical_s_chart_uses_independent_limits_and_reports_exceedance():
+    groups = [[-4.8, 0., 4.8], [-1., 0., 1.]]
+    entries = []
+    fig = Figure()
+    result = x_plot(groups, ax=fig.subplots(), chart_two_only=True,
+                    plot_type="XBAR_S", mean=0, sigma=2,
+                    xLabels=['高变异', '稳定'], print_out=True,
+                    print_port=entries.append, detect_rules=True)
+
+    c4 = sqrt(pi) / 2
+    center = c4 * 2
+    upper = center + 3 * 2 * sqrt(1 - c4*c4)
+    assert center == pytest.approx(1.7724538509)
+    assert upper == pytest.approx(4.551963, abs=1e-6)
+    assert result['bar2'] == pytest.approx([center, center])
+    assert result['ucl2'] == pytest.approx([upper, upper])
+
+    chart = next(line for line in entries
+                 if isinstance(line, StatTable) and line.title == 'S 图（子组标准差）')
+    assert chart.values[0][3:] == pytest.approx([4.8, 0., center, upper])
+    alarm = next(line for line in entries
+                 if isinstance(line, StatTable) and line.title == '异常点记录')
+    assert len(alarm.values) == 1
+    assert alarm.values[0][:3] == ['S', 1, '高变异']
+    assert alarm.values[0][3:7] == pytest.approx([4.8, 0., center, upper])
+    assert alarm.values[0][7:] == ['越限', '超出控制限', '1-1']

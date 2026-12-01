@@ -153,6 +153,18 @@ single_pop_var_test = chi2_test_stdev
 def chi_square(data, print_out=True, print_port=print,
                print_table=False, rKeys=None, cKeys=None):
     a = np.array(data)  # a stores the observed values
+    if a.ndim != 2 or a.size == 0:
+        raise ValueError('列联表需要非空的二维频数。')
+    if rKeys is not None and len(rKeys) != a.shape[0]:
+        raise ValueError('行标签数与频数行数不一致。')
+    if cKeys is not None and len(cKeys) != a.shape[1]:
+        raise ValueError('列标签数与频数列数不一致。')
+    negative = np.argwhere(a < 0)
+    if negative.size:
+        y, x = map(int, negative[0])
+        row = f'“{rKeys[y]}”' if rKeys is not None else ''
+        col = f'“{cKeys[x]}”' if cKeys is not None else ''
+        raise ValueError(f'频数不能为负数：第{y + 1}行{row}、第{x + 1}列{col}。')
     col_sum = np.sum(a, axis=0)
     row_sum = np.sum(a, axis=1)
     ttl_sum = np.sum(col_sum)

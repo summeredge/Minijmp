@@ -87,7 +87,6 @@ def xBar_S(data,  # , print_out=True, max_xlabels=25,xLabels=None):
     n = [len(l) for l in data]
     #  A2 = Ctrl_Cht_Const["A2"][n]
 
-    unbiased = True
     if sigma is None:
         if pooled:
             sp = (sum(sum((i - stat.mean(l))**2 for i in l) for l in data) / sum(_-1 for _ in n))**.5
@@ -95,9 +94,6 @@ def xBar_S(data,  # , print_out=True, max_xlabels=25,xLabels=None):
         else:
             h = [c4_values(_)**2 / (1 - c4_values(_)**2) for _ in n]
             sigma = sum(hi * si / c4_values(ni) for hi, si, ni in zip(h, S, n)) / sum(h)
-    else:
-        unbiased = False
-
     #  xbar_bar = stat.mean(xbar) if mean is None else mean
     xbar_bar = stat.mean([j for l in data for j in l]) if mean is None else mean
     xbar_ucl = [xbar_bar + k * sigma / (_)**.5 for _ in n]
@@ -114,14 +110,9 @@ def xBar_S(data,  # , print_out=True, max_xlabels=25,xLabels=None):
     def c5(n):
         return (1 - c4_values(n)**2)**.5
 
-    if unbiased:
-        S_bar = [c4_values(ni) * sigma for ni in n]
-        S_LCL = [max(0, c4_values(ni) * sigma - k * sigma * c5(ni)) for ni in n]
-        S_UCL = [c4_values(ni) * sigma + k * sigma * c5(ni) for ni in n]
-    else:
-        S_bar = sigma
-        S_LCL = [max(0, sigma * (1 - k * c5(ni) / c4_values(ni))) for ni in n]
-        S_UCL = [sigma * (1 + k * c5(ni) / c4_values(ni)) for ni in n]
+    S_bar = [c4_values(ni) * sigma for ni in n]
+    S_LCL = [max(0, c4_values(ni) * sigma - k * sigma * c5(ni)) for ni in n]
+    S_UCL = [c4_values(ni) * sigma + k * sigma * c5(ni) for ni in n]
 
     return {"Y1": xbar, "Y2": S, "bar1": xbar_bar, "ucl1": xbar_ucl,
             "ucl2": S_UCL, "lcl1": xbar_lcl, "lcl2": S_LCL, "n": n,

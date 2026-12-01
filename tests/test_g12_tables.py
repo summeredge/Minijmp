@@ -13,9 +13,8 @@ from PIL import Image
 import basic_dialogs
 import stat_table
 import utilities
-from MiniJMP import Minijmp
 from stat_table import StatTable
-from test_g1_text_output import viewer
+from test_csv_import import csv_app
 from test_g3_computation_contracts import computation_dump
 from source_baselines import (read_source_baseline, normalize_p1_numeric,
                               normalize_deferred_imports, normalize_review_d2)
@@ -157,12 +156,14 @@ def test_utilities_freezes_reject_unapproved_d2_changes(monkeypatch, before, aft
             guard()
 
 
-def test_ci_dialog_routes_structured_table_and_keeps_original_text(before, viewer):
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+def test_ci_dialog_routes_structured_table_and_keeps_original_text(before, csv_app):
+    app, _ = csv_app
     dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({'测量': DATA + [None, '无效']}),
         xvar=SimpleNamespace(get=lambda: '测量'), alpha=SimpleNamespace(get=lambda: .1),
-        app=SimpleNamespace(print=lambda line: Minijmp.print(app, line)))
+        app=app)
     basic_dialogs.CIDialog.apply(dialog)
+    viewer = app.tOut
+    viewer.main.update()
     old = []
     data = before.number_list(dialog.df['测量'], col_name='测量', print_out=True, print_port=old.append)
     before.mean_std_CIs(data, alpha=.1, print_out=True, print_port=old.append)
@@ -191,12 +192,13 @@ def mixed_reports():
     return lines
 
 
-def test_all_modules_mixed_report_copy_save_scroll_clear_close_reopen(viewer, tmp_path, monkeypatch):
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+def test_all_modules_mixed_report_copy_save_scroll_clear_close_reopen(csv_app, tmp_path, monkeypatch):
+    app, _ = csv_app
     lines = mixed_reports()
     tables = [line for line in lines if isinstance(line, StatTable)]
     for line in lines:
-        Minijmp.print(app, line)
+        app.print(line, record_result=False)
+    viewer = app.tOut
     viewer.main.geometry('480x320')
     viewer.main.update()
     expected = ''.join(str(line)+'\n' for line in lines)
@@ -274,11 +276,11 @@ def test_all_modules_mixed_report_copy_save_scroll_clear_close_reopen(viewer, tm
     viewer.clear()
     assert not viewer.table_blocks and viewer.T.get('1.0', 'end-1c') == ''
     assert all(not block.winfo_exists() for block in blocks)
-    Minijmp.print(app, tables[0])
+    app.print(tables[0], record_result=False)
     close = viewer.main.protocol('WM_DELETE_WINDOW')
     viewer.main.tk.call(close)
     assert app.table.tOut is None
-    Minijmp.print(app, tables[-1])
+    app.print(tables[-1], record_result=False)
     try:
         app.tOut.main.update()
         assert app.tOut is not viewer

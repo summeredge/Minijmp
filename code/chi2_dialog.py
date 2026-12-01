@@ -2,11 +2,13 @@ from stat_table import StatTable
 from tkinter import ttk
 import tkinter as tk
 from tkinter import TOP, LEFT, X, BOTH
+from math import isfinite
 ###################################
 from pandastable_local.dialogs import MultipleValDialog
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from utilities import count_2factors, number_2Dlist, transpose_2D_list, filter_voids, count_1factor, number_list
+from utilities import (count_2factors, filter_voids, count_1factor,
+                       number_list, is_void)
 from chi_sq import chi_square
 from utilities import gen_table, format_stat
 
@@ -64,23 +66,62 @@ class Chi2TableDialog(Dialogs):
     def apply(self):
 
         if len(self.grpcols) > 0:
-            data = number_2Dlist(df=self.df, cols=self.grpcols,
-                                 print_out=True, print_port=self.app.print)
-            cKeys = self.grpcols
-            data = transpose_2D_list(data)
-            if len(self.rvar.get()) > 0:
-                [rKeys] = filter_voids([list(self.df[self.rvar.get()])])
-            else:
+            label_col = self.rvar.get()
+            data, rKeys = [], []
+            columns = self.df[self.grpcols]
+            for index, row in enumerate(columns.itertuples(index=False, name=None)):
+                counts = []
+                valid = True
+                for col, value in zip(self.grpcols, row):
+                    try:
+                        count = float(value)
+                    except (TypeError, ValueError, OverflowError):
+                        valid = False
+                        counts.append(None)
+                        continue
+                    if count < 0:
+                        label = self.df[label_col].iloc[index] if label_col else None
+                        row_label = (f'（行标签“{label}”）'
+                                     if label_col and not is_void(label) else '')
+                        self.error(f'频数不能为负数：原表第{index + 1}行{row_label}、列“{col}”。')
+                        return
+                    if not isfinite(count):
+                        valid = False
+                    counts.append(count)
+                label = self.df[label_col].iloc[index] if label_col else None
+                if valid and (not label_col or not is_void(label)):
+                    data.append(counts)
+                    if label_col:
+                        rKeys.append(label)
+            if not label_col:
                 rKeys = [chr(65 + i) for i in range(len(data))]
+            cKeys = self.grpcols
+            excluded = len(self.df) - len(data)
+            if data:
+                self.app.print('Received %d cols of data. Found %d rows valid.' %
+                               (len(cKeys), len(data)))
+            if excluded and data:
+                columns = '频数或行标签' if label_col else '频数'
+                self.app.print(f'汇总数据排除 {excluded} 行：{columns}缺失、非数值或非有限。')
         else:
             data, rKeys, cKeys = count_2factors(
                 self.df[self.xvar.get()],
                 self.df[self.yvar.get()])
 
-        chi_square(data, print_out=True,
-                   print_port=self.app.print,
-                   print_table=True,
-                   cKeys=cKeys, rKeys=rKeys)
+        if len(rKeys) != len(data):
+            self.error('行标签数与有效频数行数不一致。')
+            return
+        if not data:
+            self.error('没有可用于分析的有效频数行。')
+            return
+
+        try:
+            chi_square(data, print_out=True,
+                       print_port=self.app.print,
+                       print_table=True,
+                       cKeys=cKeys, rKeys=rKeys)
+        except ValueError as error:
+            self.error(str(error))
         return
 
 

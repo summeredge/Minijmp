@@ -74,12 +74,16 @@ class MTable(Table):
         return var
 
     def calculator(self):
+        if not self.requireUnfiltered():
+            return
         CalculatorDialog(self, self.currentcol)
 
     def assign_column_formula(self):
-        CalculatorDialog(self, self.currentcol)
+        self.calculator()
 
     def edit_column_formula(self):
+        if not self.requireUnfiltered():
+            return
         name = self.model.df.columns[self.currentcol]
         if name not in self.formulas:
             messagebox.showinfo('列公式', '当前列没有关联公式。', parent=self.parentframe)
@@ -101,6 +105,8 @@ class MTable(Table):
         messagebox.showinfo('列公式', text, parent=self.parentframe)
 
     def delete_column_formula(self):
+        if not self.requireUnfiltered():
+            return
         name = self.model.df.columns[self.currentcol]
         if name not in self.formulas:
             messagebox.showinfo('列公式', '当前列没有关联公式。', parent=self.parentframe)
@@ -144,14 +150,14 @@ class MTable(Table):
             self._formula_state()['items'] = candidate
         else:
             self.formulas.pop(target, None)
-        for item in self.formulas.values():
-            item['stale'] = False
         self._formula_signature = signature(self.formulas, self.model.df)
         self.redraw()
         self.tableChanged()
 
     def define_formula(self, target, expression, link=True):
         """One-shot calculator results are plain data and never recalculate."""
+        if not self.requireUnfiltered():
+            return False
         if link:
             self.assign_formula(target, expression, link=True)
             return
@@ -749,7 +755,7 @@ class MTable(Table):
         rows = list(range(self.rows)) if self.allrows else list(self.multiplerowlist or [self.currentrow])
         cols = list(self.multiplecollist or [self.currentcol])
         mutable = self.editable and not self.filtered
-        can_undo = mutable and self.prevdf is not None and self.prevdf_end > 0
+        can_undo = self.editable and self.prevdf is not None and self.prevdf_end > 0
         menu = Menu(self, tearoff=0)
         menu.add_command(label='复制所选', command=lambda: self.copy_context_selection(rows, cols))
         menu.add_command(label='粘贴', command=lambda: self.paste_context_selection('cell', rows, cols),
@@ -766,11 +772,14 @@ class MTable(Table):
                 ('编辑列公式', self.edit_column_formula),
                 ('查看列公式', self.view_column_formula),
                 ('删除列公式', self.delete_column_formula)):
-            formula_menu.add_command(label=label, command=command)
+            state = 'normal' if mutable or label == '查看列公式' else 'disabled'
+            formula_menu.add_command(label=label, command=command, state=state)
         formula_menu.add_separator()
         formula_menu.add_checkbutton(label='自动计算所有公式', command=self.set_formula_auto,
-                                     variable=self._formula_auto_var())
-        formula_menu.add_command(label='立即计算所有公式', command=self.recalculate_formulas)
+                                     variable=self._formula_auto_var(),
+                                     state='normal' if mutable else 'disabled')
+        formula_menu.add_command(label='立即计算所有公式', command=self.recalculate_formulas,
+                                 state='normal' if mutable else 'disabled')
         menu.entryconfigure('公式', menu=formula_menu)
         self.formula_menu = formula_menu
         applyStyle(menu)

@@ -167,6 +167,12 @@ def test_unavailable_results_and_rounded_zero_are_explicit(tables):
     assert '不代表概率严格为零' in '\n'.join(lines)
 
 
+def test_chi_square_rejects_negative_frequency_with_cell_location():
+    with pytest.raises(ValueError, match='第2行“乙”、第1列“x”'):
+        chi_sq.chi_square([[10, 1], [-1, 2]], print_out=False,
+                          rKeys=['甲', '乙'], cKeys=['x', 'y'])
+
+
 @pytest.fixture
 def route(monkeypatch):
     calls = []
@@ -211,6 +217,55 @@ def test_independence_real_apply_routing_cleaning_and_return(tables, route, mode
     assert result['p Pearson'] == pytest.approx(reference.pvalue)
     assert_results_table(tables[-1], result)
     assert_table_layout(tables, '\n'.join(lines))
+
+
+@pytest.mark.parametrize('counts,labels', [
+    ([[10, 20, 1], [1, 2, 12]], ['甲', None, '丙']),
+    ([[10, 'bad', 1], [1, 2, 12]], ['甲', '乙', '丙']),
+])
+def test_summary_rows_keep_frequency_and_label_alignment(tables, route, counts, labels):
+    lines = []
+    dialog = SimpleNamespace(
+        df=pd.DataFrame({'x': counts[0], 'y': counts[1], 'label': labels}),
+        grpcols=['x', 'y'], rvar=variable('label'),
+        app=SimpleNamespace(print=lines.append))
+
+    assert chi2_dialog.Chi2TableDialog.apply(dialog) is None
+
+    data, kwargs, result = route[0]
+    assert data == [[10., 1.], [1., 12.]]
+    assert kwargs['rKeys'] == ['甲', '丙']
+    assert '排除 1 行' in '\n'.join(map(str, lines))
+    table = tables[0]
+    assert [row[0] for row in table.rows[:2]] == ['甲', '丙']
+    assert [[cell.split(' / ')[0] for cell in row[1:-1]]
+            for row in table.rows[:2]] == [['10', '1'], ['1', '12']]
+    assert list(map(float, table.rows[-1][1:])) == [11, 13, 24]
+    reference = chi2_contingency(data, correction=False)
+    assert result['chi sq Pearson'] == pytest.approx(reference.statistic)
+    assert result['p Pearson'] == pytest.approx(reference.pvalue)
+
+
+def test_negative_summary_frequency_is_reported_without_partial_results():
+    lines, errors = [], []
+    dialog = SimpleNamespace(
+        df=pd.DataFrame({'x': [10, -1], 'y': [1, 2], 'label': ['甲', '乙']}),
+        grpcols=['x', 'y'], rvar=variable('label'),
+        app=SimpleNamespace(print=lines.append), error=errors.append)
+
+    assert chi2_dialog.Chi2TableDialog.apply(dialog) is None
+
+    assert len(errors) == 1
+    assert '原表第2行（行标签“乙”）、列“x”' in errors[0]
+    assert not lines
+
+
+def test_mismatched_contingency_labels_are_rejected_before_report():
+    lines = []
+    with pytest.raises(ValueError, match='行标签数'):
+        chi_sq.chi_square([[10, 1], [1, 12]], rKeys=['甲'], cKeys=['x', 'y'],
+                          print_table=True, print_port=lines.append)
+    assert not lines
 
 
 def probability_dialog(monkeypatch, probabilities, calls, cancelled=False):

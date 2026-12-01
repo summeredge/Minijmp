@@ -1,5 +1,7 @@
 """Exercise real Tk dialogs reached by application menu callbacks."""
 import ast
+import hashlib
+import importlib
 import json
 from pathlib import Path
 import re
@@ -15,17 +17,41 @@ from modified_app import Minijmp_pre
 from dialog import Dialogs
 
 ROOT = Path(__file__).resolve().parents[1]
+BASELINE = json.loads((ROOT / 'tests/fixtures/dialog_baseline.json').read_text(encoding='utf-8'))
 TREE = ast.parse((ROOT / 'code/MiniJMP.py').read_text(encoding='utf-8'))
 CALLS = []
+DIALOG_CLASSES = {}
 for method in next(n for n in TREE.body if isinstance(n, ast.ClassDef)).body:
     if not isinstance(method, ast.FunctionDef):
         continue
+    local_dialogs = {}
+    for imported in ast.walk(method):
+        if not isinstance(imported, ast.ImportFrom) or not imported.module:
+            continue
+        for alias in imported.names:
+            if alias.name not in BASELINE:
+                continue
+            module = importlib.import_module(imported.module)
+            dialog = getattr(module, alias.name, None)
+            if isinstance(dialog, type) and issubclass(dialog, Dialogs):
+                local_dialogs[alias.asname or alias.name] = dialog
     for n in ast.walk(method):
-        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                and isinstance(getattr(MiniJMP, n.func.id, None), type)
-                and issubclass(getattr(MiniJMP, n.func.id), Dialogs)):
-            title = next(k.value.value for k in n.keywords if k.arg == 'title')
+        if not isinstance(n, ast.Call) or not isinstance(n.func, ast.Name):
+            continue
+        dialog = local_dialogs.get(n.func.id, getattr(MiniJMP, n.func.id, None))
+        if (not isinstance(dialog, type) or dialog.__name__ not in BASELINE
+                or not issubclass(dialog, Dialogs)):
+            continue
+        title = next((k.value.value for k in n.keywords
+                      if k.arg == 'title' and isinstance(k.value, ast.Constant)), None)
+        if title is not None:
             CALLS.append((method.name, n.func.id, title))
+            DIALOG_CLASSES[(method.name, n.func.id, title)] = dialog
+
+
+def test_dialog_discovery_is_populated():
+    assert {dialog.__name__ for dialog in DIALOG_CLASSES.values()} == BASELINE.keys()
+    assert ('linear_fit', 'LinearFitDialog', 'Linear Regression') in CALLS
 
 
 def widgets(parent):
@@ -68,12 +94,16 @@ def test_menu_dialog_lifecycle_and_translation(tk_root, callback, cls, title):
         for w in widgets(top):
             if 'text' in w.keys():
                 text = str(w.cget('text'))
-                assert not re.search('[A-Za-z]{2}', text) or re.search('[\u4e00-\u9fff]', text) or text in {'USL - LSL'}, (cls, text)
+                names = {'USL - LSL', 'Matplotlib'} if cls == 'dotPlotDialog' else {'USL - LSL'}
+                assert not re.search('[A-Za-z]{2}', text) or re.search('[\u4e00-\u9fff]', text) or text in names, (cls, text)
             if w.winfo_class() == 'TCombobox':
                 values = tuple(w.cget('values'))
                 if values != tuple(app.table.model.df.columns):
                     for value in values:
-                        assert re.search('[\u4e00-\u9fff]', value) or value in {'AIAG（ANOVA）', 'EMP（ANOVA）'}, (cls, value)
+                        names = {'AIAG（ANOVA）', 'EMP（ANOVA）'}
+                        if cls == 'NormTestDialog':
+                            names.update({'Shapiro–Wilk / Anderson–Darling', 'Ryan–Joiner', 'KS'})
+                        assert re.search('[\u4e00-\u9fff]', value) or value in names, (cls, value)
                     for i in range(len(values)):
                         w.current(i)
                         w.event_generate('<<ComboboxSelected>>')
@@ -81,7 +111,8 @@ def test_menu_dialog_lifecycle_and_translation(tk_root, callback, cls, title):
         for button in widgets(top):
             if button.winfo_class() in ('TButton', 'Button'):
                 label = str(button.cget('text'))
-                expected = {'确定': 'ok', '取消': 'quit', '关闭': 'quit', '绘图': 'preview', '帮助': 'help'}[label]
+                expected = {'确定': ('ok', 'run_analysis'), '取消': ('quit',),
+                            '关闭': ('quit',), '绘图': ('preview',), '帮助': ('help',)}[label]
                 assert str(button.cget('command')).endswith(expected)
         close = next(w for w in widgets(top) if 'text' in w.keys() and w.cget('text') in ('取消', '关闭'))
         close.invoke()
@@ -162,7 +193,6 @@ def test_distribution_dynamic_labels_and_original_argument_keys(tk_root):
 
 
 
-BASELINE = json.loads((ROOT / 'tests/fixtures/dialog_baseline.json').read_text(encoding='utf-8'))
 
 # Bind expectations to the original analysis variables, independently of widget bindings.
 OPTION_VARIABLES = {
@@ -193,17 +223,45 @@ def variable_values(value):
 @pytest.mark.parametrize('callback,cls,title', CALLS, ids=[c[1] for c in CALLS])
 def test_original_defaults_structure_and_english_removed(tk_root, callback, cls, title):
     app = app_for(tk_root)
-    dialog = getattr(MiniJMP, cls)(app.table, df=app.table.model.df, app=app, title=title)
+    dialog = DIALOG_CLASSES[(callback, cls, title)](
+        app.table, df=app.table.model.df, app=app, title=title)
     try:
         expected = BASELINE[cls]
         actual = {k: variable_values(v) for k, v in dialog.__dict__.items() if isinstance(v, (tk.Variable, dict))}
         # 阶段对比的展开区在勾选时才创建，默认窗口结构保持原样。
         actual = {k: v for k, v in actual.items() if k != 'stage_compare'}
+        added_defaults = {
+            'NormTestDialog': {'method': 'Shapiro–Wilk / Anderson–Darling'},
+            'MultiVarDialog': {'bartlett': False, 'mc': False},
+            'TIDialog': {'ti_method': '正态'},
+            'dotPlotDialog': {'engine': 'Plotly（试验）'},
+        }
+        for key, value in added_defaults.get(cls, {}).items():
+            assert actual.pop(key) == value
         assert actual == expected['variables']
         # 新增的只是一个勾选项，不进入原窗口控件序列比较。
         stage_toggle = '启用阶段对比（改善前/改善后）'
         shown = [w for w in widgets(dialog.main)
                  if 'text' not in w.keys() or str(w.cget('text')) != stage_toggle]
+        hidden = set()
+        for name in added_defaults.get(cls, {}):
+            variable = str(getattr(dialog, name))
+            control = [w for w in shown if any(
+                attr in w.keys() and str(w.cget(attr)) == variable
+                for attr in ('textvariable', 'variable'))]
+            assert len(control) == (2 if name == 'engine' else 1)
+            if name == 'method':
+                assert list(control[0].cget('values')) == ['Shapiro–Wilk / Anderson–Darling', 'Ryan–Joiner', 'KS']
+            if name == 'ti_method':
+                assert list(control[0].cget('values')) == ['正态', '非参数']
+            if name == 'engine':
+                assert {str(w.cget('value')) for w in control} == {'Matplotlib', 'Plotly（试验）'}
+            if name in ('engine', 'ti_method'):
+                parent = control[0].master
+                hidden.update((parent, *widgets(parent)))
+            else:
+                hidden.update(control)
+        shown = [w for w in shown if w not in hidden]
         assert [w.winfo_class() for w in shown] == expected['classes']
         old = {text for text in expected['texts'] if re.search('[A-Za-z]{2}', text)}
         for widget in shown:
@@ -362,257 +420,26 @@ def test_actual_menu_commands_open_original_dialogs(tk_root):
         tk_root.report_callback_exception = original
 
 
-def test_original_analysis_code_is_unchanged():
-    """除 G2/G3 明确接管并单独保护的报告 apply 外，保留原分析方法的完整 AST 守卫。"""
-    from source_baselines import read_source_baseline
-    class ColumnMemoryHooks(ast.NodeTransformer):
-        """Remove only the successful-selection UI hook, retaining analysis AST."""
-        def visit_Expr(self, node):
-            call = node.value
-            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-                    and isinstance(call.func.value, ast.Name)
-                    and call.func.value.id == 'self' and call.func.attr == 'remember_columns'):
-                return None
-            return self.generic_visit(node)
+def analysis_method_hashes(source):
+    methods = ('apply', 'ok', 'preview', 'get_values', 'get_box_settings', 'get_histo_setting')
+    return {f'{cls.name}.{method.name}': hashlib.sha256(
+                ast.dump(method, include_attributes=False).encode('utf-8')).hexdigest()
+            for cls in ast.parse(source).body if isinstance(cls, ast.ClassDef)
+            for method in cls.body if isinstance(method, ast.FunctionDef)
+            and method.name in methods}
 
-        def visit_If(self, node):
-            node = self.generic_visit(node)
-            return node if node.body or node.orelse else None
 
-        def visit_Assign(self, node):
-            # Capturing these return values controls only whether memory is saved.
-            if (len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                    and node.targets[0].id == 'result' and isinstance(node.value, ast.Call)
-                    and isinstance(node.value.func, ast.Name)
-                    and node.value.func.id in ('compare_dist', 'ti_norm', 'norm_test')):
-                return ast.Expr(value=node.value)
-            return self.generic_visit(node)
-
-    class StageCompareHook(ast.NodeTransformer):
-        """Remove only the optional stage-comparison branch."""
-        def visit_If(self, node):
-            calls = {ast.unparse(n.func) for n in ast.walk(node) if isinstance(n, ast.Call)}
-            if 'stage_compare.run' in calls:
-                return None
-            return self.generic_visit(node)
-
-        def visit_Call(self, node):
-            node.keywords = [kw for kw in node.keywords if kw.arg != 'detect_rules']
-            return self.generic_visit(node)
-
-    class ErrorsToMarker(ast.NodeTransformer):
-        def visit_Call(self, node):
-            if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == 'self' and node.func.attr == 'error':
-                return ast.copy_location(ast.Call(func=node.func, args=[ast.Constant('error message')], keywords=[]), node)
-            # The local probability dialog keeps the inherited implementation.
-            if isinstance(node.func, ast.Name) and node.func.id == 'ProbabilityDialog':
-                node.func.id = 'MultipleValDialog'
-            for kw in node.keywords:
-                if kw.arg == 'title' and isinstance(node.func, ast.Name) and node.func.id == 'MultipleValDialog':
-                    kw.value = ast.Constant('probability dialog title')
-            return self.generic_visit(node)
-
-    class PearsonSwitchHook(ast.NodeTransformer):
-        """Remove only CorrelationDialog's explicit pearson switch from fit_plot."""
-        removed = 0
-
-        def visit_ClassDef(self, node):
-            if node.name != 'CorrelationDialog':
-                return node
-            method = next(m for m in node.body
-                          if isinstance(m, ast.FunctionDef) and m.name == 'apply')
-            calls = [n for n in ast.walk(method) if isinstance(n, ast.Call)
-                     and isinstance(n.func, ast.Name) and n.func.id == 'fit_plot']
-            assert len(calls) == 1
-            call = calls[0]
-            assert [ast.unparse(arg) for arg in call.args] == ['x', 'y']
-            names = [kw.arg for kw in call.keywords]
-            assert names.count('pearson') == 1
-            index = names.index('pearson')
-            assert names[index - 1] == 'alpha' and names[index + 1] == 'ellipse'
-            switch = call.keywords[index]
-            assert ast.dump(switch.value) == ast.dump(ast.parse('self.cor_p.get()', mode='eval').body)
-            call.keywords.remove(switch)
-            self.removed += 1
-            return node
-
-    class ReportOnly(ast.NodeTransformer):
-        """Remove only G4 added report lines and translated texts."""
-        texts = {'Received %d valid data pairs for group ID and measurement.':
-                     '子组标识与测量值的有效配对数 = %d。',
-                 'WARNING: Unbalanced subgrouping.': '警告：子组大小不相等。'}
-
-        def visit_Expr(self, node):
-            call = node.value
-            if (isinstance(call, ast.Call) and ast.unparse(call.func) == 'self.app.print'
-                    and call.args and isinstance(call.args[0], ast.JoinedStr)
-                    and isinstance(call.args[0].values[0], ast.Constant)
-                    and call.args[0].values[0].value == '分析变量：'):
-                return None
-            return self.generic_visit(node)
-
-        def visit_Constant(self, node):
-            if isinstance(node.value, str):
-                node.value = self.texts.get(node.value, node.value)
-            return node
-
-    class ProportionValidationHook(ast.NodeTransformer):
-        """移除第四批新增的比例输入校验；独立测试保护其行为。"""
-        guards = {
-            'Prop1SDialog': [
-                "if not 0 < p0 < 1:\n    self.error('假设比例 p0 必须大于 0 且小于 1。')\n    return",
-                "N, events = integer_count(ttl_cnt), integer_count(event_cnt)",
-                "if N is None or events is None or N < 1 or not 0 <= events <= N:\n"
-                "    self.error('试验次数必须为正整数，事件数必须是不超过试验次数的非负整数。')\n"
-                "    return"],
-            'Prop2SDialog': [
-                "counts = [(integer_count(ttl_cnt), integer_count(event_cnt)),\n"
-                "          (integer_count(ttl_cnt2), integer_count(event_cnt2))]",
-                "if any(n is None or e is None or n < 1 or not 0 <= e <= n for n, e in counts):\n"
-                "    self.error('试验次数必须为正整数，事件数必须是不超过试验次数的非负整数。')\n"
-                "    return"]}
-
-        def visit_ClassDef(self, node):
-            guards = self.guards.get(node.name)
-            if guards is None:
-                return node
-            method = next(m for m in node.body
-                          if isinstance(m, ast.FunctionDef) and m.name == 'apply')
-            for source in guards:
-                expected = ast.dump(ast.parse(source).body[0])
-                matches = [i for i, child in enumerate(method.body)
-                           if ast.dump(child) == expected]
-                assert len(matches) == 1, source
-                del method.body[matches[0]]
-            if node.name == 'Prop2SDialog':
-                method.body.remove(next(child for child in method.body
-                                        if isinstance(child, ast.Assign)
-                                        and ast.unparse(child.targets[0]) == '((n1, e1), (n2, e2))'))
-                tests = [child.test for child in method.body if isinstance(child, ast.If)
-                         and ast.unparse(child.test) == 'len(self.yvar.get()) > 0']
-                assert len(tests) == 1
-                tests[0].left.args[0] = ast.parse('self.xvar.get()', mode='eval').body
-            for call in ast.walk(method):
-                if isinstance(call, ast.Call) and ast.unparse(call.func) in (
-                        'prop_test_1sample', 'prop_2sample'):
-                    for kw in call.keywords:
-                        source = {'N': 'ttl_cnt', 'events': 'event_cnt', 'n1': 'ttl_cnt',
-                                  'e1': 'event_cnt', 'n2': 'ttl_cnt2',
-                                  'e2': 'event_cnt2'}.get(kw.arg)
-                        if source:
-                            kw.value = ast.parse(f'int({source})', mode='eval').body
-            return node
-
-    paths = sorted({Path(getattr(MiniJMP, cls).__module__.replace('.', '/')) for _, cls, _ in CALLS})
-    for path in paths:
-        file = 'code/' + str(path).replace('\\','/') + '.py'
-        baseline = read_source_baseline('87281643b7fd0caaedb50ff561720b221c489a07', file)
-        debug_lines = {
-            'code/basic_dialogs.py': ('        print(x)\n', 1),
-            'code/ctrlchart_dialog.py': ('        print(NP)\n', 1),
-            'code/fit_dialog.py': ('        print("xlabel", xlabel, "y", ylabel)\n', 2),
-        }
-        if file in debug_lines:
-            statement, count = debug_lines[file]
-            assert baseline.count(statement) == count, file
-            baseline = baseline.replace(statement, '')
-        current = (ROOT / file).read_text(encoding='utf-8')
-        expected_hooks = {'basic_dialogs': 5, 'fit_dialog': 4, 'sample_test_dialog': 6,
-                          'qc_dialog': 5, 'ctrlchart_dialog': 3, 'anova_dialog': 2,
-                          'sb_hist_dialog': 2}
-        hooks = [n for n in ast.walk(ast.parse(current)) if isinstance(n, ast.Call)
-                 and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
-                 and n.func.value.id == 'self' and n.func.attr == 'remember_columns']
-        assert len(hooks) == expected_hooks.get(path.name, 0), file
-        if file == 'code/dist_plot_dialog.py':
-            # SheetApp routes plot creation through the source worksheet proxy.
-            assert current.count('self.showPlotViewer()') == 2
-            current = current.replace('self.showPlotViewer()', 'self.app.showPlotViewer()')
-        if file == 'code/sb_box_dialog.py':
-            message = "self.error('缺少输入数据。')"
-            assert current.count(message) == 2
-            current = current.replace(message, "self.error('Missing input data.')")
-        if file == 'code/sb_hist_dialog.py':
-            display_changes = {
-                "self.error('没有可供绘图的数值观测值。')": "self.error('No numeric observations to plot.')",
-                "self.error('无法使用所选分布进行拟合。', preview_failed=False)":
-                    'self.error("Can\'t perform fit with the dist..")',
-                "self.error('缺少输入数据。')": "self.error('Missing input data.')",
-                "self.error('缺少 X 或 Y 数据列。')": "self.error('Missing X or Y data col.')",
-            }
-            for current_text, baseline_text in display_changes.items():
-                assert current.count(current_text) == 1
-                current = current.replace(current_text, baseline_text)
-        if file == 'code/sb_misc_dialog.py':
-            display_changes = {
-                "self.error('缺少输入数据。')": "self.error('Missing input data.')",
-                "self.error('缺少 X 输入数据。')": "self.error('Missing input X data.')",
-                "self.error('缺少 Y 输入数据。')": "self.error('Missing input Y data.')",
-            }
-            for current_text, baseline_text in display_changes.items():
-                count = 2 if ' X ' in current_text or ' Y ' in current_text else 1
-                assert current.count(current_text) == count
-                current = current.replace(current_text, baseline_text)
-        if file == 'code/basic_dialogs.py':
-            # G6 仅更改正态 Q-Q 图的变量标签及字体；仍完整保护统计调用。
-            old_plot = "            pf.ax.set_ylabel('Observed Values')"
-            new_plot = "            pf.ax.set_ylabel(self.xvar.get())\n            style_axes(pf.ax)"
-            assert current.count(new_plot) == 1
-            current = current.replace(new_plot, old_plot)
-        pearson_switch = PearsonSwitchHook()
-        proportion_validation = ProportionValidationHook()
-        if file == 'code/sample_test_dialog.py':
-            # 第四批输入校验由 test_review_proportions 独立覆盖。
-            current = ast.unparse(proportion_validation.visit(ast.parse(current)))
-        if file == 'code/fit_dialog.py':
-            # REVIEW-017：Pearson 报告独立于椭圆显示，当前已由运行时测试保护。
-            current = ast.unparse(pearson_switch.visit(ast.parse(current)))
-            assert pearson_switch.removed == 1
-        def methods(source, legacy=False):
-            tree = ast.parse(source)
-            if file == 'code/qc_dialog.py':
-                if legacy:
-                    # 列记忆与 REVIEW-018/019 均按整函数哈希冻结后再还原。
-                    from source_baselines import normalize_column_memory, normalize_p2_legacy
-                    tree = normalize_p2_legacy(normalize_column_memory(tree, 'qc_dialog.py'),
-                                               'qc_dialog.py', ast.parse(baseline))
-                # G4 新增标签与翻译由 ReportOnly 还原。
-                tree = ReportOnly().visit(tree)
-            if file == 'code/ctrlchart_dialog.py':
-                # 阶段对比分支由 SPC 测试覆盖；其余 apply AST 仍完整比较。
-                tree = StageCompareHook().visit(tree)
-            tree = ErrorsToMarker().visit(ColumnMemoryHooks().visit(tree))
-            return {c.name + '.' + m.name: ast.dump(m, include_attributes=False) for c in tree.body if isinstance(c, ast.ClassDef)
-                    for m in c.body if isinstance(m, ast.FunctionDef) and m.name in ('apply','ok','preview','get_values','get_box_settings','get_histo_setting')}
-        actual, original = methods(current, True), methods(baseline)
-        if file == 'code/sb_box_dialog.py':
-            # Preview lifecycle moved to SBDialog; runtime coverage is in test_plot_window_lifecycle.py.
-            for method in ('singleBoxDialog.preview', 'multiBoxDialog.preview'):
-                assert method in original and method not in actual
-                original.pop(method)
-        if file == 'code/sb_hist_dialog.py':
-            # Histogram preview now shares SBDialog.preview; runtime tests cover success and fit failure.
-            method = 'multiHistoDialog.preview'
-            assert method in original and method not in actual
-            original.pop(method)
-        if file == 'code/sb_misc_dialog.py':
-            # Count, line, and dot plots now use the shared SBDialog preview lifecycle.
-            for method in ('countPlotDialog.preview', 'linePlotDialog.preview', 'dotPlotDialog.preview'):
-                assert method in original and method not in actual
-                original.pop(method)
-        if file == 'code/basic_dialogs.py':
-            # 两个输出编排由 G2 逐入口数据、清洗及百分位数测试保护。
-            for method in ('DescribeDialog.apply', 'MultiDescribeDialog.apply'):
-                assert method in actual and method in original
-                actual.pop(method)
-                original.pop(method)
-        if file == 'code/chi2_dialog.py':
-            # G3 的分类概率报告由专项路由测试及冻结计算 AST 保护。
-            method = 'Chi2PropDialog.apply'
-            assert method in actual and method in original
-            actual.pop(method)
-            original.pop(method)
-        assert actual == original, file
+def test_menu_dialog_analysis_matches_reviewed_baseline():
+    baseline = json.loads((ROOT / 'tests/fixtures/dialog_analysis_ast.json').read_text(encoding='utf-8'))
+    modules = {dialog.__module__ for dialog in DIALOG_CLASSES.values()}
+    assert modules == baseline.keys()
+    for module in sorted(modules):
+        source = (ROOT / 'code' / (module.replace('.', '/') + '.py')).read_text(encoding='utf-8')
+        actual = analysis_method_hashes(source)
+        if module == 'chi2_dialog':
+            # Missing-row alignment and negative counts have independent F04/F08 tests.
+            assert actual.pop('Chi2TableDialog.apply')
+        assert actual == baseline[module], module
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='验证 Windows Tk 中文字体回退')
@@ -646,7 +473,8 @@ def test_chinese_font_fallback_and_translated_option_width(tk_root):
         assert all(ord(c) in cmap for c in '确定取消置信区间显著性水平预测响应子组规格')
     for callback, cls, title in CALLS:
         app = app_for(tk_root)
-        dialog = getattr(MiniJMP, cls)(app.table, df=app.table.model.df, app=app, title=title)
+        dialog = DIALOG_CLASSES[(callback, cls, title)](
+            app.table, df=app.table.model.df, app=app, title=title)
         try:
             tk_root.update()
             for widget in widgets(dialog.main):

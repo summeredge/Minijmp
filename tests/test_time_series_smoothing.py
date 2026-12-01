@@ -214,6 +214,19 @@ def test_auto_arima_boxcox_and_constant_against_white_noise(lam):
     np.testing.assert_allclose(fit.tables['residuals'].value_transformed, z)
 
 
+def test_auto_arima_rejects_boxcox_lambda_that_erases_variation():
+    values = [1000., 1010.] * 20
+    data = pd.DataFrame({'y': values})
+
+    with pytest.raises(ValueError, match='浮点精度无法保留序列变化'):
+        analyze_time_series(data, 'y', analysis='auto_arima', order=(0, 0, 0),
+                            forecast_steps=1, arima_boxcox=1e-16)
+
+    log_fit = analyze_time_series(data, 'y', analysis='auto_arima', order=(0, 0, 0),
+                                  forecast_steps=1, arima_boxcox=0)
+    assert log_fit.tables['forecast']['predicted'].iloc[0] == pytest.approx(1004.995, abs=.01)
+
+
 def test_auto_arima_guerrero_groups_and_random_walk_drift():
     # All complete pairs have an identical CV. The leading value is omitted
     # from lambda estimation, but included in the training fit.

@@ -1,0 +1,87 @@
+{
+  "anova_dialog": {
+    "Anova2WayDialog.apply": "079e9b80d45d3727a28a41ef2d546b2f8b5ff02e190dc5876b9591f01b43df47",
+    "Anova1WayDialog_old.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "Anova1WayDialog_old.apply": "cf4376d156ef71c339e53df1cead38a159b0f5029021417e999c4d1f8e266015",
+    "Anova1WayDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "Anova1WayDialog.apply": "46e132ab541b9f9188466baff81de22bbde82a85586f427d3e3102dee7f67cd6",
+    "TtestDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "TtestDialog.apply": "7291575c2a5d0dda238e28f8e957be8a550b339b45bd6941984a00470c47448f"
+  },
+  "basic_dialogs": {
+    "FitDistDialog.apply": "2b9993639f6ac8177e351d70d8585c004688be1ea6ffb61206fb729020f59462",
+    "MultiDescribeDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "MultiDescribeDialog.apply": "c5e8593d41148f0b58eebfc967f3f678bffd98a325fa509a58abcd84870bed62",
+    "DescribeDialog.apply": "3411534bd0ae4fd1630a7abc2f11aa23bb7c4dfc20e31f9885e574eae41917c6",
+    "NormTestDialog.apply": "c82c84c9da3148deb9b0ceab2c626bd2d0025645e81698ea157cdaf3e60d5508",
+    "CIDialog.apply": "74b6e6804e32be553b14b2ef81b34d883dc1b03b72c97ac41ba036f60e9dd3b4"
+  },
+  "chi2_dialog": {
+    "Chi2TableDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "Chi2PropDialog.apply": "019089881a67cbfa193419c4b029683db0ef869180210f50a692171b1b9e2321"
+  },
+  "ctrlchart_dialog": {
+    "IMRDialog.apply": "814787fc5403e11ce418e3119fde0cb79185ef1b5cc240d30c95d2a42ee90898",
+    "SubgroupChartDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
+    "SubgroupChartDialog.apply": "3d7682202f737a2ccfbf2833e1a7d4f4b3afcc48cd611aa1bdebdd8f20c1febe",
+    "NPDialog.apply": "5e2b43dff4fd73afa983a4eea3be9ca06e1293d37b27142650674adb06aeb12f",
+    "CDialog.apply": "9fec8048e6f3fcb2694b8cd605a005ace340f5d38741ee56c47e54e0d1dbae41"
+  },
+  "dist_plot_dialog": {
+    "comboNEntries.get_values": "b4ee26f992632302cb8487210d8d455cb5859aab061d481198195950d90f036b",
+    "displayProbDialog.apply": "53d2fae4b4a8c79e2f7afe4cb005ea4919ddccdfa1e69f2514b992de3cb8733b",
+    "displayProb2xDialog.apply": "da39ecdfb2730336782f547f4ec6ceb1cff2bad7747035261026ba1c11ecb274"
+  },
+  "fit_dialog": {
+    "LinearFitDialog.apply": "59a253d7f2731048794bd576824b9e7478841e40e600f04e80c1490f9f1ff1ba",
+    "CorrelationDialog.apply": "b3b628768827a419c7d5176dfec0df7ebcea91c071358358e16f5a36ab12017c",
+    "ResidDialog.apply": "0a99608b47aa1a7bd6f23def39a8fe5c2818aa11f6c4e02a5894f3974aa2cb24",
+    "MCorDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "MCorDialog.apply": "61310a41477ec30f213f73c0098d57ab17f8212c582353e14388cb7fa3a00918"
+  },
+  "qc_dialog": {
+    "GRR_Nested_Dialog.apply": "33675f57b19e849dbe03ae9408ace9c4f12416d62cf6331b7acb39a49805d2f0",
+    "GRRDialog.apply": "66c6b725dac3d77ea4399ff7ebe6c43574ba24b500a6d0f0581be80829b44071",
+    "CpkDialog.apply": "e89bc4cd25817d081279d526d45878ee68249a27eb512b4739d1b3a858255ac9",
+    "CpkSubDialog.apply": "99ecc807fd351a01b268a899da8ab61cb873c96e20bd7a2ca56bf492d9edd129",
+    "TIDialog.apply": "543d8975ea13b46f651f1b3344f7e50e498b53318bb007f0214063ac12a90a2a",
+    "Type1GageDialog.ok": "76d494939ae0ae9b78ba51b7671c78f5ece50a95d87b63e39a64956e20fadcda"
+  },
+  "sample_test_dialog": {
+    "Mean1SampleDialog.apply": "822241adefba0660ab3f4a249fb5c69bf65cdaec56eca653da73b8c0dd0f59b7",
+    "Mean1SampleZDialog.apply": "e2cbb5c934ce59f399c6c0032631b3844e53739200fa1b04f141b8a6d7eb65c6",
+    "Var1SampleDialog.apply": "091bbdb3ca2b96292fafc62612b32e0de08ce68964a23f94a475ab7857bc92b5",
+    "Mean2SampleDialog.apply": "f75fd376d1d34578fe11e245c5e3d9304fdfe70e1f23a72086d6cb67afd2be82",
+    "PairedTDialog.apply": "112362e9d04819122878867aa4b79fa33610ab95e7f690699c04931883e148a5",
+    "MultiVarDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
+    "MultiVarDialog.apply": "1fee89cb48a817ea19f8737a2f8c252aa872b0b2aac4275667b04e4f59ed927d",
+    "Prop1SDialog.apply": "a4a82a10d0a03e5408acf970846d2ce8c660aad49906da702e62e2b2f2e516d8",
+    "Prop2SDialog.apply": "68ac62217d955ba94809af71ad8665081b7845577a5e3f7a4fb16aa4c2fb4eb4",
+    "PoissonRateDialog.ok": "141f9857f885c21fbee861fd48a2c9407888ed301b886e72fb7d81f2ade787a7",
+    "BasicPowerDialog.ok": "a815c42b43b9e70ebb1c6ea88768212f98fa562380bd27e9c9a172aba2eada15",
+    "NonparametricDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
+    "NonparametricDialog.apply": "9bf6a1d8ea3e5a36d939849952b87fddd16a935e4245614b164de66e778f5067",
+    "VarianceRatioDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
+    "VarianceRatioDialog.apply": "eba774fa08222f91c5da46a3b18ad68dca6831b91c173a9cb3b6b4e956527b8a",
+    "EquivalenceDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
+    "EquivalenceDialog.apply": "7656331c8e3bcf176ca23c1f66974a3f7e2c453be4f304f8eb50a315fdd9dc21"
+  },
+  "sb_box_dialog": {
+    "singleBoxDialog.get_box_settings": "b93a0595512b6b1df1976c8bfb5ea7d17b2744cce0452697b0569df0e2d1a3c7",
+    "singleBoxDialog.apply": "a2e5e05676c686f75d6dde4ac7d12fec098b17020756610018865c09f8c6d8e2",
+    "multiBoxDialog.get_box_settings": "d3d0f27932b458fdf4af7499fb1527425f5d92634f6e63a8a4967464286b5f00",
+    "multiBoxDialog.apply": "c9aa3b27ba5ea01ad44946a711d26fb021ed9e25a87428cf86a0b0a0212fa241"
+  },
+  "sb_hist_dialog": {
+    "singleHistoDialog.apply": "cb9d135cb6152d720e2e51cc10a4cb33cdef8ef61df4fe781dbfe526473d3ec0",
+    "singleHistoDialog.get_histo_setting": "f6864d727f073da55c92d51a24fe10e1c5a04d76d6761bd8b9b5c35fc4d6dc58",
+    "multiHistoDialog.apply": "8f04041d530bd235d6b793205bc16c908d210e7cbcd5afecc6811e043a15afee",
+    "xyHistoDialog.apply": "5039aaf6ac6005057b9909a0e95e7af89ca74f69bea2fb92e6e644d204181770",
+    "xyHistoDialog.get_histo_setting": "f6864d727f073da55c92d51a24fe10e1c5a04d76d6761bd8b9b5c35fc4d6dc58"
+  },
+  "sb_misc_dialog": {
+    "countPlotDialog.apply": "76fb7bcb24b649762ba4746c5a731a3f41c927907fe90dabd6887a5551e08eb4",
+    "linePlotDialog.apply": "d3a84429c99389ac4bd474a4a581119305fd3f4f1d35c32d3306fa2796079da4",
+    "dotPlotDialog.apply": "3d7800d0e3aad3c06fc73d6d7681a9ec7205abffee8459e497ddc7b5becc911c"
+  }
+}

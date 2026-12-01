@@ -50,6 +50,31 @@ def test_non_numeric_source_and_division_use_clean_errors():
     assert '溢出' in formula['warning']
 
 
+@pytest.mark.parametrize(('dtype', 'value'), [
+    ('int64', 4_000_000_000), ('int32', 50_000), ('Int64', 4_000_000_000),
+])
+def test_integer_multiplication_does_not_wrap(dtype, value):
+    df = pd.DataFrame({
+        'left': pd.Series([value], dtype=dtype),
+        'right': pd.Series([value], dtype=dtype),
+        'result': [0.],
+    })
+    formula = make_formula('result', 'C1 * C2', df)
+
+    result = evaluate({'result': formula}, df)
+
+    expected = float(int(value) * int(value))
+    assert result['result'].iloc[0] == pytest.approx(expected)
+    assert result['result'].iloc[0] > 0
+    assert not formula['warning']
+
+
+def test_close_large_integer_operands_are_subtracted_before_float_conversion():
+    df = pd.DataFrame({'left': [2**60 + 1], 'right': [2**60], 'result': [0.]})
+    formula = make_formula('result', '-(C1 - C2) * (C1 - C2)', df)
+    assert evaluate({'result': formula}, df)['result'].tolist() == [-1.]
+
+
 def test_chained_formulas_recalculate_in_dependency_order():
     df = pd.DataFrame({'C1': [10.], 'C2': [2.], 'C3': [0.], 'C4': [0.]})
     formulas = {'C4': make_formula('C4', 'C3 * 2', df),
@@ -57,6 +82,55 @@ def test_chained_formulas_recalculate_in_dependency_order():
     result = evaluate(formulas, df)
     assert result['C3'].tolist() == [5.0]
     assert result['C4'].tolist() == [10.0]
+
+
+def test_failed_formula_marks_dependants_stale_and_recovers():
+    df = pd.DataFrame({'x': [1.], 'y': [0.], 'z': [0.]})
+    formulas = {
+        'z': make_formula('z', 'C2 * 2', df),
+        'y': make_formula('y', 'C1 + 1', df),
+    }
+
+    calculated = evaluate(formulas, df)
+    assert calculated[['y', 'z']].iloc[0].tolist() == [2., 4.]
+
+    broken = evaluate(formulas, calculated.drop(columns='x'))
+    assert broken[['y', 'z']].iloc[0].tolist() == [2., 4.]
+    assert formulas['y']['stale'] and formulas['y']['error']
+    assert formulas['z']['stale'] and '依赖公式列' in formulas['z']['error']
+
+    recovered = evaluate(formulas, broken.assign(x=[3.]))
+    assert recovered[['y', 'z']].iloc[0].tolist() == [4., 8.]
+    assert not formulas['y']['stale'] and not formulas['y']['error']
+    assert not formulas['z']['stale'] and not formulas['z']['error']
+
+
+def test_table_refresh_keeps_dependants_stale_until_source_returns(csv_app):
+    app, table, errors = sheet_app(csv_app)
+    table.model.df = pd.DataFrame({'x': [1.]})
+    assign(table, 'y', 'C1 + 1')
+    assign(table, 'z', 'C2 * 2')
+    assert table.model.df[['y', 'z']].iloc[0].tolist() == [2., 4.]
+
+    table.model.df.drop(columns='x', inplace=True)
+    table.formula_source_removed('x')
+    table.tableChanged()
+    assert table.model.df[['y', 'z']].iloc[0].tolist() == [2., 4.]
+    assert table.formulas['y']['stale'] and table.formulas['y']['error']
+    assert table.formulas['z']['stale'] and table.formulas['z']['error']
+
+    table.formulas_auto = False
+    assign(table, '常数', '2')
+    assert table.formulas['y']['stale'] and table.formulas['z']['stale']
+    assert not table.formulas['常数']['stale']
+
+    table.model.df['x'] = [3.]
+    table.formulas_auto = True
+    table.tableChanged()
+    assert table.model.df[['y', 'z']].iloc[0].tolist() == [4., 8.]
+    assert all(not item['stale'] and not item['error']
+               for item in table.formulas.values())
+    errors.assert_not_called()
 
 
 def test_cycle_is_reported_and_still_blocked_for_three_columns():
@@ -118,6 +192,39 @@ def test_one_shot_does_not_follow_source_and_formula_columns_are_readonly(csv_ap
     table.setSelectedCol(2)
     table.delete_column_formula()
     assert table.model.df['结果'].iloc[0] == 50.0
+
+
+def test_formula_writes_are_rejected_while_filtered(csv_app, monkeypatch):
+    app, table, errors = sheet_app(csv_app)
+    warnings = []
+    monkeypatch.setattr('modified_table.messagebox.showwarning',
+                        lambda title, message, **kw: warnings.append(message))
+    table.queryBar()
+    query = table.qframe
+    try:
+        query.queryvar.set('C1 > 95')
+        query.query()
+        assert table.filtered and table.model.df['C1'].tolist() == [100.]
+        full_before = table.dataframe.copy(deep=True)
+        visible_before = table.model.df.copy(deep=True)
+
+        assert table.define_formula('double', 'C1 * 2', link=False) is False
+        assert table.define_formula('double', 'C1 * 2', link=True) is False
+        assert_frame_equal(table.dataframe, full_before)
+        assert_frame_equal(table.model.df, visible_before)
+        assert not table.formulas
+
+        opened = []
+        monkeypatch.setattr('modified_table.CalculatorDialog',
+                            lambda *args: opened.append(args))
+        table.calculator()
+        table.assign_column_formula()
+        table.edit_column_formula()
+        assert not opened
+        assert len(warnings) == 5
+        errors.assert_not_called()
+    finally:
+        query.close()
 
 
 def test_fill_down_rejects_formula_results_and_recalculates_sources(csv_app, monkeypatch):

@@ -21,6 +21,7 @@ import ortho_fit
 import Residual
 import utilities
 from test_g1_text_output import viewer
+from test_csv_import import csv_app
 
 X = [1., 2., 4., 5., 7., 8.]
 Y = [2., 4., 3., 8., 6., 10.]
@@ -63,6 +64,15 @@ def test_text_values_and_real_exports(name, tmp_path):
     from stat_table import StatTable, export_excel, export_png
     outputs = []
     result = reports()[name](outputs.append)
+    if name == 'perfect':
+        expected = np.array([2*x+1 for x in X], dtype=float)
+        fitted = result['intercept'] + result['slope']*np.asarray(X)
+        np.testing.assert_allclose(fitted, expected, rtol=0, atol=1e-14)
+        np.testing.assert_allclose(result['Residual'], expected-fitted, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(result['Residual'], 0, rtol=0, atol=1e-12)
+        normality = next(o for o in outputs if isinstance(o, StatTable)
+                         and '检验方法' in o.headers)
+        assert all(value == '*' for row in normality.display for value in row[1:])
     assert '\n'.join(outputs) == json.loads(FIXTURE.read_text(encoding='utf-8'))[name]
     tables = [o for o in outputs if isinstance(o, StatTable)]
     assert tables, name
@@ -99,6 +109,10 @@ def test_text_values_and_real_exports(name, tmp_path):
         sheet = book.active
         assert sheet.max_row == len(table.values)+2
         assert sheet.max_column == len(table.headers)
+        if name == 'perfect' and '检验方法' in table.headers:
+            exported = [[sheet.cell(r, c).value for c in range(1, len(table.headers)+1)]
+                        for r in range(3, 3+len(table.values))]
+            assert exported == table.display
         for r, row in enumerate(table.values, 3):
             for c, raw in enumerate(row, 1):
                 cell = sheet.cell(r, c)
@@ -151,16 +165,16 @@ def test_native_models_keep_text_and_unrounded_values(model_name, tmp_path, view
     assert (tmp_path / 'native.txt').read_text(encoding='utf-8') == str(summary)
 
 
-def test_real_app_routes_all_reports_to_g8_and_preserves_txt(viewer, tmp_path, monkeypatch):
-    from MiniJMP import Minijmp
+def test_real_app_routes_all_reports_to_g8_and_preserves_txt(csv_app, tmp_path, monkeypatch):
     from stat_table import StatTable
     import stat_table
-    app = SimpleNamespace(table=SimpleNamespace(tOut=viewer), tOut=viewer)
+    app, _ = csv_app
     outputs = []
     for call in reports().values():
         call(outputs.append)
     for output in outputs:
-        Minijmp.print(app, output)
+        app.print(output)
+    viewer = app.tOut
     viewer.main.update()
     assert len(viewer.table_blocks) == sum(isinstance(o, StatTable) for o in outputs)
     expected = ''.join(str(o)+'\n' for o in outputs)

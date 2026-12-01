@@ -945,28 +945,35 @@ class Worksheets:
             for name, record in data.items():
                 if name != 'meta':
                     staged[name] = self._make_sheet(record['table'], record.get('meta'))
+            for name, (frame, _) in staged.items():
+                self.nb.add(frame, text=name)
+            selected = active if active is not None else next(iter(staged))
+            self.nb.select(staged[selected][0])
         except Exception:
             for frame, table in staged.values():
                 frame.destroy()
             raise
         old = [(self.sheets[n], self.sheetframes[n]) for n in self.sheets]
-        self.sheets, self.sheetframes = {}, {}
-        for name, (frame, table) in staged.items():
-            self.sheets[name], self.sheetframes[name] = table, frame
-            self.nb.add(frame, text=name)
-        self.nb.select(self.sheetframes.get(active, next(iter(self.sheetframes.values()))))
-        self.table = self.getCurrentTable()
+        self.sheets = {name: table for name, (_, table) in staged.items()}
+        self.sheetframes = {name: frame for name, (frame, _) in staged.items()}
+        # From this point onward Save must belong to the newly installed sheets.
+        self.filename = filename
+        self.table = self.sheets[selected]
+        if filename:
+            self.defaultsavedir = os.path.dirname(os.path.abspath(filename))
         for table, frame in old:
             self._dispose_sheet(table, frame)
         self.project_results = []
-        self.updatePlotsMenu()
-        self.project_results = data.get('meta', {}).get('results', [])
         self.graph_layouts = data.get('meta', {}).get('layouts', [])
-        self.restore_result_plots()
-        self.restore_result_navigation(data.get('meta', {}).get('navigation', {}))
-        self.filename = filename
-        if filename:
-            self.defaultsavedir = os.path.dirname(os.path.abspath(filename))
+        try:
+            try:
+                self.updatePlotsMenu()
+            finally:
+                self.project_results = data.get('meta', {}).get('results', [])
+            self.restore_result_plots()
+            self.restore_result_navigation(data.get('meta', {}).get('navigation', {}))
+        except Exception as error:
+            messagebox.showwarning('项目已打开', f'恢复图形菜单或分析导航时出错：{error}', parent=self.main)
         self._saved_state = self._state()
         self.update_title()
 

@@ -125,7 +125,10 @@ def test_spc_report_keeps_full_text_values_and_formats(monkeypatch):
             module._print_spc_report('测试', charts, [1, 2, 2, 3], 'N', [101, '乙'], ['说明'], report.append)
         outputs.append(report)
         constructed.append(tables)
-    assert outputs[0] == outputs[1]
+    assert '\n'.join(map(str, outputs[0][:-1])) == '\n'.join(map(str, outputs[1][:-1]))
+    assert outputs[1][-1] == (
+        '本报告汇总统计量、控制限和异常点，不能据此认定过程受控或满足产品规格；'
+        '未报警也不代表过程已受控。')
     for before, after in zip(*constructed):
         assert before.rows == after.rows
         assert [[type(cell) for cell in row] for row in before.rows] == [

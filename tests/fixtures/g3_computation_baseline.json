@@ -42,7 +42,7 @@
   {
     "file": "one_way_ANOVA.py",
     "function": "JMP_ANOVA_t_test",
-    "sha256": "d33b19b7a4ecede6184fe0e62f13b3dfb341ee1349e624d6648c1b7af41041dd"
+    "sha256": "6c8e9f4f658b36b97156dbc21392dc7c668c83f3d3c00787dd5a01876e84bb25"
   },
   {
     "file": "two_way_anova.py",
@@ -52,7 +52,7 @@
   {
     "file": "chi_sq.py",
     "function": "chi_square",
-    "sha256": "33a9fff9deccc3ea98cb4f1bb55c64a1cba3b3b7ba83e81eab5985401684f3c6"
+    "sha256": "876850f7c2433dbeda49bfdf619b841d27c9afe4879b777956e800ca58dc734f"
   },
   {
     "file": "chi_sq.py",

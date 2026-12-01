@@ -13,9 +13,9 @@ from prettytable import PrettyTable
 import basic_dialogs
 import describe as description
 import stat_table
-from MiniJMP import Minijmp
 from stat_table import StatTable, export_excel, export_png
 from test_g1_text_output import viewer
+from test_csv_import import csv_app
 
 
 CASES = ['function', 'multiple', 'supplemental', 'percentiles', 'single_dialog', 'multi_dialog']
@@ -49,12 +49,13 @@ def report(case):
 
 
 @pytest.mark.parametrize('case', CASES)
-def test_g7_text_baseline_and_visible_headings(viewer, tmp_path, case):
+def test_g7_text_baseline_and_visible_headings(csv_app, tmp_path, case):
     baseline = json.loads((Path(__file__).parent / 'fixtures/g8_g7_text.json').read_text(encoding='utf-8'))
-    app = SimpleNamespace(table=viewer.table, tOut=viewer)
+    app, _ = csv_app
     lines = report(case)
     for line in lines:
-        Minijmp.print(app, line)
+        app.print(line, record_result=False)
+    viewer = app.tOut
     viewer.main.update()
     assert viewer.T.get('1.0', 'end-1c') == baseline[case]
     target = tmp_path / '原报告.txt'

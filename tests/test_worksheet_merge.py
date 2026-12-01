@@ -1,6 +1,11 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
 import pandas as pd
 import pytest
 
+import worksheet_merge
 from worksheet_merge import merge_worksheets
 
 
@@ -44,9 +49,88 @@ def test_native_fixed_case_and_side_by_side_values():
     assert frame["value（右）"].isna().tolist() == [False, True, True]
 
 
+def test_side_by_side_merge_preserves_unsigned_integer_and_large_id():
+    left = pd.DataFrame({"id": pd.Series([1, 2], dtype="uint64")})
+    right = pd.DataFrame({"id": pd.Series([2**63 + 5], dtype="uint64")})
+
+    frame, _ = merge_worksheets(left, right, [0], [0])
+
+    assert str(frame["id（右）"].dtype) == "UInt64"
+    assert frame["id（右）"].iloc[0] == 2**63 + 5
+    assert pd.isna(frame["id（右）"].iloc[1])
+
+
 def test_mixed_numeric_keys_do_not_match_rounded_identifiers():
     left = pd.DataFrame({"k": [2**54, 2**54 + 1]})
     right = pd.DataFrame({"k": [float(2**54)]})
     result, counts = merge_worksheets(left, right, [0], [0], keys=([0], [0]))
     assert counts == (1, 1, 0)
     assert result.loc[result["k（右）"].notna(), "k"].tolist() == [2**54]
+
+
+def test_duplicate_key_expansion_is_rejected_before_row_map_merge(monkeypatch):
+    left = pd.DataFrame({"key": [1] * 1500, "left": range(1500)})
+    right = pd.DataFrame({"key": [1] * 1500, "right": range(1500)})
+
+    def reject_expanded_merge(*args, **kwargs):
+        pytest.fail("预检前不应生成多对多展开结果")
+
+    monkeypatch.setattr(pd.DataFrame, "merge", reject_expanded_merge)
+    with pytest.raises(ValueError, match="数据超过导入上限"):
+        merge_worksheets(left, right, [1], [1], keys=([0], [0]))
+
+
+def test_merge_preflight_includes_existing_project_cells():
+    source = pd.DataFrame({"key": [1], "value": [2]})
+
+    with pytest.raises(ValueError, match="数据超过导入上限"):
+        merge_worksheets(source, source, [1], [], keys=([0], [0]),
+                         existing_cells=10_000_000)
+
+
+def test_merge_dialog_rejects_oversized_preview(tk_root, monkeypatch):
+    left = pd.DataFrame({"key": [1] * 1500, "left": range(1500)})
+    right = pd.DataFrame({"key": [1] * 1500, "right": range(1500)})
+    app = SimpleNamespace(main=tk_root, sheets={"left": left, "right": right},
+                          _full_frame=lambda table: table, addSheet=Mock())
+    errors = Mock()
+    monkeypatch.setattr(worksheet_merge.messagebox, "showerror", errors)
+    dialog = worksheet_merge.WorksheetMergeDialog(app)
+    try:
+        dialog.key_boxes[0].selection_set(0)
+        dialog.key_boxes[1].selection_set(0)
+        dialog.preview()
+
+        assert dialog.preview_frame is None
+        assert str(dialog.confirm_button.cget("state")) == "disabled"
+        errors.assert_called_once()
+        app.addSheet.assert_not_called()
+    finally:
+        dialog.main.destroy()
+
+
+def test_merge_dialog_rechecks_project_budget_before_confirm(tk_root, monkeypatch):
+    left = pd.DataFrame({"key": [1], "left": [10]})
+    right = pd.DataFrame({"key": [1], "right": [20]})
+    app = SimpleNamespace(main=tk_root, sheets={"left": left, "right": right},
+                          _full_frame=lambda table: table, addSheet=Mock())
+    errors = Mock()
+    monkeypatch.setattr(worksheet_merge.messagebox, "showerror", errors)
+    dialog = worksheet_merge.WorksheetMergeDialog(app)
+    try:
+        dialog.key_boxes[0].selection_set(0)
+        dialog.key_boxes[1].selection_set(0)
+        dialog.preview()
+        assert dialog.preview_frame is not None
+
+        rows = np.zeros(2_000_000, dtype=np.int8)
+        app.sheets["capacity"] = pd.DataFrame({
+            index: pd.arrays.SparseArray(rows) for index in range(5)
+        })
+        dialog.confirm()
+
+        assert dialog.main.winfo_exists()
+        errors.assert_called_once()
+        app.addSheet.assert_not_called()
+    finally:
+        dialog.main.destroy()

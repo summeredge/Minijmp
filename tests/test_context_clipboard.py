@@ -79,6 +79,53 @@ def test_cell_context_menu_and_right_click_selection(table):
     assert table.rightmenu is None
 
 
+def test_filtered_formula_context_menu_keeps_view_available(table):
+    replace(table, pd.DataFrame({'x': [10, 20, 30]}))
+    table.dataframe = table.model.df.copy()
+    table.model.df = table.model.df.iloc[[1, 2]].copy()
+    table.filtered = True
+    table.redraw()
+    table.handle_right_click(cell_event(table, 0, 0))
+
+    menu = table.rightmenu
+    formula_index = next(i for i in range(menu.index('end') + 1)
+                         if menu.type(i) == 'cascade'
+                         and menu.entrycget(i, 'label') == '公式')
+    formula_menu = menu.nametowidget(menu.entrycget(formula_index, 'menu'))
+    states = {formula_menu.entrycget(i, 'label'): formula_menu.entrycget(i, 'state')
+              for i in range(formula_menu.index('end') + 1)
+              if formula_menu.type(i) in ('command', 'checkbutton')}
+
+    assert states['向列分配公式'] == 'disabled'
+    assert states['编辑列公式'] == 'disabled'
+    assert states['查看列公式'] == 'normal'
+    assert states['删除列公式'] == 'disabled'
+    assert states['自动计算所有公式'] == 'disabled'
+    assert states['立即计算所有公式'] == 'disabled'
+
+
+def test_filtered_context_menu_undo_restores_full_table(table):
+    full = pd.DataFrame({'x': [10, 20, 30]}, index=[100, 200, 300])
+    replace(table, full)
+    table.dataframe = table.model.df.copy()
+    table.model.df = table.model.df.iloc[[2]].copy()
+    table.filtered = True
+    table.redraw()
+    table.drawCellEntry(0, 0)
+    table.cellentryvar.set('99')
+    table.handleCellEntry(0, 0)
+    assert table.model.df.x.tolist() == [99]
+
+    table.handle_right_click(cell_event(table, 0, 0))
+    undo = next(i for i in range(table.rightmenu.index('end') + 1)
+                if table.rightmenu.type(i) == 'command'
+                and table.rightmenu.entrycget(i, 'label') == '撤销')
+    assert table.rightmenu.entrycget(undo, 'state') == 'normal'
+    invoke(table.rightmenu, '撤销')
+
+    assert_frame_equal(table.model.df, full)
+
+
 def test_tsv_copy_paste_preserves_empty_chinese_commas_tabs_and_newlines(table, monkeypatch):
     original = pd.DataFrame([
         ['中文,逗号', np.nan, '保留'],

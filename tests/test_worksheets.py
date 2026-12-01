@@ -385,7 +385,10 @@ def test_old_project_and_pickle_are_rejected(workbook, tmp_path):
     assert 'pickle' in error.call_args.args[1]
 
 
-@pytest.mark.parametrize('problem', ['bad_data', 'bad_meta', 'bad_active', 'bad_version', 'damaged', 'build_failure'])
+@pytest.mark.parametrize('problem', [
+    'bad_data', 'bad_meta', 'bad_active', 'bad_version', 'damaged',
+    'build_failure', 'notebook_failure',
+])
 def test_failed_load_rolls_back(workbook, tmp_path, monkeypatch, problem):
     app, error = workbook
     original = app.table
@@ -412,19 +415,44 @@ def test_failed_load_rolls_back(workbook, tmp_path, monkeypatch, problem):
                 archive.writestr(name, content)
     if problem == 'damaged':
         target.write_bytes(b'invalid')
-    if problem == 'build_failure':
-        real = app._make_sheet
+    if problem in ('build_failure', 'notebook_failure'):
+        owner, operation = ((app, '_make_sheet') if problem == 'build_failure'
+                            else (app.nb, 'add'))
+        real = getattr(owner, operation)
         count = []
-        def fail(*args):
+        def fail(*args, **kwargs):
             count.append(1)
             if len(count) == 2:
                 raise RuntimeError('simulated widget failure')
-            return real(*args)
-        monkeypatch.setattr(app, '_make_sheet', fail)
+            return real(*args, **kwargs)
+        monkeypatch.setattr(owner, operation, fail)
     assert not app.load_file(target)
     assert app.table is original and list(app.sheets) == names
     assert len(app.nb.tabs()) == 1
     error.assert_called_once()
+
+
+@pytest.mark.parametrize('step', ['restore_result_plots', 'restore_result_navigation'])
+def test_restore_warning_keeps_new_project_save_target(workbook, tmp_path, monkeypatch, step):
+    app, error = workbook
+    first, second = tmp_path / 'first.dexpl', tmp_path / 'second.dexpl'
+    worksheets.write_project_file(first, {'A': {'table': pd.DataFrame({'x': [1]})}})
+    worksheets.write_project_file(second, {'B': {'table': pd.DataFrame({'x': [2]})}})
+    assert app.load_file(first)
+    first_bytes = first.read_bytes()
+    warning = Mock()
+    monkeypatch.setattr(worksheets.messagebox, 'showwarning', warning)
+    monkeypatch.setattr(app, step, Mock(side_effect=RuntimeError('restore failed')))
+
+    assert app.load_file(second)
+    assert app.filename == str(second)
+    assert list(app.sheets) == ['B']
+    warning.assert_called_once()
+    error.assert_not_called()
+    app.table.model.df.loc[0, 'x'] = 3
+    assert app.save_file()
+    assert first.read_bytes() == first_bytes
+    assert worksheets.read_project_file(second)['B']['table']['x'].tolist() == [3]
 
 
 def test_atomic_save_and_cancel(workbook, tmp_path, monkeypatch):

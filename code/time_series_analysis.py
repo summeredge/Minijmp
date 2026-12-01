@@ -565,6 +565,8 @@ def _boxcox_series(series, boxcox, period, notes):
         transformed = np.sign(lam)*np.power(values, lam) if lam else np.log(values)
     if not np.isfinite(transformed).all():
         raise ValueError('Box–Cox 结果超出数值范围，请调整 λ。')
+    if lam and np.any(values != values[0]) and np.all(transformed == transformed[0]):
+        raise ValueError('Box–Cox λ 太接近 0，浮点精度无法保留序列变化；请改用 λ=0。')
     return pd.Series(transformed, index=series.index), lam
 
 

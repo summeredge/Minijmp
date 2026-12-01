@@ -167,46 +167,28 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
 
     means.sort(key=lambda x: x[0])
     means = means[::-1]
+    ordered = [index for _, index in means]
+    rank = {index: position for position, index in enumerate(ordered)}
     groups = []
-    start = 0
-    while start < k:
-        cmp = start_i = means[start][1]
-        new_grp = [start_i]
-        one_step = new_start = start + 1
-        # First add the mean right below the starting point
-        if one_step < k:
-            one_step_i = means[one_step][1]
-            if ps[one_step_i][cmp] > alpha:
-                new_grp.append(one_step_i)
-                cmp = one_step_i
-                # Switch the comparing point to the newly added group
-                # start to added the means above the starting point with
-                # the new cmp point
-                for p in range(start - 1, -1, -1):
-                    pi = means[p][1]
-                    if ps[pi][cmp] > alpha:
-                        new_grp.append(pi)
-                    else:
-                        break
-                if cmp == new_grp[-1]:  # add no new points
-                    cmp = start_i      # go back start point to compare downwards
-                else:
-                    # new the highest point to compare downwards
-                    cmp = new_grp[-1]
-
-                for nxt in range(start + 2, k):
-                    nxt_i = means[nxt][1]
-                    if ps[nxt_i][cmp] > alpha:
-                        new_grp.append(nxt_i)
-                        new_start = nxt
-                    else:
-                        break
-        if len(new_grp) > 1 or len(groups) == 0:
-            groups.append(new_grp)
-        else:
-            if start_i not in groups[-1]:
-                groups.append(new_grp)
-        start = new_start
+    for position, i in enumerate(ordered):
+        for j in ordered[position + 1:]:
+            if not ps[i][j] > alpha:
+                continue
+            if any(i in group and j in group for group in groups):
+                continue
+            for group in groups:
+                if i in group and all(ps[j][member] > alpha for member in group):
+                    group.append(j)
+                    break
+                if j in group and all(ps[i][member] > alpha for member in group):
+                    group.append(i)
+                    break
+            else:
+                groups.append([i, j])
+    for index in ordered:
+        if not any(index in group for group in groups):
+            groups.append([index])
+    groups.sort(key=lambda group: min(rank[index] for index in group))
 
     if print_out:
         print = print_port
@@ -232,7 +214,12 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
             gt = ""
             for j, grp in enumerate(groups):
                 if key_i in grp:
-                    gt += chr(65 + j) + " "
+                    letter = ''
+                    value = j + 1
+                    while value:
+                        value, remainder = divmod(value - 1, 26)
+                        letter = chr(65 + remainder) + letter
+                    gt += letter + " "
                 else:
                     gt += "  "
             values.append([gt, keys[key_i], means[i][0]])
@@ -240,7 +227,7 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
         t.align["均值"] = "r"
         print(StatTable(t, '字母分组（按均值降序）', t.field_names, values,
             display=[[str(cell) for cell in row] for row in t.rows]))
-        print("字母分组沿用现有算法，具体差异以逐对 p 值为准；共享字母不代表总体均值相等。")
+        print("字母分组按全部逐对 p 值构建；共享字母表示当前未校正的逐对检验未达显著水平，不代表总体均值相等。")
         print("模型假设：观测独立，组内误差近似正态且方差相等；本报告未检验这些条件。")
         print("p 值显示为 0.000 是舍入结果，不代表概率严格为零。")
 

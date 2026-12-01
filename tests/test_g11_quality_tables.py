@@ -114,7 +114,13 @@ def test_all_report_producers_keep_txt_results_and_export_real_files(case, basel
         equal_tail_result(result, before, NONCONFORMANCE_TAILS)
     else:
         equal_result(result, before)
-    assert '\n'.join(lines) == '\n'.join(old_lines)
+    if case[0] == 'spc':
+        assert '\n'.join(lines[:-1]) == '\n'.join(old_lines[:-1])
+        assert lines[-1] == (
+            '本报告汇总统计量、控制限和异常点，不能据此认定过程受控或满足产品规格；'
+            '未报警也不代表过程已受控。')
+    else:
+        assert '\n'.join(lines) == '\n'.join(old_lines)
     tables = [line for line in lines if isinstance(line, StatTable)]
     assert tables
     assert len(tables) == sum(line.startswith('+') for line in old_lines)
@@ -350,9 +356,9 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             normalize_v14_finite_tails(trees[1], name)
             function = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
                             and n.name == 'JMP_ANOVA_t_test')
-            # 667bf6f 的完整已批准函数；LSD 独立参考见 test_statistical_batch2。
+            # F05 逐对分组由独立 t 检验和共享字母关系验证，其余节点仍精确冻结。
             assert hashlib.sha256(ast.dump(function).encode()).hexdigest() == (
-                'f29e1fef3368e609fb7e006ccf9501ba308259eec7208c82ab1dcd53ed2af3b7')
+                '35581a695848f2c7c9b3c402addda867f50cb501e7eb1bf4dda68e8591e4cc2a')
             original = next(n for n in trees[0].body if isinstance(n, ast.FunctionDef)
                             and n.name == 'JMP_ANOVA_t_test')
             trees[1].body[trees[1].body.index(function)] = copy.deepcopy(original)
