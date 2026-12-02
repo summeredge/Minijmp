@@ -142,19 +142,26 @@ class PIImportDialog(tk.Toplevel):
         entry.grid(row=0, column=1, sticky='ew')
         entry.bind('<FocusOut>', lambda event: self.save_current_paths())
         entry.bind('<Return>', lambda event: self.save_current_paths())
-        ttk.Button(body, text='浏览…', command=lambda: self.browse(self.config, '*.txt')).grid(row=0, column=2, sticky='ew', padx=(8, 0))
+        browse = ttk.Button(body, text='浏览…', command=lambda: self.browse(self.config, '*.txt'))
+        browse.grid(row=0, column=2, sticky='ew', padx=(8, 0))
+        self._config_controls = [entry, browse]
 
         connection = ttk.Frame(body)
         connection.grid(row=1, column=0, columnspan=2, sticky='ew', pady=4)
         self.connection_fields = {}
         self._connection_path = None
+        self._connection_values = {}
         for column, (key, label) in enumerate([('server', 'PI Server'), ('user', '用户'), ('password', '密码')]):
             field = self.connection_fields[key] = tk.StringVar()
             ttk.Label(connection, text=label).grid(row=0, column=column * 2, padx=(0, 8))
-            ttk.Entry(connection, textvariable=field, show='•' if key == 'password' else '', width=10).grid(
+            entry = ttk.Entry(connection, textvariable=field, show='•' if key == 'password' else '', width=10)
+            entry.grid(
                 row=0, column=column * 2 + 1, sticky='ew', padx=(0, 8 if column < 2 else 0))
+            self._config_controls.append(entry)
             connection.columnconfigure(column * 2 + 1, weight=1)
-        ttk.Button(body, text='保存配置', command=self.write_config).grid(row=1, column=2, sticky='ew', padx=(8, 0))
+        save = ttk.Button(body, text='保存配置', command=self.write_config)
+        save.grid(row=1, column=2, sticky='ew', padx=(8, 0))
+        self._config_controls.append(save)
 
         ttk.Label(body, text='Tag 搜索').grid(row=2, column=0, sticky='w')
         search_entry = ttk.Entry(body, textvariable=self.mask)
@@ -210,7 +217,7 @@ class PIImportDialog(tk.Toplevel):
         self._path_traces = [(self.config, self.config.trace_add('write', self.schedule_save))]
         self.bind('<Destroy>', self._cancel_pending_save, add='+')
         if self._settings_error:
-            self.set_status(self._settings_error)
+            self.set_status(' '.join(filter(None, (self._settings_error, self.status.get()))))
 
     def set_status(self, message):
         self.status.set(' '.join(message.splitlines()))
@@ -220,9 +227,11 @@ class PIImportDialog(tk.Toplevel):
     def refresh_connection(self):
         candidate = normalize_pi_path(self.config.get())
         if candidate == self._connection_path:
-            return
-        self._connection_path = candidate
-        fields = {}
+            return True
+        if not candidate:
+            self.set_status('请先选择 PI 配置文件。')
+            return False
+        fields = dict.fromkeys(self.connection_fields, '')
         try:
             with Path(candidate).open(encoding='utf-8-sig') as config:
                 for line in config:
@@ -231,18 +240,22 @@ class PIImportDialog(tk.Toplevel):
                     if separator and key in self.connection_fields:
                         fields[key] = value.strip()
         except (OSError, UnicodeError, ValueError):
-            fields.clear()
+            self.set_status(f'无法读取 PI 配置文件：{Path(candidate).absolute()}。请检查路径、权限和 UTF-8 编码后重试。')
+            return False
+        self._connection_path = candidate
+        self._connection_values = fields
         for key, field in self.connection_fields.items():
-            field.set(fields.get(key, ''))
+            field.set(fields[key])
+        self.results.delete(*self.results.get_children())
+        self.set_status('已加载 PI 配置。')
+        return True
 
     def write_config(self):
-        candidate = normalize_pi_path(self.config.get())
-        if not candidate or not Path(candidate).is_file():
-            self.set_status('请先选择有效的 PI 配置文件。')
+        if self.busy:
             return
+        candidate = normalize_pi_path(self.config.get())
         if candidate != self._connection_path:
             self.refresh_connection()
-            self.set_status('已加载当前配置，请确认后保存。')
             return
         fields = {key: field.get().strip() for key, field in self.connection_fields.items()}
         if not fields['server'] or any('\r' in value or '\n' in value for value in fields.values()):
@@ -252,7 +265,8 @@ class PIImportDialog(tk.Toplevel):
         try:
             path = Path(candidate).resolve()
             original = path.read_bytes().decode('utf-8')
-            newline = '\r\n' if '\r\n' in original else '\n'
+            line_break = re.search(r'\r\n|\n|\r', original)
+            newline = line_break.group() if line_break else '\n'
             updated_keys = set()
 
             def replace(match):
@@ -260,7 +274,7 @@ class PIImportDialog(tk.Toplevel):
                 updated_keys.add(key)
                 return match[1] + fields[key]
 
-            updated = re.sub(r'(?im)^(\ufeff?[ \t]*(Server|User|Password)[ \t]*=[ \t]*)[^\r\n]*',
+            updated = re.sub(r'(?im)(?:^|(?<=\r))(\ufeff?[ \t]*(Server|User|Password)[ \t]*=[ \t]*)[^\r\n]*',
                              replace, original)
             missing = [f'{key.title()}={value}{newline}' for key, value in fields.items()
                        if key not in updated_keys]
@@ -285,6 +299,11 @@ class PIImportDialog(tk.Toplevel):
         except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
             self.set_status('无法保存 PI 配置文件，请检查文件编码和写入权限。')
         else:
+            if fields['server'] != self._connection_values['server']:
+                self.results.delete(*self.results.get_children())
+            self._connection_values = fields
+            for key, field in self.connection_fields.items():
+                field.set(fields[key])
             self.set_status('PI 配置已保存。')
         finally:
             if temp is not None:
@@ -312,12 +331,14 @@ class PIImportDialog(tk.Toplevel):
         if self._save_after is not None:
             self.after_cancel(self._save_after)
             self._save_after = None
+        if self.busy:
+            return
         candidate = normalize_pi_path(self.config.get())
-        self.refresh_connection()
+        loaded = self.refresh_connection()
         if self.config.get() != candidate:
             self.config.set(candidate)
         # Store independently selected valid files, not incomplete typing or guesses.
-        updates = {'config_path': candidate} if candidate and Path(candidate).is_file() else {}
+        updates = {'config_path': candidate} if loaded and Path(candidate).is_file() else {}
         # Normalization may have scheduled another callback through StringVar traces.
         if self._save_after is not None:
             self.after_cancel(self._save_after)
@@ -333,6 +354,8 @@ class PIImportDialog(tk.Toplevel):
                 self.set_status('PI 路径已自动保存。')
 
     def browse(self, variable, pattern):
+        if self.busy:
+            return
         filename = filedialog.askopenfilename(parent=self, filetypes=[('PI 文件', pattern), ('所有文件', '*.*')])
         if filename:
             variable.set(normalize_pi_path(filename))
@@ -341,6 +364,15 @@ class PIImportDialog(tk.Toplevel):
     def paths(self):
         self.save_current_paths()
         return dict(config_path=normalize_pi_path(self.config.get()))
+
+    def query_paths(self):
+        if self._connection_path is not None and any(
+                field.get() != self._connection_values[key]
+                for key, field in self.connection_fields.items()):
+            self.set_status('连接参数有未保存的修改，请先点击「保存配置」。')
+            return None
+        paths = self.paths()
+        return paths if paths['config_path'] == self._connection_path else None
 
     def toggle_tag(self, event):
         item = self.results.identify_row(event.y) if event.type != tk.EventType.KeyPress else self.results.focus()
@@ -362,17 +394,22 @@ class PIImportDialog(tk.Toplevel):
 
     def search(self):
         if not self.busy:
-            mask, paths = self.mask.get(), self.paths()
-            self.run('search', lambda: pi_reader.search_pi_tags(mask, **paths))
+            paths = self.query_paths()
+            if paths is not None:
+                mask = self.mask.get()
+                self.run('search', lambda: pi_reader.search_pi_tags(mask, **paths))
 
     def query(self):
         if self.busy:
+            return
+        paths = self.query_paths()
+        if paths is None:
             return
         try:
             tags = pi_reader.normalize_tags(self.tags.get('1.0', 'end').splitlines())
             start = pi_reader._format_time(self.start.get(), '开始时间')
             end = pi_reader._format_time(self.end.get(), '结束时间')
-            interval, paths = self.interval.get(), self.paths()
+            interval = self.interval.get()
             size = query_size(tags, start, end, interval)
             if size is None or size > 1_000_000:
                 text = ('无法估算该 PI 时间表达式的数据量。' if size is None else f'预计约 {size:,} 个数据点。')
@@ -384,10 +421,13 @@ class PIImportDialog(tk.Toplevel):
         except (ValueError, TypeError) as error:
             self.set_status(str(error))
 
+    def set_busy(self, busy):
+        self.busy = busy
+        for control in (*self._config_controls, self.search_button, self.import_button):
+            control.state(['disabled' if busy else '!disabled'])
+
     def run(self, kind, operation):
-        self.busy = True
-        self.search_button.configure(state='disabled')
-        self.import_button.configure(state='disabled')
+        self.set_busy(True)
         self.set_status('正在查询…（最多等待 300 秒）')
         mailbox = queue.Queue()
 
@@ -409,9 +449,7 @@ class PIImportDialog(tk.Toplevel):
         except queue.Empty:
             self.pending = self.after(50, self.poll, kind, mailbox)
             return
-        self.busy = False
-        self.search_button.configure(state='normal')
-        self.import_button.configure(state='normal')
+        self.set_busy(False)
         if not success:
             self.set_status('查询失败：' + result)
         elif kind == 'search':

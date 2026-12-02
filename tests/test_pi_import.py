@@ -21,9 +21,12 @@ _real_save_pi_paths = pi_import.save_pi_paths
 
 
 @pytest.fixture(autouse=True)
-def isolated_pi_settings(monkeypatch):
+def isolated_pi_settings(monkeypatch, tmp_path):
     """Keep GUI tests independent of the actual Windows user registry."""
     stored = {}
+    default = tmp_path / 'default-pi-config.txt'
+    default.write_text('Server=pi.example\n', encoding='utf-8')
+    monkeypatch.setenv('PI_CONFIG', str(default))
     monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: dict(stored))
     monkeypatch.setattr(pi_import, 'save_pi_paths', lambda paths: stored.update(paths))
     monkeypatch.setattr(pi_import.messagebox, 'askokcancel', lambda *args, **kwargs: True)
@@ -421,7 +424,8 @@ def test_failed_or_canceled_query_preserves_sheet(csv_app, monkeypatch, failure)
         monkeypatch.setattr(pi_reader, 'read_pi_data', read)
 
     def action(window):
-        window.config.set('missing-config.txt')
+        if failure == 'missing':
+            window.config.set('missing-config.txt')
         window.tags.insert('1.0', 'A')
         window.query()
         if failure == 'cancel':
@@ -445,10 +449,11 @@ def test_failed_or_canceled_query_preserves_sheet(csv_app, monkeypatch, failure)
     error.assert_not_called()
 
 
-def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path):
+@pytest.mark.parametrize('newline', ['\r\n', '\n', '\r'])
+def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path, newline):
     config = tmp_path / 'config.txt'
     staged = tmp_path / 'config.tmp'
-    staged.write_bytes('# Server=ignored\r\nSERVER=pi.example\r\nUser=operator\r\nPassword=secret\r\nInterval=1m\r\nBlockDays=2\r\n'.encode('utf-8-sig'))
+    staged.write_bytes('# Server=ignored\nSERVER=pi.example\nUser=operator\nPassword=secret\nInterval=1m\nBlockDays=2\n'.replace('\n', newline).encode('utf-8-sig'))
     staged.replace(config)
     monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: {'config_path': str(config)})
     window = PIImportDialog(tk_root)
@@ -460,17 +465,99 @@ def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path)
         fields['server'].set('new.example')
         fields['user'].set('new-operator')
         fields['password'].set('new=secret')
+        window.results.insert('', 'end', values=('☐', 'OLD'))
+        window.tags.insert('1.0', 'KEEP')
         window.save_current_paths()
         save = next(widget for widget in window.children['!frame'].winfo_children()
                     if widget.winfo_class() == 'TButton' and widget.cget('text') == '保存配置')
         save.invoke()
         assert config.read_bytes() == (
-            '# Server=ignored\r\nSERVER=new.example\r\nUser=new-operator\r\nPassword=new=secret\r\n'
-            'Interval=1m\r\nBlockDays=2\r\n').encode('utf-8-sig')
-        window.config.set(str(tmp_path / 'missing.txt'))
-        window.save_current_paths()
-        assert all(not field.get() for field in fields.values())
+            '# Server=ignored\nSERVER=new.example\nUser=new-operator\nPassword=new=secret\n'
+            'Interval=1m\nBlockDays=2\n').replace('\n', newline).encode('utf-8-sig')
+        assert not window.results.get_children()
+        assert window.tags.get('1.0', 'end-1c') == 'KEEP'
+        assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(config)}
     finally:
+        window.destroy()
+
+
+@pytest.mark.parametrize('field', ['server', 'user', 'password'])
+def test_unsaved_connection_blocks_both_query_routes(tk_root, monkeypatch, field):
+    window = PIImportDialog(tk_root)
+    try:
+        path = pi_import.Path(window.config.get())
+        original = path.read_bytes()
+        run = Mock()
+        monkeypatch.setattr(window, 'run', run)
+        window.tags.insert('1.0', 'A')
+        window.connection_fields[field].set('edited')
+        for action in (window.search, window.query):
+            action()
+            assert '请先点击「保存配置」' in window.status.get()
+        run.assert_not_called()
+        assert path.read_bytes() == original
+    finally:
+        window.destroy()
+
+
+def test_unreadable_config_can_be_retried_and_clears_only_search_results(
+        tk_root, tmp_path, monkeypatch, isolated_pi_settings):
+    window = PIImportDialog(tk_root)
+    try:
+        window.save_current_paths()
+        original = window.config.get()
+        candidate = tmp_path / 'second.txt'
+        candidate.write_bytes(b'\xff')
+        window.results.insert('', 'end', values=('☑', 'OLD'))
+        window.tags.insert('1.0', 'KEEP')
+        run = Mock()
+        monkeypatch.setattr(window, 'run', run)
+        window.config.set(str(candidate))
+        window.search()
+        assert '无法读取 PI 配置文件' in window.status.get()
+        assert str(candidate) in window.status.get()
+        assert window._connection_path == original
+        assert isolated_pi_settings['config_path'] == original
+        assert window.results.get_children()
+        run.assert_not_called()
+
+        candidate.write_text('Server=pi.second\n', encoding='utf-8')
+        window.search()
+        run.assert_called_once()
+        assert window.connection_fields['server'].get() == 'pi.second'
+        assert window._connection_path == str(candidate)
+        assert isolated_pi_settings['config_path'] == str(candidate)
+        assert not window.results.get_children()
+        assert window.tags.get('1.0', 'end-1c') == 'KEEP'
+    finally:
+        window.destroy()
+
+
+@pytest.mark.parametrize('kind', ['search', 'query'])
+def test_config_controls_are_locked_until_worker_finishes(tk_root, monkeypatch, kind):
+    window = PIImportDialog(tk_root)
+    finish = threading.Event()
+    try:
+        def read(*args, **kwargs):
+            assert finish.wait(5)
+            return {'tags': [], 'count': 0, 'message': '', 'truncated': False} if kind == 'search' else pd.DataFrame()
+
+        browse = Mock()
+        monkeypatch.setattr(pi_import.filedialog, 'askopenfilename', browse)
+        monkeypatch.setattr(pi_reader, 'search_pi_tags' if kind == 'search' else 'read_pi_data', read)
+        window.tags.insert('1.0', 'A')
+        getattr(window, kind)()
+        assert window.busy and all(w.instate(['disabled']) for w in window._config_controls)
+        original = pi_import.Path(window.config.get()).read_bytes()
+        window.browse(window.config, '*.txt')
+        window.write_config()
+        browse.assert_not_called()
+        assert pi_import.Path(window.config.get()).read_bytes() == original
+        finish.set()
+        pump(tk_root, lambda: not window.busy)
+        assert all(w.instate(['!disabled']) for w in window._config_controls)
+    finally:
+        finish.set()
         window.destroy()
 
 
