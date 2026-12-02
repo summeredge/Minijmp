@@ -4,6 +4,8 @@ import ntpath
 import os
 import queue
 import re
+import subprocess
+import tempfile
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -117,7 +119,8 @@ class PIImportDialog(tk.Toplevel):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         body.columnconfigure(1, weight=1)
-        body.rowconfigure(2, weight=1)
+        body.rowconfigure(5, weight=1)
+        body.rowconfigure(7, weight=2)
         root = pi_reader.application_root()
         default_config = root / 'PIReader' / 'config.txt'
         try:
@@ -139,20 +142,44 @@ class PIImportDialog(tk.Toplevel):
         entry.grid(row=0, column=1, sticky='ew')
         entry.bind('<FocusOut>', lambda event: self.save_current_paths())
         entry.bind('<Return>', lambda event: self.save_current_paths())
-        ttk.Button(body, text='浏览…', command=lambda: self.browse(self.config, '*.txt')).grid(row=0, column=2)
-        ttk.Label(body, text='PI Tag（每行一个，最多 20 个）').grid(row=1, column=0, columnspan=3, sticky='w', pady=(10, 0))
-        self.tags = tk.Text(body, height=5, width=65, wrap='none')
-        self.tags.grid(row=2, column=0, columnspan=3, sticky='nsew')
-        ttk.Label(body, text='Tag 搜索模式').grid(row=3, column=0, sticky='w')
-        ttk.Entry(body, textvariable=self.mask).grid(row=3, column=1, sticky='ew')
+        ttk.Button(body, text='浏览…', command=lambda: self.browse(self.config, '*.txt')).grid(row=0, column=2, sticky='ew', padx=(8, 0))
+
+        connection = ttk.Frame(body)
+        connection.grid(row=1, column=0, columnspan=2, sticky='ew', pady=4)
+        self.connection_fields = {}
+        self._connection_path = None
+        for column, (key, label) in enumerate([('server', 'PI Server'), ('user', '用户'), ('password', '密码')]):
+            field = self.connection_fields[key] = tk.StringVar()
+            ttk.Label(connection, text=label).grid(row=0, column=column * 2, padx=(0, 8))
+            ttk.Entry(connection, textvariable=field, show='•' if key == 'password' else '', width=10).grid(
+                row=0, column=column * 2 + 1, sticky='ew', padx=(0, 8 if column < 2 else 0))
+            connection.columnconfigure(column * 2 + 1, weight=1)
+        ttk.Button(body, text='保存配置', command=self.write_config).grid(row=1, column=2, sticky='ew', padx=(8, 0))
+
+        ttk.Label(body, text='Tag 搜索').grid(row=2, column=0, sticky='w')
+        search_entry = ttk.Entry(body, textvariable=self.mask)
+        search_entry.grid(row=2, column=1, sticky='ew')
+        search_entry.bind('<Return>', lambda event: self.search())
         self.search_button = ttk.Button(body, text='搜索', command=self.search)
-        self.search_button.grid(row=3, column=2)
+        self.search_button.grid(row=2, column=2, sticky='ew', padx=(8, 0))
+
+        times = ttk.Frame(body)
+        times.grid(row=3, column=0, columnspan=3, sticky='ew', pady=(8, 10))
+        for column, label, variable in [(0, '开始时间', self.start), (2, '结束时间', self.end)]:
+            ttk.Label(times, text=label).grid(row=0, column=column, padx=(0, 8))
+            ttk.Entry(times, textvariable=variable, width=16).grid(row=0, column=column + 1, sticky='ew', padx=(0, 12))
+            times.columnconfigure(column + 1, weight=1)
+        ttk.Label(times, text='采样间隔').grid(row=0, column=4, padx=(0, 8))
+        ttk.Combobox(times, textvariable=self.interval, values=pi_reader.INTERVAL_OPTIONS, state='readonly', width=6).grid(row=0, column=5)
+
+        ttk.Label(body, text='已查询位号').grid(row=4, column=0, columnspan=2, sticky='w')
+        ttk.Button(body, text='添加勾选 Tag', command=self.add_tags).grid(row=4, column=2, sticky='e')
         results = ttk.Frame(body)
-        results.grid(row=4, column=0, columnspan=3, sticky='ew')
-        self.results = ttk.Treeview(results, columns=('selected', 'tag'), show='headings', height=4, selectmode='none')
+        results.grid(row=5, column=0, columnspan=3, sticky='nsew', pady=(4, 0))
+        self.results = ttk.Treeview(results, columns=('selected', 'tag'), show='headings', height=5, selectmode='none')
         self.results.heading('selected', text='勾选')
         self.results.heading('tag', text='Tag')
-        self.results.column('selected', width=48, stretch=False)
+        self.results.column('selected', width=48, stretch=False, anchor='center')
         self.results.column('tag', width=400)
         self.results.pack(side='left', fill='both', expand=True)
         scrollbar = ttk.Scrollbar(results, orient='vertical', command=self.results.yview)
@@ -160,32 +187,111 @@ class PIImportDialog(tk.Toplevel):
         self.results.configure(yscrollcommand=scrollbar.set)
         self.results.bind('<Button-1>', self.toggle_tag)
         self.results.bind('<space>', self.toggle_tag)
-        ttk.Button(body, text='添加勾选 Tag', command=self.add_tags).grid(row=5, column=2)
-        for row, label, variable in [(6, '开始时间', self.start), (7, '结束时间', self.end)]:
-            ttk.Label(body, text=label).grid(row=row, column=0, sticky='w')
-            ttk.Entry(body, textvariable=variable).grid(row=row, column=1, columnspan=2, sticky='ew')
-        ttk.Label(body, text='采样间隔').grid(row=8, column=0, sticky='w')
-        ttk.Combobox(body, textvariable=self.interval, values=pi_reader.INTERVAL_OPTIONS, state='readonly', width=10).grid(row=8, column=1, sticky='w')
-        self.status_view = ScrolledText(body, height=3, width=60, wrap='word', state='disabled')
-        self.status_view.grid(row=9, column=0, columnspan=3, sticky='ew', pady=8)
-        self.import_button = ttk.Button(body, text='查询并导入', command=self.query)
-        self.import_button.grid(row=10, column=1, sticky='e')
-        ttk.Button(body, text='取消', command=self.cancel).grid(row=10, column=2)
+        ttk.Label(body, text='待导入 Tag（每行一个，最多 20 个）').grid(row=6, column=0, columnspan=3, sticky='w', pady=(10, 4))
+        self.tags = ScrolledText(body, height=8, width=65, wrap='none')
+        self.tags.grid(row=7, column=0, columnspan=3, sticky='nsew')
+        footer = ttk.Frame(body)
+        footer.grid(row=8, column=0, columnspan=3, sticky='ew', pady=(8, 0))
+        footer.columnconfigure(0, weight=1)
+        self.status = tk.StringVar()
+        self.status_view = ttk.Entry(footer, textvariable=self.status, state='readonly', width=1)
+        self.status_view.grid(row=0, column=0, sticky='ew', padx=(0, 8))
+        self.status_view.grid_remove()
+        actions = ttk.Frame(footer)
+        actions.grid(row=0, column=1, sticky='e')
+        self.import_button = ttk.Button(actions, text='导入数据', command=self.query)
+        self.import_button.pack(side='left', padx=(0, 8))
+        ttk.Button(actions, text='取消', command=self.cancel).pack(side='left')
+        self.refresh_connection()
         self.update_idletasks()
         self.minsize(self.winfo_reqwidth(), self.winfo_reqheight())
         self.grab_set()
-        self.tags.focus_set()
+        search_entry.focus_set()
         self._path_traces = [(self.config, self.config.trace_add('write', self.schedule_save))]
         self.bind('<Destroy>', self._cancel_pending_save, add='+')
         if self._settings_error:
             self.set_status(self._settings_error)
 
     def set_status(self, message):
-        self.status_view.configure(state='normal')
-        self.status_view.delete('1.0', 'end')
-        self.status_view.insert('1.0', message)
-        self.status_view.configure(state='disabled')
-        self.status_view.yview_moveto(0)
+        self.status.set(' '.join(message.splitlines()))
+        self.status_view.grid()
+        self.status_view.xview_moveto(0)
+
+    def refresh_connection(self):
+        candidate = normalize_pi_path(self.config.get())
+        if candidate == self._connection_path:
+            return
+        self._connection_path = candidate
+        fields = {}
+        try:
+            with Path(candidate).open(encoding='utf-8-sig') as config:
+                for line in config:
+                    key, separator, value = line.partition('=')
+                    key = key.strip().lower()
+                    if separator and key in self.connection_fields:
+                        fields[key] = value.strip()
+        except (OSError, UnicodeError, ValueError):
+            fields.clear()
+        for key, field in self.connection_fields.items():
+            field.set(fields.get(key, ''))
+
+    def write_config(self):
+        candidate = normalize_pi_path(self.config.get())
+        if not candidate or not Path(candidate).is_file():
+            self.set_status('请先选择有效的 PI 配置文件。')
+            return
+        if candidate != self._connection_path:
+            self.refresh_connection()
+            self.set_status('已加载当前配置，请确认后保存。')
+            return
+        fields = {key: field.get().strip() for key, field in self.connection_fields.items()}
+        if not fields['server'] or any('\r' in value or '\n' in value for value in fields.values()):
+            self.set_status('PI Server 不能为空，配置值须为单行。')
+            return
+        temp = None
+        try:
+            path = Path(candidate).resolve()
+            original = path.read_bytes().decode('utf-8')
+            newline = '\r\n' if '\r\n' in original else '\n'
+            updated_keys = set()
+
+            def replace(match):
+                key = match[2].lower()
+                updated_keys.add(key)
+                return match[1] + fields[key]
+
+            updated = re.sub(r'(?im)^(\ufeff?[ \t]*(Server|User|Password)[ \t]*=[ \t]*)[^\r\n]*',
+                             replace, original)
+            missing = [f'{key.title()}={value}{newline}' for key, value in fields.items()
+                       if key not in updated_keys]
+            if missing and updated and not updated.endswith(('\r', '\n')):
+                updated += newline
+            updated += ''.join(missing)
+            with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.tmp', delete=False) as config:
+                temp = Path(config.name)
+                config.write(updated.encode('utf-8'))
+            os.chmod(temp, path.stat().st_mode)
+            if os.name == 'nt':
+                # Python operations on .txt files trigger transparent encryption.
+                subprocess.run(
+                    ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+                     "$ErrorActionPreference = 'Stop'; "
+                     "[IO.File]::Replace($env:MINIJMP_PI_STAGE, $env:MINIJMP_PI_DEST, [NullString]::Value)"],
+                    env={**os.environ, 'MINIJMP_PI_STAGE': str(temp), 'MINIJMP_PI_DEST': str(path)},
+                    capture_output=True, check=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+            else:
+                os.replace(temp, path)
+        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
+            self.set_status('无法保存 PI 配置文件，请检查文件编码和写入权限。')
+        else:
+            self.set_status('PI 配置已保存。')
+        finally:
+            if temp is not None:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def schedule_save(self, *_):
         """Debounce manual edits; browsing and leaving a field save immediately."""
@@ -207,6 +313,7 @@ class PIImportDialog(tk.Toplevel):
             self.after_cancel(self._save_after)
             self._save_after = None
         candidate = normalize_pi_path(self.config.get())
+        self.refresh_connection()
         if self.config.get() != candidate:
             self.config.set(candidate)
         # Store independently selected valid files, not incomplete typing or guesses.

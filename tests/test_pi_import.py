@@ -57,7 +57,7 @@ def test_paths_browse_autosaves_and_reopens(tk_root, tmp_path, monkeypatch, isol
         assert window.config.get() == pi_import.normalize_pi_path(config.as_posix())
         assert isolated_pi_settings == {
             'config_path': window.config.get()}
-        assert '自动保存' in window.status_view.get('1.0', 'end-1c')
+        assert '自动保存' in window.status_view.get()
     finally:
         window.cancel()
 
@@ -184,7 +184,7 @@ def test_settings_read_failure_is_visible_and_does_not_block_dialog(
     monkeypatch.setattr(pi_import, 'load_pi_paths', Mock(side_effect=PermissionError('registry denied')))
     window = PIImportDialog(tk_root)
     try:
-        assert '路径设置读取失败' in window.status_view.get('1.0', 'end-1c')
+        assert '路径设置读取失败' in window.status_view.get()
         paths = window.paths()
         assert set(paths) == {'config_path'}
     finally:
@@ -432,9 +432,9 @@ def test_failed_or_canceled_query_preserves_sheet(csv_app, monkeypatch, failure)
         else:
             pump(app.main, lambda: not window.busy)
             assert window.df is None
-            assert window.status_view.get('1.0', 'end-1c')
+            assert window.status_view.get()
             if failure == 'missing':
-                assert str(pi_import.Path('missing-config.txt').resolve()) in window.status_view.get('1.0', 'end-1c')
+                assert str(pi_import.Path('missing-config.txt').resolve()) in window.status_view.get()
             window.cancel()
     open_menu(app, monkeypatch, action)
     app.main.update()
@@ -445,6 +445,35 @@ def test_failed_or_canceled_query_preserves_sheet(csv_app, monkeypatch, failure)
     error.assert_not_called()
 
 
+def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path):
+    config = tmp_path / 'config.txt'
+    staged = tmp_path / 'config.tmp'
+    staged.write_bytes('# Server=ignored\r\nSERVER=pi.example\r\nUser=operator\r\nPassword=secret\r\nInterval=1m\r\nBlockDays=2\r\n'.encode('utf-8-sig'))
+    staged.replace(config)
+    monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: {'config_path': str(config)})
+    window = PIImportDialog(tk_root)
+    try:
+        fields = window.connection_fields
+        assert fields['server'].get() == 'pi.example'
+        assert fields['user'].get() == 'operator'
+        assert fields['password'].get() == 'secret'
+        fields['server'].set('new.example')
+        fields['user'].set('new-operator')
+        fields['password'].set('new=secret')
+        window.save_current_paths()
+        save = next(widget for widget in window.children['!frame'].winfo_children()
+                    if widget.winfo_class() == 'TButton' and widget.cget('text') == '保存配置')
+        save.invoke()
+        assert config.read_bytes() == (
+            '# Server=ignored\r\nSERVER=new.example\r\nUser=new-operator\r\nPassword=new=secret\r\n'
+            'Interval=1m\r\nBlockDays=2\r\n').encode('utf-8-sig')
+        window.config.set(str(tmp_path / 'missing.txt'))
+        window.save_current_paths()
+        assert all(not field.get() for field in fields.values())
+    finally:
+        window.destroy()
+
+
 def test_search_selection_and_validation(tk_root, monkeypatch):
     window = PIImportDialog(tk_root)
     search = Mock(return_value={'tags': ['B', 'A'], 'count': 2, 'truncated': True, 'message': ''})
@@ -453,7 +482,7 @@ def test_search_selection_and_validation(tk_root, monkeypatch):
         window.mask.set('FIC*')
         window.search_button.invoke()
         pump(tk_root, lambda: not window.busy)
-        assert '截断' in window.status_view.get('1.0', 'end-1c')
+        assert '截断' in window.status_view.get()
         for item in window.results.get_children():
             window.results.item(item, values=('☑', window.results.item(item, 'values')[1]))
         window.tags.insert('1.0', 'b\n')
@@ -462,7 +491,7 @@ def test_search_selection_and_validation(tk_root, monkeypatch):
         window.tags.delete('1.0', 'end')
         window.tags.insert('1.0', '\n'.join(f'T{i}' for i in range(21)))
         window.query()
-        assert '20' in window.status_view.get('1.0', 'end-1c') and not window.busy
+        assert '20' in window.status_view.get() and not window.busy
         assert search.call_args.args == ('FIC*',)
     finally:
         window.cancel()
@@ -578,11 +607,11 @@ def test_long_error_is_hidden_and_keeps_buttons_visible(csv_app, monkeypatch):
         window.update()
         assert window.winfo_height() == initial_height
         assert window.winfo_reqheight() <= initial_height
-        status = window.status_view.get('1.0', 'end-1c')
+        status = window.status_view.get()
         assert '检查配置和查询条件后重试' in status
         assert 'END OF ERROR' not in status
         assert 'Fake-Long-Error-Password' not in status
-        assert str(window.status_view.cget('state')) == 'disabled'
+        assert str(window.status_view.cget('state')) == 'readonly'
         assert window.import_button.winfo_rooty() + window.import_button.winfo_height() <= (
             window.winfo_rooty() + window.winfo_height())
         assert window.winfo_rooty() + window.winfo_height() <= window.winfo_screenheight()
@@ -636,7 +665,7 @@ def test_pi_failure_hides_password_and_allows_retry(
         window.mask.set('A*')
         getattr(window, operation)()
         pump(tk_root, lambda: not window.busy)
-        status = window.status_view.get('1.0', 'end-1c')
+        status = window.status_view.get()
         expected = {'authentication': '退出码 1', 'query': '退出码 1',
                     'timeout': '超时', 'json': 'JSON 无效', 'launch': '启动或通信失败',
                     'connection': 'PI 服务器连接失败', 'missing': '程序组件缺失'}
@@ -651,7 +680,7 @@ def test_pi_failure_hides_password_and_allows_retry(
             subprocess.CompletedProcess([], 0, json.dumps(payload), '')))
         getattr(window, operation)()
         pump(tk_root, lambda: not window.busy)
-        assert '失败' not in window.status_view.get('1.0', 'end-1c')
+        assert '失败' not in window.status_view.get()
         if operation == 'search':
             assert len(window.results.get_children()) == 1
         output = capsys.readouterr()
