@@ -654,6 +654,7 @@ class Type1GageDialog(Dialogs):
     def ok(self):
         from GRR import type1_gage, gage_linearity
         from stat_table import StatTable
+        from utilities import hypothesis_conclusion
         try:
             fields = {key: var.get() for key,var in self.fields.items()}
             column = fields.pop('measurement')
@@ -674,6 +675,14 @@ class Type1GageDialog(Dialogs):
         except (KeyError, TypeError, ValueError, tk.TclError) as exc:
             self.error(f'请检查输入。{exc}')
             return
+        if self.linearity:
+            self.app.print(f'偏倚随参考值改变的斜率检验（α={alpha:.6g}）：'
+                           f'{hypothesis_conclusion(coef[1][-1], alpha)}。'
+                           '结合各标准件偏倚与区间评估实际误差。')
+        else:
+            self.app.print(f'偏倚为零的检验（α={alpha:.6g}）：'
+                           f'{hypothesis_conclusion(result["bias_p"], alpha)}。'
+                           '结合偏倚区间与规格公差评估实际影响。')
         for title, headers, rows in reports:
             self.app.print(StatTable(title=title, headers=headers, values=rows))
         viewer = self.app.showPlotViewer(deferred=True)

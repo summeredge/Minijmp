@@ -838,6 +838,8 @@ class BasicPowerDialog(Dialogs):
         rows = [[f['method'],f['alternative'],options['alpha'],n,effect,power]]
         self.app.print(StatTable(title='基础功效与样本量',
                                 headers=['检验','方向','α','每组样本量','效应','功效'],values=rows))
+        self.app.print(f'在指定效应和模型假设下，每组 {n} 个观测的检验功效为 {power:.2%}，'
+                       f'第二类错误概率 β 为 {1-power:.2%}。')
         if method.startswith('p'):
             self.app.print(f'比例正态近似，比例为 {options["p1"]:.6g} 和 {options["p0"]:.6g}。')
         else:

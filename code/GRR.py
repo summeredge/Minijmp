@@ -89,6 +89,12 @@ def _grr_tables(components, total, print_port, hist_std=None, spec_gap=None, stu
     print_port("方差贡献率基于方差；标准差单位与输入测量值一致，方差单位为其平方。")
     if study:
         print_port("研究变异占比基于 SD / 总 SD；公差占比为 6 x SD / 规格公差，历史过程占比为 SD / 历史 SD。")
+        if total > 0:
+            grr_percent = values[0][3]
+            band = ('低于 10%' if grr_percent < 10 else
+                    '高于 30%' if grr_percent > 30 else '处于 10%–30%')
+            print_port(f'总量具 R&R 的研究变异占比为 {grr_percent:.2f}%，{band}。'
+                       '10% 和 30% 是 AIAG 参考线，按测量用途、风险及行业要求判断。')
     print_port("百分比不是测量误差概率；* 表示不可估计或不适用 (not estimable)。")
 
 

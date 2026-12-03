@@ -501,7 +501,8 @@ class OptimizeRSM:
             self.plot_response.set(next(iter(objectives)))
             self.plot_button.configure(
                 state='normal' if result['status'] in ('success', 'infeasible') else 'disabled')
-            self.status.set(result.get('reason') or '候选已就绪。')
+            self.status.set(result.get('reason') or
+                            f'候选综合期望度 {best["composite_desirability"]:.4g}。可安排确认试验验证模型预测。')
         except (AttributeError, KeyError, TypeError, ValueError, RuntimeError,
                 OverflowError, FloatingPointError) as exc:
             self.status.set('优化失败：' + str(exc))

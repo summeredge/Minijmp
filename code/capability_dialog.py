@@ -356,6 +356,11 @@ class CapabilityDialog:
             self.app.print('过程能力分析：' + self.result_settings[0] + '（来源工作表快照）')
             for note in self.result.get('warnings', []):
                 self.app.print(note)
+            indices = self.result.get('indices', {})
+            if any(indices.get(key) is not None for key in ('Cp', 'Cpk')):
+                self.app.print('Cp 和 Cpk 基于组内变异，Cpk 同时反映过程位置距最近规格限的裕量。')
+            if any(indices.get(key) is not None for key in ('Pp', 'Ppk')):
+                self.app.print('Pp 和 Ppk 描述总体表现，Ppk 取较受限一侧的指标。先检查相应期间的过程稳定性。')
             for title, frame in self.tables.items():
                 self.app.print(self.stat_table(title, frame))
         except Exception as exc:

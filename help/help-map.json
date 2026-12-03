@@ -1,5 +1,6 @@
 {
   "topics": [
+    {"id":"stats.analysis_guide","title":"统计分析指南","original_name":"Statistical Analysis Guide / Method Selection","category":"统计分析","menu":"Stats","entry":"MiniJMP.analysis_guide","source":"code/analysis_guide.py:AnalysisGuide","dialog_classes":["AnalysisGuide"],"page":"pages/statistics.html#stats.analysis_guide","status":"已实现"},
     {"id":"doe.full_factorial","title":"两水平全因子设计","original_name":"Two-level full factorial","category":"统计分析","menu":"试验设计（DOE）","entry":"MiniJMP.createMenuBar","source":"code/doe_dialog.py","dialog_classes":[],"page":"pages/doe.html#doe.full_factorial","status":"已实现"},
     {"id":"doe.general_factorial","title":"一般全因子设计","original_name":"General full factorial design","category":"统计分析","menu":"试验设计（DOE）","entry":"MiniJMP.createMenuBar","source":"code/doe_dialog.py; code/doe_general_factorial.py","dialog_classes":["CreateGeneralFactorial"],"page":"pages/doe.html#doe.general_factorial","status":"已实现"},
     {"id":"doe.split_plot","title":"多因子两水平 Split-Plot 裂区设计","original_name":"Two-level split-plot design","category":"统计分析","menu":"试验设计（DOE）","entry":"MiniJMP.createMenuBar","source":"code/doe_splitplot.py; code/doe_splitplot_analysis.py; code/doe_splitplot_dialog.py","dialog_classes":["CreateSplitPlot","AnalyzeDOE"],"page":"pages/doe.html#doe.split_plot","status":"已实现"},

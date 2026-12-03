@@ -188,9 +188,16 @@ class NormTestDialog(Dialogs):
         w = tk.Checkbutton(f, text='显示 QQ 图',
                            variable=self.qq)
         w.pack(side=LEFT, padx=2, pady=2)
+        self.add_alpha(m)
         return
 
     def apply(self):
+        from utilities import get_number, hypothesis_conclusion
+
+        alpha = get_number(self.alpha)
+        if alpha is None or not 0 < alpha < 1:
+            self.error('显著性水平须介于 0 和 1 之间。')
+            return
         x = number_list(self.df[self.xvar.get()],
                         col_name=self.xvar.get(),
                         print_out=True, print_port=self.app.print)
@@ -199,6 +206,7 @@ class NormTestDialog(Dialogs):
         method = self.method.get()
         if method == 'Shapiro–Wilk / Anderson–Darling':
             result = norm_test(x, print_out=True, print_port=self.app.print)
+            statements = [('Shapiro–Wilk', result['shapiro p']), ('Anderson–Darling', result['AD p'])]
         else:
             from utilities import normality_option
             try:
@@ -209,6 +217,10 @@ class NormTestDialog(Dialogs):
             result = {'statistic': statistic, 'p': pvalue}
             self.app.print(f'{method} 正态性检验，统计量 = {statistic:.6g}，p = {pvalue:.6g}。\n'
                            f'原假设为独立同分布的正态总体。{note}')
+            statements = [(method, pvalue)]
+        for name, pvalue in statements:
+            self.app.print(f'{name}（α={alpha:.6g}）：{hypothesis_conclusion(pvalue, alpha)}。')
+        self.app.print('未拒绝时，现有数据不足以判定偏离正态。可结合 QQ 图评估偏离程度。')
         if qq:
             pf = self.app.showPlotViewer()
             pf.ax = pf.fig.add_subplot(111)

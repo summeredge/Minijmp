@@ -111,7 +111,7 @@ EXPECTED_LAYOUT = {
              '时间戳与采样周期检查', '时序预处理', '表格信息', '表格转换为文本'],
     '计算': ['列公式', '应用函数', '数值变换', '滚动窗口、扩展窗口与移位',
              '从列随机抽样', '生成随机数据', '概率分布'],
-    '统计': ['基本统计', '相关分析', '回归分析', '假设检验', '方差分析', '非参数检验',
+    '统计': ['统计分析指南', '基本统计', '相关分析', '回归分析', '假设检验', '方差分析', '非参数检验',
              '等效性检验', '多变量分析', '时间序列分析', '功效与样本量', '试验设计（DOE）'],
     '统计 → 试验设计（DOE）': ['因子设计', '响应面设计', '筛选设计', '混料设计',
                             'Taguchi 设计', '自定义设计', '设计管理', '设计分析'],
@@ -614,7 +614,8 @@ def test_independent_subgroup_chart_menu_report_and_export(app, monkeypatch, tmp
     dialog.run_analysis()
     viewer = app.table.pf
     try:
-        assert len(viewer.fig.axes) == 1 and viewer.fig.axes[0].get_title() == kind
+        expected_title = '中位数控制图' if kind == '中位数' else kind
+        assert len(viewer.fig.axes) == 1 and viewer.fig.axes[0].get_title() == expected_title
         tables = [b.table for b in app.table.tOut.table_blocks if isinstance(b.table, StatTable)]
         assert len(tables[0].values) == 1
         expected = {"fixed": [3, 3, 3, 3], "id": [3, 4, 5], "wide": [3, 2, 3]}

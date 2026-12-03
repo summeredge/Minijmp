@@ -1167,6 +1167,8 @@ class AnalyzeDOE:
                   row['note'] or '可用'] for row in result['diagnostics']])
         self.status.set(f"响应 {result['response']}，{result['n']} 行分析快照；数据修改后需重新分析；" +
                         result['status'] + '；' + result['assumption'])
+        if self.fractional:
+            self.status.set(self.status.get() + '。效应表中的显著项按完整别名组解释。')
         if self.splitplot:
             labels = {'block': '区组', 'whole_plot_error': '整区误差',
                       'subplot_error': '子区误差', 'total': '总计'}

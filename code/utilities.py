@@ -506,6 +506,12 @@ def quantiles(input_data,
     ########## Result same to JMP  ##################
 
 
+def hypothesis_conclusion(p, alpha):
+    if p is None or not np.isfinite(p) or not 0 <= p <= 1:
+        return '检验结论不可用'
+    return '拒绝原假设' if p <= alpha else '未拒绝原假设'
+
+
 def norm_test(data, print_out=False, print_port=print):
     from scipy.stats import shapiro
     from statsmodels.stats.diagnostic import normal_ad

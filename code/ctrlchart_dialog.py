@@ -7,7 +7,7 @@ from tkinter import TOP, LEFT, X, BOTH, RIGHT
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
 from utilities import is_number, number_list, filter_voids, grouping_by_labels, get_number
-from control_chart import x_plot, p_np_plot, cu_plot, median_chart_limits
+from control_chart import x_plot, p_np_plot, cu_plot, plot_median_chart
 import stage_compare
 
 
@@ -482,8 +482,6 @@ class SubgroupChartDialog(XBRDialog):
                     retained.append(name)
             if (len(clean) < 2 or any(len(group) < 2 or (is_range and len(group) > 25) for group in clean)):
                 raise ValueError('至少需要两个有效子组，每组不少于 2 个观测。极差法每组最多 25 个。')
-            if self.kind == '中位数':
-                median_chart_limits(clean)
             mean, sigma, k, label_count = map(get_number, (self.mean, self.sigma, self.k, self.max_x_labels))
             if self.mean.get().strip() and (mean is None or not np.isfinite(mean)):
                 raise ValueError('历史均值须为有限数。')
@@ -500,14 +498,28 @@ class SubgroupChartDialog(XBRDialog):
         viewer = self.app.showPlotViewer(deferred=True)
         try:
             axis = viewer.fig.add_subplot(111)
+            if self.kind == '中位数':
+                try:
+                    plot_median_chart(clean, axis, self.app.print, labels=retained,
+                                      xlabel=self.xlabel.get() or ('子组' if columns else self.xvar.get()),
+                                      ylabel=self.y1label.get(), max_labels=int(label_count),
+                                      references=self.y1ref.get())
+                except ValueError as exc:
+                    viewer.close()
+                    self.error(str(exc))
+                    return False
+                self.app.replacePlotViewer(viewer)
+                viewer.main.deiconify()
+                self.remember_columns()
+                return True
             x_plot(
                 clean, xLabels=retained, mean=mean, sigma=sigma, k=k,
                 pooled=self.pooled.get(), all_SD_lines=self.all_lines.get(),
                 xlabel=self.xlabel.get() or (self.xvar.get() if not columns else '子组'),
                 ylabel1=self.y1label.get() or None, ylabel2=self.y2label.get() or None,
                 max_label_num=int(label_count), refY1=self.y1ref.get(), refY2=self.y2ref.get(),
-                plot_type='MEDIAN' if self.kind == '中位数' else ('XBAR_R' if is_range else 'XBAR_S'),
-                one_chart=self.kind in ('Xbar', '中位数'), chart_two_only=self.kind in ('R', 'S'),
+                plot_type='XBAR_R' if is_range else 'XBAR_S',
+                one_chart=self.kind == 'Xbar', chart_two_only=self.kind != 'Xbar',
                 ax=axis, fig=viewer.fig, print_out=True, print_port=self.app.print, detect_rules=True,
             )
             axis.set_title(self.kind)

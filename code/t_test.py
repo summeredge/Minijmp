@@ -7,6 +7,14 @@ from math import isfinite
 #  from utilities import mean_std_CIs
 
 
+def _explain_mean_test(print_port, alpha, two_sided, left, right):
+    from utilities import hypothesis_conclusion
+
+    for direction, probability in (('双侧', two_sided), ('左尾', left), ('右尾', right)):
+        print_port(f'{direction}（α={alpha:.6g}）：{hypothesis_conclusion(probability, alpha)}。')
+    print_port('按事先设定的检验方向读取对应区间。用均值差及区间判断实际影响。')
+
+
 def t_test_1sample(data_list, u0, print_out=False,
                    sample_mean=None, sample_std=None, sample_n=None,
                    df=None, alpha=0.05, print_port=print):
@@ -81,6 +89,7 @@ def t_test_1sample(data_list, u0, print_out=False,
             table.align[table.field_names[0]] = 'l'
             print(StatTable(table, title, table.field_names, values,
                 display=[[str(cell) for cell in row] for row in table.rows]))
+        _explain_mean_test(print_port, alpha, p, p_l, p_g)
         print("p 值是在原假设及检验模型成立时，得到当前或更极端检验统计量的概率。")
         print('p 值保留三位小数，0.000 为舍入显示。')
     return {
@@ -166,6 +175,7 @@ def z_test_1sample(
         print("p 值是在原假设及检验模型成立时，得到当前或更极端检验统计量的概率。")
         print('p 值保留三位小数，0.000 为舍入显示。')
 
+        _explain_mean_test(print_port, alpha, p, p_l, p_u)
         print('Z 检验使用标准正态分布；自由度为沿用的样本信息，不参与 Z 的 p 值或区间计算。')
 
     return {"z": z, "p": p, "df": df, "mean": mean,
@@ -212,6 +222,7 @@ def paired_t_test(l1, l2, print_out=False, u0=0,
             table.align[table.field_names[0]] = 'l'
             print(StatTable(table, title, table.field_names, values,
                 display=[[str(cell) for cell in row] for row in table.rows]))
+        _explain_mean_test(print_port, alpha, res['p'], res['p lt'], res['p gt'])
         print('p 值保留三位小数，0.000 为舍入显示。')
     return res
 
@@ -274,6 +285,7 @@ def t_test_2samples(l1=None, l2=None,
                 table.align[table.field_names[0]] = 'l'
                 print(StatTable(table, heading, table.field_names, values,
                     display=[[str(cell) for cell in row] for row in table.rows]))
+            _explain_mean_test(print_port, alpha, p, pl, pu)
             print('p 值保留三位小数，0.000 为舍入显示。')
         return {"CI": CI, "p": p, "p lower": pl, "p upper": pu, "t": t,
                 "df": df, "CI lower one-sided": lower, "CI upper one-sided": upper}

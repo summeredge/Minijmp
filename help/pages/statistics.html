@@ -9,6 +9,10 @@
 <body>
   <main>
     <h1>统计分析</h1>
+    <section class="topic" id="stats.analysis_guide"><h2>统计分析指南</h2>
+      <p>打开「统计 → 统计分析指南」，选择分析目的和数据结构，再点选对应分析。目的相同而数据结构不同时，工具随选择变化。例如独立的两个样本可比较总体均值或秩分布，配对数据按同一对象匹配。</p>
+      <p>选控制图时，先区分单值、合理子组、不合格品数与可重复发生的缺陷数，再按样本量、检验机会和监控目的选择图。应用结果前检查对应的统计前提。</p>
+    </section>
     <p>本页按 Minijmp 当前对话框和 <code>docs/usage</code> 说明输入、参数与结果。文中的 Minitab 链接仅作统计概念参考，不表示 Minijmp 具有相同选项或默认值。</p>
     <nav class="page-toc" aria-label="本页目录">
       <a href="#stats.describe">描述性统计</a>
@@ -60,7 +64,7 @@
     <section class="topic" id="stats.normality">
       <h2>正态性检验</h2>
       <p><strong>用途：</strong>检查一个数值列与正态分布是否相符，为需要正态性假设的分析提供参考。</p>
-      <p><strong>数据与参数：</strong>选择一个数值列；可勾选显示正态 Q–Q 图。界面没有检验方法或 Alpha 选择项，程序固定计算 Shapiro–Wilk 与 Anderson–Darling 检验。</p>
+      <p><strong>数据与参数：</strong>选择一个数值列、检验方法和显著性水平（默认 0.05），可勾选正态 Q–Q 图。默认同时报告 Shapiro–Wilk 与 Anderson–Darling，也可选择 Ryan–Joiner 或 KS。</p>
       <p><strong>结果与注意：</strong>结果包含两种检验统计量和 p 值；勾选后另显示样本分位数与正态理论分位数的图。应结合图形、样本量和分析背景判断；不要把 p 值直接解释为“正态的概率”。</p>
       <p><strong>延伸阅读（Minitab 官方背景）：</strong><a href="https://support.minitab.com/zh-cn/minitab/help-and-how-to/statistics/basic-statistics/how-to/normality-test/perform-the-analysis/select-a-test/" target="_blank" rel="noopener noreferrer">正态性检验的选择说明</a>；该页面的可选项不代表 Minijmp 提供相同选择。</p>
       <p>Ryan–Joiner 使用 Blom 正态分数相关，p 值来自 5000 次固定种子正态样本模拟。KS 用 Lilliefors 表校正样本估计的均值和标准差。两者适用于至少四个有限且不全相同的独立观测。</p>

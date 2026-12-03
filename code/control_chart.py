@@ -57,8 +57,7 @@ def median_chart_limits(data):
     center = stat.mean(medians)
     width = factors[sizes[0] - 2] * stat.mean(max(group) - min(group) for group in data)
     return {'Y1': medians, 'bar1': center, 'lcl1': center - width, 'ucl1': center + width,
-            'bar2': None, 'ucl2': None, 'lcl2': None, 'ylabel1': '子组中位数',
-            'ylabel2': '', 'n': sizes, 'X': list(range(len(sizes)))}
+            'n': sizes, 'X': list(range(len(sizes)))}
 
 
 def xBar_R(data,
@@ -400,6 +399,7 @@ def _print_spc_report(title, charts, sizes, size_label, labels, notes, print_por
         print_port('已检查特殊原因规则；共发现 %d 条规则记录，涉及 %d 个点。'
                    % (len(anomalies), len(points)))
         if anomalies:
+            print_port('信号提示调查过程中的特殊原因。请按点位、时间与现场记录核对。')
             rows = [[event['panel'], event['point'], event['label'], event['value'],
                      event['lower'], event['center'], event['upper'], event['rule'],
                      event['description'], '%d-%d' % (event['window_start'], event['window_end'])]
@@ -422,8 +422,8 @@ def _print_spc_report(title, charts, sizes, size_label, labels, notes, print_por
             for rule, description in sorted({(event['rule'], event['description'])
                                              for event in anomalies}):
                 print_port('  %s：%s' % (rule, description))
-            print_port('Nelson 规则作用于标准化统计量；极差类图只判定控制限越界。'
-                       '重叠窗口和多项规则同时命中不等同于彼此独立的异常事件。')
+            if any(event['rule'].startswith('Nelson') for event in anomalies):
+                print_port('Nelson 规则作用于标准化统计量；重叠窗口或多规则可能标记同一个事件。')
         else:
             print_port('未发现异常点。')
             print_port('已检查当前图表启用的规则；未发现异常点。')
@@ -445,12 +445,7 @@ def x_plot(data, bar1=None, pooled=False,
            filename=None, plot_type="x_mR", detect_rules=False):
 
     plot_type = plot_type.upper()
-    if plot_type == "MEDIAN":
-        s = median_chart_limits(data)
-        one_chart = True
-        chart_two_only = False
-        all_SD_lines = False
-    elif "BAR" in plot_type and "R" in plot_type.replace("BAR", ""):
+    if "BAR" in plot_type and "R" in plot_type.replace("BAR", ""):
         s = xBar_R(data, pooled=pooled, mean=mean, sigma=sigma, k=k)
     elif "BAR" in plot_type and "S" in plot_type:
         s = xBar_S(data, pooled=pooled, mean=mean, sigma=sigma, k=k)
@@ -548,11 +543,7 @@ def x_plot(data, bar1=None, pooled=False,
 
     if print_out:
         anomalies = None
-        if detect_rules and plot_type == 'MEDIAN':
-            anomalies = _panel_events(s['Y1'], bar1, lcl1, ucl1, xLabels,
-                                      [np.nan] * len(n), panel='Median', use_rules=False)
-            _mark_events(axs[0], anomalies, 'Median')
-        elif detect_rules:
+        if detect_rules:
             limits = (lcl1, bar1, ucl1, lcl2, bar2, ucl2)
             anomalies = _x_plot_anomalies(s, chart_two_only, one_chart, limits,
                                           xLabels, k)
@@ -563,14 +554,7 @@ def x_plot(data, bar1=None, pooled=False,
                 _mark_events(axs[1], anomalies,
                              'MR' if not isinstance(n, list) else
                              ('R' if s['ylabel2'] == 'Range' else 'S'))
-        if plot_type == 'MEDIAN':
-            title = '中位数控制图'
-            name1 = '子组中位数'
-            sizes = n
-            notes = ['中心线为子组中位数的平均值，控制限为中心线 ± A4 × 平均极差。',
-                     '按时间顺序使用独立合理子组，组内分布宜近似正态。先用 R 图检查组内波动是否稳定。',
-                     '仅标记严格越限的点。越限提示调查特殊原因。']
-        elif isinstance(n, list):
+        if isinstance(n, list):
             is_range = s['ylabel2'] == 'Range'
             if one_chart:
                 title = 'Xbar'
@@ -589,10 +573,9 @@ def x_plot(data, bar1=None, pooled=False,
             sizes = 1
             notes = ['移动极差跨度：%d；前 %d 个移动极差未定义。' % (mr_range, mr_range - 1),
                      '过程标准差来源：' + ('指定 sigma = %.6g' % sigma if sigma is not None else '移动极差估计')]
-        if plot_type != 'MEDIAN':
-            notes += ['控制限计算参数：k = %.6g；均值来源：%s。' % (
-                k, '输入数据估计' if mean is None else '指定 mean = %.6g' % mean),
-                '控制限汇总及明细使用实际绘图值（含调用方指定的中心线或控制限）。']
+        notes += ['控制限计算参数：k = %.6g；均值来源：%s。' % (
+            k, '输入数据估计' if mean is None else '指定 mean = %.6g' % mean),
+            '控制限汇总及明细使用实际绘图值（含调用方指定的中心线或控制限）。']
         if xlabel is not None:
             notes.append('输入标签（X 轴）：%s' % xlabel)
         charts = []
@@ -610,6 +593,32 @@ def x_plot(data, bar1=None, pooled=False,
            "n": n}
 
     return res
+
+
+def plot_median_chart(data, ax, print_port, labels=None, xlabel=None, ylabel=None,
+                      max_labels=25, references=None):
+    result = median_chart_limits(data)
+    values = result['Y1']
+    lower, center, upper = (result[key] for key in ('lcl1', 'bar1', 'ucl1'))
+    ax.plot(result['X'], values, '-o', color='black', linewidth=1, markersize=3)
+    limit_line(ax, center, color='blue', label='CL')
+    limit_line(ax, lower, color='red', linestyle='dashed', label='LCL')
+    limit_line(ax, upper, color='red', linestyle='dashed', label='UCL')
+    add_Y_refs(ax=ax, y_values=references, label=True)
+    if labels is not None:
+        step = (len(labels) + max_labels - 1) // max_labels
+        ax.set_xticks(result['X'][::step], labels[::step], rotation='vertical')
+    ax.set(xlabel=xlabel, ylabel=ylabel or '子组中位数', title='中位数控制图')
+    anomalies = _panel_events(values, center, lower, upper, labels, None,
+                              panel='Median', use_rules=False)
+    _mark_events(ax, anomalies, 'Median')
+    style_axes(ax)
+    notes = ['中心线为子组中位数的平均值，控制限为中心线 ± A4 × 平均极差。',
+             '按时间顺序使用合理子组，组内分布宜近似正态。先用 R 图检查组内波动。',
+             '仅标记严格越限的点。']
+    _print_spc_report('中位数控制图', [('子组中位数', values, lower, center, upper)],
+                      result['n'], '子组大小', labels, notes, print_port, anomalies=anomalies)
+    return result
 
 
 def p_np_plot(p=None, n=1,

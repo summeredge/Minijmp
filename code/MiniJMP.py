@@ -188,6 +188,9 @@ class Minijmp(Worksheets, Minijmp_pre):
         }, var=calculation_menu)
 
         stats_menu = add_group(self.menu, '统计')
+        self.createPulldown(stats_menu, {
+            '01统计分析指南': {'cmd': self.analysis_guide},
+        }, var=stats_menu)
         add_group(stats_menu, '基本统计', {
             '01描述性统计': {'cmd': self.describe},
             '02多变量描述性统计': {'cmd': self.multi_describe},
@@ -1084,6 +1087,10 @@ class Minijmp(Worksheets, Minijmp_pre):
             df=self.table.model.df,
             title='Process Capability')
         return
+
+    def analysis_guide(self):
+        from analysis_guide import AnalysisGuide
+        return AnalysisGuide(self)
 
     def six_sigma_metrics(self):
         from quality_tools_dialog import SixSigmaDialog

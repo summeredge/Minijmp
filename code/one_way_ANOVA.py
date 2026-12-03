@@ -49,6 +49,8 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
     p = f_dist.sf(F, df_between, df_within)
 
     if print_out:
+        from utilities import hypothesis_conclusion
+
         print = print_port
         print("\n---- 单因素方差分析 ----")
         print("组数 = %d；总样本量 N = %d；显著性水平 alpha = %s" %
@@ -83,6 +85,11 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
         print(StatTable(t, '方差分析表', t.field_names, values,
             display=[[str(cell) for cell in row] for row in t.rows]))
         print(f"模型摘要 · PRESS = {format_stat(press)}，预测 R² = {format_stat(pred_r_squared)}")
+        print(f'整体 F 检验（α={alpha:.6g}）：{hypothesis_conclusion(p, alpha)}。')
+        if np.isfinite(p) and p <= alpha:
+            print('数据支持至少一组总体均值有差异。用多重比较确定具体组别，再结合差值与区间判断实际意义。')
+        elif np.isfinite(p):
+            print('当前数据不足以判定组间总体均值有差异。')
         print("模型假设：观测独立，组内误差近似正态且方差相等；本报告未检验这些条件。")
         print("* 表示不适用或不可用；p 值显示为 0.000 是舍入结果，不代表概率严格为零。")
 

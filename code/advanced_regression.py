@@ -834,6 +834,16 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
             vifs.append((names[j], total/(error @ error)))
         tables['vif'] = pd.DataFrame(vifs, columns=TABLE_COLUMNS['vif'])
     tables['summary'] = pd.DataFrame([metrics])
+    if 'anova' in tables and not tables['anova'].empty:
+        from utilities import hypothesis_conclusion
+        model_p = tables['anova'].iloc[0]['p_value']
+        notes.append(f'整体回归 F 检验（α={alpha:.6g}）：{hypothesis_conclusion(model_p, alpha)}。')
+        notes.append('系数表示其余模型项给定时的关联。结合系数区间与残差检查模型适用性。')
+    if 'r_squared' in metrics and np.isfinite(metrics['r_squared']):
+        notes.append(f'R²={metrics["r_squared"]:.4g}，描述模型对已有数据变异的解释程度。')
+        predicted = metrics.get('pred_r_squared')
+        if predicted is not None and np.isfinite(predicted):
+            notes.append(f'预测 R²={predicted:.4g}，基于留一预测误差。结合残差与独立数据验证预测。')
     tables['observations'] = observations[TABLE_COLUMNS['observations'] +
                                             (['probability', 'predicted_class'] if model == 'Logistic' else [])]
     return RegressionResult(tables, notes, equation, model, tuple(selected), design, parsed,
