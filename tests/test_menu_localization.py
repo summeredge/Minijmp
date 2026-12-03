@@ -582,7 +582,7 @@ def test_equivalence_menu_reports_and_interval_plot(app, monkeypatch, kind):
         viewer.close()
 
 
-@pytest.mark.parametrize("kind,mode", [("Xbar", "fixed"), ("R", "id"), ("S", "wide")])
+@pytest.mark.parametrize("kind,mode", [("Xbar", "fixed"), ("R", "id"), ("S", "wide"), ("中位数", "fixed")])
 def test_independent_subgroup_chart_menu_report_and_export(app, monkeypatch, tmp_path, kind, mode):
     import ctrlchart_dialog
     from stat_table import StatTable
@@ -600,7 +600,8 @@ def test_independent_subgroup_chart_menu_report_and_export(app, monkeypatch, tmp
 
     monkeypatch.setattr(ctrlchart_dialog, "SubgroupChartDialog", capture)
     menu = pulldown(app, "质量 → 控制图 → 子组控制图")
-    menu.invoke(next(i for i, _, label in read_menu(menu) if label.strip() == f"控制图 {kind}"))
+    label_expected = "中位数控制图" if kind == "中位数" else f"控制图 {kind}"
+    menu.invoke(next(i for i, _, label in read_menu(menu) if label.strip() == label_expected))
     dialog = opened[0]
     dialog.wide.selection_clear(0, "end")
     dialog.xvar.set("x")

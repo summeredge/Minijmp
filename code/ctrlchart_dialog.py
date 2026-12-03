@@ -7,7 +7,7 @@ from tkinter import TOP, LEFT, X, BOTH, RIGHT
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
 from utilities import is_number, number_list, filter_voids, grouping_by_labels, get_number
-from control_chart import x_plot, p_np_plot, cu_plot
+from control_chart import x_plot, p_np_plot, cu_plot, median_chart_limits
 import stage_compare
 
 
@@ -410,7 +410,7 @@ class SubgroupChartDialog(XBRDialog):
 
     def more_settings(self, master):
         self.x_options(master)
-        if self.kind == 'Xbar':
+        if self.kind in ('Xbar', '中位数'):
             self.y_options(master, label1='')
             self.y_refs(master, label1='')
         else:
@@ -418,6 +418,12 @@ class SubgroupChartDialog(XBRDialog):
             self.y_refs(master, label2='')
 
     def ctrl_chart_setting(self, master):
+        if self.kind == '中位数':
+            self.mean, self.sigma = tk.StringVar(), tk.StringVar()
+            self.k = tk.StringVar(value='3')
+            self.estimate_by = tk.StringVar(value='极差')
+            self.pooled, self.all_lines = tk.BooleanVar(), tk.BooleanVar()
+            return
         super().ctrl_chart_setting(master)
         row = ttk.Frame(master)
         row.pack(fill=X)
@@ -468,12 +474,16 @@ class SubgroupChartDialog(XBRDialog):
             retained = []
             for group, name in zip(data, labels):
                 values = pd.Series(group).to_numpy(dtype=float, na_value=np.nan)
+                if self.kind == '中位数' and not np.isfinite(values).all():
+                    raise ValueError('中位数控制图要求完整、有限的子组观测。')
                 values = values[np.isfinite(values)].tolist()
                 if values:
                     clean.append(values)
                     retained.append(name)
             if (len(clean) < 2 or any(len(group) < 2 or (is_range and len(group) > 25) for group in clean)):
                 raise ValueError('至少需要两个有效子组，每组不少于 2 个观测。极差法每组最多 25 个。')
+            if self.kind == '中位数':
+                median_chart_limits(clean)
             mean, sigma, k, label_count = map(get_number, (self.mean, self.sigma, self.k, self.max_x_labels))
             if self.mean.get().strip() and (mean is None or not np.isfinite(mean)):
                 raise ValueError('历史均值须为有限数。')
@@ -496,8 +506,8 @@ class SubgroupChartDialog(XBRDialog):
                 xlabel=self.xlabel.get() or (self.xvar.get() if not columns else '子组'),
                 ylabel1=self.y1label.get() or None, ylabel2=self.y2label.get() or None,
                 max_label_num=int(label_count), refY1=self.y1ref.get(), refY2=self.y2ref.get(),
-                plot_type='XBAR_R' if is_range else 'XBAR_S',
-                one_chart=self.kind == 'Xbar', chart_two_only=self.kind != 'Xbar',
+                plot_type='MEDIAN' if self.kind == '中位数' else ('XBAR_R' if is_range else 'XBAR_S'),
+                one_chart=self.kind in ('Xbar', '中位数'), chart_two_only=self.kind in ('R', 'S'),
                 ax=axis, fig=viewer.fig, print_out=True, print_port=self.app.print, detect_rules=True,
             )
             axis.set_title(self.kind)

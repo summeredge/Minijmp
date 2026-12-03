@@ -323,3 +323,28 @@ def analyze_factorial(frame, metadata, response, order=2, ss_type='I'):
             'assumption': ('纯误差按相同因子设置及相同区组分组；区组模型使用区组调整残差，'
                            '并假设模型充分、无处理×区组交互；推断还假设误差独立、同方差且正态'),
             'coded': np.asarray(coded, dtype=float)}
+def cube_plot_points(result, axes, fixed, fitted=False):
+    """Summarize supported two-level corners of the fitted analysis snapshot."""
+    design = result['design']
+    factors = [factor.factor_id for factor in design.spec.factors]
+    if len(axes) not in (2, 3) or len(set(axes)) != len(axes) or not set(axes) <= set(factors):
+        raise ValueError('请选择两个或三个不同的因子。')
+    if set(fixed) != set(factors) - set(axes) or any(v not in (-1, 1) for v in fixed.values()):
+        raise ValueError('请为其余因子选择固定的低水平或高水平。')
+    runs = result.get('observed_runs', design.runs)
+    values = result['fitted'] if fitted else [run.responses[result['response']] for run in runs]
+    if len(runs) != len(values):
+        raise ValueError('模型快照与分析行不一致，请重新分析。')
+    grouped = {}
+    for run, value in zip(runs, values):
+        if run.point_type != 'factorial' or run.responses[result['response']] is None:
+            continue
+        levels = {factor.factor_id: factor.to_coded(run.settings[factor.factor_id])
+                  for factor in design.spec.factors}
+        if any(levels[key] != level for key, level in fixed.items()):
+            continue
+        corner = tuple(levels[key] for key in axes)
+        if all(level in (-1, 1) for level in corner):
+            grouped.setdefault(corner, []).append(value)
+    return [(corner, float(np.mean(grouped[corner])) if corner in grouped else None)
+            for corner in product((-1, 1), repeat=len(axes))]

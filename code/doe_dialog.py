@@ -1007,6 +1007,8 @@ class AnalyzeDOE:
             ttk.Label(self.main, text='实际水平 X=(高+低)/2+x×(高−低)/2').pack(anchor='w', padx=8)
         ttk.Button(controls, text='分析', command=self.analyze).pack(side='left')
         ttk.Button(controls, text='图形', command=self.plot).pack(side='left', padx=4)
+        if design_type in ('two_level_full', 'two_level_fractional'):
+            ttk.Button(controls, text='因子立方体图', command=self.cube_options).pack(side='left', padx=4)
         ttk.Button(controls, text='关闭', command=self.main.destroy).pack(side='right')
         self.status = tk.StringVar(value='')
         ttk.Label(self.main, textvariable=self.status).pack(fill='x', padx=8)
@@ -1649,6 +1651,113 @@ class AnalyzeDOE:
         canvas = FigureCanvasTkAgg(figure, master=tab)
         canvas.draw()
         canvas.get_tk_widget().pack(fill='both', expand=True)
+
+    def cube_options(self):
+        try:
+            self.app.getCurrentTable()
+            result = self.result
+            if result is None or self.response.get() != result['response']:
+                raise ValueError('请先分析当前响应。')
+            self.validate_cube_snapshot(result)
+        except (ValueError, RuntimeError) as exc:
+            messagebox.showerror('因子立方体图', str(exc), parent=self.main)
+            return
+        window = tk.Toplevel(self.main)
+        window.title('因子立方体图')
+        window.transient(self.main)
+        window.bind('<Escape>', lambda event: window.destroy())
+        window.bind('<F1>', lambda event: open_help('doe.full_factorial', parent=window))
+        body = ttk.Frame(window, padding=8)
+        body.pack(fill='both', expand=True)
+        factors = result['design'].spec.factors
+        modes = {}
+        for row, factor in enumerate(factors):
+            low, high = factor.levels if factor.levels else (factor.low, factor.high)
+            ttk.Label(body, text=f'{factor.factor_id}（{low} / {high}）').grid(row=row, column=0, sticky='w')
+            choice = ttk.Combobox(body, state='readonly', values=('显示', '固定低水平', '固定高水平'))
+            choice.current(0 if row < 2 else 1)
+            choice.grid(row=row, column=1, padx=8)
+            modes[factor.factor_id] = choice
+        means = ttk.Combobox(body, state='readonly', values=('实测均值', '拟合均值'))
+        means.current(0)
+        means.grid(row=len(factors), column=0, sticky='ew')
+
+        def draw():
+            shown = [key for key, choice in modes.items() if choice.current() == 0]
+            fixed = {key: (-1 if choice.current() == 1 else 1)
+                     for key, choice in modes.items() if choice.current()}
+            try:
+                self.validate_cube_snapshot(result)
+                self.cube_plot(result, shown, fixed, means.current() == 1)
+            except (ValueError, RuntimeError) as exc:
+                messagebox.showerror('因子立方体图', str(exc), parent=window)
+                return
+            window.destroy()
+
+        ttk.Button(body, text='绘制', command=draw).grid(row=len(factors), column=1, sticky='ew')
+
+    def validate_cube_snapshot(self, result):
+        from doe_core import restore_design_result
+
+        self.app.getCurrentTable()
+        frame = self.owner._full_frame(self.source)
+        if self.result is not result or not frame.equals(self.analysis_frame):
+            raise ValueError('工作表或模型已更改，请重新分析。')
+        current = restore_design_result(frame, self.source.doe_metadata)
+        if current.spec.to_dict() != result['design'].spec.to_dict():
+            raise ValueError('设计定义已更改，请重新分析。')
+
+    def cube_plot(self, result, shown, fixed, fitted):
+        from chart_style import style_axes
+        from doe_analysis import cube_plot_points
+
+        points = cube_plot_points(result, shown, fixed, fitted)
+        factors = {factor.factor_id: factor for factor in result['design'].spec.factors}
+        labels = {key: factor.levels or (factor.low, factor.high)
+                  for key, factor in factors.items()}
+        title = '因子立方体图'
+        mode = '拟合均值' if fitted else '实测均值'
+
+        def output():
+            viewer = self.app.showPlotViewer(deferred=True, figsize=(8, 6))
+            try:
+                axis = viewer.fig.add_subplot()
+                positions = {}
+                for corner, value in points:
+                    depth = 0 if len(corner) == 2 else (corner[2] + 1) * .22
+                    x, y = positions[corner] = (corner[0] + depth, corner[1] + depth)
+                    axis.plot(x, y, 'o', color='#3d75a0' if value is not None else '#969696')
+                    axis.annotate(f'{value:.6g}' if value is not None else '缺少观测',
+                                  (x, y), xytext=(5, 5), textcoords='offset points')
+                for start in positions:
+                    for end in positions:
+                        if start < end and sum(a != b for a, b in zip(start, end)) == 1:
+                            axis.plot(*zip(positions[start], positions[end]), color='#b5bdc4', zorder=0)
+                axis.set_xticks((-1, 1), labels[shown[0]])
+                axis.set_yticks((-1, 1), labels[shown[1]])
+                axis.set(xlabel=shown[0], ylabel=shown[1], aspect='equal')
+                if len(shown) == 3:
+                    key = shown[2]
+                    axis.text(.02, .97, f'{key}：前面 {labels[key][0]}，后面 {labels[key][1]}',
+                              transform=axis.transAxes, va='top')
+                slice_text = '，'.join(f'{key}={labels[key][int(level == 1)]}'
+                                      for key, level in fixed.items())
+                caption = f"{result['response']} · {mode}"
+                if slice_text:
+                    caption += f'（{slice_text}）'
+                axis.set_title(caption)
+                axis.margins(.24)
+                style_axes(axis)
+                viewer.fig.set_layout_engine('tight')
+                viewer.canvas.draw()
+                self.app.replacePlotViewer(viewer)
+                viewer.main.deiconify()
+            except Exception:
+                viewer.close()
+                raise
+
+        self.app.run_analysis(title, [result['response'], *shown],
+                              {'均值': mode, '固定水平': fixed}, output)
 
     def plot(self):
         try:

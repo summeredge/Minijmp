@@ -1,4 +1,5 @@
 from unittest.mock import Mock
+import tkinter as tk
 
 import numpy as np
 import pandas as pd
@@ -6,6 +7,28 @@ import pytest
 
 from doe_dialog import AnalyzeDOE, CreateDOE
 from test_csv_import import csv_app
+
+
+def test_cube_plot_three_factors_fixed_slice_and_unobserved_corner():
+    from doe_analysis import analyze_factorial, cube_plot_points
+    from doe_core import DesignSpec, FactorSpec
+    from doe_factorial import create_factorial
+
+    factors = tuple(FactorSpec(name, name, -1, 1) for name in 'ABCD')
+    frame, metadata = create_factorial(DesignSpec('cube', factors, ('Y',),
+                                                 seed=7, design_type='two_level_full'), replicates=2)
+    a, b, c, d = (frame[f'设定_{key}'] for key in 'ABCD')
+    frame['响应_Y'] = 30 + 2*a - 4*b + 8*c + 16*d
+    missing = (a == 1) & (b == 1) & (c == 1) & (d == 1)
+    frame.loc[missing, '响应_Y'] = np.nan
+    result = analyze_factorial(frame, metadata, 'Y', order=1, ss_type='III')
+    expected = [40, 56, 32, 48, 44, 60, 36, None]
+    for fitted in (False, True):
+        rows = cube_plot_points(result, list('ABC'), {'D': 1}, fitted)
+        assert rows[-1] == ((1, 1, 1), None)
+        np.testing.assert_allclose([v for _, v in rows[:-1]], expected[:-1])
+    with pytest.raises(ValueError, match='固定'):
+        cube_plot_points(result, list('ABC'), {'D': 0})
 
 
 @pytest.mark.parametrize('missing', [None, np.nan])
@@ -90,6 +113,21 @@ def test_doe_create_analyze_save_load_and_source_binding(csv_app, tmp_path, monk
     assert dialog.result is not None and dialog.result['df'] == 0
     dialog.plot()
     assert table.pf is not None and table.pf.table is table
+    from doe_analysis import cube_plot_points
+    # Independent cell means from 50 + 3A − 2B + 4AB for coded ±1 corners.
+    expected = [53, 41, 51, 55]
+    for fitted in (False, True):
+        points = cube_plot_points(dialog.result, ['A', 'B'], {}, fitted)
+        np.testing.assert_allclose([value for _, value in points], expected)
+    dialog.cube_options()
+    options = next(child for child in dialog.main.winfo_children()
+                   if isinstance(child, tk.Toplevel))
+    next(child for child in options.winfo_children()[0].winfo_children()
+         if child.winfo_class() == 'TButton' and child.cget('text') == '绘制').invoke()
+    assert app.project_results[-1]['title'] == '因子立方体图'
+    assert [label.get_text() for label in table.pf.fig.axes[0].texts] == ['53', '41', '51', '55']
+    table.pf.savePlot(tmp_path / 'cube.png')
+    assert (tmp_path / 'cube.png').stat().st_size > 0
     target = tmp_path / 'doe.dexpl'
     assert app._save_project(target)
     assert app.load_file(target)

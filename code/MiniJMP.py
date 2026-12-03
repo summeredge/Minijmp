@@ -346,6 +346,7 @@ class Minijmp(Worksheets, Minijmp_pre):
             '03控制图 Xbar': {'cmd': lambda: self.cChartSubgroup('Xbar')},
             '04控制图 R': {'cmd': lambda: self.cChartSubgroup('R')},
             '05控制图 S': {'cmd': lambda: self.cChartSubgroup('S')},
+            '06中位数控制图': {'cmd': lambda: self.cChartSubgroup('中位数')},
         })
         add_group(control_menu, '计数控制图', {
             '01控制图 NP': {'cmd': self.cChartNP},

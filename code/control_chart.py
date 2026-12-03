@@ -45,6 +45,22 @@ def x_mR(x, mr, k=3, sigma=None, mean=None):  # , print_out=True, xLabels=None,m
 # It's a sampling process not all the products each day.
 # otherwise can't estimate an A2 value for UCL and LCL
 
+def median_chart_limits(data):
+    # ISO 7870-2:2013, §6.3.1, Table 4.
+    factors = (1.880, 1.187, .796, .691, .548, .508, .433, .412, .362)
+    sizes = [len(group) for group in data]
+    if len(sizes) < 2 or not 2 <= sizes[0] <= 10 or len(set(sizes)) != 1:
+        raise ValueError('中位数控制图要求至少两个等大小子组，每组 2–10 个观测。')
+    if any(not np.isfinite(group).all() for group in data):
+        raise ValueError('中位数控制图要求完整、有限的子组观测。')
+    medians = [stat.median(group) for group in data]
+    center = stat.mean(medians)
+    width = factors[sizes[0] - 2] * stat.mean(max(group) - min(group) for group in data)
+    return {'Y1': medians, 'bar1': center, 'lcl1': center - width, 'ucl1': center + width,
+            'bar2': None, 'ucl2': None, 'lcl2': None, 'ylabel1': '子组中位数',
+            'ylabel2': '', 'n': sizes, 'X': list(range(len(sizes)))}
+
+
 def xBar_R(data,
            k=3, mean=None, sigma=None, pooled=False):  # , print_out=True, max_xlabels=25,xLabels=None):
 
@@ -429,7 +445,12 @@ def x_plot(data, bar1=None, pooled=False,
            filename=None, plot_type="x_mR", detect_rules=False):
 
     plot_type = plot_type.upper()
-    if "BAR" in plot_type and "R" in plot_type.replace("BAR", ""):
+    if plot_type == "MEDIAN":
+        s = median_chart_limits(data)
+        one_chart = True
+        chart_two_only = False
+        all_SD_lines = False
+    elif "BAR" in plot_type and "R" in plot_type.replace("BAR", ""):
         s = xBar_R(data, pooled=pooled, mean=mean, sigma=sigma, k=k)
     elif "BAR" in plot_type and "S" in plot_type:
         s = xBar_S(data, pooled=pooled, mean=mean, sigma=sigma, k=k)
@@ -527,7 +548,11 @@ def x_plot(data, bar1=None, pooled=False,
 
     if print_out:
         anomalies = None
-        if detect_rules:
+        if detect_rules and plot_type == 'MEDIAN':
+            anomalies = _panel_events(s['Y1'], bar1, lcl1, ucl1, xLabels,
+                                      [np.nan] * len(n), panel='Median', use_rules=False)
+            _mark_events(axs[0], anomalies, 'Median')
+        elif detect_rules:
             limits = (lcl1, bar1, ucl1, lcl2, bar2, ucl2)
             anomalies = _x_plot_anomalies(s, chart_two_only, one_chart, limits,
                                           xLabels, k)
@@ -538,7 +563,14 @@ def x_plot(data, bar1=None, pooled=False,
                 _mark_events(axs[1], anomalies,
                              'MR' if not isinstance(n, list) else
                              ('R' if s['ylabel2'] == 'Range' else 'S'))
-        if isinstance(n, list):
+        if plot_type == 'MEDIAN':
+            title = '中位数控制图'
+            name1 = '子组中位数'
+            sizes = n
+            notes = ['中心线为子组中位数的平均值，控制限为中心线 ± A4 × 平均极差。',
+                     '按时间顺序使用独立合理子组，组内分布宜近似正态。先用 R 图检查组内波动是否稳定。',
+                     '仅标记严格越限的点。越限提示调查特殊原因。']
+        elif isinstance(n, list):
             is_range = s['ylabel2'] == 'Range'
             if one_chart:
                 title = 'Xbar'
@@ -557,9 +589,10 @@ def x_plot(data, bar1=None, pooled=False,
             sizes = 1
             notes = ['移动极差跨度：%d；前 %d 个移动极差未定义。' % (mr_range, mr_range - 1),
                      '过程标准差来源：' + ('指定 sigma = %.6g' % sigma if sigma is not None else '移动极差估计')]
-        notes += ['控制限计算参数：k = %.6g；均值来源：%s。' % (
-            k, '输入数据估计' if mean is None else '指定 mean = %.6g' % mean),
-            '控制限汇总及明细使用实际绘图值（含调用方指定的中心线或控制限）。']
+        if plot_type != 'MEDIAN':
+            notes += ['控制限计算参数：k = %.6g；均值来源：%s。' % (
+                k, '输入数据估计' if mean is None else '指定 mean = %.6g' % mean),
+                '控制限汇总及明细使用实际绘图值（含调用方指定的中心线或控制限）。']
         if xlabel is not None:
             notes.append('输入标签（X 轴）：%s' % xlabel)
         charts = []
