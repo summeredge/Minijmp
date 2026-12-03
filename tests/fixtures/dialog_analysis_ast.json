@@ -13,7 +13,7 @@
     "MultiDescribeDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
     "MultiDescribeDialog.apply": "c5e8593d41148f0b58eebfc967f3f678bffd98a325fa509a58abcd84870bed62",
     "DescribeDialog.apply": "3411534bd0ae4fd1630a7abc2f11aa23bb7c4dfc20e31f9885e574eae41917c6",
-    "NormTestDialog.apply": "c82c84c9da3148deb9b0ceab2c626bd2d0025645e81698ea157cdaf3e60d5508",
+    "NormTestDialog.apply": "466f74199353a39a2be0f73afea312c6117fcbc8e96ba5e805a6709056715311",
     "CIDialog.apply": "74b6e6804e32be553b14b2ef81b34d883dc1b03b72c97ac41ba036f60e9dd3b4"
   },
   "chi2_dialog": {
@@ -23,7 +23,7 @@
   "ctrlchart_dialog": {
     "IMRDialog.apply": "814787fc5403e11ce418e3119fde0cb79185ef1b5cc240d30c95d2a42ee90898",
     "SubgroupChartDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
-    "SubgroupChartDialog.apply": "3d7682202f737a2ccfbf2833e1a7d4f4b3afcc48cd611aa1bdebdd8f20c1febe",
+    "SubgroupChartDialog.apply": "c6ee5ce18d06caa61c42c0ed5894d6794dfb2e9dc306981e23ca40f7b7fdda60",
     "NPDialog.apply": "5e2b43dff4fd73afa983a4eea3be9ca06e1293d37b27142650674adb06aeb12f",
     "CDialog.apply": "9fec8048e6f3fcb2694b8cd605a005ace340f5d38741ee56c47e54e0d1dbae41"
   },
@@ -45,7 +45,7 @@
     "CpkDialog.apply": "e89bc4cd25817d081279d526d45878ee68249a27eb512b4739d1b3a858255ac9",
     "CpkSubDialog.apply": "99ecc807fd351a01b268a899da8ab61cb873c96e20bd7a2ca56bf492d9edd129",
     "TIDialog.apply": "543d8975ea13b46f651f1b3344f7e50e498b53318bb007f0214063ac12a90a2a",
-    "Type1GageDialog.ok": "76d494939ae0ae9b78ba51b7671c78f5ece50a95d87b63e39a64956e20fadcda"
+    "Type1GageDialog.ok": "a60424813fdadbe5ab77533f8efdd1933256195ef0c3eaf0d76e45be389f5883"
   },
   "sample_test_dialog": {
     "Mean1SampleDialog.apply": "822241adefba0660ab3f4a249fb5c69bf65cdaec56eca653da73b8c0dd0f59b7",
@@ -58,7 +58,7 @@
     "Prop1SDialog.apply": "a4a82a10d0a03e5408acf970846d2ce8c660aad49906da702e62e2b2f2e516d8",
     "Prop2SDialog.apply": "68ac62217d955ba94809af71ad8665081b7845577a5e3f7a4fb16aa4c2fb4eb4",
     "PoissonRateDialog.ok": "141f9857f885c21fbee861fd48a2c9407888ed301b886e72fb7d81f2ade787a7",
-    "BasicPowerDialog.ok": "a815c42b43b9e70ebb1c6ea88768212f98fa562380bd27e9c9a172aba2eada15",
+    "BasicPowerDialog.ok": "f081f9d9d0f8c3386a26e4d5640d304cce6b3657287ed552af84943183fcab14",
     "NonparametricDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
     "NonparametricDialog.apply": "9bf6a1d8ea3e5a36d939849952b87fddd16a935e4245614b164de66e778f5067",
     "VarianceRatioDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",

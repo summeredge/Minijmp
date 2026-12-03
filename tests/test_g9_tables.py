@@ -148,6 +148,10 @@ class ComputationOnly(ast.NodeTransformer):
 
 def computation_hash(module):
     tree = ast.parse((ROOT / 'code' / f'{module}.py').read_bytes())
+    if module == 't_test':
+        # This helper prints the existing p values' decisions and has no statistical outputs.
+        tree.body = [node for node in tree.body if not (
+            isinstance(node, ast.FunctionDef) and node.name == '_explain_mean_test')]
     if module == 'ti':
         # The new method has its own exact order-statistic reference in G4.
         tree.body = [node for node in tree.body if not (

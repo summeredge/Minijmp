@@ -235,6 +235,32 @@ if (isinstance(n, (bool, np.bool_)) or not isinstance(n, (int, np.integer)) or n
     data.elts[2].elts[0].value = 1.197
 
 
+def normalize_green_belt_report(tree, module):
+    """Remove only V1.5 presentation additions from the older source guard."""
+    if module == 'utilities.py':
+        helper = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                      and n.name == 'hypothesis_conclusion')
+        tree.body.remove(helper)
+        return
+    if module == 'qc_dialog.py':
+        owner = next(n for n in tree.body if isinstance(n, ast.ClassDef)
+                     and n.name == 'Type1GageDialog')
+        method = next(n for n in owner.body if isinstance(n, ast.FunctionDef) and n.name == 'ok')
+        removed = [n for n in method.body if ast.unparse(n) == 'from utilities import hypothesis_conclusion'
+                   or (isinstance(n, ast.If) and '偏倚随参考值改变的斜率检验' in ast.unparse(n)
+                       and '偏倚为零的检验' in ast.unparse(n))]
+        assert len(removed) == 2
+        method.body = [n for n in method.body if n not in removed]
+        return
+    method = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'one_way_anova')
+    report = next(n for n in method.body if isinstance(n, ast.If) and ast.unparse(n.test) == 'print_out')
+    removed = [n for n in report.body if ast.unparse(n) == 'from utilities import hypothesis_conclusion'
+               or '整体 F 检验' in ast.unparse(n)
+               or (isinstance(n, ast.If) and '数据支持至少一组总体均值有差异' in ast.unparse(n))]
+    assert len(removed) == 3
+    report.body = [n for n in report.body if n not in removed]
+
+
 def normalize_column_memory(tree, module):
     """仅还原逐项审查的列记忆增量；旧计算、验证和输出继续冻结。"""
     def remove_exact(owner, source):

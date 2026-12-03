@@ -120,7 +120,15 @@ def test_all_report_producers_keep_txt_results_and_export_real_files(case, basel
             '本报告汇总统计量、控制限和异常点，不能据此认定过程受控或满足产品规格；'
             '未报警也不代表过程已受控。')
     else:
-        assert '\n'.join(lines) == '\n'.join(old_lines)
+        explanation = [line for line in lines if line.startswith('总量具 R&R 的研究变异占比为')]
+        uses_study_var = (case[0] in ('nested', 'xbar_frame')
+                          or case[0] in ('grr', 'direct') and case[1] in ('aiag', 'xbar'))
+        assert len(explanation) == int(uses_study_var)
+        if explanation:
+            table = next(line for line in lines if isinstance(line, StatTable) and line.title == '研究变异')
+            assert f'{table.values[0][3]:.2f}%' in explanation[0]
+            assert 'AIAG' in explanation[0]
+        assert '\n'.join(line for line in lines if line not in explanation) == '\n'.join(old_lines)
     tables = [line for line in lines if isinstance(line, StatTable)]
     assert tables
     assert len(tables) == sum(line.startswith('+') for line in old_lines)
@@ -292,7 +300,8 @@ def test_real_application_route_gui_and_txt(viewer, tmp_path, case, monkeypatch)
 
 
 def test_plot_dialog_and_statistical_dependencies_unchanged():
-    from source_baselines import normalize_f2_f3_approved, normalize_phase3_press, normalize_v14_finite_tails
+    from source_baselines import (normalize_f2_f3_approved, normalize_green_belt_report,
+                                  normalize_phase3_press, normalize_v14_finite_tails)
     for name in ('qc_dialog.py', 'ctrlchart_dialog.py', 'cpk_plot.py', 'grr_plot.py',
                  'chart_style.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
         # 合并时 main 已含 G9/G10 呈现迁移；仍逐字保护这三个共享模块。
@@ -302,12 +311,13 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
         current = (ROOT/'code'/name).read_text(encoding='utf-8')
         if name == 'ctrlchart_dialog.py':
             import hashlib
-            # e9e836d 已验收独立子组控制图，精确固定该提交的完整 AST。
+            # V1.5 的子组窗口接入中位数图，原控制图和新限值有独立行为测试。
             assert hashlib.sha256(ast.dump(ast.parse(current)).encode()).hexdigest() == (
-                '16659e71b2ae7e6fb4ea90cf821e4aa79c6e04c1322349591b5b1b673e706038')
+                'a447cdf7566410ce51332cd8fbcdfd5a70273100fc0db4ed61069691e63732ab')
         elif name == 'qc_dialog.py':
             from source_baselines import normalize_column_memory
             current_tree = normalize_column_memory(ast.parse(current), name)
+            normalize_green_belt_report(current_tree, name)
             normalize_f2_f3_approved(current_tree, name, ast.parse(before))
             normalize_p2_legacy(current_tree, name, ast.parse(before))
             assert ast.dump(current_tree) == ast.dump(ast.parse(before))
@@ -319,6 +329,7 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             normalize_deferred_imports(trees[1], trees[0], normalize_baseline=True)
             normalize_p1_numeric(trees[1], 'utilities.py', trees[0])
             normalize_review_d2(trees[1])
+            normalize_green_belt_report(trees[1], name)
             for tree in trees:
                 # G17 数字清洗由冻结输入对照及热点测试保护，其余源码继续比较。
                 tree.body = [n for n in tree.body if not (
@@ -354,6 +365,7 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             trees = [ast.parse(source) for source in (before, current)]
             normalize_phase3_press(trees[1])
             normalize_v14_finite_tails(trees[1], name)
+            normalize_green_belt_report(trees[1], name)
             function = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
                             and n.name == 'JMP_ANOVA_t_test')
             # F05 逐对分组由独立 t 检验和共享字母关系验证，其余节点仍精确冻结。

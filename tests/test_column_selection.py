@@ -255,6 +255,7 @@ def test_nonfinite_normality_result_does_not_replace_history(setup, monkeypatch)
     d = create(NormTestDialog)
     history[d._column_key] = {'xvar': ['B']}
     d.xvar.set('A')
-    monkeypatch.setattr('basic_dialogs.norm_test', lambda *args, **kwargs: {'p': float('nan')})
+    monkeypatch.setattr('basic_dialogs.norm_test', lambda *args, **kwargs: {
+        key: float('nan') for key in ('shapiro s', 'shapiro p', 'AD s', 'AD p')})
     d.ok()
     assert history[d._column_key] == {'xvar': ['B']}

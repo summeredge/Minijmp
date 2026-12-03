@@ -231,7 +231,7 @@ def test_original_defaults_structure_and_english_removed(tk_root, callback, cls,
         # 阶段对比的展开区在勾选时才创建，默认窗口结构保持原样。
         actual = {k: v for k, v in actual.items() if k != 'stage_compare'}
         added_defaults = {
-            'NormTestDialog': {'method': 'Shapiro–Wilk / Anderson–Darling'},
+            'NormTestDialog': {'method': 'Shapiro–Wilk / Anderson–Darling', 'alpha': 0.05},
             'MultiVarDialog': {'bartlett': False, 'mc': False},
             'TIDialog': {'ti_method': '正态'},
             'dotPlotDialog': {'engine': 'Plotly（试验）'},
@@ -256,7 +256,7 @@ def test_original_defaults_structure_and_english_removed(tk_root, callback, cls,
                 assert list(control[0].cget('values')) == ['正态', '非参数']
             if name == 'engine':
                 assert {str(w.cget('value')) for w in control} == {'Matplotlib', 'Plotly（试验）'}
-            if name in ('engine', 'ti_method'):
+            if name in ('engine', 'ti_method', 'alpha'):
                 parent = control[0].master
                 hidden.update((parent, *widgets(parent)))
             else:
