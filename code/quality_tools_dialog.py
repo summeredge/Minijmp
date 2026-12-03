@@ -13,6 +13,142 @@ from stat_table import StatTable, TableBlock
 from capability_dialog import CapabilityToolbar
 
 
+class SixSigmaDialog:
+    def __init__(self, parent, df, app):
+        self.app = SheetApp(app, parent)
+        self.df = df
+        self.main = tk.Toplevel(parent)
+        self.main.title('六西格玛质量指标')
+        apply_dialog_theme(self.main)
+        self.main.bind('<Escape>', lambda event: self.main.destroy())
+        self.main.bind('<F1>', self.help)
+        self.tabs = ttk.Notebook(self.main)
+        self.tabs.pack(fill='both', expand=True, padx=8, pady=8)
+        single = ttk.Frame(self.tabs, padding=8)
+        multi = ttk.Frame(self.tabs, padding=8)
+        self.tabs.add(single, text='单工序指标')
+        self.tabs.add(multi, text='多工序良率')
+        self.labels = ('检查单位数', '缺陷数', '缺陷机会总数', '不合格单位数')
+        ttk.Label(single, text='指标输入').grid(row=0, column=0, sticky='w')
+        ttk.Label(single, text='汇总数').grid(row=0, column=1)
+        ttk.Label(single, text='或工作表列（求和）').grid(row=0, column=2)
+        self.totals, self.columns = [], []
+        for row, label in enumerate(self.labels, start=1):
+            ttk.Label(single, text=label).grid(row=row, column=0, sticky='w')
+            entry = ttk.Entry(single)
+            entry.grid(row=row, column=1, padx=6, pady=3)
+            column = ttk.Combobox(single, state='readonly', values=[''] + list(df.columns))
+            column.current(0)
+            column.grid(row=row, column=2)
+            self.totals.append(entry)
+            self.columns.append(column)
+        self.shift = tk.BooleanVar(self.main)
+        ttk.Checkbutton(single, text='Sigma Level 附加 1.5σ 偏移',
+                        variable=self.shift).grid(row=5, columnspan=3, sticky='w')
+        ttk.Label(multi, text='每行一工序。输入首次投入数和首次合格数，或直接输入 FPY（0–1）。',
+                  wraplength=460).pack(anchor='w')
+        ttk.Label(multi, text='格式：工序名,投入数,合格数  或  工序名,FPY').pack(anchor='w')
+        self.stages = tk.Text(multi, width=58, height=9)
+        self.stages.pack(fill='both', expand=True)
+        actions = ttk.Frame(self.main, padding=8)
+        actions.pack(fill='x')
+        for label, command in [('分析', self.analyze), ('帮助', self.help), ('关闭', self.main.destroy)]:
+            ttk.Button(actions, text=label, command=command).pack(side='left', padx=3)
+
+    def totals_and_sources(self):
+        from quality_tools import _quality_count
+        values, selected = [], []
+        for label, entry, column in zip(self.labels, self.totals, self.columns):
+            value = entry.get().strip() or None
+            index = column.current()
+            if index > 0:
+                if value is not None:
+                    raise ValueError(f'{label}请选择汇总数或工作表列。')
+                series = self.df.iloc[:, index - 1]
+                if series.empty:
+                    raise ValueError('所选工作表列为空。')
+                value = sum(_quality_count(cell, label) for cell in series)
+                selected.append(str(series.name))
+            elif value is not None:
+                value = _quality_count(value, label)
+            values.append(value)
+        if all(value is None for value in values):
+            raise ValueError('请至少输入一项计数。')
+        return values, selected
+
+    def analyze(self):
+        try:
+            if self.tabs.index('current') == 0:
+                self.single_report()
+            else:
+                self.multi_report()
+        except (ValueError, RuntimeError) as exc:
+            messagebox.showerror(self.main.title(), str(exc), parent=self.main)
+
+    def single_report(self):
+        from quality_tools import six_sigma_metrics
+        values, selected = self.totals_and_sources()
+        shift = self.shift.get()
+        rows = six_sigma_metrics(*values, shift=shift)
+        inputs = dict(zip(self.labels, values))
+        title = '六西格玛质量指标'
+
+        def output():
+            self.app.print(StatTable(title='输入计数', headers=['口径', '总数'],
+                                     values=list(inputs.items()), number_formats=['0', '0'],
+                                     display=[[label, '—' if value is None else str(value)]
+                                              for label, value in inputs.items()]))
+            self.app.print(StatTable(title=title, headers=['指标', '结果', '公式或不可计算原因'],
+                                     values=rows, number_formats=['0', '0.######E+00', '0'],
+                                     display=[[name, '不可计算' if value is None else
+                                               format(value, '.8g').replace('inf', '∞'), note]
+                                              for name, value, note in rows]))
+
+        self.app.run_analysis(title, selected, {**inputs, '1.5σ 偏移': shift}, output)
+
+    def multi_report(self):
+        from chart_style import style_axes
+        from quality_tools import six_sigma_yields
+        stages = []
+        for line in self.stages.get('1.0', 'end').splitlines():
+            if not line.strip():
+                continue
+            fields = [field.strip() for field in line.split(',')]
+            if len(fields) == 2:
+                stages.append((fields[0], None, None, fields[1]))
+            elif len(fields) == 3:
+                stages.append((*fields, None))
+            else:
+                raise ValueError('每行须包含工序名及两项计数，或工序名及 FPY。')
+        rows = six_sigma_yields(stages)
+        title = '多工序一次通过率'
+
+        def output():
+            self.app.print(StatTable(title=title,
+                                     headers=['工序', '首次投入', '首次合格', 'FPY', '累计通过率'],
+                                     values=rows, number_formats=['0', '0', '0', '0.00%', '0.00%']))
+            self.app.print(f'RTY（各工序 FPY 的乘积）= {rows[-1][-1]:.6%}')
+            self.app.print('首次合格排除返工。工序顺序和统计对象一致，且各 FPY 以走到该工序的首次投入为基数时，RTY 表示全流程首次通过率。')
+            viewer = self.app.showPlotViewer()
+            axis = viewer.fig.add_subplot()
+            positions = range(len(rows))
+            axis.bar(positions, [row[3] for row in rows], label='FPY')
+            axis.plot(positions, [row[4] for row in rows], 'o-', label='累计通过率')
+            axis.set_xticks(list(positions), [row[0] for row in rows], rotation=30, ha='right')
+            axis.set_ylim(0, 1.05)
+            axis.legend()
+            style_axes(axis)
+            viewer.fig.set_layout_engine('tight')
+            viewer.canvas.draw()
+
+        self.app.run_analysis(title, [], {'工序数': len(rows)}, output)
+
+    def help(self, event=None):
+        from help_link import open_help
+        open_help('quality.six_sigma', parent=self.main)
+        return 'break'
+
+
 class QualityToolsDialog:
     def __init__(self, parent, df, app, kind='pareto'):
         self.kind = kind

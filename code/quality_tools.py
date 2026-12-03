@@ -8,6 +8,92 @@ from itertools import accumulate
 from numbers import Integral, Real
 
 
+def _quality_count(value, label):
+    try:
+        number = Decimal(str(value))
+        if number.is_finite() and number >= 0 and number == number.to_integral_value():
+            return int(number)
+    except InvalidOperation:
+        pass
+    raise ValueError(f'{label}必须为非负整数。')
+
+
+def six_sigma_metrics(units=None, defects=None, opportunities=None, rejected=None, shift=False):
+    """Return metric, raw value, and formula or unmet input requirements."""
+    counts = (units, defects, opportunities, rejected)
+    labels = ('检查单位数', '缺陷数', '缺陷机会数', '不合格单位数')
+    units, defects, opportunities, rejected = (
+        None if value is None else _quality_count(value, label)
+        for value, label in zip(counts, labels)
+    )
+    if defects is not None and opportunities is not None and defects > opportunities:
+        raise ValueError('缺陷数不能超过缺陷机会数。')
+    if rejected is not None and units is not None and rejected > units:
+        raise ValueError('不合格单位数不能超过检查单位数。')
+
+    def ratio(numerator, denominator, top, bottom):
+        if numerator is None:
+            return None, f'缺少{top}'
+        if denominator is None:
+            return None, f'缺少{bottom}'
+        if denominator == 0:
+            return None, f'{bottom}为零'
+        return numerator / denominator, f'{top} / {bottom}'
+
+    dpu, dpu_note = ratio(defects, units, labels[1], labels[0])
+    dpo, dpo_note = ratio(defects, opportunities, labels[1], labels[2])
+    rate, rate_note = ratio(rejected, units, labels[3], labels[0])
+    sigma = None
+    if dpo is not None:
+        # Use the smaller tail so a nonzero complement cannot round away.
+        if defects * 2 <= opportunities:
+            sigma = float(stats.norm.isf(dpo))
+        else:
+            sigma = float(stats.norm.ppf((opportunities - defects) / opportunities))
+        sigma += 1.5 if shift else 0
+    return [
+        ('DPU', dpu, dpu_note),
+        ('DPO', dpo, dpo_note),
+        ('DPMO', None if dpo is None else dpo * 1_000_000,
+         dpo_note if dpo is None else 'DPO × 1,000,000'),
+        ('不合格率', rate, rate_note),
+        ('PPM', None if rate is None else rate * 1_000_000,
+         rate_note if rate is None else '不合格率 × 1,000,000'),
+        ('产品合格率', None if rate is None else (units - rejected) / units,
+         rate_note if rate is None else '1 − 不合格率'),
+        ('机会合格率', None if dpo is None else (opportunities - defects) / opportunities,
+         dpo_note if dpo is None else '1 − DPO'),
+        ('Sigma Level', sigma, dpo_note if sigma is None else
+         ('Φ⁻¹(1 − DPO) + 1.5' if shift else 'Φ⁻¹(1 − DPO)')),
+    ]
+
+
+def six_sigma_yields(stages):
+    """Each stage supplies a name and either two counts or a decimal FPY."""
+    rows = []
+    cumulative = 1.0
+    for name, started, passed, fpy in stages:
+        if not name.strip():
+            raise ValueError('请输入工序名称。')
+        if fpy is None:
+            started = _quality_count(started, '首次投入数')
+            passed = _quality_count(passed, '首次合格数')
+            if not 0 <= passed <= started or started == 0:
+                raise ValueError('首次投入数须大于零，首次合格数须介于零和首次投入数之间。')
+            fpy = passed / started
+        else:
+            if started is not None or passed is not None:
+                raise ValueError('每道工序请选择填入计数或直接填入 FPY。')
+            fpy = float(fpy)
+            if not 0 <= fpy <= 1:
+                raise ValueError('FPY 必须介于 0 和 1 之间。')
+        cumulative *= fpy
+        rows.append((name.strip(), started, passed, fpy, cumulative))
+    if not rows:
+        raise ValueError('请至少输入一道工序。')
+    return rows
+
+
 def _numeric(series):
     try:
         values = pd.to_numeric(series, errors='raise').to_numpy(dtype=float)

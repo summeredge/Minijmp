@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>质量工具 - MiniJMP</title><link rel="stylesheet" href="../assets/content.css"></head>
 <body><main><h1>质量工具</h1>
+<section class="topic" id="quality.six_sigma"><h2>六西格玛质量指标</h2>
+<p>质量 → 六西格玛质量指标。单工序可逐项填入汇总数或选择计数列求和。每项使用共同检查范围内的非负整数，缺失单元格需要先处理。每个单位可以有多项缺陷，所以缺陷数与不合格单位数应单独统计。</p>
+<p>DPU 为缺陷数除以检查单位数，DPO 为缺陷数除以缺陷机会总数，DPMO 为 DPO 的百万分率。PPM 按不合格单位率换算。产品合格率和机会合格率分别为这两种不合格率的补数。Sigma Level 使用机会合格率的标准正态分位数，可另加 1.5σ 偏移。零缺陷为正无穷，所有机会发生缺陷为负无穷。分母为零或缺少输入时显示原因。</p>
+<p>多工序按实际先后顺序逐行输入工序名及首次投入、首次合格数，或直接输入 0–1 的 FPY。首次合格排除返工。RTY 是各工序 FPY 的乘积。当每道工序的 FPY 以同一批产品首次走到该工序的数量为基数时，乘积表示全流程首次通过率。结果进入分析报告及历史，良率图可用现有图窗保存。</p></section>
 <section class="topic" id="quality.pareto"><h2>帕累托图 Pareto Chart</h2>
 <p>质量 → 质量工具 → 帕累托图。选择缺陷类别列。原始逐条缺陷记录不选频数列；已汇总数据另选非负整数频数列，重复类别会相加。分组列可空，非空时每组独立排序。同频按首次出现顺序。</p>
 <p>默认累计超过 95% 后把剩余类别合并为末位“其他（合并）”；阈值空白关闭合并，100 显示全部。类别数量限制包含其他。零频数保留，每组总数必须为正；缺失输入拒绝。可输入中文标题、轴标签、显示 80% 线。</p>

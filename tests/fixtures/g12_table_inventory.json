@@ -2107,6 +2107,26 @@
         "tests/test_quality_tools_dialog.py::test_pareto_gui"
       ]
     },
+    "quality_tools_dialog.py::SixSigmaDialog.single_report.output": {
+      "sites": ["emit:structured:print#1", "construct:StatTable#1", "emit:structured:print#2", "construct:StatTable#2"],
+      "classification": "statistical",
+      "entry_points": ["质量 → 六西格玛质量指标 → 单工序指标"],
+      "titles": ["输入计数", "六西格玛质量指标"],
+      "status": "结构化原精度结果",
+      "exception_reason": "",
+      "logical_tables": 2,
+      "tests": ["tests/test_six_sigma_metrics.py::test_six_sigma_gui"]
+    },
+    "quality_tools_dialog.py::SixSigmaDialog.multi_report.output": {
+      "sites": ["emit:structured:print#1", "construct:StatTable#1"],
+      "classification": "statistical",
+      "entry_points": ["质量 → 六西格玛质量指标 → 多工序良率"],
+      "titles": ["多工序一次通过率"],
+      "status": "结构化原精度结果",
+      "exception_reason": "",
+      "logical_tables": 1,
+      "tests": ["tests/test_six_sigma_metrics.py::test_six_sigma_gui"]
+    },
     "regression_dialog.py::RegressionDialog.report": {
       "sites": [
         "emit:structured:print#1",

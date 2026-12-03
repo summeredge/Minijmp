@@ -359,6 +359,7 @@ class Minijmp(Worksheets, Minijmp_pre):
         })
         self.createPulldown(quality_menu, {
             '01容差区间': {'cmd': self.ti_norm},
+            '02六西格玛质量指标': {'cmd': self.six_sigma_metrics},
         }, var=quality_menu)
         add_group(quality_menu, '质量工具', {
             '01帕累托图': {'cmd': self.pareto_chart},
@@ -1082,6 +1083,10 @@ class Minijmp(Worksheets, Minijmp_pre):
             df=self.table.model.df,
             title='Process Capability')
         return
+
+    def six_sigma_metrics(self):
+        from quality_tools_dialog import SixSigmaDialog
+        return SixSigmaDialog(self.table, self.table.model.df, self)
 
     def pareto_chart(self):
         from quality_tools_dialog import QualityToolsDialog
