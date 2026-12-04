@@ -597,6 +597,7 @@ def test_independent_subgroup_chart_menu_report_and_export(app, monkeypatch, tmp
 
     def capture(*args):
         opened.append(original(*args))
+        return opened[-1]
 
     monkeypatch.setattr(ctrlchart_dialog, "SubgroupChartDialog", capture)
     menu = pulldown(app, "质量 → 控制图 → 子组控制图")

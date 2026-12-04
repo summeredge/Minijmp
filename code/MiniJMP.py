@@ -1171,7 +1171,7 @@ class Minijmp(Worksheets, Minijmp_pre):
     def cChartSubgroup(self, kind):
         from ctrlchart_dialog import SubgroupChartDialog
 
-        return SubgroupChartDialog(self.table, self.table.model.df, self, kind)
+        SubgroupChartDialog(self.table, self.table.model.df, self, kind)
 
     def cChartXBR(self):
         from ctrlchart_dialog import XBRDialog
