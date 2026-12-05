@@ -1,0 +1,852 @@
+{
+  "sigma_typical": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        100,
+        50,
+        1000,
+        20
+      ],
+      "shift": false
+    }
+  },
+  "sigma_shift": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        100,
+        50,
+        1000,
+        20
+      ],
+      "shift": true
+    }
+  },
+  "sigma_zero": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        100,
+        0,
+        100,
+        0
+      ],
+      "shift": true
+    }
+  },
+  "sigma_all": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        100,
+        100,
+        100,
+        100
+      ],
+      "shift": false
+    }
+  },
+  "sigma_tiny_complement": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        100,
+        99999999999999999,
+        100000000000000000,
+        100
+      ],
+      "shift": false
+    }
+  },
+  "sigma_zero_denominator": {
+    "native_path": "Six Sigma > Product Report; PPM: binary units",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比、标准正态分位数、边界极限",
+    "inputs": {
+      "counts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "shift": false
+    }
+  },
+  "rty_typical": {
+    "native_path": "Six Sigma > Process Report; 按相同 FPY 定义选取流程输入",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比与逐段条件通过率乘积",
+    "inputs": {
+      "stages": [
+        [
+          "A",
+          100,
+          90,
+          null
+        ],
+        [
+          "B",
+          null,
+          null,
+          0.8
+        ],
+        [
+          "C",
+          20,
+          15,
+          null
+        ]
+      ]
+    }
+  },
+  "rty_zero": {
+    "native_path": "Six Sigma > Process Report; 按相同 FPY 定义选取流程输入",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "计数比与逐段条件通过率乘积",
+    "inputs": {
+      "stages": [
+        [
+          "A",
+          null,
+          null,
+          1
+        ],
+        [
+          "B",
+          50,
+          0,
+          null
+        ],
+        [
+          "C",
+          4,
+          3,
+          null
+        ]
+      ]
+    }
+  },
+  "median_n3": {
+    "native_path": "核查版本是否提供 ISO 中位数图",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "ISO 7870-2:2013 A4；严格越限",
+    "inputs": {
+      "groups": [
+        [
+          8,
+          9,
+          10
+        ],
+        [
+          9,
+          10,
+          11
+        ],
+        [
+          10,
+          11,
+          12
+        ],
+        [
+          27,
+          28,
+          29
+        ]
+      ]
+    }
+  },
+  "median_n2": {
+    "native_path": "核查版本是否提供 ISO 中位数图",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "ISO 7870-2:2013 A4；严格越限",
+    "inputs": {
+      "groups": [
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ]
+    }
+  },
+  "median_unequal": {
+    "native_path": "N/A",
+    "native_version": "22.3 (attempted)",
+    "native_status": "N/A",
+    "independent_reference": "ISO A4 固定子组容量适用条件",
+    "inputs": {
+      "groups": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          3
+        ]
+      ]
+    }
+  },
+  "s_fixed": {
+    "native_path": "Stat > Control Charts > Variables Charts for Subgroups > S; Historical sigma=2, Test 1",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "卡方矩：E(S)=c4σ, Var(S)=σ²(1−c4²)",
+    "inputs": {
+      "groups": [
+        [
+          -4.8,
+          0,
+          4.8
+        ],
+        [
+          -1,
+          0,
+          1
+        ]
+      ],
+      "sigma": 2,
+      "k": 3
+    }
+  },
+  "s_variable": {
+    "native_path": "Stat > Control Charts > Variables Charts for Subgroups > S; Historical sigma=2, Test 1",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "卡方矩：E(S)=c4σ, Var(S)=σ²(1−c4²)",
+    "inputs": {
+      "groups": [
+        [
+          2,
+          4
+        ],
+        [
+          5,
+          6,
+          7
+        ],
+        [
+          4,
+          7,
+          10,
+          13
+        ]
+      ],
+      "sigma": 2,
+      "k": 3
+    }
+  },
+  "anova_typical": {
+    "native_path": "Stat > ANOVA > One-Way > Comparisons；Tukey 为不同口径",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "残差平方和及误差自由度、双尾合并 t 与组均值 t 区间",
+    "inputs": {
+      "groups": [
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          3,
+          4,
+          6
+        ],
+        [
+          10,
+          11,
+          12,
+          13
+        ]
+      ],
+      "alpha": 0.05
+    }
+  },
+  "anova_unbalanced": {
+    "native_path": "Stat > ANOVA > One-Way > Comparisons；Tukey 为不同口径",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "残差平方和及误差自由度、双尾合并 t 与组均值 t 区间",
+    "inputs": {
+      "groups": [
+        [
+          -20,
+          42
+        ],
+        [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        [
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9
+        ]
+      ],
+      "alpha": 0.05
+    }
+  },
+  "cube_2": {
+    "native_path": "Stat > DOE > Factorial > Cube Plot (data and fitted); align stored model",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "平衡正交主效应或无误差加法模型；按编码角点连接",
+    "inputs": {
+      "axes": "AB",
+      "fixed": {},
+      "factors": "AB",
+      "settings": [
+        [
+          -1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          -1,
+          1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          -1
+        ],
+        [
+          1,
+          -1
+        ]
+      ],
+      "response": [
+        19,
+        33,
+        19,
+        37,
+        37,
+        33,
+        31,
+        31
+      ],
+      "order": 1,
+      "ss_type": "III"
+    }
+  },
+  "cube_3_fixed": {
+    "native_path": "Stat > DOE > Factorial > Cube Plot (data and fitted); align stored model",
+    "native_version": "22.3 (attempted)",
+    "native_status": "NOT_RUN",
+    "independent_reference": "平衡正交主效应或无误差加法模型；按编码角点连接",
+    "inputs": {
+      "axes": "ABC",
+      "fixed": {
+        "D": 1
+      },
+      "factors": "ABCD",
+      "settings": [
+        [
+          -1,
+          -1,
+          1,
+          1
+        ],
+        [
+          1,
+          -1,
+          -1,
+          1
+        ],
+        [
+          1,
+          1,
+          -1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          -1,
+          1
+        ],
+        [
+          1,
+          -1,
+          1,
+          1
+        ],
+        [
+          1,
+          -1,
+          1,
+          -1
+        ],
+        [
+          1,
+          1,
+          1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          1,
+          -1
+        ],
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          1,
+          1
+        ],
+        [
+          -1,
+          -1,
+          -1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          -1
+        ],
+        [
+          -1,
+          -1,
+          -1,
+          1
+        ],
+        [
+          1,
+          -1,
+          1,
+          -1
+        ],
+        [
+          1,
+          -1,
+          1,
+          1
+        ],
+        [
+          1,
+          -1,
+          -1,
+          1
+        ],
+        [
+          1,
+          1,
+          -1,
+          1
+        ],
+        [
+          -1,
+          1,
+          1,
+          -1
+        ],
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          -1,
+          1
+        ],
+        [
+          -1,
+          1,
+          -1,
+          -1
+        ],
+        [
+          1,
+          1,
+          -1,
+          1
+        ],
+        [
+          1,
+          1,
+          -1,
+          -1
+        ],
+        [
+          1,
+          -1,
+          -1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          -1,
+          -1
+        ],
+        [
+          1,
+          -1,
+          -1,
+          -1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          -1,
+          -1,
+          1,
+          1
+        ],
+        [
+          -1,
+          -1,
+          1,
+          -1
+        ],
+        [
+          -1,
+          1,
+          1,
+          1
+        ],
+        [
+          -1,
+          -1,
+          1,
+          -1
+        ]
+      ],
+      "response": [
+        56,
+        44,
+        4,
+        32,
+        60,
+        28,
+        20,
+        16,
+        8,
+        48,
+        40,
+        null,
+        20,
+        40,
+        28,
+        60,
+        44,
+        36,
+        16,
+        8,
+        32,
+        0,
+        36,
+        4,
+        12,
+        0,
+        12,
+        null,
+        56,
+        24,
+        48,
+        24
+      ],
+      "order": 1,
+      "ss_type": "III"
+    }
+  },
+  "guide_route": {
+    "native_path": "N/A",
+    "native_version": "22.3 (attempted)",
+    "native_status": "N/A",
+    "independent_reference": "独立/配对设计及二项/计数暴露量条件",
+    "inputs": {
+      "scenarios": [
+        [
+          "比较总体均值",
+          "两个独立样本"
+        ],
+        [
+          "比较总体均值",
+          "两次配对测量"
+        ],
+        [
+          "判断过程稳定性",
+          "不合格品数，样本量变化"
+        ],
+        [
+          "判断过程稳定性",
+          "缺陷数，检验机会变化"
+        ]
+      ]
+    }
+  },
+  "guide_direction": {
+    "native_path": "N/A",
+    "native_version": "22.3 (attempted)",
+    "native_status": "N/A",
+    "independent_reference": "t=3, df=8；右尾约 .00854、双尾约 .01707",
+    "inputs": {
+      "mean": 1,
+      "sd": 1,
+      "n": 9,
+      "null": 0,
+      "alphas": [
+        0.01,
+        0.005
+      ]
+    }
+  }
+}

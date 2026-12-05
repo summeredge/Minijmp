@@ -1,0 +1,190 @@
+case,field,minijmp,reference,atol,rtol,independent_status,native_status
+sigma_typical,DPU,0.5,0.5,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,DPO,0.05,0.05,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,DPMO,50000.0,50000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,不合格率,0.2,0.2,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,PPM,200000.0,200000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,产品合格率,0.8,0.8,1e-12,1e-10,PASS,NOT_RUN
+sigma_typical,机会合格率,0.95,0.95,1e-20,1e-10,PASS,NOT_RUN
+sigma_typical,Sigma Level,1.6448536269514729,1.6448536269514722,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,DPU,0.5,0.5,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,DPO,0.05,0.05,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,DPMO,50000.0,50000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,不合格率,0.2,0.2,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,PPM,200000.0,200000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,产品合格率,0.8,0.8,1e-12,1e-10,PASS,NOT_RUN
+sigma_shift,机会合格率,0.95,0.95,1e-20,1e-10,PASS,NOT_RUN
+sigma_shift,Sigma Level,3.144853626951473,3.1448536269514724,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,DPU,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,DPO,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,DPMO,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,不合格率,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,PPM,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,产品合格率,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero,机会合格率,1.0,1.0,1e-20,1e-10,PASS,NOT_RUN
+sigma_zero,Sigma Level,inf,inf,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,DPU,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,DPO,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,DPMO,1000000.0,1000000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,不合格率,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,PPM,1000000.0,1000000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,产品合格率,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_all,机会合格率,0.0,0.0,1e-20,1e-10,PASS,NOT_RUN
+sigma_all,Sigma Level,-inf,-inf,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,DPU,1000000000000000.0,1000000000000000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,DPO,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,DPMO,1000000.0,1000000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,不合格率,1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,PPM,1000000.0,1000000.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,产品合格率,0.0,0.0,1e-12,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,机会合格率,1e-17,1e-17,1e-20,1e-10,PASS,NOT_RUN
+sigma_tiny_complement,Sigma Level,-8.493793224109599,-8.493793224109599,1e-12,1e-10,PASS,NOT_RUN
+sigma_zero_denominator,DPU,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,DPO,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,DPMO,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,不合格率,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,PPM,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,产品合格率,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,机会合格率,,,0,0,PASS,NOT_RUN
+sigma_zero_denominator,Sigma Level,,,0,0,PASS,NOT_RUN
+rty_typical,A.FPY,0.9,0.9,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,A.累计,0.9,0.9,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,B.FPY,0.8,0.8,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,B.累计,0.7200000000000001,0.72,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,C.FPY,0.75,0.75,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,C.累计,0.54,0.54,1e-12,1e-10,PASS,NOT_RUN
+rty_typical,RTY,0.54,0.54,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,A.FPY,1.0,1,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,A.累计,1.0,1,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,B.FPY,0.0,0,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,B.累计,0.0,0,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,C.FPY,0.75,0.75,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,C.累计,0.0,0,1e-12,1e-10,PASS,NOT_RUN
+rty_zero,RTY,0.0,0,1e-12,1e-10,PASS,NOT_RUN
+median_n3,中位数[0],9,9,1e-12,1e-10,PASS,NOT_RUN
+median_n3,中位数[1],10,10,1e-12,1e-10,PASS,NOT_RUN
+median_n3,中位数[2],11,11,1e-12,1e-10,PASS,NOT_RUN
+median_n3,中位数[3],28,28,1e-12,1e-10,PASS,NOT_RUN
+median_n3,lcl1,12.126,12.126,1e-12,1e-10,PASS,NOT_RUN
+median_n3,bar1,14.5,14.5,1e-12,1e-10,PASS,NOT_RUN
+median_n3,ucl1,16.874,16.874,1e-12,1e-10,PASS,NOT_RUN
+median_n3,异常点（从零计）,"[0, 1, 2, 3]","[0, 1, 2, 3]",0,0,PASS,NOT_RUN
+median_n2,中位数[0],2.0,2,1e-12,1e-10,PASS,NOT_RUN
+median_n2,中位数[1],4.0,4,1e-12,1e-10,PASS,NOT_RUN
+median_n2,lcl1,-0.7599999999999998,-0.76,1e-12,1e-10,PASS,NOT_RUN
+median_n2,bar1,3.0,3,1e-12,1e-10,PASS,NOT_RUN
+median_n2,ucl1,6.76,6.76,1e-12,1e-10,PASS,NOT_RUN
+median_n2,异常点（从零计）,[],[],0,0,PASS,NOT_RUN
+median_unequal,拒绝输入,True,True,0,0,PASS,N/A
+s_fixed,S[1],4.8,4.8,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,LCL[1],0,0,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,CL[1],1.7724538509055159,1.772453850905516,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,UCL[1],4.5519621019621415,4.5519621019621415,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,S[2],1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,LCL[2],0,0,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,CL[2],1.7724538509055159,1.772453850905516,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,UCL[2],4.5519621019621415,4.5519621019621415,1e-12,1e-10,PASS,NOT_RUN
+s_fixed,S 越限报告子组,[1],[1],0,0,PASS,NOT_RUN
+s_variable,S[1],1.4142135623730951,1.4142135623730951,1e-12,1e-10,PASS,NOT_RUN
+s_variable,LCL[1],0,0,1e-12,1e-10,PASS,NOT_RUN
+s_variable,CL[1],1.5957691216057308,1.595769121605731,1e-12,1e-10,PASS,NOT_RUN
+s_variable,UCL[1],5.212630771540252,5.212630771540251,1e-12,1e-10,PASS,NOT_RUN
+s_variable,S[2],1.0,1.0,1e-12,1e-10,PASS,NOT_RUN
+s_variable,LCL[2],0,0,1e-12,1e-10,PASS,NOT_RUN
+s_variable,CL[2],1.7724538509055159,1.772453850905516,1e-12,1e-10,PASS,NOT_RUN
+s_variable,UCL[2],4.5519621019621415,4.5519621019621415,1e-12,1e-10,PASS,NOT_RUN
+s_variable,S[3],3.872983346207417,3.872983346207417,1e-12,1e-10,PASS,NOT_RUN
+s_variable,LCL[3],0,0,1e-12,1e-10,PASS,NOT_RUN
+s_variable,CL[3],1.8426354638471225,1.8426354638471225,1e-12,1e-10,PASS,NOT_RUN
+s_variable,UCL[3],4.175498710236868,4.175498710236868,1e-12,1e-10,PASS,NOT_RUN
+s_variable,S 越限报告子组,[],[],0,0,PASS,NOT_RUN
+anova_typical,MSE,1.6666666666666665,1.6666666666666665,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,A.均值区间[0],0.2375131440646563,0.2375131440646565,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,A.均值区间[1],3.762486855935344,3.7624868559353435,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,B.均值区间[0],2.570846477397989,2.5708464773979895,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,B.均值区间[1],6.095820189268677,6.095820189268677,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,C.均值区间[0],9.973641608923828,9.973641608923828,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,C.均值区间[1],13.026358391076172,13.026358391076172,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,AB.双侧未校正p,0.06246498834117354,0.06246498834117354,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,AB.共享字母,True,True,0,0,PASS,NOT_RUN
+anova_typical,AC.双侧未校正p,2.732681491838079e-05,2.732681491838079e-05,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,AC.共享字母,False,False,0,0,PASS,NOT_RUN
+anova_typical,BC.双侧未校正p,0.00016726171854780953,0.00016726171854780953,1e-12,1e-10,PASS,NOT_RUN
+anova_typical,BC.共享字母,False,False,0,0,PASS,NOT_RUN
+anova_unbalanced,MSE,9.658291457286433,9.658291457286433,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,A.均值区间[0],6.666562912934086,6.666562912934086,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,A.均值区间[1],15.333437087065914,15.333437087065914,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,B.均值区间[0],9.387159449978082,9.387159449978082,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,B.均值区间[1],10.612840550021918,10.612840550021918,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,C.均值区间[0],8.387159449978082,8.387159449978082,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,C.均值区间[1],9.612840550021918,9.612840550021918,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,AB.双侧未校正p,0.652788149638829,0.652788149638829,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,AB.共享字母,True,True,0,0,PASS,NOT_RUN
+anova_unbalanced,AC.双侧未校正p,0.3686004548120009,0.3686004548120009,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,AC.共享字母,True,True,0,0,PASS,NOT_RUN
+anova_unbalanced,BC.双侧未校正p,0.02395469180548236,0.02395469180548236,1e-12,1e-10,PASS,NOT_RUN
+anova_unbalanced,BC.共享字母,False,False,0,0,PASS,NOT_RUN
+cube_2,"observed.(-1, -1).编码顺序","(-1, -1)","(-1, -1)",0,0,PASS,NOT_RUN
+cube_2,"observed.(-1, -1).均值",37.0,37,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"observed.(-1, 1).编码顺序","(-1, 1)","(-1, 1)",0,0,PASS,NOT_RUN
+cube_2,"observed.(-1, 1).均值",19.0,19,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"observed.(1, -1).编码顺序","(1, -1)","(1, -1)",0,0,PASS,NOT_RUN
+cube_2,"observed.(1, -1).均值",31.0,31,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"observed.(1, 1).编码顺序","(1, 1)","(1, 1)",0,0,PASS,NOT_RUN
+cube_2,"observed.(1, 1).均值",33.0,33,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"fitted.(-1, -1).编码顺序","(-1, -1)","(-1, -1)",0,0,PASS,NOT_RUN
+cube_2,"fitted.(-1, -1).均值",32.0,32,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"fitted.(-1, 1).编码顺序","(-1, 1)","(-1, 1)",0,0,PASS,NOT_RUN
+cube_2,"fitted.(-1, 1).均值",24.000000000000004,24,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"fitted.(1, -1).编码顺序","(1, -1)","(1, -1)",0,0,PASS,NOT_RUN
+cube_2,"fitted.(1, -1).均值",36.0,36,1e-12,1e-10,PASS,NOT_RUN
+cube_2,"fitted.(1, 1).编码顺序","(1, 1)","(1, 1)",0,0,PASS,NOT_RUN
+cube_2,"fitted.(1, 1).均值",28.0,28,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, -1, -1).编码顺序","(-1, -1, -1)","(-1, -1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, -1, -1).均值",40.0,40,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, -1, 1).编码顺序","(-1, -1, 1)","(-1, -1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, -1, 1).均值",56.0,56,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, 1, -1).编码顺序","(-1, 1, -1)","(-1, 1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, 1, -1).均值",32.0,32,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, 1, 1).编码顺序","(-1, 1, 1)","(-1, 1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(-1, 1, 1).均值",48.0,48,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, -1, -1).编码顺序","(1, -1, -1)","(1, -1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, -1, -1).均值",44.0,44,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, -1, 1).编码顺序","(1, -1, 1)","(1, -1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, -1, 1).均值",60.0,60,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, 1, -1).编码顺序","(1, 1, -1)","(1, 1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, 1, -1).均值",36.0,36,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, 1, 1).编码顺序","(1, 1, 1)","(1, 1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"observed.(1, 1, 1).均值",,,0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, -1, -1).编码顺序","(-1, -1, -1)","(-1, -1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, -1, -1).均值",40.0,40,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, -1, 1).编码顺序","(-1, -1, 1)","(-1, -1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, -1, 1).均值",56.0,56,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, 1, -1).编码顺序","(-1, 1, -1)","(-1, 1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, 1, -1).均值",31.999999999999996,32,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, 1, 1).编码顺序","(-1, 1, 1)","(-1, 1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(-1, 1, 1).均值",48.0,48,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, -1, -1).编码顺序","(1, -1, -1)","(1, -1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, -1, -1).均值",44.00000000000001,44,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, -1, 1).编码顺序","(1, -1, 1)","(1, -1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, -1, 1).均值",60.0,60,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, 1, -1).编码顺序","(1, 1, -1)","(1, 1, -1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, 1, -1).均值",36.00000000000001,36,1e-12,1e-10,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, 1, 1).编码顺序","(1, 1, 1)","(1, 1, 1)",0,0,PASS,NOT_RUN
+cube_3_fixed,"fitted.(1, 1, 1).均值",,,0,0,PASS,NOT_RUN
+guide_route,两个独立样本,mean_2samples,mean_2samples,0,0,PASS,N/A
+guide_route,两次配对测量,paired_t,paired_t,0,0,PASS,N/A
+guide_route,不合格品数，样本量变化,cChartP,cChartP,0,0,PASS,N/A
+guide_route,缺陷数，检验机会变化,cChartU,cChartU,0,0,PASS,N/A
+guide_direction,0.01.左尾.p,0.9914641593831087,0.9914641593831087,1e-12,1e-10,PASS,N/A
+guide_direction,0.01.左尾.文案,左尾（α=0.01）：未拒绝原假设。,左尾（α=0.01）：未拒绝原假设。,0,0,PASS,N/A
+guide_direction,0.01.右尾.p,0.008535840616891317,0.008535840616891317,1e-12,1e-10,PASS,N/A
+guide_direction,0.01.右尾.文案,右尾（α=0.01）：拒绝原假设。,右尾（α=0.01）：拒绝原假设。,0,0,PASS,N/A
+guide_direction,0.01.双侧.p,0.017071681233782634,0.017071681233782634,1e-12,1e-10,PASS,N/A
+guide_direction,0.01.双侧.文案,双侧（α=0.01）：未拒绝原假设。,双侧（α=0.01）：未拒绝原假设。,0,0,PASS,N/A
+guide_direction,0.005.左尾.p,0.9914641593831087,0.9914641593831087,1e-12,1e-10,PASS,N/A
+guide_direction,0.005.左尾.文案,左尾（α=0.005）：未拒绝原假设。,左尾（α=0.005）：未拒绝原假设。,0,0,PASS,N/A
+guide_direction,0.005.右尾.p,0.008535840616891317,0.008535840616891317,1e-12,1e-10,PASS,N/A
+guide_direction,0.005.右尾.文案,右尾（α=0.005）：未拒绝原假设。,右尾（α=0.005）：未拒绝原假设。,0,0,PASS,N/A
+guide_direction,0.005.双侧.p,0.017071681233782634,0.017071681233782634,1e-12,1e-10,PASS,N/A
+guide_direction,0.005.双侧.文案,双侧（α=0.005）：未拒绝原假设。,双侧（α=0.005）：未拒绝原假设。,0,0,PASS,N/A
