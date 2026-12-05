@@ -1,0 +1,1064 @@
+..........................................................               [100%]
+============================== warnings summary ===============================
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 26469 (\N{CJK UNIFIED IDEOGRAPH-6765}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 28304 (\N{CJK UNIFIED IDEOGRAPH-6E90}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 34892 (\N{CJK UNIFIED IDEOGRAPH-884C}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 21495 (\N{CJK UNIFIED IDEOGRAPH-53F7}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 21512 (\N{CJK UNIFIED IDEOGRAPH-5408}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 24182 (\N{CJK UNIFIED IDEOGRAPH-5E76}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 36317 (\N{CJK UNIFIED IDEOGRAPH-8DDD}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 31163 (\N{CJK UNIFIED IDEOGRAPH-79BB}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 35266 (\N{CJK UNIFIED IDEOGRAPH-89C2}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 27979 (\N{CJK UNIFIED IDEOGRAPH-6D4B}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 32858 (\N{CJK UNIFIED IDEOGRAPH-805A}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 31867 (\N{CJK UNIFIED IDEOGRAPH-7C7B}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 26641 (\N{CJK UNIFIED IDEOGRAPH-6811}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 29366 (\N{CJK UNIFIED IDEOGRAPH-72B6}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: The figure layout has changed to tight
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 26469 (\N{CJK UNIFIED IDEOGRAPH-6765}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 28304 (\N{CJK UNIFIED IDEOGRAPH-6E90}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 34892 (\N{CJK UNIFIED IDEOGRAPH-884C}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21495 (\N{CJK UNIFIED IDEOGRAPH-53F7}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21512 (\N{CJK UNIFIED IDEOGRAPH-5408}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24182 (\N{CJK UNIFIED IDEOGRAPH-5E76}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 36317 (\N{CJK UNIFIED IDEOGRAPH-8DDD}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31163 (\N{CJK UNIFIED IDEOGRAPH-79BB}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 35266 (\N{CJK UNIFIED IDEOGRAPH-89C2}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 27979 (\N{CJK UNIFIED IDEOGRAPH-6D4B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 32858 (\N{CJK UNIFIED IDEOGRAPH-805A}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31867 (\N{CJK UNIFIED IDEOGRAPH-7C7B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 26641 (\N{CJK UNIFIED IDEOGRAPH-6811}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[observations]
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 29366 (\N{CJK UNIFIED IDEOGRAPH-72B6}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py: 2 warnings
+tests/test_kmeans_cluster.py: 1 warning
+tests/test_factor_analysis.py: 2 warnings
+tests/test_discriminant_analysis.py: 2 warnings
+tests/test_correspondence_analysis.py: 4 warnings
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 21464 (\N{CJK UNIFIED IDEOGRAPH-53D8}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\hierarchical_dialog.py:119: UserWarning: Glyph 37327 (\N{CJK UNIFIED IDEOGRAPH-91CF}) missing from font(s) DejaVu Sans.
+    viewer.fig.tight_layout()
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21464 (\N{CJK UNIFIED IDEOGRAPH-53D8}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_hierarchical_cluster.py::test_hierarchical_dialog[variables]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 37327 (\N{CJK UNIFIED IDEOGRAPH-91CF}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 32858 (\N{CJK UNIFIED IDEOGRAPH-805A}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 31867 (\N{CJK UNIFIED IDEOGRAPH-7C7B}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 25955 (\N{CJK UNIFIED IDEOGRAPH-6563}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 28857 (\N{CJK UNIFIED IDEOGRAPH-70B9}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 20013 (\N{CJK UNIFIED IDEOGRAPH-4E2D}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 24515 (\N{CJK UNIFIED IDEOGRAPH-5FC3}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 24635 (\N{CJK UNIFIED IDEOGRAPH-603B}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 31751 (\N{CJK UNIFIED IDEOGRAPH-7C07}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 20869 (\N{CJK UNIFIED IDEOGRAPH-5185}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 24179 (\N{CJK UNIFIED IDEOGRAPH-5E73}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 26041 (\N{CJK UNIFIED IDEOGRAPH-65B9}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 21644 (\N{CJK UNIFIED IDEOGRAPH-548C}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 20540 (\N{CJK UNIFIED IDEOGRAPH-503C}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 35780 (\N{CJK UNIFIED IDEOGRAPH-8BC4}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 20215 (\N{CJK UNIFIED IDEOGRAPH-4EF7}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 36718 (\N{CJK UNIFIED IDEOGRAPH-8F6E}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 24275 (\N{CJK UNIFIED IDEOGRAPH-5ED3}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 31995 (\N{CJK UNIFIED IDEOGRAPH-7CFB}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: Glyph 25968 (\N{CJK UNIFIED IDEOGRAPH-6570}) missing from font(s) DejaVu Sans.
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\kmeans_dialog.py:159: UserWarning: The figure layout has changed to tight
+    fig.tight_layout()
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 25955 (\N{CJK UNIFIED IDEOGRAPH-6563}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 28857 (\N{CJK UNIFIED IDEOGRAPH-70B9}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20013 (\N{CJK UNIFIED IDEOGRAPH-4E2D}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24515 (\N{CJK UNIFIED IDEOGRAPH-5FC3}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24635 (\N{CJK UNIFIED IDEOGRAPH-603B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31751 (\N{CJK UNIFIED IDEOGRAPH-7C07}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20869 (\N{CJK UNIFIED IDEOGRAPH-5185}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24179 (\N{CJK UNIFIED IDEOGRAPH-5E73}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 26041 (\N{CJK UNIFIED IDEOGRAPH-65B9}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21644 (\N{CJK UNIFIED IDEOGRAPH-548C}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20540 (\N{CJK UNIFIED IDEOGRAPH-503C}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 35780 (\N{CJK UNIFIED IDEOGRAPH-8BC4}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20215 (\N{CJK UNIFIED IDEOGRAPH-4EF7}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 36718 (\N{CJK UNIFIED IDEOGRAPH-8F6E}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24275 (\N{CJK UNIFIED IDEOGRAPH-5ED3}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31995 (\N{CJK UNIFIED IDEOGRAPH-7CFB}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_kmeans_cluster.py::test_kmeans_dialog
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 25968 (\N{CJK UNIFIED IDEOGRAPH-6570}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 24207 (\N{CJK UNIFIED IDEOGRAPH-5E8F}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 21495 (\N{CJK UNIFIED IDEOGRAPH-53F7}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 29305 (\N{CJK UNIFIED IDEOGRAPH-7279}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 24449 (\N{CJK UNIFIED IDEOGRAPH-5F81}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 20540 (\N{CJK UNIFIED IDEOGRAPH-503C}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 30456 (\N{CJK UNIFIED IDEOGRAPH-76F8}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 20851 (\N{CJK UNIFIED IDEOGRAPH-5173}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 30697 (\N{CJK UNIFIED IDEOGRAPH-77E9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 38453 (\N{CJK UNIFIED IDEOGRAPH-9635}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 30862 (\N{CJK UNIFIED IDEOGRAPH-788E}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 30707 (\N{CJK UNIFIED IDEOGRAPH-77F3}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 22240 (\N{CJK UNIFIED IDEOGRAPH-56E0}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 23376 (\N{CJK UNIFIED IDEOGRAPH-5B50}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 36733 (\N{CJK UNIFIED IDEOGRAPH-8F7D}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 33655 (\N{CJK UNIFIED IDEOGRAPH-8377}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 28909 (\N{CJK UNIFIED IDEOGRAPH-70ED}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 21147 (\N{CJK UNIFIED IDEOGRAPH-529B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 24471 (\N{CJK UNIFIED IDEOGRAPH-5F97}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 20998 (\N{CJK UNIFIED IDEOGRAPH-5206}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 25955 (\N{CJK UNIFIED IDEOGRAPH-6563}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\factor_dialog.py:107: UserWarning: Glyph 28857 (\N{CJK UNIFIED IDEOGRAPH-70B9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24207 (\N{CJK UNIFIED IDEOGRAPH-5E8F}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 29305 (\N{CJK UNIFIED IDEOGRAPH-7279}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24449 (\N{CJK UNIFIED IDEOGRAPH-5F81}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30456 (\N{CJK UNIFIED IDEOGRAPH-76F8}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20851 (\N{CJK UNIFIED IDEOGRAPH-5173}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30697 (\N{CJK UNIFIED IDEOGRAPH-77E9}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 38453 (\N{CJK UNIFIED IDEOGRAPH-9635}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30862 (\N{CJK UNIFIED IDEOGRAPH-788E}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30707 (\N{CJK UNIFIED IDEOGRAPH-77F3}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 22240 (\N{CJK UNIFIED IDEOGRAPH-56E0}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 23376 (\N{CJK UNIFIED IDEOGRAPH-5B50}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 36733 (\N{CJK UNIFIED IDEOGRAPH-8F7D}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 33655 (\N{CJK UNIFIED IDEOGRAPH-8377}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 28909 (\N{CJK UNIFIED IDEOGRAPH-70ED}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21147 (\N{CJK UNIFIED IDEOGRAPH-529B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24471 (\N{CJK UNIFIED IDEOGRAPH-5F97}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_factor_analysis.py::test_factor_dialog[\u4e3b\u8f74\u56e0\u5b50\u6cd5]
+tests/test_factor_analysis.py::test_factor_dialog[\u6700\u5927\u4f3c\u7136\u56e0\u5b50\u6cd5]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20998 (\N{CJK UNIFIED IDEOGRAPH-5206}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 22238 (\N{CJK UNIFIED IDEOGRAPH-56DE}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 20195 (\N{CJK UNIFIED IDEOGRAPH-4EE3}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 20998 (\N{CJK UNIFIED IDEOGRAPH-5206}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 31867 (\N{CJK UNIFIED IDEOGRAPH-7C7B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 25955 (\N{CJK UNIFIED IDEOGRAPH-6563}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 28857 (\N{CJK UNIFIED IDEOGRAPH-70B9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 21028 (\N{CJK UNIFIED IDEOGRAPH-5224}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 21035 (\N{CJK UNIFIED IDEOGRAPH-522B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 36724 (\N{CJK UNIFIED IDEOGRAPH-8F74}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 32447 (\N{CJK UNIFIED IDEOGRAPH-7EBF}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 24615 (\N{CJK UNIFIED IDEOGRAPH-6027}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 24471 (\N{CJK UNIFIED IDEOGRAPH-5F97}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 39044 (\N{CJK UNIFIED IDEOGRAPH-9884}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 27979 (\N{CJK UNIFIED IDEOGRAPH-6D4B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 23454 (\N{CJK UNIFIED IDEOGRAPH-5B9E}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 38469 (\N{CJK UNIFIED IDEOGRAPH-9645}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 28151 (\N{CJK UNIFIED IDEOGRAPH-6DF7}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 28102 (\N{CJK UNIFIED IDEOGRAPH-6DC6}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 30697 (\N{CJK UNIFIED IDEOGRAPH-77E9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 38453 (\N{CJK UNIFIED IDEOGRAPH-9635}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 30041 (\N{CJK UNIFIED IDEOGRAPH-7559}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 19968 (\N{CJK UNIFIED IDEOGRAPH-4E00}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 20132 (\N{CJK UNIFIED IDEOGRAPH-4EA4}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 21449 (\N{CJK UNIFIED IDEOGRAPH-53C9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 39564 (\N{CJK UNIFIED IDEOGRAPH-9A8C}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\discriminant_dialog.py:133: UserWarning: Glyph 35777 (\N{CJK UNIFIED IDEOGRAPH-8BC1}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 22238 (\N{CJK UNIFIED IDEOGRAPH-56DE}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20195 (\N{CJK UNIFIED IDEOGRAPH-4EE3}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21028 (\N{CJK UNIFIED IDEOGRAPH-5224}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21035 (\N{CJK UNIFIED IDEOGRAPH-522B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 36724 (\N{CJK UNIFIED IDEOGRAPH-8F74}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 32447 (\N{CJK UNIFIED IDEOGRAPH-7EBF}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24615 (\N{CJK UNIFIED IDEOGRAPH-6027}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 39044 (\N{CJK UNIFIED IDEOGRAPH-9884}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 23454 (\N{CJK UNIFIED IDEOGRAPH-5B9E}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 38469 (\N{CJK UNIFIED IDEOGRAPH-9645}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 28151 (\N{CJK UNIFIED IDEOGRAPH-6DF7}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 28102 (\N{CJK UNIFIED IDEOGRAPH-6DC6}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30041 (\N{CJK UNIFIED IDEOGRAPH-7559}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 19968 (\N{CJK UNIFIED IDEOGRAPH-4E00}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20132 (\N{CJK UNIFIED IDEOGRAPH-4EA4}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21449 (\N{CJK UNIFIED IDEOGRAPH-53C9}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 39564 (\N{CJK UNIFIED IDEOGRAPH-9A8C}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_discriminant_analysis.py::test_discriminant_dialog[lda]
+tests/test_discriminant_analysis.py::test_discriminant_dialog[qda]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 35777 (\N{CJK UNIFIED IDEOGRAPH-8BC1}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 32500 (\N{CJK UNIFIED IDEOGRAPH-7EF4}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 24230 (\N{CJK UNIFIED IDEOGRAPH-5EA6}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 24815 (\N{CJK UNIFIED IDEOGRAPH-60EF}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 37327 (\N{CJK UNIFIED IDEOGRAPH-91CF}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 30862 (\N{CJK UNIFIED IDEOGRAPH-788E}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 30707 (\N{CJK UNIFIED IDEOGRAPH-77F3}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 22270 (\N{CJK UNIFIED IDEOGRAPH-56FE}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 34892 (\N{CJK UNIFIED IDEOGRAPH-884C}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 21015 (\N{CJK UNIFIED IDEOGRAPH-5217}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 23545 (\N{CJK UNIFIED IDEOGRAPH-5BF9}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 31216 (\N{CJK UNIFIED IDEOGRAPH-79F0}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 21452 (\N{CJK UNIFIED IDEOGRAPH-53CC}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 26631 (\N{CJK UNIFIED IDEOGRAPH-6807}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 31614 (\N{CJK UNIFIED IDEOGRAPH-7B7E}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 20027 (\N{CJK UNIFIED IDEOGRAPH-4E3B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 22352 (\N{CJK UNIFIED IDEOGRAPH-5750}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 65288 (\N{FULLWIDTH LEFT PARENTHESIS}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 20026 (\N{CJK UNIFIED IDEOGRAPH-4E3A}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 20934 (\N{CJK UNIFIED IDEOGRAPH-51C6}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 65289 (\N{FULLWIDTH RIGHT PARENTHESIS}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 32500 (\N{CJK UNIFIED IDEOGRAPH-7EF4}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24230 (\N{CJK UNIFIED IDEOGRAPH-5EA6}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24815 (\N{CJK UNIFIED IDEOGRAPH-60EF}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21015 (\N{CJK UNIFIED IDEOGRAPH-5217}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 23545 (\N{CJK UNIFIED IDEOGRAPH-5BF9}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31216 (\N{CJK UNIFIED IDEOGRAPH-79F0}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 21452 (\N{CJK UNIFIED IDEOGRAPH-53CC}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 26631 (\N{CJK UNIFIED IDEOGRAPH-6807}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 31614 (\N{CJK UNIFIED IDEOGRAPH-7B7E}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20027 (\N{CJK UNIFIED IDEOGRAPH-4E3B}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 22352 (\N{CJK UNIFIED IDEOGRAPH-5750}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 65288 (\N{FULLWIDTH LEFT PARENTHESIS}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20026 (\N{CJK UNIFIED IDEOGRAPH-4E3A}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20934 (\N{CJK UNIFIED IDEOGRAPH-51C6}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-categories]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 65289 (\N{FULLWIDTH RIGHT PARENTHESIS}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 30002 (\N{CJK UNIFIED IDEOGRAPH-7532}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 20057 (\N{CJK UNIFIED IDEOGRAPH-4E59}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 19993 (\N{CJK UNIFIED IDEOGRAPH-4E19}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 30002 (\N{CJK UNIFIED IDEOGRAPH-7532}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20057 (\N{CJK UNIFIED IDEOGRAPH-4E59}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[ca-table]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 19993 (\N{CJK UNIFIED IDEOGRAPH-4E19}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 31867 (\N{CJK UNIFIED IDEOGRAPH-7C7B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+tests/test_correspondence_analysis.py::test_mca_large_report_save_restore_and_full_csv
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 21035 (\N{CJK UNIFIED IDEOGRAPH-522B}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 24037 (\N{CJK UNIFIED IDEOGRAPH-5DE5}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 20917 (\N{CJK UNIFIED IDEOGRAPH-51B5}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 29677 (\N{CJK UNIFIED IDEOGRAPH-73ED}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 27425 (\N{CJK UNIFIED IDEOGRAPH-6B21}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 29366 (\N{CJK UNIFIED IDEOGRAPH-72B6}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\correspondence_dialog.py:166: UserWarning: Glyph 24577 (\N{CJK UNIFIED IDEOGRAPH-6001}) missing from font(s) DejaVu Sans.
+    viewer.canvas.draw()
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24037 (\N{CJK UNIFIED IDEOGRAPH-5DE5}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 20917 (\N{CJK UNIFIED IDEOGRAPH-51B5}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 29677 (\N{CJK UNIFIED IDEOGRAPH-73ED}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 27425 (\N{CJK UNIFIED IDEOGRAPH-6B21}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+tests/test_correspondence_analysis.py::test_correspondence_dialog[mca]
+  C:\Users\shaoy\Documents\Minijmp\code\project_results.py:52: UserWarning: Glyph 24577 (\N{CJK UNIFIED IDEOGRAPH-6001}) missing from font(s) DejaVu Sans.
+    figure.savefig(stream, format="png", dpi=dpi, **({"bbox_inches": "tight"} if tight else {}))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+58 passed, 433 warnings in 36.13s
