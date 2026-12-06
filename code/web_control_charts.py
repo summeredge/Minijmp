@@ -197,3 +197,41 @@ for chart in ('I', 'MR', 'I-MR', 'Xbar', 'R', 'S', 'Xbar-R', 'Xbar-S', '中位�
             label=f'{chart} 控制图（每行一组）', columns=['测量列'], multiple_columns=True,
             parameters=fields, run=partial(_variable, chart=chart, layout='wide'),
             plot=lambda result, _: result[0], statistics=lambda result: result[1])
+
+
+def _phase_comparison(series, parameters, emit, *, split):
+    import pandas as pd
+    from improvement_chart import analyze_improvement, print_report
+
+    frame = pd.concat([item.rename(str(item.name)) for item in series], axis=1)
+    options = {split: frame.columns[1], **parameters}
+    if len(series) == 3:
+        options['subgroup_id'] = frame.columns[2]
+    result = analyze_improvement(frame, frame.columns[0], split=split, **options)
+    print_report(result, emit)
+    return result
+
+
+def _phase_plot(result, _):
+    from improvement_chart import phase_control_plot
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(11, 7), layout='constrained')
+    phase_control_plot(result, figure)
+    return figure
+
+
+for split, role in [('stage', '阶段标识列'), ('time', '时间列')]:
+    fields = [
+        dict(id='chart', label='控制图', type='select', default='I-MR', choices=['I-MR', 'Xbar-R', 'Xbar-S']),
+        dict(id='limit_mode', label='控制限模式', type='select', default='independent',
+             choices=['independent', 'baseline']),
+        dict(id='alpha', label='显著性水平', type='number', default=.05),
+        dict(id='subgroup_size', label='固定子组大小', type='number', default=None),
+    ]
+    if split == 'time':
+        fields.insert(0, dict(id='cutoff', label='分界时间', type='text', default=None, required=True))
+    ANALYSES[f'spc_compare_{split}'] = dict(
+        label=f'改善前后控制图（{role}）', columns=['观测列', role, '子组标识列'], optional_columns=1,
+        parameters=fields, run=partial(_phase_comparison, split=split), plot=_phase_plot,
+        statistics=lambda result: dict(tables=result.tables, notes=result.notes, charts=result.plot))

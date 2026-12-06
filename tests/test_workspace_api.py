@@ -7,6 +7,28 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R')])
+def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
+    import pandas as pd
+    from improvement_chart import analyze_improvement
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'X': [1, 3, 2, 5, 4, 3, 4, 5, 2, 4, 3, 5],
+                          'stage': ['前'] * 6 + ['后'] * 6, 'time': range(12)})
+    path = tmp_path / 'comparison.csv'
+    frame.to_csv(path, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    options = dict(chart=chart, limit_mode='baseline',
+                   **({'cutoff': '6', 'subgroup_size': 2} if split == 'time' else {}))
+    actual = workspace.analyze(name, f'spc_compare_{split}', [0, frame.columns.get_loc(split)],
+                               parameters=options, remember=True)
+    expected = analyze_improvement(frame, 'X', split=split, **{split: split}, **options)
+    assert actual['statistics']['tables'] == wire_result(expected.tables)
+    assert actual['statistics']['charts'] == wire_result(expected.plot)
+    assert actual['png'].startswith('iVBORw0KGgo')
+
+
 def test_crossed_and_nested_grr_workspace_reuse_core(tmp_path):
     import pandas as pd
     from GRR import grr_master, grr_nested

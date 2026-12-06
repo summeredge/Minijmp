@@ -19,6 +19,7 @@
 - Web 和 MCP 接入 I、MR、I-MR、Xbar、R、S、Xbar-R、Xbar-S 和中位数控制图。
 - Web 和 MCP 接入 EWMA、CUSUM、Nelson、Hotelling T² 与稀有事件 G／T 控制图。
 - Web 和 MCP 接入交叉与嵌套量具 R&R，保留原方法、方差分量报告与交叉研究图形。
+- Web 和 MCP 接入改善前后控制图，支持独立控制限与改善前固定基线。
 
 ## V1.5.0（2026-12-06）
 
