@@ -3,7 +3,7 @@ from functools import partial
 import json
 
 
-def _run(frame, columns, parameters, emit, *, model):
+def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
     from advanced_regression import fit_regression
     from regression_report import report_table
 
@@ -31,6 +31,13 @@ def _run(frame, columns, parameters, emit, *, model):
                 raise ValueError(f'{key} 必须为整数。')
             options[key] = int(value)
     response = columns[0]
+    if fixed_effects:
+        terms = options.pop('terms') or []
+        if not isinstance(terms, list) or any(
+                not isinstance(term, list) or len(term) < 2 or
+                any(not isinstance(column, str) for column in term) for term in terms):
+            raise ValueError('交互项须为 JSON 二维数组，每项包含至少两个列名。')
+        options['terms'] = [(column,) for column in columns[1:]] + terms
     if model == 'PLS':
         other = options.pop('responses')
         response = list(dict.fromkeys([response, *(name.strip() for name in other.split(',') if name.strip())]))
@@ -131,3 +138,17 @@ for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小�
     ANALYSES[f'regression_{model.lower()}'] = dict(
         label=label, columns=['响应 Y', '解释变量 X'], multiple_columns=True,
         parameters=fields, run_frame=partial(_run, model=model), statistics=_statistics, plot=_plot)
+
+
+ANALYSES['regression_fixed_effects'] = dict(
+    label='固定效应一般线性模型', columns=['响应 Y', '固定因子和协变量'],
+    multiple_columns=True, statistics=_statistics, plot=_plot,
+    run_frame=partial(_run, model='OLS', fixed_effects=True),
+    parameters=[
+        field('categorical', '固定因子列名（逗号分隔）', 'text', ''),
+        field('terms', '交互项（JSON 二维数组）', 'text', None),
+        field('alpha', '显著性水平', 'number', .05),
+        field('missing', '缺失值', 'select', 'error', choices=['error', 'drop']),
+        field('prediction_dataset', '预测数据工作表名称', 'text', None),
+        field('chart', '诊断图', 'select', 'observed', choices=[*BASE_PLOTS, 'qq', 'influence', '无']),
+    ])

@@ -7,6 +7,25 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_fixed_effects_workspace_preserves_main_effects_interactions_and_type_iii(tmp_path):
+    import pandas as pd
+    from advanced_regression import fit_regression
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'y': [4, 6, 7, 11, 6, 7, 12, 15], 'group': ['A'] * 4 + ['B'] * 4,
+                          'x': [1, 2, 3, 4] * 2})
+    source = tmp_path / 'glm.csv'
+    frame.to_csv(source, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    actual = workspace.analyze(name, 'regression_fixed_effects', [0, 1, 2], remember=True,
+                               parameters={'categorical': 'group', 'terms': '[["group", "x"]]'})
+    expected = fit_regression(frame, 'y', ['group', 'x'], categorical=['group'],
+                              terms=[('group',), ('x',), ('group', 'x')])
+    assert actual['statistics']['tables'] == wire_result(expected.tables)
+    assert actual['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize(('model', 'options', 'core_options'), [
     ('Logistic', {}, {}),
     ('Nominal', {'reference': '"A"'}, {'reference': 'A'}),
