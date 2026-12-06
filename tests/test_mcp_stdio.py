@@ -38,6 +38,11 @@ def test_local_stdio_workflow(tmp_path):
             await call('calculate_worksheet', name='demo', action='sort_all',
                        options={'keys': [0, 1], 'ascending': [False, True]})
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[4, 9]]}
+            await call('transform_worksheet', name='demo', action='window', function='mean',
+                       options={'columns': [0], 'operation': 'shift'})
+            assert await call('dataset_page', name='demo', limit=2) == {
+                'result': [[4, None, 9], [3, 4, 8]]}
+            await call('edit_history', name='demo')
             counts = await call('reshape_dataset', name='demo', action='counts', options={'columns': [0]})
             assert await call('dataset_page', name=counts['result'], limit=1) == {'result': [[4, 1]]}
             result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])

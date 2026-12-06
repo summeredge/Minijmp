@@ -56,6 +56,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `combine_datasets` 支持按键合并和纵向拼接，可设置左右后缀、连接方式、索引重建和重复索引检查。启用 `replace_left` 可替换左表并撤销。
 
+`transform_worksheet` 支持按选区或整表数值变换、列间逐行计算、滚动与扩展窗口及移位。使用 `edit_history` 撤销或重做工作表修改。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

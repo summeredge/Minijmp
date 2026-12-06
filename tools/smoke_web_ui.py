@@ -175,6 +175,12 @@ def run(screenshot, large_scatter, large_trend=False):
                     advanced_query_roundtrip(js, click, until, ready)
                     worksheet_probability_roundtrip(js, click, until, ready)
                     worksheet_sort_roundtrip(js, click, until, first_cell)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim().startsWith('滚动窗口、扩展窗口')).click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent.startsWith('滚动窗口')")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === 'A_1')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("![...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === 'A_1')")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '取值计数…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '取值计数'")
                     js("""

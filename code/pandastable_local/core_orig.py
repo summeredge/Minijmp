@@ -1639,18 +1639,6 @@ class Table(Canvas):
             self.redraw()
         return
 
-    def _getFunction(self, funcname, obj=None):
-        if obj is not None:
-            func = getattr(obj, funcname)
-            return func
-        if hasattr(pd, funcname):
-            func = getattr(pd, funcname)
-        elif hasattr(np, funcname):
-            func = getattr(np, funcname)
-        else:
-            return
-        return func
-
     def applyColumnFunction(self, evt=None):
         """Apply column wise functions, applies a calculation per row and
         ceates a new column."""
@@ -1660,12 +1648,9 @@ class Table(Canvas):
         df = self.model.df
         cols = list(df.columns[self.multiplecollist])
 
-        funcs = ['mean', 'std', 'max', 'min', 'log', 'exp', 'log10', 'log2',
-                 'round', 'floor', 'ceil', 'trunc',
-                 'sum', 'subtract', 'divide', 'mod', 'remainder', 'convolve',
-                 'negative', 'sign', 'power',
-                 'sin', 'cos', 'tan', 'degrees', 'radians']
+        from worksheet_transforms import ROW_FUNCTIONS, apply_row_function
 
+        funcs = list(ROW_FUNCTIONS)
         d = MultipleValDialog(
             title='Apply Function',
             initialvalues=(
@@ -1691,31 +1676,17 @@ class Table(Canvas):
             parent=self.parentframe)
         if d.result is None:
             return
+        funcname, newcol, inplace, suffix = d.results
+        try:
+            updated = apply_row_function(df, list(self.multiplecollist), funcname,
+                                         name=newcol, suffix=suffix, inplace=inplace)
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror('应用函数', str(exc), parent=self.parentframe)
+            return
         self.storeCurrent()
-        funcname = d.results[0]
-        newcol = d.results[1]
-        inplace = d.results[2]
-        suffix = d.results[3]
-
-        func = getattr(np, funcname)
-        if newcol == '':
-            if len(cols) > 3:
-                s = ' %s cols' % len(cols)
-            else:
-                s = '(%s)' % (','.join(cols))[:20]
-            newcol = funcname + s
-
-        if funcname in ['subtract', 'divide', 'mod', 'remainder', 'convolve']:
-            newcol = cols[0] + ' ' + funcname + ' ' + cols[1]
-            df[newcol] = df[cols[0]].combine(df[cols[1]], func=func)
-        else:
-            if inplace:
-                newcol = cols[0]
-            df[newcol] = df[cols].apply(func, 1)
-        if not inplace:
-            self.placeColumn(newcol, cols[-1])
-        else:
-            self.redraw()
+        self.model.df = updated
+        self.tableChanged()
+        self.redraw()
         return
 
     def applyTransformFunction(self, evt=None):
@@ -1725,22 +1696,13 @@ class Table(Canvas):
 
         df = self.model.df
         cols = list(df.columns[self.multiplecollist])
-        col = cols[0]
+        if not cols:
+            return
+        from worksheet_transforms import WINDOW_FUNCTIONS, WINDOW_TYPES, apply_window
 
         funcs = ['rolling window', 'expanding', 'shift']
-        winfuncs = ['mean', 'sum', 'median', 'min', 'max', 'std']
-        wintypes = [
-            '',
-            'boxcar',
-            'triang',
-            'blackman',
-            'hamming',
-            'bartlett',
-            'parzen',
-            'bohman',
-            'blackmanharris',
-            'nuttall',
-            'barthann']
+        winfuncs = list(WINDOW_FUNCTIONS)
+        wintypes = list(WINDOW_TYPES)
         d = MultipleValDialog(
             title='Apply Function',
             initialvalues=(
@@ -1775,34 +1737,17 @@ class Table(Canvas):
         if d.result is None:
             return
 
-        self.storeCurrent()
-        op = d.results[0]
-        winfunc = d.results[1]
-        wintype = d.results[2]
-        window = int(d.results[3])
-        suffix = d.results[4]
-        inplace = d.results[5]
-
-        if wintype == '':
-            wintype = None
-        if op == 'rolling window':
-            w = df[col].rolling(window=window, win_type=wintype, center=True)
-            func = self._getFunction(winfunc, obj=w)
-            new = func()
-        elif op == 'expanding':
-            func = self._getFunction(winfunc)
-            new = df[col].expanding(2, center=True).apply(func)
-        elif op == 'shift':
-            new = df[col].shift(periods=1)
-
-        if new is None:
+        op, winfunc, wintype, window, suffix, inplace = d.results
+        positions = list(self.multiplecollist)
+        try:
+            updated = apply_window(df, positions[0], op, function=winfunc, window=int(window),
+                                   window_type=wintype, suffix=suffix, inplace=inplace, after=positions[-1])
+        except (ValueError, TypeError, AttributeError) as exc:
+            messagebox.showerror('窗口计算', str(exc), parent=self.parentframe)
             return
-        name = col + suffix
-        if inplace:
-            df[col] = new
-        else:
-            df[name] = new
-            self.placeColumn(name, cols[-1])
+        self.storeCurrent()
+        self.model.df = updated
+        self.tableChanged()
         self.redraw()
         return
 
@@ -2917,12 +2862,9 @@ class Table(Canvas):
 
         df = self.model.df
         rows = self.multiplerowlist
-        funcs = ['log', 'exp', 'log10', 'log2',
-                 'round', 'floor', 'ceil', 'trunc',
-                 'subtract', 'divide', 'mod',
-                 'negative', 'power',
-                 'sin', 'cos', 'tan', 'degrees', 'radians']
+        from worksheet_transforms import TRANSFORMS, transform_cells
 
+        funcs = list(TRANSFORMS)
         d = MultipleValDialog(
             title='Apply Function',
             initialvalues=(
@@ -2944,41 +2886,19 @@ class Table(Canvas):
             parent=self.parentframe)
         if d.result is None:
             return
+        funcname, constant, use_selected = d.results
+        columns = list(self.multiplecollist)
+        if use_selected and (not len(rows) or not columns):
+            return
+        try:
+            updated = transform_cells(df, funcname, constant, rows=rows if use_selected else None,
+                                      columns=columns)
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror('数值变换', str(exc), parent=self.parentframe)
+            return
         self.storeCurrent()
-        funcname = d.results[0]
-        func = getattr(np, funcname)
-        const = float(d.results[1])
-        use_sel = float(d.results[2])
-
-        if funcname in ['round']:
-            const = int(const)
-
-        if funcname in ['subtract', 'divide', 'mod', 'power', 'round']:
-            op = lambda x: func(x, const)
-        else:
-            op = func
-
-        if not use_sel:
-            self.model.df = df.map(op)
-            self.redraw()
-            return
-
-        positions = self.multiplecollist
-        if not rows or not positions:
-            return
-        df = df.copy()
-        for pos in positions:
-            column = df.iloc[:, pos]
-            # rebuild the column from mapped and untouched cells so pandas can
-            # promote the dtype (e.g. int -> float) while keeping others intact
-            flat = column.reset_index(drop=True)
-            mapped = flat.iloc[rows].map(op)
-            keep = np.ones(len(flat), dtype=bool)
-            keep[rows] = False
-            column = pd.concat([flat[keep], mapped]).sort_index()
-            df.isetitem(pos, column.set_axis(df.index))
-
-        self.model.df = df
+        self.model.df = updated
+        self.tableChanged()
         self.redraw()
         return
 

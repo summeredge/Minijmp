@@ -396,6 +396,35 @@ async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
     return workspace.inspect_time_column(name, column)
 
 
+@server.tool()
+async def edit_history(name: str, redo: bool = False) -> bool:
+    """撤销工作表的上次修改，或用 redo 重做。无可用历史时返回 false。"""
+    return workspace.edit_history(name, redo=redo)
+
+
+class WorksheetTransformOptions(TypedDict, total=False):
+    columns: list[int]
+    cells: tuple[int, int, int, int] | None
+    constant: float
+    output_name: str
+    suffix: str | None
+    inplace: bool
+    window: int
+    window_type: str
+    operation: Literal['rolling window', 'expanding', 'shift']
+
+
+@server.tool()
+async def transform_worksheet(
+    name: str, action: Literal['cells', 'row', 'window'], function: str,
+    options: WorksheetTransformOptions,
+) -> str:
+    """计算并更新工作表。cells 用 [起始行, 起始列, 行数, 列数] 选区，省略时变换整表。
+    row 用 columns 指定参与每行计算的列，window 用单列及 operation。
+    索引从零开始，结果可撤销。"""
+    return workspace.transform_worksheet(name, action, function, **options)
+
+
 class WorksheetCombineOptions(TypedDict, total=False):
     method: Literal['merge', 'concat']
     left_keys: list[int]

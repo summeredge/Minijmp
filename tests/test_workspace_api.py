@@ -1726,3 +1726,26 @@ def test_combine_datasets_supports_legacy_merge_concat_and_undo(tmp_path):
     assert api.page(left)[-1] == [None, 9, None, 3, 'd']
     api.edit_history(left)
     assert api.page(left) == original
+
+
+def test_worksheet_transforms_use_ranges_and_legacy_window_defaults(tmp_path):
+    source = tmp_path / 'numeric.csv'
+    source.write_text('A,B\n1,2\n2,3\n3,4\n4,5\n', encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    original = api.page(name)
+    api.transform_worksheet(name, 'cells', 'power', cells=(1, 0, 2, 1), constant=2)
+    assert api.page(name) == [[1, 2], [4, 3], [9, 4], [4, 5]]
+    api.edit_history(name)
+    assert api.page(name) == original
+    api.transform_worksheet(name, 'row', 'sum', columns=[0, 1], output_name='Total')
+    assert [row[2] for row in api.page(name)] == [3, 5, 7, 9]
+    api.transform_worksheet(name, 'window', 'mean', columns=[0])
+    assert [row[1] for row in api.page(name)] == [None, 1.5, 2.5, 3.5]
+    api.transform_worksheet(name, 'window', 'std', columns=[0], operation='expanding', suffix='_exp')
+    assert [row[1] for row in api.page(name)] == [None, 0.5, pytest.approx((2 / 3)**0.5), pytest.approx(1.25**0.5)]
+    api.transform_worksheet(name, 'window', 'mean', columns=[0], operation='shift', suffix='_previous')
+    assert [row[1] for row in api.page(name)] == [None, 1, 2, 3]
+    api.define_formula(name, 0, 'Linked', 'C1 * 2', True)
+    with pytest.raises(ValueError, match='公式列'):
+        api.transform_worksheet(name, 'cells', 'log')

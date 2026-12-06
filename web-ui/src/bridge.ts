@@ -76,6 +76,18 @@ export type CombineOptions = {
   verify_integrity: boolean
   replace_left: boolean
 }
+export type TransformAction = 'cells' | 'row' | 'window'
+export type TransformOptions = {
+  columns: number[]
+  cells: [number, number, number, number] | null
+  constant: number
+  output_name: string
+  suffix: string
+  inplace: boolean
+  window: number
+  window_type: string
+  operation: 'rolling window' | 'expanding' | 'shift'
+}
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -207,6 +219,7 @@ interface DesktopApi {
                        filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
+  transform_worksheet(name: string, action: TransformAction, method: string, options: TransformOptions): Promise<NewSheet>
   reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>

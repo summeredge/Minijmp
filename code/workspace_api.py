@@ -675,6 +675,39 @@ class Workspace:
         result.attrs.clear()
         return self._add({title: result})[0]
 
+    def transform_worksheet(self, name, action, function, *, columns=(), cells=None,
+                            constant=1, output_name='', suffix=None, inplace=False,
+                            window=2, window_type='', operation='rolling window'):
+        from worksheet_transforms import apply_row_function, apply_window, transform_cells
+
+        record = self._editable_record(name)
+        frame = record['table']
+        for column in columns:
+            self._series(name, column)
+        if action == 'cells':
+            if cells is None:
+                updated = transform_cells(frame, function, constant)
+            else:
+                row, column, height, width = cells
+                self._check_cell_range(frame, row, column, height, width)
+                updated = transform_cells(frame, function, constant, rows=list(range(row, row + height)),
+                                          columns=range(column, column + width))
+        elif action == 'row':
+            updated = apply_row_function(frame, columns, function, name=output_name,
+                                         suffix='_x' if suffix is None else suffix, inplace=inplace)
+        elif action == 'window':
+            if len(columns) != 1:
+                raise ValueError('请选择一列进行窗口计算。')
+            updated = apply_window(frame, columns[0], operation, function=function, window=window,
+                                   window_type=window_type, suffix='_1' if suffix is None else suffix, inplace=inplace)
+        else:
+            raise ValueError('请选择计算方式。')
+        if any(label in frame and not frame[label].equals(updated[label])
+               for label in record['meta'].get('formulas', {})):
+            raise ValueError('请通过编辑列公式修改公式列。')
+        self._save_cell_edit(name, record, updated)
+        return name
+
     def reshape_dataset(self, name, action, *, rows=(), columns=(), values=(), functions=(),
                         mapped=False, group_index=False, margins=False, variable='var'):
         from worksheet_reshape import aggregate, cross_tab, flatten_result, pivot_table, unpivot, value_counts

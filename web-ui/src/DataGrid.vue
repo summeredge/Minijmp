@@ -165,7 +165,7 @@ async function locateCell(row: number, column: number) {
   colVirtual.value.scrollToIndex(column, { align: 'center' })
 }
 
-defineExpose({ locateRow, locateCell, runRange })
+defineExpose({ locateRow, locateCell, runRange, selection })
 
 function queryColor(row: number) {
   const mark = props.queryMark

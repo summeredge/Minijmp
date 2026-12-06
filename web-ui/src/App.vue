@@ -15,6 +15,7 @@ import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetCalculation from './WorksheetCalculation.vue'
 import WorksheetReshape from './WorksheetReshape.vue'
+import WorksheetTransform from './WorksheetTransform.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
@@ -152,6 +153,7 @@ const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetCalculation = ref<InstanceType<typeof WorksheetCalculation>>()
 const worksheetReshape = ref<InstanceType<typeof WorksheetReshape>>()
+const worksheetTransform = ref<InstanceType<typeof WorksheetTransform>>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -964,6 +966,9 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('pivot')">透视表…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('melt')">逆透视表…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('row', dataGrid?.selection)">应用函数…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('cells', dataGrid?.selection)">数值变换…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('window', dataGrid?.selection)">滚动窗口、扩展窗口与移位…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
           <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('paste')">粘贴（不含表头）</button>
@@ -1084,6 +1089,7 @@ onMounted(async () => {
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
                         :columns="columns" @created="showCreated" />
   <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" />
+  <WorksheetTransform v-if="selected" ref="worksheetTransform" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
