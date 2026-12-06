@@ -855,6 +855,30 @@ def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
     assert len(design.spec.augmentation_lineage['run_map']) == 8
 
 
+@pytest.mark.parametrize('design_type', ['simplex_lattice', 'simplex_centroid', 'extreme_vertices'])
+def test_workspace_mixture_design_roundtrip(tmp_path, design_type):
+    from worksheet_io import read_project_file
+
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    options = dict(design_type=design_type,
+                   process=[dict(variable_id='P1', name='温度', low=10, high=20)],
+                   amount=dict(variable_id='T', name='质量', low=1, high=3, fixed=1, levels=[1, 3]))
+    if design_type == 'extreme_vertices':
+        options['constraints'] = 'A<=0.8'
+    preview = workspace.create_mixture_design(components, ['Y'], **options, preview=True)
+    assert preview['rows'] == sum(preview['counts'].values())
+    assert not workspace.list_datasets()
+    name = workspace.create_mixture_design(components, ['Y'], **options)
+    path = tmp_path / 'mixture.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    assert len(record['table']) == preview['rows']
+    assert record['meta']['doe']['design']['design_type'] == 'mixture'
+    assert record['meta']['mixture']['spec']['design_type'] == design_type
+    assert record['meta']['mixture']['spec']['construction_version'] == 'v2'
+
+
 def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     from doe_core import restore_design_result
     from worksheet_io import read_project_file

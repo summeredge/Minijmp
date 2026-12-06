@@ -311,6 +311,36 @@ class Workspace:
                                     columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
         return self._add_design(frame, metadata, name='Taguchi')
 
+    def create_mixture_design(self, components, responses, *, design_type='simplex_lattice', degree=2,
+                              process=(), amount=None, constraints='', seed=1, replicates=1, preview=False):
+        from doe_mixture import MixtureSpec
+        from doe_mixture_constraints import ComponentSpec, VariableSpec, parse_linear_constraints
+        from doe_mixture_designs import create_mixture_design
+
+        components = tuple(ComponentSpec(**item) for item in components)
+        variables = tuple(VariableSpec(**item) for item in process)
+        amounts, settings, levels = (), (), None
+        if amount is not None:
+            fields = dict(amount)
+            fixed = fields.pop('fixed')
+            levels = fields.pop('levels', None)
+            amounts = (VariableSpec(**fields, role='amount'),)
+            amounts[0].to_coded(fixed)
+            settings = ((amounts[0].variable_id, fixed),)
+        spec = MixtureSpec(
+            'MIX', components, tuple(responses), design_type,
+            degree if design_type == 'simplex_lattice' else None,
+            variables, amounts, settings,
+            parse_linear_constraints(constraints, tuple(item.component_id for item in components)),
+            seed, construction_version='v2' if levels is not None else 'v1')
+        frame, metadata = create_mixture_design(spec, replicates, amount_levels=levels)
+        if preview:
+            return wire_result(dict(rows=len(frame), counts=frame['点类型'].value_counts().to_dict(),
+                                    columns=list(frame.columns), sample=frame.head(100).to_numpy().tolist()))
+        name, = self._add({'混料设计': frame})
+        self._project[name]['meta'].update(metadata)
+        return name
+
     def design_analysis_options(self, name, family):
         if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction',
                       'continuous_rsm_optimization'):

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import re
 import tkinter as tk
 from copy import deepcopy
 from tkinter import messagebox, ttk
@@ -14,7 +13,7 @@ from matplotlib import font_manager
 from doe_mixture import MixtureSpec, mixture_model_config, restore_mixture_model
 from doe_mixture_analysis import analyze_mixture
 from doe_mixture_constraints import (
-    ComponentSpec, LinearConstraint, MixtureConstraintError, VariableSpec,
+    ComponentSpec, MixtureConstraintError, VariableSpec, parse_linear_constraints,
 )
 from doe_mixture_designs import create_mixture_design
 from doe_mixture_optimize import optimize_mixture
@@ -63,40 +62,6 @@ def _equal_proportions(count):
     values = [1 / count] * (count - 1)
     values.append(1 - sum(values))
     return [f'{value:.17g}' for value in values]
-
-
-def _parse_constraints(text, component_ids):
-    result = []
-    for item in text.split(';'):
-        item = item.strip()
-        if not item:
-            continue
-        if '<=' not in item:
-            raise ValueError('线性约束格式为 系数*组分+...<=数值，用分号分隔')
-        left, right = item.split('<=', 1)
-        try:
-            bound = float(right.strip())
-        except ValueError as error:
-            raise ValueError('线性约束右端必须是数值') from error
-        if not math.isfinite(bound):
-            raise ValueError('线性约束右端必须是有限数值')
-        coefficients = {}
-        position = 0
-        normalized = left.replace(' ', '')
-        for match in re.finditer(r'([+-]?)(\d*\.?\d*)\*?([A-Za-z][A-Za-z0-9_.-]*)', normalized):
-            if match.start() != position:
-                raise ValueError('线性约束含无法解析的部分')
-            position = match.end()
-            sign = -1 if match.group(1) == '-' else 1
-            coefficient = float(match.group(2)) if match.group(2) else 1.0
-            component_id = match.group(3)
-            if component_id not in component_ids:
-                raise ValueError(f'线性约束含未知组分：{component_id}')
-            coefficients[component_id] = coefficients.get(component_id, 0.0) + sign * coefficient
-        if position != len(normalized) or not coefficients:
-            raise ValueError('线性约束含无法解析的部分')
-        result.append(LinearConstraint(coefficients, bound))
-    return tuple(result)
 
 
 class CreateMixtureDesign:
@@ -255,7 +220,7 @@ class CreateMixtureDesign:
             settings = (('T', fixed),)
         else:
             amount_levels = None
-        constraints = _parse_constraints(self.constraints.get(),
+        constraints = parse_linear_constraints(self.constraints.get(),
                                          tuple(item.component_id for item in components))
         responses = tuple(item.strip() for item in self.options['响应名称'].get().split(','))
         spec = MixtureSpec('MIX', tuple(components), responses, design_type,

@@ -211,6 +211,16 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def preview_mixture_design(self, components, responses, options):
+        with self._lock:
+            return self._workspace.create_mixture_design(components, responses, **options, preview=True)
+
+    def create_mixture_design(self, components, responses, options):
+        with self._lock:
+            name = self._workspace.create_mixture_design(components, responses, **options)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
         with self._lock:
             created = self._workspace.create_taguchi_confirmation(name, column, parameters, snapshot)

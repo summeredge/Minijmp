@@ -9,6 +9,14 @@ export type ResultItem = { index: number; title: string; source: string; time: s
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[] }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
+export type MixtureComponent = { component_id: string; name: string; lower: number; upper: number }
+export type MixtureVariable = { variable_id: string; name: string; low: number; high: number; unit: string | null }
+export type MixtureOptions = {
+  design_type: string; degree: number; process: MixtureVariable[]
+  amount: (MixtureVariable & { fixed: number; levels: number[] | null }) | null
+  constraints: string; seed: number; replicates: number
+}
+export type MixturePreview = { rows: number; counts: Record<string, number>; columns: string[]; sample: Cell[][] }
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
@@ -96,6 +104,8 @@ interface DesktopApi {
   taguchi_arrays(): Promise<TaguchiArray[]>
   preview_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<TaguchiPreview>
   create_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<NewSheet>
+  preview_mixture_design(components: MixtureComponent[], responses: string[], options: MixtureOptions): Promise<MixturePreview>
+  create_mixture_design(components: MixtureComponent[], responses: string[], options: MixtureOptions): Promise<NewSheet>
   create_taguchi_confirmation(name: string, column: number, parameters: Record<string, ParameterValue>,
                               snapshot: string): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{

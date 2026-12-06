@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 import math
+import re
 from types import MappingProxyType
 from typing import Mapping
 
@@ -260,3 +261,37 @@ def proportions_from_amounts(amounts, tol=TOLERANCE):
     if total <= TOLERANCE:
         raise MixtureConstraintError('组分量之和必须大于 0')
     return tuple(value / total for value in values), total
+
+
+def parse_linear_constraints(text, component_ids):
+    result = []
+    for item in text.split(';'):
+        item = item.strip()
+        if not item:
+            continue
+        if '<=' not in item:
+            raise ValueError('线性约束格式为 系数*组分+...<=数值，用分号分隔')
+        left, right = item.split('<=', 1)
+        try:
+            bound = float(right.strip())
+        except ValueError as error:
+            raise ValueError('线性约束右端必须是数值') from error
+        if not math.isfinite(bound):
+            raise ValueError('线性约束右端必须是有限数值')
+        coefficients = {}
+        position = 0
+        normalized = left.replace(' ', '')
+        for match in re.finditer(r'([+-]?)(\d*\.?\d*)\*?([A-Za-z][A-Za-z0-9_.-]*)', normalized):
+            if match.start() != position:
+                raise ValueError('线性约束含无法解析的部分')
+            position = match.end()
+            sign = -1 if match.group(1) == '-' else 1
+            coefficient = float(match.group(2)) if match.group(2) else 1.0
+            component_id = match.group(3)
+            if component_id not in component_ids:
+                raise ValueError(f'线性约束含未知组分：{component_id}')
+            coefficients[component_id] = coefficients.get(component_id, 0.0) + sign * coefficient
+        if position != len(normalized) or not coefficients:
+            raise ValueError('线性约束含无法解析的部分')
+        result.append(LinearConstraint(coefficients, bound))
+    return tuple(result)

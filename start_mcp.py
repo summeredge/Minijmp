@@ -52,6 +52,27 @@ class CategoricalFactor(TypedDict):
     unit: NotRequired[str]
 
 
+class MixtureComponent(TypedDict):
+    component_id: str
+    name: str
+    lower: float
+    upper: float
+    unit: NotRequired[str | None]
+
+
+class MixtureVariable(TypedDict):
+    variable_id: str
+    name: str
+    low: float
+    high: float
+    unit: NotRequired[str | None]
+
+
+class MixtureAmount(MixtureVariable):
+    fixed: float
+    levels: NotRequired[list[float] | None]
+
+
 class ContinuousObjective(TypedDict):
     mode: Literal['maximize', 'minimize', 'target']
     low: float
@@ -245,6 +266,20 @@ async def create_taguchi_design(factors: list[TaguchiFactor], responses: list[st
     result = workspace.create_taguchi_design(factors, responses, array_id=array_id, kind=kind,
                                              noise_array_id=noise_array_id, seed=seed, replicates=replicates,
                                              preview=preview)
+    return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
+async def create_mixture_design(
+    components: list[MixtureComponent], responses: list[str],
+    design_type: Literal['simplex_lattice', 'simplex_centroid', 'extreme_vertices'] = 'simplex_lattice',
+    degree: int = 2, process: list[MixtureVariable] | None = None, amount: MixtureAmount | None = None,
+    constraints: str = '', seed: int = 1, replicates: int = 1, preview: bool = False,
+) -> dict[str, JsonValue]:
+    """创建或预览混料设计。组分比例以 0–1 表示。线性约束示例为 A+B<=0.8。"""
+    result = workspace.create_mixture_design(
+        components, responses, design_type=design_type, degree=degree, process=process or (), amount=amount,
+        constraints=constraints, seed=seed, replicates=replicates, preview=preview)
     return {'name': result} if isinstance(result, str) else result
 
 

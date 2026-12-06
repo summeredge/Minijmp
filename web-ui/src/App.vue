@@ -4,6 +4,7 @@ import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
 import ModifyDesignDialog from './ModifyDesignDialog.vue'
+import MixtureDesignDialog from './MixtureDesignDialog.vue'
 import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
@@ -11,7 +12,7 @@ import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
 
@@ -124,6 +125,7 @@ const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
+const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
@@ -551,6 +553,13 @@ function createTaguchiDesign(factors: TaguchiFactor[], responses: string[], opti
   })
 }
 
+function createMixtureDesign(components: MixtureComponent[], responses: string[], options: MixtureOptions) {
+  void action('正在生成混料设计…', async () => {
+    const result = await (await desktop()).create_mixture_design(components, responses, options)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function createTaguchiConfirmation() {
   const request = taguchiConfirmation.value
   if (!request) return
@@ -732,6 +741,7 @@ onMounted(async () => {
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openTaguchiDesign()">创建田口设计…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); mixtureDesignDialog?.open()">创建混料设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
@@ -834,6 +844,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />

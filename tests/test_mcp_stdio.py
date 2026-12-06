@@ -185,4 +185,10 @@ def test_local_stdio_workflow(tmp_path):
             assert confirmation['name'] == 'Taguchi 确认实验'
 
 
+            components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+            preview = await call('create_mixture_design', components=components, responses=['Y'], preview=True)
+            assert preview['rows'] == 6
+            mixture = await call('create_mixture_design', components=components, responses=['Y'])
+            assert mixture['name'] == '混料设计'
+
     asyncio.run(run())
