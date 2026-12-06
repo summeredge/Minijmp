@@ -7,6 +7,26 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_gage_reports_and_charts_share_core(tmp_path):
+    from GRR import gage_linearity, type1_gage
+    from workspace_api import wire_result
+
+    source = tmp_path / 'gage.csv'
+    source.write_text('X,ref,part\n1.1,1,A\n0.9,1,A\n2.3,2,B\n2.1,2,B\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    measurements = [1.1, .9, 2.3, 2.1]
+    options = dict(reference=1.5, tolerance=3, percent=20, multiplier=6)
+    study = workspace.analyze(name, 'type1_gage', [0], parameters=options, remember=True)
+    assert study['statistics'] == wire_result(type1_gage(measurements, **options))
+    linearity = workspace.analyze(name, 'gage_linearity', [0, 1, 2], remember=True)
+    _, coefficients, parts, _ = gage_linearity(measurements, [1, 1, 2, 2], ['A', 'A', 'B', 'B'])
+    assert linearity['statistics']['coefficients'] == wire_result(coefficients)
+    assert linearity['statistics']['parts'] == wire_result(parts)
+    assert study['png'].startswith('iVBORw0KGgo')
+    assert linearity['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize('split', ['stage', 'time'])
 def test_capability_comparison_workspace_matches_core(tmp_path, split):
     import pandas as pd

@@ -653,6 +653,7 @@ class Type1GageDialog(Dialogs):
 
     def ok(self):
         from GRR import type1_gage, gage_linearity
+        from gage_plots import plot_gage_linearity, plot_type1_gage
         from stat_table import StatTable
         from utilities import hypothesis_conclusion
         try:
@@ -689,23 +690,9 @@ class Type1GageDialog(Dialogs):
         try:
             ax = viewer.fig.add_subplot(111)
             if self.linearity:
-                grid, center, lower, upper = band
-                ax.scatter(frame.reference, frame.bias, label='测量偏倚')
-                ax.plot(grid, center, label='偏倚回归')
-                if any(upper > lower):
-                    ax.fill_between(grid, lower, upper, alpha=.2, label=f'{1-alpha:.1%} 均值置信带')
-                ax.axhline(0, color='gray', linestyle='--')
-                ax.set(xlabel='参考值', ylabel='偏倚', title='量具线性与偏倚')
+                plot_gage_linearity(ax, frame, band, alpha)
             else:
-                ax.plot(range(1,len(y)+1), y.astype(float), 'o-', label='测量值')
-                reference = result['reference']
-                ax.axhline(reference, color='gray', linestyle='--', label='参考值')
-                for sign in (-1,1):
-                    ax.axhline(reference+sign*result['allowance']/2, color='tomato', linestyle=':')
-                ax.set(xlabel='测量顺序', ylabel=str(column), title='Type 1 量具运行图')
-            ax.legend()
-            from chart_style import style_axes
-            style_axes(ax)
+                plot_type1_gage(ax, y, result)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()
