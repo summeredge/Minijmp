@@ -130,6 +130,10 @@ def test_local_stdio_workflow(tmp_path):
             continuous = await call('analyze', name='binary', method='doe_continuous_rsm',
                                     columns=[frame.columns.get_loc('响应_Events')])
             assert continuous['statistics']['n'] == len(frame)
+            point = await call('predict_doe_continuous_response', name='binary',
+                               response_column=frame.columns.get_loc('响应_Events'),
+                               settings={'A': .25, 'B': 0, 'C': 0}, side='lower')
+            assert point['statistics']['intervals']['pi_low'] < point['statistics']['intervals']['ci_low']
             preview = await call('create_rsm_design', family='central_composite', factors=[
                 dict(factor_id='A', name='A', low=0, high=2),
                 dict(factor_id='B', name='B', low=0, high=2),

@@ -709,6 +709,7 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     from doe_bbd import create_bbd
     from doe_ccd import create_ccd
     from doe_core import DesignSpec, FactorSpec, restore_design_result
+    from doe_predict import predict_point
     from doe_rsm import analyze_rsm
     from doe_rsm_model import TermModel
     from worksheet_io import read_project_file
@@ -756,6 +757,17 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     for key in ('coefficients', 'anova', 'diagnostics', 'residuals'):
         assert actual['statistics'][key] == wire_result(expected_fit[key])
     assert actual['png'].startswith('iVBORw0KGgo')
+    settings = {'A': .75, 'B': 1., 'C': 1.25}
+    parameters = dict(settings=json.dumps(settings), omit_terms=excluded, confidence=.9, side='upper')
+    result = workspace.analyze(name, 'doe_continuous_rsm_prediction', [response], parameters=parameters, remember=True)
+    expected_point = predict_point(record['table'], record['meta']['doe'], 'Y', settings, terms=full[:-1],
+                                   confidence=.9, side='upper')
+    for key in ('prediction', 'intervals', 'block', 'snapshot_id', 'extrapolation'):
+        assert result['statistics'][key] == wire_result(expected_point[key])
+    assert result['report'][0]['title'] == '点预测'
+    no_interval = workspace.analyze(name, 'doe_continuous_rsm_prediction', [response],
+                                    parameters={**parameters, 'show_intervals': False})
+    assert 'intervals' not in no_interval['statistics']
 
 
 def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):

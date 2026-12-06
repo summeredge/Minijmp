@@ -7,7 +7,7 @@ from doe_core import restore_design_result
 from doe_dialog import ccd_number
 from help_link import open_help
 from sheet_context import SheetApp
-from stat_table import StatTable, TableBlock
+from stat_table import TableBlock
 
 
 class PredictRSM:
@@ -130,40 +130,9 @@ class PredictRSM:
         except (KeyError, TypeError, ValueError, RuntimeError, OverflowError) as exc:
             self.status.set('预测失败：' + str(exc))
             return
-        headers = ('项目', '值')
-        values = [[f'{factor.factor_id} {factor.name}',
-                   result['settings'][factor.factor_id]] for factor in self.factors]
-        values.append(['预测响应', result['prediction']])
-        intervals = result.get('intervals')
-        if intervals is not None:
-            fmt = lambda value: '—' if value is None else f'{value:.10g}'
-            ci_label = '拟合均值 CI' if intervals['side'] != 'lower' else '拟合均值 CI 下限'
-            if intervals['side'] == 'upper':
-                ci_label = '拟合均值 CI 上限'
-            pi_label = '单次观测 PI' if intervals['side'] != 'lower' else '单次观测 PI 下限'
-            if intervals['side'] == 'upper':
-                pi_label = '单次观测 PI 上限'
-            ci = (f"[{fmt(intervals['ci_low'])}, {fmt(intervals['ci_high'])}]"
-                  if intervals['side'] == 'two_sided' else
-                  fmt(intervals['ci_low'] if intervals['side'] == 'lower'
-                      else intervals['ci_high']))
-            pi = (f"[{fmt(intervals['pi_low'])}, {fmt(intervals['pi_high'])}]"
-                  if intervals['side'] == 'two_sided' else
-                  fmt(intervals['pi_low'] if intervals['side'] == 'lower'
-                      else intervals['pi_high']))
-            values.extend([
-                ['SE Fit', fmt(intervals['se_fit'])],
-                [ci_label, ci], [pi_label, pi],
-                ['区间状态', intervals['reason'] or
-                 f"可用；df={intervals['df']}，置信度={intervals['confidence']:.0%}；"
-                 + intervals['assumption']],
-            ])
-        values.append(['模型项', '、'.join(result['terms'])])
-        values.append(['快照', result['snapshot_id']])
-        values.append(['外推状态', result['extrapolation_note']])
-        values.append(['说明', result['note']])
-        self.block = TableBlock(self.result_frame, StatTable(
-            title='点预测', headers=headers, values=values), paginate=True)
+        from doe_rsm_report import point_prediction_table
+
+        self.block = TableBlock(self.result_frame, point_prediction_table(result), paginate=True)
         self.block.pack(fill='both', expand=True)
         self.status.set(
             f'预测 {result["response"]} = {result["prediction"]:.10g}；'

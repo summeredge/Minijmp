@@ -233,6 +233,21 @@ async def predict_doe_binary_probability(name: str, events_column: int, trials_c
 
 
 @server.tool()
+async def predict_doe_continuous_response(
+        name: str, response_column: int, settings: dict[str, str | int | float],
+        include_blocks: bool = True, confidence: float | None = .95,
+        side: Literal['two_sided', 'lower', 'upper'] = 'two_sided',
+        omit_terms: list[str] | None = None) -> dict[str, JsonValue]:
+    """对标准或自定义响应面预测连续响应。因子使用实际值，列号从零开始。confidence 为空时仅计算点预测。"""
+    return workspace.analyze(
+        name, 'doe_continuous_rsm_prediction', [response_column],
+        parameters=dict(settings=json.dumps(settings, ensure_ascii=False, allow_nan=False),
+                        use_blocks=include_blocks, omit_terms=';'.join(omit_terms or ()),
+                        show_intervals=confidence is not None, confidence=confidence if confidence is not None else .95,
+                        side=side))
+
+
+@server.tool()
 async def optimize_doe_binary_response(
         name: str, events_column: int, trials_column: int, target: float,
         goal: Literal['maximize', 'minimize', 'target'] = 'maximize',

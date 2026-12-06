@@ -174,3 +174,41 @@ def show_diagnostic_availability(result, show_table):
          if result['curvature'] else '缺少中心点或外圈点。'],
         ['残差图', '可用', '只辅助诊断，不证明独立、同方差或正态。'],
     ])
+
+
+def point_prediction_table(result):
+    from stat_table import StatTable
+
+    headers = ('项目', '值')
+    values = [[f'{factor.factor_id} {factor.name}',
+               result['settings'][factor.factor_id]] for factor in result['design'].spec.factors]
+    values.append(['预测响应', result['prediction']])
+    intervals = result.get('intervals')
+    if intervals is not None:
+        fmt = lambda value: '—' if value is None else f'{value:.10g}'
+        ci_label = '拟合均值 CI' if intervals['side'] != 'lower' else '拟合均值 CI 下限'
+        if intervals['side'] == 'upper':
+            ci_label = '拟合均值 CI 上限'
+        pi_label = '单次观测 PI' if intervals['side'] != 'lower' else '单次观测 PI 下限'
+        if intervals['side'] == 'upper':
+            pi_label = '单次观测 PI 上限'
+        ci = (f"[{fmt(intervals['ci_low'])}, {fmt(intervals['ci_high'])}]"
+              if intervals['side'] == 'two_sided' else
+              fmt(intervals['ci_low'] if intervals['side'] == 'lower'
+                  else intervals['ci_high']))
+        pi = (f"[{fmt(intervals['pi_low'])}, {fmt(intervals['pi_high'])}]"
+              if intervals['side'] == 'two_sided' else
+              fmt(intervals['pi_low'] if intervals['side'] == 'lower'
+                  else intervals['pi_high']))
+        values.extend([
+            ['SE Fit', fmt(intervals['se_fit'])],
+            [ci_label, ci], [pi_label, pi],
+            ['区间状态', intervals['reason'] or
+             f"可用；df={intervals['df']}，置信度={intervals['confidence']:.0%}；"
+             + intervals['assumption']],
+        ])
+    values.append(['模型项', '、'.join(result['terms'])])
+    values.append(['快照', result['snapshot_id']])
+    values.append(['外推状态', result['extrapolation_note']])
+    values.append(['说明', result['note']])
+    return StatTable(title='点预测', headers=headers, values=values)

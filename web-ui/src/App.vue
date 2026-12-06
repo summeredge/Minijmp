@@ -43,6 +43,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_binary_prediction: 'binary_prediction',
   doe_binary_optimization: 'binary_prediction',
   doe_continuous_rsm: 'continuous_rsm',
+  doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -58,6 +59,9 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_continuous_rsm_prediction' && (field.id === 'confidence' || field.id === 'side')) {
+    return parameters.value.show_intervals
+  }
   if (method.value?.id === 'doe_binary') {
     const type = binaryDesignType.value
     if (field.id === 'order') return type === 'two_level_full' || type === 'general_full_factorial'
@@ -244,7 +248,7 @@ function openAnalysis(which: string) {
         }
       } else {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
-        if (which === 'doe_continuous_rsm') {
+        if (family === 'continuous_rsm' || family === 'continuous_rsm_prediction') {
           predictionFactors.value = options.prediction_factors ?? []
           predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         }
@@ -260,7 +264,9 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
-  if (choice.id === 'doe_binary_prediction') parameters.value.settings = JSON.stringify(predictionSettings.value)
+  if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction') {
+    parameters.value.settings = JSON.stringify(predictionSettings.value)
+  }
   if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
   if (choice.id === 'doe_binary_optimization') {
     parameters.value.constraints = JSON.stringify({
@@ -733,7 +739,8 @@ onMounted(async () => {
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
-        <div v-if="method?.id === 'doe_binary_prediction' && field.id === 'settings'" class="paired-fields">
+        <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction')
+                   && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}
             <select v-if="factor.levels.length" v-model="predictionSettings[factor.id]">

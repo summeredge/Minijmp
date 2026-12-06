@@ -418,6 +418,13 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '逐点影响诊断')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '连续响应面点预测…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '连续响应面点预测'")
+                    js("const side = [...document.querySelectorAll('dialog[open] select')].at(-1); "
+                       "side.value = 'lower'; side.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table td')].some(el => el.textContent === '单次观测 PI 下限')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

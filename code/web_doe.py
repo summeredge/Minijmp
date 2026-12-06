@@ -556,28 +556,32 @@ BINARY_OPTIMIZATION = dict(
 RSM_FAMILIES = ('central_composite', 'box_behnken', 'custom_rsm')
 
 
+def rsm_terms(spec, omitted):
+    from doe_rsm_model import TermModel
+
+    excluded = {term.strip() for term in omitted.replace('；', ';').split(';') if term.strip()}
+    if not excluded:
+        return None
+    full = TermModel(spec.factors, spec.model_terms if spec.design_type == 'custom_rsm' else None).terms
+    unknown = excluded - set(full)
+    if unknown:
+        raise ValueError('排除项不在当前模型中：' + '、'.join(sorted(unknown)))
+    return [term for term in full if term not in excluded]
+
+
 def analyze_continuous_rsm(frame, metadata, column, options, emit):
     from doe_core import DesignSpec
     from doe_custom_analysis import analyze_custom_rsm
     from doe_rsm import analyze_rsm
-    from doe_rsm_model import TermModel
     from doe_rsm_report import show_rsm_tables
     from stat_table import StatTable
 
     spec = DesignSpec.from_dict(metadata['design'])
     if spec.design_type not in RSM_FAMILIES:
         raise ValueError('请选择响应面设计工作表。')
-    custom = spec.design_type == 'custom_rsm'
-    excluded = {term.strip() for term in options['omit_terms'].replace('；', ';').split(';') if term.strip()}
-    terms = None
-    if excluded:
-        full = TermModel(spec.factors, spec.model_terms if custom else None).terms
-        unknown = excluded - set(full)
-        if unknown:
-            raise ValueError('排除项不在当前模型中：' + '、'.join(sorted(unknown)))
-        terms = [term for term in full if term not in excluded]
-    fit = analyze_custom_rsm if custom else analyze_rsm
-    result = fit(frame, metadata, response_id(metadata, column), terms, options['use_blocks'])
+    fit = analyze_custom_rsm if spec.design_type == 'custom_rsm' else analyze_rsm
+    result = fit(frame, metadata, response_id(metadata, column),
+                 rsm_terms(spec, options['omit_terms']), options['use_blocks'])
     emit(result['status'])
     emit(result['assumption'])
     show_rsm_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
@@ -623,3 +627,38 @@ CONTINUOUS_RSM = dict(
                 dict(id='omit_terms', label='排除模型项（分号分隔）', type='text', default=''),
                 {**MAIN_FACTOR, 'label': '响应面 X 因子'}, {**INTERACTION_FACTOR, 'label': '响应面 Y 因子'},
                 dict(id='fixed', label='固定因子设置（编码值或分类水平）', type='text', default='')])
+
+
+def predict_continuous_rsm(frame, metadata, column, options, emit):
+    import json
+
+    from doe_core import DesignSpec
+    from doe_predict import predict_point
+    from doe_rsm_report import point_prediction_table
+
+    spec = DesignSpec.from_dict(metadata['design'])
+    if spec.design_type not in RSM_FAMILIES:
+        raise ValueError('请选择响应面设计工作表。')
+    try:
+        settings = json.loads(options['settings'])
+    except json.JSONDecodeError as error:
+        raise ValueError('因子设置必须是有效的 JSON 对象。') from error
+    if not isinstance(settings, dict):
+        raise ValueError('因子设置必须是 JSON 对象。')
+    for factor in spec.factors:
+        value = settings.get(factor.factor_id)
+        if factor.level_type == 'numeric' and isinstance(value, str):
+            settings[factor.factor_id] = next((level for level in factor.levels if str(level) == value), value)
+    result = predict_point(frame, metadata, response_id(metadata, column), settings,
+                           terms=rsm_terms(spec, options['omit_terms']), blocks=options['use_blocks'],
+                           confidence=options['confidence'] if options['show_intervals'] else None,
+                           side=options['side'])
+    emit(point_prediction_table(result))
+    return {key: value for key, value in result.items() if key not in {'model', 'design'}}
+
+
+CONTINUOUS_RSM_PREDICTION = dict(
+    label='连续响应面点预测', columns=['响应列'],
+    parameters=[*CONTINUOUS_RSM['parameters'][:2], BINARY_PREDICTION['parameters'][0],
+                dict(id='show_intervals', label='计算 CI 和 PI', type='boolean', default=True),
+                *BINARY_PREDICTION['parameters'][1:]])
