@@ -1,4 +1,4 @@
-"""属性控制图的共享工作区入口，复用原控制限、报警和报告。"""
+"""控制图的共享工作区入口，复用原控制限、报警和报告。"""
 from functools import partial
 
 
@@ -68,3 +68,132 @@ for chart in ('P', 'NP', 'C', 'U'):
         label=f'{chart} 控制图', columns=[*roles, '子组标识列'], optional_columns=1,
         parameters=fields, run=partial(_run, chart=chart),
         plot=lambda result, _: result[0], statistics=lambda result: result[1])
+
+
+def _variable(series, parameters, emit, *, chart, layout='group'):
+    import numpy as np
+    import pandas as pd
+    from control_chart import plot_median_chart, x_plot
+    from matplotlib.figure import Figure
+    from stat_table import StatTable
+    from utilities import filter_voids, grouping_by_labels, is_number
+
+    p = parameters
+    individual = chart in ('I', 'MR', 'I-MR')
+    wide = layout == 'wide'
+    is_range = chart in ('Xbar-R', 'R', '中位数') or (chart == 'Xbar' and p['estimate'] == 'R')
+    max_labels = p['max_labels']
+    if max_labels < 1 or int(max_labels) != max_labels:
+        raise ValueError('最多显示标签数须为正整数。')
+    if individual:
+        rows = [row for row in zip(*filter_voids([item.tolist() for item in series])) if is_number(row[0])]
+        data = [float(row[0]) for row in rows]
+        labels = [row[1] for row in rows] if len(series) == 2 else list(range(1, len(rows) + 1))
+    else:
+        if wide:
+            if len(series) < 2:
+                raise ValueError('每行子组至少需要两个测量列。')
+            groups = pd.concat(series, axis=1).to_numpy(dtype=float, na_value=np.nan)
+            keys = range(1, len(groups) + 1)
+        elif layout == 'fixed':
+            size = p['size']
+            if size < 2 or int(size) != size:
+                raise ValueError('固定子组大小须为至少 2 的整数。')
+            values = series[0].tolist()
+            groups = [values[i:i + int(size)] for i in range(0, len(values), int(size))]
+            keys = range(1, len(groups) + 1)
+        elif len(series) >= 2:
+            groups, keys = grouping_by_labels(series[0].tolist(), series[1].tolist(), return_keys=True)
+        else:
+            raise ValueError('请选择子组标识列或输入固定子组大小。')
+        label_count = 2 if layout == 'fixed' else 3
+        if not wide and len(series) == label_count:
+            keys = list(keys)
+            custom, = filter_voids([series[-1].tolist()])
+            keys[:min(len(keys), len(custom))] = custom[:len(keys)]
+        data, labels = [], []
+        for group, key in zip(groups, keys):
+            values = pd.Series(group).to_numpy(dtype=float, na_value=np.nan)
+            valid = np.isfinite(values)
+            if chart == '中位数' and not valid.all():
+                raise ValueError('中位数控制图要求完整、有限的子组观测。')
+            if valid.any():
+                data.append(values[valid].tolist())
+                labels.append(key)
+        if any(len(group) < 2 or (is_range and len(group) > 25) for group in data):
+            raise ValueError('每个子组至少需要 2 个有效观测。极差法每组最多 25 个。')
+    if len(data) < 2:
+        raise ValueError('至少需要两个有效观测或子组。')
+
+    blocks = []
+
+    def report(block):
+        if isinstance(block, StatTable):
+            blocks.append(dict(title=block.title, headers=block.headers, rows=block.values))
+        emit(block)
+
+    figure = Figure(figsize=(10, 7), layout='constrained')
+    xlabel = p['xlabel'] or ('子组' if wide else str(series[0].name))
+    if chart == '中位数':
+        limits = plot_median_chart(data, figure.add_subplot(), report, labels=labels,
+                                  xlabel=xlabel, ylabel=p['ylabel'], max_labels=int(max_labels),
+                                  references=p['references'])
+    else:
+        if p['k'] <= 0 or (p['sigma'] is not None and p['sigma'] <= 0):
+            raise ValueError('控制限倍数及历史标准差须为正数。')
+        span = p.get('span', 2)
+        if span < 2 or int(span) != span:
+            raise ValueError('移动极差跨度须为至少 2 的整数。')
+        one = chart in ('I', 'Xbar')
+        second = chart in ('MR', 'R', 'S')
+        axis = figure.add_subplot() if one or second else None
+        limits = x_plot(data, xLabels=labels, mean=p['mean'], sigma=p['sigma'], k=p['k'],
+                        pooled=p.get('pooled', False), all_SD_lines=p['all_lines'],
+                        xlabel=xlabel, ylabel1=p['ylabel'] or None, ylabel2=p['ylabel2'] or None,
+                        max_label_num=int(max_labels), refY1=p['references'], refY2=p['references2'],
+                        mr_range=int(span), one_chart=one, chart_two_only=second,
+                        plot_type='x_mR' if individual else 'XBAR_R' if is_range else 'XBAR_S',
+                        fig=figure, ax=axis, axs=None if axis else figure.subplots(2, 1),
+                        print_out=True, print_port=report, detect_rules=True)
+    return figure, dict(tables=blocks, limits=limits)
+
+
+for chart in ('I', 'MR', 'I-MR', 'Xbar', 'R', 'S', 'Xbar-R', 'Xbar-S', '中位数'):
+    individual = chart in ('I', 'MR', 'I-MR')
+    fields = [
+        dict(id='xlabel', label='横轴名称', type='text', default=''),
+        dict(id='ylabel', label='主图纵轴名称', type='text', default=''),
+        dict(id='references', label='主图参考线', type='text', default=''),
+        dict(id='max_labels', label='最多显示标签数', type='number', default=25),
+    ]
+    if chart != '中位数':
+        fields.extend([
+            dict(id='mean', label='历史均值', type='number', default=None),
+            dict(id='sigma', label='历史标准差', type='number', default=None),
+            dict(id='k', label='控制限倍数', type='number', default=3),
+            dict(id='ylabel2', label='波动图纵轴名称', type='text', default=''),
+            dict(id='references2', label='波动图参考线', type='text', default=''),
+            dict(id='all_lines', label='显示标准差参考线', type='boolean', default=False),
+        ])
+    if individual:
+        fields.append(dict(id='span', label='移动极差跨度', type='number', default=2))
+    elif chart != '中位数':
+        fields.append(dict(id='pooled', label='合并标准差估计', type='boolean', default=False))
+    if chart == 'Xbar':
+        fields.append(dict(id='estimate', label='组内标准差估计', type='select', default='R', choices=['R', 'S']))
+    identifier = 'median' if chart == '中位数' else chart.lower().replace('-', '_')
+    roles = ['测量列', '横轴标识列'] if individual else ['测量列', '子组标识列', '横轴标识列']
+    size_field = dict(id='size', label='固定子组大小', type='number', default=None, required=True)
+    ANALYSES[f'spc_{identifier}'] = dict(
+        label=f'{chart} 控制图', columns=roles, optional_columns=1,
+        parameters=fields, run=partial(_variable, chart=chart),
+        plot=lambda result, _: result[0], statistics=lambda result: result[1])
+    if not individual:
+        ANALYSES[f'spc_{identifier}_fixed'] = dict(
+            label=f'{chart} 控制图（固定子组）', columns=['测量列', '横轴标识列'], optional_columns=1,
+            parameters=[size_field, *fields], run=partial(_variable, chart=chart, layout='fixed'),
+            plot=lambda result, _: result[0], statistics=lambda result: result[1])
+        ANALYSES[f'spc_{identifier}_wide'] = dict(
+            label=f'{chart} 控制图（每行一组）', columns=['测量列'], multiple_columns=True,
+            parameters=fields, run=partial(_variable, chart=chart, layout='wide'),
+            plot=lambda result, _: result[0], statistics=lambda result: result[1])
