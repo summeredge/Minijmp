@@ -129,6 +129,76 @@ def test_local_stdio_workflow(tmp_path):
             assert planned['result']['summary']['rank'] == 3
             selected = await call('select_optimal_design', name=custom_created['result'], count=4)
             assert selected['result'] == 'candidate 自定义 最优'
+            continuous = await call('define_custom_design', name=power_design['result'],
+                                    design_type='custom_factorial', response='响应_Y',
+                                    factors=[dict(factor_id=key, name=key, low=-1, high=1, column=f'设定_{key}')
+                                             for key in 'AB'],
+                                    columns=dict(run_id='运行ID', standard_order='标准序', run_order='运行序',
+                                                 point_type='点类型', replicate='重复'))
+            parent = continuous['result']
+            first_grid = await call('create_two_level_design', factors=[
+                dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'], seed=1)
+            second_grid = await call('create_two_level_design', factors=[
+                dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'], seed=2)
+            blank = tmp_path / 'blank.csv'
+            blank.write_text('ID,Standard,Order,Point,Repeat,A,B,Y\n'
+                             'R1,1,1,factorial,1,-1,-1,\n'
+                             'R2,2,2,factorial,1,1,-1,\n'
+                             'R3,3,3,factorial,1,-1,1,\n'
+                             'R4,4,4,factorial,1,1,1,\n', encoding='utf-8')
+            await call('import_dataset', filename=str(blank))
+            defined = await call('define_custom_design', name='blank', design_type='custom_factorial',
+                       response='Y', factors=[dict(factor_id=key, name=key, low=-1, high=1,
+                                                   column=key) for key in 'AB'],
+                       columns=dict(run_id='ID', standard_order='Standard', run_order='Order',
+                                    point_type='Point', replicate='Repeat'))
+            candidate_copy = await call('copy_dataset', name='candidate 自定义', new_name='Improve Candidates')
+            assert candidate_copy['result'] == 'Improve Candidates'
+            improved_blank = tmp_path / 'improve-blank.csv'
+            improved_blank.write_text('ID,Standard,Order,Point,Repeat,A,B,Y\n'
+                                      'R1,1,1,factorial,1,-1,-1,\n'
+                                      'R2,2,2,factorial,1,1,-1,\n'
+                                      'R3,3,3,factorial,1,-1,1,\n'
+                                      'R4,4,4,factorial,1,1,1,\n', encoding='utf-8')
+            await call('import_dataset', filename=str(improved_blank))
+            improve_parent = await call('define_custom_design', name='improve-blank', design_type='custom_factorial',
+                       preview=False,
+                       design_id='improve-parent',
+                       response='Y', factors=[dict(factor_id=key, name=key, low=-1, high=1,
+                                                   column=key) for key in 'AB'],
+                       columns=dict(run_id='ID', standard_order='Standard', run_order='Order',
+                                    point_type='Point', replicate='Repeat'))
+            improve_candidate = await call('define_custom_design', name='improve-blank 自定义',
+                                           design_type='custom_factorial', response='Y',
+                                           factors=[dict(factor_id=key, name=key, low=-1, high=1, column=key) for key in 'AB'],
+                                           columns=dict(run_id='ID', standard_order='Standard', run_order='Order',
+                                                        point_type='Point', replicate='Repeat'))
+            parent_copy = await call('copy_dataset', name=improve_parent['result'], new_name='Improve Parent')
+            parent_ids = (await call('design_improvement_inputs', name='Improve Parent'))['runs']
+            candidate_ids = (await call('design_improvement_inputs', name=improve_candidate['result']))['candidates']
+            assert candidate_ids
+            unlocked_parent = parent_ids[-1]['id']
+            locked = [run['id'] for run in parent_ids if run['id'] != unlocked_parent]
+            improvement = await call('improve_design', parent='Improve Parent', candidate=improve_candidate['result'],
+                                     locked_run_ids=locked, replaceable_run_ids=[unlocked_parent],
+                                     candidate_run_ids=[run['id'] for run in candidate_ids], preview=True)
+            assert improvement['result']['parent_n'] == improvement['result']['current_n'] == 4
+            assert improvement['result']['rank'] == 3
+            improved = await call('improve_design', parent='Improve Parent', candidate=improve_candidate['result'],
+                                  locked_run_ids=locked, replaceable_run_ids=[unlocked_parent],
+                                  candidate_run_ids=[run['id'] for run in candidate_ids])
+            assert improved['result'] == 'Improve Parent Improve'
+            augmentation = await call('design_augmentation_options', name=parent)
+            assert [factor['id'] for factor in augmentation['factors']] == ['A', 'B']
+            schema = (await call('dataset_schema', name=parent))['result']
+            response = next(i for i, column in enumerate(schema) if column['name'] == '响应_Y')
+            augmented = await call('augment_design', name=parent, criterion='manual',
+                                   candidates=[dict(A=0, B=0)], point_types=['center'], batch_id='WEB1')
+            assert augmented['result'] == f'{parent} 增补'
+            augmented_rows = (await call('dataset_page', name=augmented['result']))['result']
+            batch = next(i for i, column in enumerate(schema) if column['name'] == 'DOE 批次')
+            assert [row[response] for row in augmented_rows] == [None, None, None, None, None]
+            assert augmented_rows[-1][batch] == 'WEB1'
             doe_power = await call('analyze', name=power_design['result'], method='doe_power', columns=[],
                                    parameters={'main_factor': 'B', 'mode': '目标功效', 'target_power': .8})
             assert doe_power['statistics']['power'] >= .8

@@ -6,6 +6,8 @@ import DataGrid from './DataGrid.vue'
 import AnalysisGuide from './AnalysisGuide.vue'
 import ColumnConversion from './ColumnConversion.vue'
 import DesignDialog from './DesignDialog.vue'
+import ImproveDesignDialog from './ImproveDesignDialog.vue'
+import AugmentDesignDialog from './AugmentDesignDialog.vue'
 import OptimalDesignDialog from './OptimalDesignDialog.vue'
 import CustomDesignDialog from './CustomDesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
@@ -180,6 +182,8 @@ const analysisGuide = ref<InstanceType<typeof AnalysisGuide>>()
 const worksheetCleaning = ref<InstanceType<typeof WorksheetCleaning>>()
 const columnConversion = ref<InstanceType<typeof ColumnConversion>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
+const improveDesignDialog = ref<InstanceType<typeof ImproveDesignDialog>>()
+const augmentDesignDialog = ref<InstanceType<typeof AugmentDesignDialog>>()
 const optimalDesignDialog = ref<InstanceType<typeof OptimalDesignDialog>>()
 const customDesignDialog = ref<InstanceType<typeof CustomDesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -845,6 +849,20 @@ function createSplitDesign(factors: SplitPlotFactor[], responses: string[], seed
   })
 }
 
+function openImproveDesign() {
+  const name = selected.value!.name
+  void action('正在读取自定义设计…', async () => {
+    improveDesignDialog.value?.open(name)
+  })
+}
+
+function openAugmentDesign() {
+  const name = selected.value!.name
+  void action('正在读取试验设计…', async () => {
+    augmentDesignDialog.value?.open(name, await (await desktop()).design_augmentation_options(name))
+  })
+}
+
 function openFoldover() {
   const name = selected.value!.name
   void action('正在读取试验设计…', async () => {
@@ -1144,6 +1162,8 @@ onMounted(async () => {
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openMixtureModification()">混料最优设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); customDesignDialog?.open(selected!.name, columns.map(column => column.name))">定义自定义设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); optimalDesignDialog?.open(selected!.name, selected!.rows)">选择最优试验设计…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); openImproveDesign()">改善 D-optimal 设计…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openAugmentDesign()">增补试验运行…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
@@ -1288,6 +1308,8 @@ onMounted(async () => {
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
                 @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign"
                 @create-split="createSplitDesign" />
+  <ImproveDesignDialog ref="improveDesignDialog" @created="result => updateDataset(result.datasets, result.name)" />
+  <AugmentDesignDialog ref="augmentDesignDialog" @created="result => updateDataset(result.datasets, result.name)" />
   <OptimalDesignDialog ref="optimalDesignDialog" @created="result => updateDataset(result.datasets, result.name)" />
   <CustomDesignDialog ref="customDesignDialog" @created="result => updateDataset(result.datasets, result.name)" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />

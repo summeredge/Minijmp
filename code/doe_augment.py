@@ -308,6 +308,8 @@ def augment(frame, metadata, candidates, count, *, terms=None, seed=None,
                            [run.point_type for run in runs])
     _, candidate_matrix = _rows(design, candidates, _model_terms(spec, terms),
                                 point_types)
+    if criterion == 'manual' and count > len(candidates):
+        raise ValueError('按输入顺序增补时，新增数量不能超过候选设置数')
     if criterion == 'manual':
         # 用户明确按给定顺序选择候选：不重新优化，只取前 count 行。
         order = list(range(int(count)))

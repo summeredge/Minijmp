@@ -207,6 +207,45 @@ class Workspace:
             return wire_result(summary)
         return self._add_design(result, metadata, f'{name} 自定义')
 
+    def design_improvement_options(self):
+        names = [name for name, record in self._project.items()
+                 if name != 'meta' and record['meta'].get('doe', {}).get('design', {}).get('design_type')
+                 in ('custom_factorial', 'custom_rsm')]
+        return names
+
+    def design_improvement_inputs(self, name):
+        from doe_core import restore_design_result
+
+        record = self._unfiltered_record(name)
+        metadata = deepcopy(record['meta'].get('doe'))
+        if not metadata:
+            raise ValueError('请选择自定义因子或响应面设计。')
+        design = restore_design_result(record['table'], metadata)
+        if design.spec.design_type not in ('custom_factorial', 'custom_rsm'):
+            raise ValueError('Improve 只支持自定义因子或响应面设计。')
+        protected = lambda run: any(value is not None for values in (run.responses, run.measured_levels) for value in values.values())
+        return wire_result(dict(
+            parent_design_id=design.spec.design_id,
+            runs=[dict(id=run.run_id, protected=protected(run)) for run in design.runs],
+            candidates=[dict(id=run.run_id, protected=protected(run)) for run in design.runs],
+        ))
+
+    def improve_design(self, parent, candidate, locked_run_ids, replaceable_run_ids,
+                       candidate_run_ids, *, seed=0, evaluation_budget=200_000, preview=False):
+        from doe_augment import improve_fixed_size
+
+        parent_record, candidate_record = self._unfiltered_record(parent), self._unfiltered_record(candidate)
+        parent_meta, candidate_meta = parent_record['meta'].get('doe'), candidate_record['meta'].get('doe')
+        if not parent_meta or not candidate_meta:
+            raise ValueError('父设计和候选设计都必须具有 DOE 元数据。')
+        frame, metadata, summary = improve_fixed_size(
+            parent_record['table'], parent_meta, candidate_record['table'], candidate_meta,
+            locked_run_ids, replaceable_run_ids, candidate_run_ids,
+            seed=seed, evaluation_budget=evaluation_budget)
+        if preview:
+            return wire_result(summary)
+        return self._add_design(frame, metadata, f'{parent} Improve')
+
     def select_optimal_design(self, name, count, criterion='d_optimal', seed=1,
                               model_terms=(), *, preview=False):
         from doe_core import restore_design_result
@@ -225,6 +264,33 @@ class Workspace:
             return wire_result(dict(summary=summary, columns=list(selected.columns),
                                     sample=selected.head(12).to_numpy().tolist()))
         return self._add_design(selected, updated, f'{name} 最优')
+
+    def design_augmentation_options(self, name):
+        from doe_core import restore_design_result
+
+        record = self._unfiltered_record(name)
+        metadata = record['meta'].get('doe')
+        if not metadata:
+            raise ValueError('请选择具有设计元数据的 DOE 工作表。')
+        spec = restore_design_result(record['table'], metadata).spec
+        if spec.design_type in ('mixture', 'split_plot') or spec.foldover_lineage is not None:
+            raise ValueError('当前设计不支持通过候选设置增补运行。')
+        return wire_result(dict(
+            design_type=spec.design_type,
+            factors=[dict(id=f.factor_id, name=f.name, low=f.low, levels=list(f.levels)) for f in spec.factors],
+        ))
+
+    def augment_design(self, name, candidates, count=1, *, batch_id='AUG1',
+                       criterion='d_optimal', point_types=None):
+        from doe_augment import augment
+
+        record = self._unfiltered_record(name)
+        metadata = record['meta'].get('doe')
+        if not metadata:
+            raise ValueError('请选择具有设计元数据的 DOE 工作表。')
+        frame, updated, _ = augment(record['table'], metadata, candidates, count, batch_id=batch_id,
+                                   criterion=criterion, point_types=point_types)
+        return self._add_design(frame, updated, f'{name} 增补')
 
     def foldover_design(self, name, factors=None, *, preview=False):
         from web_doe import fold_design

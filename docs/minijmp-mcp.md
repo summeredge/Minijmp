@@ -68,6 +68,10 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `select_optimal_design` 从已定义的自定义因子或响应面候选工作表选点。默认使用 D-optimal，响应面还可选距离准则。设置 `preview=true` 可检查模型的可估计性和选中运行，确认后创建独立工作表。
 
+`copy_dataset` 复制会话内工作表及 DOE 元数据，便于把同一候选集分别用作父设计和候选设计。`design_improvement_inputs` 返回父运行与候选运行，并标记已执行运行。`improve_design` 保持运行数不变，预览交换摘要，确认后返回新工作表名称。
+
+`design_augmentation_options` 返回候选因子 ID 和分类水平。`augment_design` 接受按因子 ID 映射的候选点和可选的点类型，返回带增补批次的新工作表名称。原有响应保留，新增运行的响应为空。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

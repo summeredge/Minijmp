@@ -1,5 +1,6 @@
 """MiniJMP 的本地 stdio MCP 入口。"""
 import json
+from copy import deepcopy
 from pathlib import Path
 import sys
 from typing import Literal
@@ -293,6 +294,43 @@ async def define_custom_design(
 
 
 @server.tool()
+async def design_improvement_options() -> list[str]:
+    """列出可用于固定运行数 D-optimal Improve 的自定义因子或响应面工作表。"""
+    return workspace.design_improvement_options()
+
+
+@server.tool()
+async def copy_dataset(name: str, new_name: str | None = None) -> str:
+    """复制当前会话中的工作表，保留 DOE 和工程元数据；返回复制后的工作表名称。"""
+    record = workspace._project[name]
+    source_table = record['table'].copy(deep=False)
+    source_meta = deepcopy(record['meta'])
+    desired = new_name or f'{name} 副本'
+    target, = workspace._add({desired: source_table})
+    workspace._project[target]['meta'] = source_meta
+    if new_name:
+        return target
+    return target
+
+
+@server.tool()
+async def design_improvement_inputs(name: str) -> dict[str, JsonValue]:
+    """读取父设计运行和候选运行 ID，protected 表示已执行而不可替换。"""
+    return workspace.design_improvement_inputs(name)
+
+
+@server.tool()
+async def improve_design(parent: str, candidate: str, locked_run_ids: list[str | int],
+                         replaceable_run_ids: list[str | int],
+                         candidate_run_ids: list[str | int], seed: int = 0,
+                         evaluation_budget: int = 200_000, preview: bool = False) -> str | dict[str, JsonValue]:
+    """固定运行数改善 D-optimality。每个父运行须且只能列入 locked 或 replaceable。预览返回交换摘要，确认返回新工作表名。"""
+    return workspace.improve_design(parent, candidate, locked_run_ids, replaceable_run_ids,
+                                    candidate_run_ids, seed=seed,
+                                    evaluation_budget=evaluation_budget, preview=preview)
+
+
+@server.tool()
 async def select_optimal_design(name: str, count: int,
                                 criterion: Literal['d_optimal', 'distance'] = 'd_optimal',
                                 seed: int = 1, model_terms: list[str] | None = None,
@@ -300,6 +338,22 @@ async def select_optimal_design(name: str, count: int,
     """从已定义的自定义因子或响应面候选工作表选点。距离准则仅用于响应面。预览返回选点摘要及最多 12 行，确认返回新工作表名称。"""
     return workspace.select_optimal_design(name, count, criterion, seed, model_terms or (),
                                            preview=preview)
+
+
+@server.tool()
+async def design_augmentation_options(name: str) -> dict[str, JsonValue]:
+    """读取 DOE 因子 ID、分类水平及设计类型，供候选运行增补使用。"""
+    return workspace.design_augmentation_options(name)
+
+
+@server.tool()
+async def augment_design(name: str, candidates: list[dict[str, float | str]], count: int = 1,
+                         batch_id: str = 'AUG1',
+                         criterion: Literal['d_optimal', 'manual', 'distance'] = 'd_optimal',
+                         point_types: list[Literal['factorial', 'center', 'axial', 'edge']] | None = None) -> str:
+    """从候选因子设置增补运行。候选项必须覆盖全部因子 ID；距离准则仅用于自定义响应面。返回新增工作表名。"""
+    return workspace.augment_design(name, candidates, count, batch_id=batch_id,
+                                   criterion=criterion, point_types=point_types)
 
 
 @server.tool()

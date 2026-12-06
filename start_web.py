@@ -379,6 +379,23 @@ class Desktop:
             self._dirty = True
             return {'name': result, 'datasets': self._workspace.list_datasets()}
 
+    def design_improvement_options(self):
+        with self._lock:
+            return self._workspace.design_improvement_options()
+
+    def design_improvement_inputs(self, name):
+        with self._lock:
+            return self._workspace.design_improvement_inputs(name)
+
+    def improve_design(self, parent, candidate, locked, replaceable, candidates, seed, budget, preview=False):
+        with self._lock:
+            result = self._workspace.improve_design(parent, candidate, locked, replaceable, candidates,
+                                                    seed=seed, evaluation_budget=budget, preview=preview)
+            if preview:
+                return result
+            self._dirty = True
+            return {'name': result, 'datasets': self._workspace.list_datasets()}
+
     def select_optimal_design(self, name, count, criterion, seed, terms, preview=False):
         with self._lock:
             result = self._workspace.select_optimal_design(name, count, criterion, seed, terms,
@@ -387,6 +404,17 @@ class Desktop:
                 return result
             self._dirty = True
             return {'name': result, 'datasets': self._workspace.list_datasets()}
+
+    def design_augmentation_options(self, name):
+        with self._lock:
+            return self._workspace.design_augmentation_options(name)
+
+    def augment_design(self, name, candidates, count, batch_id, criterion, point_types):
+        with self._lock:
+            target = self._workspace.augment_design(name, candidates, count, batch_id=batch_id,
+                                                    criterion=criterion, point_types=point_types)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
 
     def foldover_options(self, name):
         with self._lock:

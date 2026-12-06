@@ -144,6 +144,18 @@ export type CustomDesign = {
   design_id?: string
   model_terms: string[]
 }
+export type ImprovementRun = { id: string | number; protected: boolean }
+export type ImprovementInputs = { parent_design_id: string; runs: ImprovementRun[]; candidates: ImprovementRun[] }
+export type ImprovementPreview = { parent_design_id: string; candidate_design_id: string;
+  parent_n: number; current_n: number; locked_n: number; replaceable_n: number; replaced_n: number;
+  parent_rank: number; rank: number; p: number; parent_logdet: number; current_logdet: number;
+  evaluations: number; evaluation_budget: number; stop_reason: string; seed: number
+  candidate_to_replaced_parent: (string | number)[][] }
+export type AugmentationOptions = {
+  design_type: string
+  factors: { id: string; name: string; low: number | null; levels: (number | string)[] }[]
+}
+export type DesignPoint = 'factorial' | 'center' | 'axial' | 'edge'
 export type OptimalCriterion = 'd_optimal' | 'distance'
 export type OptimalDesignPreview = {
   summary: { candidates: number; count: number; method?: string; rank: number; p: number;
@@ -259,6 +271,15 @@ interface DesktopApi {
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
   }>
+  design_augmentation_options(name: string): Promise<AugmentationOptions>
+  augment_design(name: string, candidates: Record<string, string | number>[], count: number,
+    batchId: string, criterion: OptimalCriterion | 'manual', pointTypes: DesignPoint[]): Promise<NewSheet>
+  design_improvement_options(): Promise<string[]>
+  design_improvement_inputs(name: string): Promise<ImprovementInputs>
+  improve_design(parent: string, candidate: string, locked: ImprovementRun['id'][], replaceable: ImprovementRun['id'][],
+    candidates: ImprovementRun['id'][], seed: number, budget: number, preview: true): Promise<ImprovementPreview>
+  improve_design(parent: string, candidate: string, locked: ImprovementRun['id'][], replaceable: ImprovementRun['id'][],
+    candidates: ImprovementRun['id'][], seed: number, budget: number, preview?: false): Promise<NewSheet>
   select_optimal_design(name: string, count: number, criterion: OptimalCriterion, seed: number, terms: string[], preview: true): Promise<OptimalDesignPreview>
   select_optimal_design(name: string, count: number, criterion: OptimalCriterion, seed: number, terms: string[], preview?: false): Promise<NewSheet>
   define_custom_design(name: string, settings: CustomDesign, preview: true): Promise<CustomDesignSummary>
