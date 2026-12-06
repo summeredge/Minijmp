@@ -8,6 +8,23 @@ from workspace_api import Workspace
 
 
 @pytest.mark.parametrize(('method', 'columns', 'count'), [
+    ('box_grouped', [0, 2, 3], 5), ('box_wide', [0, 1], 11),
+    ('box_hue', [0, 3], 5),
+    ('count_grouped', [2, 3], 6), ('count_wide', [0, 1], 11),
+])
+def test_workspace_box_and_count_plots(tmp_path, method, columns, count):
+    source = tmp_path / 'groups.csv'
+    source.write_text('X,Y,G,H\n1,2,A,L\n2,4,A,H\n,2,A,L\n4,1,B,H\n6,7,B,L\n6,2,B,H\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, method, columns, remember=True)
+    assert result['statistics']['valid_count'] == count
+    if method.startswith('count'):
+        assert sum(result['statistics']['frequency']['频数'].values()) == count
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
+@pytest.mark.parametrize(('method', 'columns', 'count'), [
     ('dotplot', [0, 1, 2], 5), ('scatter_matrix', [0, 1, 2], 4),
     ('contour', [0, 1, 2], 4), ('scatter3d', [0, 1, 2], 4), ('surface', [0, 1, 2], 4),
 ])

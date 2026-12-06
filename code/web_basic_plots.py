@@ -137,3 +137,106 @@ for wide in (False, True):
         columns=['X 数据列', 'Y 数据列'] if wide else ['X 数据列', 'Y 数据列', '分组列'],
         optional_columns=0 if wide else 1, multiple_columns=wide, parameters=LINE_FIELDS,
         run=partial(_line, wide=wide), plot=lambda result, _: result[0], statistics=lambda result: result[1])
+
+
+def _categorical(series, options, emit, *, kind, wide, hue_only=False):
+    import ast
+    import pandas as pd
+    from matplotlib.figure import Figure
+    from sb_boxplot import multi_boxplot, single_boxplot
+    from sb_misc import count_plot
+    from utilities import filter_voids, is_number, stack_df_num_cols
+
+    value, group, sub = '值', None, None
+    if wide:
+        columns = [str(column.name) for column in series]
+        if len(set(columns)) != len(columns):
+            raise ValueError('请选择名称不同的工作表列。')
+        frame = pd.concat([column.rename(name) for column, name in zip(series, columns)], axis=1)
+        data = stack_df_num_cols(frame, columns)
+        value, group = 'Values', 'Labels'
+    else:
+        flags = ['值', '子组'] if hue_only else ['值', '组', '子组'][:len(series)]
+        group = '组' if '组' in flags else None
+        sub = '子组' if '子组' in flags else None
+        rows = list(zip(*filter_voids([column.tolist() for column in series])))
+        if kind == 'box':
+            rows = [(float(row[0]), *row[1:]) for row in rows if is_number(row[0])]
+        data = pd.DataFrame(rows, columns=flags)
+    if data.empty:
+        raise ValueError('没有可绘制的有效观测。')
+    lower, upper = options['y_min'], options['y_max']
+    if lower is not None and upper is not None and lower >= upper:
+        raise ValueError('纵轴下限须小于上限。')
+    figure = Figure(figsize=(10, 6), layout='constrained')
+    common = dict(data=data, ax=figure.add_subplot(), y_min=lower, y_max=upper,
+                  legend='auto' if options['legend'] else False, grid=options['grid'],
+                  y_ref=options['references'], show_y_ref_label=options['reference_labels'])
+    if kind == 'count':
+        count_plot(x=value, hue=group, stat=options['stat'], palette=options['palette'] if group else None,
+                   xlabel=options['xlabel'] or str(series[0].name),
+                   ylabel=options['ylabel'] or None, **common)
+        counts = data.groupby([value, group] if group else [value], sort=False, observed=True).size()
+        statistics = {'frequency': counts.rename('频数').reset_index()}
+    else:
+        try:
+            whis = ast.literal_eval(options['whiskers'])
+        except (SyntaxError, ValueError):
+            whis = 1.5
+        if isinstance(whis, (tuple, list)):
+            if len(whis) != 2 or any(type(item) not in (float, int) for item in whis) or not 0 <= whis[0] <= whis[1] <= 100:
+                raise ValueError('箱线图须的百分位应为 0 至 100 间的两个升序数值。')
+        elif type(whis) not in (float, int) or whis < 0:
+            whis = 1.5
+        hide_box = options['swarm_only']
+        kwargs = dict(x=group, y=value, xlabel=options['xlabel'] or
+                      ('Labels' if wide else str(series[1].name) if group else None),
+                      ylabel=options['ylabel'] or ('Values' if wide else str(series[0].name)),
+                      whis=whis, fliersize=0 if options['hide_outliers'] else None,
+                      add_swarm=hide_box or options['swarm'], hide_box=hide_box,
+                      log_scale=options['log_y'], native_scale=options['native_scale'], gap=options['gap'])
+        if wide:
+            single_boxplot(**kwargs, **common)
+        else:
+            multi_boxplot(**kwargs, hue=sub, palette=options['palette'] if sub else None,
+                          swarm_size=options['swarm_size'] if options['swarm_size'] > 0 else 5,
+                          swarm_dodge=options['dodge'], **common)
+        statistics = {'groups': list(pd.unique(data[group])) if group else []}
+    count = len(data)
+    emit(f'有效观测数：{count}')
+    return figure, dict(valid_count=count, **statistics)
+
+
+BOX_FIELDS = [
+    dict(id='swarm', label='显示蜂群散点', type='boolean', default=False),
+    dict(id='swarm_only', label='仅显示蜂群散点', type='boolean', default=False),
+    dict(id='hide_outliers', label='隐藏异常值', type='boolean', default=False),
+    dict(id='log_y', label='纵轴对数刻度', type='boolean', default=False),
+    dict(id='native_scale', label='保留横轴原始刻度', type='boolean', default=False),
+    dict(id='whiskers', label='须长度或百分位数对', type='text', default='1.5'),
+    dict(id='gap', label='箱体间距比例', type='number', default=.1),
+]
+for kind, label in [('box', '箱线图'), ('count', '计数图')]:
+    for wide in (False, True):
+        roles = ['数据列'] if wide else ['数据列', '分组列']
+        fields = [dict(field, default=False) if field['id'] == 'legend' else field for field in LINE_FIELDS]
+        if kind == 'box':
+            fields += BOX_FIELDS
+            if wide:
+                fields = [field for field in fields if field['id'] != 'palette']
+            else:
+                roles.append('子分组列')
+                fields += [dict(id='swarm_size', label='蜂群点大小', type='number', default=5),
+                           dict(id='dodge', label='分开显示各子组', type='boolean', default=True)]
+        else:
+            fields.append(dict(id='stat', label='计数尺度', type='select', default='count',
+                               choices=['count', 'probability', 'proportion', 'percent']))
+        ANALYSES[kind + ('_wide' if wide else '_grouped')] = dict(
+            label=('多列' if wide else '分组') + label, columns=roles, optional_columns=len(roles) - 1,
+            multiple_columns=wide, parameters=fields,
+            run=partial(_categorical, kind=kind, wide=wide),
+            plot=lambda result, _: result[0], statistics=lambda result: result[1])
+
+ANALYSES['box_hue'] = dict(ANALYSES['box_grouped'], label='按颜色分组的箱线图',
+                          columns=['数据列', '子分组列'], optional_columns=0,
+                          run=partial(_categorical, kind='box', wide=False, hue_only=True))
