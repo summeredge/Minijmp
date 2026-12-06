@@ -30,7 +30,20 @@ const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
   doe_plackett_burman: 'plackett_burman',
   doe_definitive_screening: 'definitive_screening',
+  doe_dsd_selection: 'definitive_screening',
 }
+const selectionLabels: Record<string, string> = {
+  stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
+}
+const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id !== 'doe_dsd_selection') return true
+  const selection = parameters.value.selection_method
+  if (field.id === 'criterion') return selection === 'information_criteria'
+  if (field.id === 'alpha_enter') return selection === 'stepwise' || selection === 'forward'
+  if (field.id === 'alpha_remove') return selection === 'stepwise' || selection === 'backward'
+  if (field.id === 'initial') return selection !== 'backward'
+  return true
+}))
 const methods = shallowRef<AnalysisOption[]>([])
 const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
@@ -639,13 +652,15 @@ onMounted(async () => {
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
         </select>
       </label>
-      <template v-for="field in method?.parameters" :key="field.id">
+      <template v-for="field in visibleParameters" :key="field.id">
         <label v-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
         <label v-else-if="field.type === 'select'">{{ field.label }}
           <select v-model="parameters[field.id]">
-            <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
+            <option v-for="choice in field.choices" :key="choice" :value="choice">
+              {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice : choice }}
+            </option>
           </select>
         </label>
         <label v-else-if="method && factorPlotFamilies[method.id]

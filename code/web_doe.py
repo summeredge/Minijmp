@@ -263,11 +263,10 @@ def analyze_plackett_burman(frame, metadata, column, options, emit):
     return result
 
 
-def analyze_definitive_screening(frame, metadata, column, options, emit):
-    from doe_screening_analysis import analyze_dsd, named_screening_contrast
-    from stat_table import StatTable
-
-    text = options['terms'].strip().replace('；', ';')
+def screening_terms(text):
+    text = text.strip().replace('；', ';')
+    if not text:
+        return None
     terms = []
     for term in (item.strip() for item in text.split(';')):
         if term.endswith(('^2', '²')):
@@ -275,7 +274,39 @@ def analyze_definitive_screening(frame, metadata, column, options, emit):
             terms.append([factor, factor])
         elif term:
             terms.append([factor.strip() for factor in term.split('*')])
-    result = analyze_dsd(frame, metadata, response_id(metadata, column), terms=terms if text else None)
+    if not terms:
+        raise ValueError('模型项不能只包含分隔符。')
+    return terms
+
+
+def analyze_definitive_screening(frame, metadata, column, options, emit):
+    from doe_screening_analysis import analyze_dsd, named_screening_contrast
+    from stat_table import StatTable
+
+    response = response_id(metadata, column)
+    method = options.get('selection_method')
+    if method:
+        from doe_selection_report import show_selection_tables
+        from doe_stepwise import select_dsd_stepwise
+
+        max_steps = options['max_steps']
+        if int(max_steps) != max_steps:
+            raise ValueError('最大步骤数必须是正整数。')
+        selection = select_dsd_stepwise(
+            frame, metadata, response, method=method,
+            criterion=options['criterion'] if method == 'information_criteria' else None,
+            candidates=screening_terms(options['candidates']),
+            initial=screening_terms(options['initial']) if method != 'backward' else None,
+            forced=screening_terms(options['forced']),
+            alpha_enter=options['alpha_enter'] if method in ('stepwise', 'forward') else .15,
+            alpha_remove=options['alpha_remove'] if method in ('stepwise', 'backward') else .15,
+            max_steps=int(max_steps))
+        result = selection.pop('analysis')
+        result['selection'] = selection
+        show_selection_tables(selection, lambda title, headers, values: emit(
+            StatTable(title=title, headers=headers, values=values)))
+    else:
+        result = analyze_dsd(frame, metadata, response, terms=screening_terms(options['terms']))
     result['plot_factors'] = plot_factors(result, options)
     screening_report(result, emit, definitive=True)
     if options['contrast'].strip():
@@ -365,3 +396,17 @@ DEFINITIVE_SCREENING = {**PLACKETT_BURMAN, 'label': '确定性筛选设计分析
                         'parameters': [dict(id='terms', label='模型项（如 F1;F2;F1*F2）', type='text', default=''),
                                        dict(id='contrast', label='系数对比（如 F1=1;F2=-1）', type='text', default=''),
                                        *PLACKETT_BURMAN['parameters']]}
+
+DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动选模',
+                 'parameters': [
+                     dict(id='selection_method', label='选模方法', type='select', default='stepwise',
+                          choices=['stepwise', 'forward', 'backward', 'information_criteria']),
+                     dict(id='criterion', label='信息准则', type='select', default='AICc', choices=['AICc', 'BIC']),
+                     dict(id='alpha_enter', label='进入 α', type='number', default=.15),
+                     dict(id='alpha_remove', label='移除 α', type='number', default=.15),
+                     dict(id='candidates', label='候选项（分号分隔）', type='text', default=''),
+                     dict(id='initial', label='初始项（分号分隔）', type='text', default=''),
+                     dict(id='forced', label='强制项（分号分隔）', type='text', default=''),
+                     dict(id='max_steps', label='最大步骤数', type='number', default=200),
+                     *DEFINITIVE_SCREENING['parameters'][1:],
+                 ]}

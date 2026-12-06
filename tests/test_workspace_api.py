@@ -592,6 +592,7 @@ def test_workspace_plackett_burman_matches_core_after_project_reopen(tmp_path):
 
 def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
     from doe_screening_analysis import analyze_dsd, screening_contrast
+    from doe_stepwise import select_dsd_stepwise
     from worksheet_io import read_project_file
     from workspace_api import wire_result
 
@@ -617,6 +618,18 @@ def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
     weights = [1 if term == 'F1' else -1 if term == 'F2' else 0 for term in expected['names']]
     assert actual['statistics']['contrast'] == wire_result(screening_contrast(expected, weights))
     assert actual['png'].startswith('iVBORw0KGgo')
+    for method, criterion in [('stepwise', None), ('forward', None), ('backward', None),
+                              ('information_criteria', 'aicc'), ('information_criteria', 'bic')]:
+        candidates = [('F1',), ('F2',), ('F3',), ('F1', 'F1'), ('F1', 'F2')]
+        options = {'selection_method': method, 'candidates': 'F1;F2;F3;F1^2;F1*F2', 'forced': 'F1'}
+        if criterion:
+            options['criterion'] = 'AICc' if criterion == 'aicc' else 'BIC'
+        expected = select_dsd_stepwise(record['table'], record['meta']['doe'], 'Y', method=method,
+                                       criterion=criterion, forced=[('F1',)], candidates=candidates)
+        selected = workspace.analyze(name, 'doe_dsd_selection', [response], parameters=options)
+        assert selected['statistics']['coefficients'] == wire_result(expected.pop('analysis')['coefficients'])
+        assert selected['statistics']['selection'] == wire_result(expected)
+        assert any(block.get('title') == '选模汇总' for block in selected['report'])
 
 
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])

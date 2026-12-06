@@ -90,6 +90,15 @@ def test_local_stdio_workflow(tmp_path):
                 dict(factor_id='F1', name='温度', low=100, high=200),
                 dict(factor_id='F2', name='速度', low=1, high=2),
             ], responses=['Y'])
-            assert await call('dataset_page', name=dsd['result'], limit=1)
+            dsd_name = dsd['result']
+            dsd_page = (await call('dataset_page', name=dsd_name))['result']
+            dsd_columns = (await call('dataset_schema', name=dsd_name))['result']
+            dsd_response = next(i for i, column in enumerate(dsd_columns) if column['name'] == '响应_Y')
+            for row in range(len(dsd_page)):
+                await call('edit_cell', name=dsd_name, row=row, column=dsd_response, value=str(row ** 2 + 1))
+            selected = await call('analyze', name=dsd_name, method='doe_dsd_selection', columns=[dsd_response],
+                                  parameters={'selection_method': 'information_criteria', 'criterion': 'BIC'})
+            assert selected['statistics']['selection']['criterion'] == 'bic'
+            assert selected['statistics']['selection']['criterion_path']
 
     asyncio.run(run())
