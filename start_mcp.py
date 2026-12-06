@@ -293,6 +293,16 @@ async def define_custom_design(
 
 
 @server.tool()
+async def select_optimal_design(name: str, count: int,
+                                criterion: Literal['d_optimal', 'distance'] = 'd_optimal',
+                                seed: int = 1, model_terms: list[str] | None = None,
+                                preview: bool = False) -> str | dict[str, JsonValue]:
+    """从已定义的自定义因子或响应面候选工作表选点。距离准则仅用于响应面。预览返回选点摘要及最多 12 行，确认返回新工作表名称。"""
+    return workspace.select_optimal_design(name, count, criterion, seed, model_terms or (),
+                                           preview=preview)
+
+
+@server.tool()
 async def preview_design_foldover(name: str, factors: list[str] | None = None) -> dict[str, JsonValue]:
     """预览正规部分因子、Plackett–Burman 或裂区设计折叠。不传因子 ID 时折叠全部因子。"""
     return workspace.foldover_design(name, factors, preview=True)

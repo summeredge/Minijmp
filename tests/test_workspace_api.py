@@ -2436,5 +2436,12 @@ def test_define_custom_design_preview_and_project_round_trip(tmp_path, kind):
     if kind == "custom_factorial":
         assert evaluation["statistics"]["metrics"]["rank"] == 3
         assert evaluation["statistics"]["metrics"]["det_xtx"] == pytest.approx(4)
+        planned = reopened.select_optimal_design(target, 4, preview=True)
+        assert planned["summary"]["estimable"]
+        assert len(planned["sample"]) == 4
+        assert len(reopened.list_datasets()) == 2
+        optimal = reopened.select_optimal_design(target, 4)
+        assert optimal == f"{target} 最优"
+        assert reopened.analyze(optimal, "doe_evaluate_design", [])["statistics"]["metrics"]["rank"] == 3
     else:
         assert evaluation["statistics"]["metrics"] is None

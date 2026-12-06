@@ -103,19 +103,32 @@ def test_local_stdio_workflow(tmp_path):
             assert power['statistics']['power'] >= .8
             power_design = await call('create_two_level_design', factors=[
                 dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'])
+            candidate = tmp_path / 'candidate.csv'
+            candidate.write_text(
+                'ID,Standard,Order,Point,Repeat,A,B,Y\n'
+                'R1,1,1,factorial,1,low,low,10\n'
+                'R2,2,2,factorial,1,high,low,14\n'
+                'R3,3,3,factorial,1,low,high,12\n'
+                'R4,4,4,factorial,1,high,high,20\n', encoding='utf-8')
+            await call('import_dataset', filename=str(candidate))
             custom_options = dict(
-                name=power_design['result'], design_type='custom_factorial', response='响应_Y',
-                factors=[dict(factor_id=key, name=key, low=-1, high=1, column=f'设定_{key}') for key in 'AB'],
-                columns=dict(run_id='运行ID', standard_order='标准序', run_order='运行序',
-                             point_type='点类型', replicate='重复'),
+                name='candidate', design_type='custom_factorial', response='Y',
+                factors=[dict(factor_id=key, name=key, low=None, high=None, column=key,
+                              factor_type='categorical', levels=['low', 'high'], level_type='text') for key in 'AB'],
+                columns=dict(run_id='ID', standard_order='Standard', run_order='Order',
+                             point_type='Point', replicate='Repeat'),
             )
             custom_preview = await call('define_custom_design', **custom_options, preview=True)
             assert custom_preview['result']['rank'] == 3
             custom_created = await call('define_custom_design', **custom_options)
-            assert custom_created['result'] == f"{power_design['result']} 自定义"
+            assert custom_created['result'] == 'candidate 自定义'
             evaluation = await call('analyze', name=custom_created['result'],
                                     method='doe_evaluate_design', columns=[])
-            assert evaluation['statistics']['metrics']['rank'] == 4
+            assert evaluation['statistics']['metrics']['rank'] == 3
+            planned = await call('select_optimal_design', name=custom_created['result'], count=4, preview=True)
+            assert planned['result']['summary']['rank'] == 3
+            selected = await call('select_optimal_design', name=custom_created['result'], count=4)
+            assert selected['result'] == 'candidate 自定义 最优'
             doe_power = await call('analyze', name=power_design['result'], method='doe_power', columns=[],
                                    parameters={'main_factor': 'B', 'mode': '目标功效', 'target_power': .8})
             assert doe_power['statistics']['power'] >= .8

@@ -144,6 +144,13 @@ export type CustomDesign = {
   design_id?: string
   model_terms: string[]
 }
+export type OptimalCriterion = 'd_optimal' | 'distance'
+export type OptimalDesignPreview = {
+  summary: { candidates: number; count: number; method?: string; rank: number; p: number;
+    logdet: number | null; evaluations?: number; exact_budget?: number; stop_reason?: string;
+    estimable: boolean; global_optimum_proven?: boolean }
+  columns: string[]; sample: Cell[][]
+}
 export type CustomDesignSummary = {
   n: number; factor_count: number; rank?: number; p?: number; terms?: string[]
 }
@@ -252,6 +259,8 @@ interface DesktopApi {
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
   }>
+  select_optimal_design(name: string, count: number, criterion: OptimalCriterion, seed: number, terms: string[], preview: true): Promise<OptimalDesignPreview>
+  select_optimal_design(name: string, count: number, criterion: OptimalCriterion, seed: number, terms: string[], preview?: false): Promise<NewSheet>
   define_custom_design(name: string, settings: CustomDesign, preview: true): Promise<CustomDesignSummary>
   define_custom_design(name: string, settings: CustomDesign, preview?: false): Promise<NewSheet>
   foldover_options(name: string): Promise<DesignFactor[]>

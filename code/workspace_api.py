@@ -207,6 +207,25 @@ class Workspace:
             return wire_result(summary)
         return self._add_design(result, metadata, f'{name} 自定义')
 
+    def select_optimal_design(self, name, count, criterion='d_optimal', seed=1,
+                              model_terms=(), *, preview=False):
+        from doe_core import restore_design_result
+        from doe_optimal_design import optimal_from_candidates
+
+        record = self._unfiltered_record(name)
+        frame, metadata = record['table'], record['meta'].get('doe')
+        if not metadata:
+            raise ValueError('候选工作表必须先定义为自定义设计。')
+        spec = restore_design_result(frame, metadata).spec
+        selected, updated, summary = optimal_from_candidates(
+            frame, design_type=spec.design_type, factors=spec.factors, responses=spec.response_names,
+            column_map=metadata['column_map'], count=count, model_terms=model_terms or spec.model_terms,
+            criterion=criterion, seed=seed, block_count=spec.block_count)
+        if preview:
+            return wire_result(dict(summary=summary, columns=list(selected.columns),
+                                    sample=selected.head(12).to_numpy().tolist()))
+        return self._add_design(selected, updated, f'{name} 最优')
+
     def foldover_design(self, name, factors=None, *, preview=False):
         from web_doe import fold_design
 

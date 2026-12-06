@@ -379,6 +379,15 @@ class Desktop:
             self._dirty = True
             return {'name': result, 'datasets': self._workspace.list_datasets()}
 
+    def select_optimal_design(self, name, count, criterion, seed, terms, preview=False):
+        with self._lock:
+            result = self._workspace.select_optimal_design(name, count, criterion, seed, terms,
+                                                           preview=preview)
+            if preview:
+                return result
+            self._dirty = True
+            return {'name': result, 'datasets': self._workspace.list_datasets()}
+
     def foldover_options(self, name):
         with self._lock:
             return self._workspace.foldover_options(name)
