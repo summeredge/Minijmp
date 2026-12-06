@@ -1,4 +1,3 @@
-from stat_table import StatTable
 from tkinter import ttk
 import tkinter as tk
 from tkinter import TOP, LEFT, X, BOTH, W
@@ -8,8 +7,8 @@ from tkinter import TOP, LEFT, X, BOTH, W
 from linear_plot import fit_plot, multi_fit
 from dialog import Dialogs, addListBox
 from Residual import linear_fit_resid_test
-from utilities import number_2lists, number_2Dlist, gen_table, format_stat
-from nonpara_cor import spearman, kendall, hoeffding
+from utilities import number_2lists, number_2Dlist
+from nonpara_cor import spearman, kendall, hoeffding, rank_correlation_matrix
 
 
 class LinearFitDialog(Dialogs):
@@ -477,40 +476,5 @@ class MCorDialog(Dialogs):
         return
 
 
-def print_multi_col_tables(
-        data, labels, func, print_port=print, name=""):
-    t = gen_table([["\\"] + labels])
-    t2 = gen_table([["\\"] + labels])
-    #  cor_res = []
-    values, p_values = [], []
-    n = len(data)
-    for y in range(n):
-        res_tmp = []
-        row = [labels[y]]
-        row2 = [labels[y]]
-        for x in range(n):
-            # Correlation methods are symmetric; evaluate their real diagonals too.
-            if x < y:
-                r = {'cor': values[x][y + 1], 'p': p_values[x][y + 1]}
-            else:
-                r = func(data[x], data[y], print_out=False)
-            row.append(format_stat(r["cor"]))
-            row2.append(format_stat(r["p"]))
-            res_tmp.append(r)
-        #  cor_res.append(res_tmp)
-        values.append([labels[y]] + [r['cor'] for r in res_tmp])
-        p_values.append([labels[y]] + [r['p'] for r in res_tmp])
-        t.add_row(row)
-        t2.add_row(row2)
-    #  res = {"pearson": cor_res}
-
-    print = print_port
-    t.align = t2.align = 'r'
-    t.align['\\'] = t2.align['\\'] = 'l'
-    print(f"\n---- {name} 相关系数矩阵（N = {len(data[0])}） ----")
-    print(StatTable(t, f'{name} 相关系数矩阵（N = {len(data[0])}）', t.field_names, values,
-        display=[[str(v) for v in row] for row in t.rows]))
-    print("\n---- " + name + " p 值矩阵 ----")
-    print(StatTable(t2, name + ' p 值矩阵', t2.field_names, p_values,
-        display=[[str(v) for v in row] for row in t2.rows]))
-    return
+def print_multi_col_tables(data, labels, func, print_port=print, name=""):
+    rank_correlation_matrix(data, labels, func, print_port=print_port, name=name)

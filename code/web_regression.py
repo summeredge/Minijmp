@@ -104,6 +104,53 @@ def _run_pair(series, options, emit, *, residual=False):
     return result, figure
 
 
+def _correlation(frame, columns, options, emit, *, matrix=False):
+    from matplotlib.figure import Figure
+    from linear_plot import fit_plot, multi_fit
+    from nonpara_cor import hoeffding, kendall, rank_correlation_matrix, spearman
+    from utilities import number_2Dlist, number_2lists
+
+    if len(columns) < 2 or len(set(columns)) != len(columns):
+        raise ValueError('请选择至少两列不同的数据。')
+    if matrix:
+        data = number_2Dlist(df=frame, cols=columns, print_out=True, print_port=emit)
+    else:
+        first, second = columns
+        data = number_2lists(frame[first], frame[second], col_name1=first, col_name2=second,
+                             print_out=True, print_port=emit)
+    if not len(data) or len(data[0]) < 2:
+        raise ValueError('相关分析至少需要两行完整数值。')
+    settings = dict(options)
+    pearson = settings.pop('pearson')
+    ranks = [
+        (settings.pop('spearman'), "Spearman's rho", spearman),
+        (settings.pop('kendall'), "Kendall's tau", kendall),
+        (settings.pop('hoeffding'), "Hoeffding's D", hoeffding),
+    ]
+    if ranks[-1][0] and len(data[0]) < 5:
+        raise ValueError('Hoeffding D 至少需要五对观测。')
+    if not matrix and pearson and (len(data[0]) < 4 or any(len(set(values)) < 2 for values in data)):
+        raise ValueError('Pearson 推断至少需要四对数据，且 X 和 Y 均不能为常量。')
+    for key in ('ellipse', 'red_ellipse'):
+        settings[key] = settings[key] and pearson
+    result = {}
+    for enabled, label, calculate in ranks:
+        if enabled:
+            result[label] = (rank_correlation_matrix(data, columns, calculate, print_port=emit, name=label)
+                             if matrix else calculate(*data, print_out=True, print_port=emit))
+    figure = Figure(figsize=(7, 7) if matrix else (9, 5), layout='constrained')
+    axis = figure.add_subplot()
+    if matrix:
+        report = multi_fit(data, columns, fig=figure, ax=axis, print_out=pearson, print_port=emit, **settings)
+        if pearson:
+            result.update(report)
+    else:
+        settings['xlabel'] = settings['xlabel'] or columns[0]
+        settings['ylabel'] = settings['ylabel'] or columns[1]
+        result.update(fit_plot(*data, ax=axis, pearson=pearson, print_out=pearson, print_port=emit, **settings))
+    return result, figure
+
+
 def _pair_plot(result, _options):
     return result[1]
 
@@ -120,7 +167,39 @@ SELECTION = [
 BASE_PLOTS = ['observed', 'residual', 'sequence', 'coefficients', 'prediction']
 
 PAIR_COLUMNS = ['预测变量（X）', '响应变量（Y）']
+CORRELATION_FIELDS = [
+    field('pearson', 'Pearson 相关', 'boolean', True),
+    field('spearman', 'Spearman 等级相关', 'boolean', False),
+    field('kendall', 'Kendall 等级相关', 'boolean', False),
+    field('hoeffding', 'Hoeffding D', 'boolean', False),
+    field('ellipse', '相关椭圆', 'boolean', True),
+    field('red_ellipse', '椭圆轮廓', 'boolean', False),
+    field('alpha', '显著性水平（α）', 'number', .05),
+    field('ax_margin', '轴边距比例', 'number', .1),
+]
+XY_FIELDS = [
+    field('xlabel', '横轴标签', 'text', ''),
+    field('ylabel', '纵轴标签', 'text', ''),
+    field('x_min', '横轴最小值', 'number', None),
+    field('x_max', '横轴最大值', 'number', None),
+    field('y_min', '纵轴最小值', 'number', None),
+    field('y_max', '纵轴最大值', 'number', None),
+    field('show_legend', '显示图例', 'boolean', False),
+    field('grid', '显示网格线', 'boolean', False),
+]
 ANALYSES = {
+    'correlation': dict(label='相关分析', columns=['变量 X', '变量 Y'], run_frame=_correlation,
+                        plot=_pair_plot, statistics=lambda result: result[0],
+                        parameters=[*CORRELATION_FIELDS, *XY_FIELDS,
+                                    field('scatter', '显示散点', 'boolean', True)]),
+    'correlation_matrix': dict(label='相关系数矩阵', columns=['第一列', '其他列'], multiple_columns=True,
+                               run_frame=partial(_correlation, matrix=True), plot=_pair_plot,
+                               statistics=lambda result: result[0], parameters=[
+                                   *CORRELATION_FIELDS,
+                                   field('ylabel_0deg', '水平显示纵轴标签', 'boolean', False),
+                                   field('xlabel_45deg', '横轴标签旋转 45°', 'boolean', False),
+                                   field('xtick_45deg', '横轴刻度标签旋转 45°', 'boolean', False),
+                               ]),
     'orthogonal_fit': dict(label='正交回归', columns=PAIR_COLUMNS, run=_run_pair,
                            plot=_pair_plot, statistics=lambda result: result[0], parameters=[
                                field('ortho', '显示正交拟合曲线', 'boolean', True),
@@ -133,15 +212,8 @@ ANALYSES = {
                                field('scatter', '显示散点', 'boolean', True),
                                field('ellipse', '相关椭圆', 'boolean', False),
                                field('red_ellipse', '椭圆轮廓', 'boolean', False),
-                               field('xlabel', '横轴标签', 'text', ''),
-                               field('ylabel', '纵轴标签', 'text', ''),
-                               field('x_min', '横轴最小值', 'number', None),
-                               field('x_max', '横轴最大值', 'number', None),
-                               field('y_min', '纵轴最小值', 'number', None),
-                               field('y_max', '纵轴最大值', 'number', None),
+                               *XY_FIELDS,
                                field('ax_margin', '轴边距比例', 'number', .1),
-                               field('show_legend', '显示图例', 'boolean', False),
-                               field('grid', '显示网格线', 'boolean', False),
                            ]),
     'regression_residuals': dict(label='残差图', columns=PAIR_COLUMNS, parameters=[],
                                  run=partial(_run_pair, residual=True), plot=_pair_plot,

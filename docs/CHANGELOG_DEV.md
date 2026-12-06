@@ -4,6 +4,7 @@
 
 ### 2026-12-06
 
+- Web 和 MCP 接入相关分析及相关矩阵，保留 Pearson 椭圆、Spearman、Kendall 和 Hoeffding D。
 - Web 和 MCP 接入两水平 DOE 设计功效，支持固定重复次数或目标功效求解。
 - Web 和 MCP 接入基础功效与样本量计算，沿用七种检验、求解规则和功效曲线。
 - Web 和 MCP 接入列联表与比率卡方检验，支持原始分类值和汇总频数。

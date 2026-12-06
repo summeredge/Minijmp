@@ -2177,3 +2177,28 @@ def test_doe_power_uses_the_base_design_without_response_data(solve):
     unsupported = api.create_two_level_design(factors, ['Y'], seed=9, center_points=1)
     with pytest.raises(ValueError, match='中心点'):
         api.analyze(unsupported, 'doe_power', [])
+
+
+def test_correlation_workflows_use_complete_observations_and_legacy_methods():
+    import pandas as pd
+    from nonpara_cor import hoeffding, kendall, spearman
+    from utilities import pearson_correlation
+    from workspace_api import wire_result
+
+    x = [1., 2., 3., 4., 5., 6.]
+    y = [3., 7., 4., 1., 5., 2.]
+    workspace = Workspace()
+    name, = workspace._add({'数据': pd.DataFrame({'X': [*x, 99],
+                                                 'Y': [*y, 88],
+                                                 'Z': [*reversed(x), None]})})
+    settings = dict(spearman=True, kendall=True, hoeffding=True)
+    matrix = workspace.analyze(name, 'correlation_matrix', [0, 1, 2], parameters=settings, remember=True)
+    assert matrix['png'].startswith('iVBOR')
+    assert matrix['statistics']['pearson'][1][0] == wire_result(pearson_correlation(x, y, print_out=False))
+    for label, compute in [("Spearman's rho", spearman), ("Kendall's tau", kendall), ("Hoeffding's D", hoeffding)]:
+        expected = compute(x, y)
+        assert matrix['statistics'][label]['correlation'][1][0] == pytest.approx(expected['cor'])
+        assert any(block.get('title') == f'{label} p 值矩阵' for block in matrix['report'])
+    pair = workspace.analyze(name, 'correlation', [0, 1], parameters=settings, remember=True)
+    assert pair['png'].startswith('iVBOR')
+    assert pair['statistics']['Pearson'] == wire_result(pearson_correlation([*x, 99], [*y, 88], print_out=False))

@@ -275,7 +275,7 @@ def test_native_summary_window_can_close_and_reopen(tk_root):
 @pytest.mark.parametrize('filename,names', [
     ('linear_fit.py', ['linear_fit']), ('ortho_fit.py', ['orthogonal_fit']),
     ('nonpara_cor.py', ['print_correlation']), ('dist_fit.py', ['print_table', 'compare_dist']),
-    ('fit_dialog.py', ['print_multi_col_tables']),
+    ('nonpara_cor.py', ['rank_correlation_matrix']),
     ('linear_plot.py', ['multi_fit', 'multi_fit_orig']),
     ('utilities.py', ['pearson_correlation', 'norm_test']),
 ])

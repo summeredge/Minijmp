@@ -939,6 +939,24 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=基础功效与样本量]')?.naturalWidth > 0")
                     until("[...document.querySelectorAll('.report-table tbody tr')].some(row => row.cells[3]?.textContent.includes('64'))")
+                    for label in ('相关分析', '相关系数矩阵'):
+                        js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
+                        until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
+                        js("""
+                            const dialog = document.querySelector('dialog[open]');
+                            const second = dialog.querySelectorAll('select')[1];
+                            if (second.multiple) {
+                                for (const option of second.options) option.selected = ['2', '3'].includes(option.value);
+                            } else {
+                                second.value = '2';
+                            }
+                            second.dispatchEvent(new Event('change'));
+                            [...dialog.querySelectorAll('label')].find(el => el.textContent.trim() === 'Spearman 等级相关')
+                                .querySelector('input').click();
+                        """)
+                        click('dialog[open] .primary')
+                        until(f"document.querySelector('.result-image')?.alt === {json.dumps(label)} && document.querySelector('.result-image').naturalWidth > 0")
+                        until("document.querySelector('.results').textContent.includes('Spearman')")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

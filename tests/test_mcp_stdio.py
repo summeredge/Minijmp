@@ -90,6 +90,9 @@ def test_local_stdio_workflow(tmp_path):
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2
             assert any(block.get('title') == '逐观测诊断' for block in orthogonal['report'])
+            correlations = await call('analyze', name='demo', method='correlation_matrix', columns=[0, 1],
+                                      parameters={'spearman': True})
+            assert correlations['statistics']["Spearman's rho"]['correlation'][1][0] == pytest.approx(1)
             residuals = await call('analyze', name='demo', method='regression_residuals', columns=[0, 1])
             assert 0 <= residuals['statistics']['shapiro p'] <= 1
             equivalence = await call('analyze', name='demo', method='equivalence_paired', columns=[0, 1],

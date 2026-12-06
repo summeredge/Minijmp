@@ -129,6 +129,42 @@ def hoeffding(x, y, print_out=False, print_port=print):
     return {"cor": D, "p": p}
 
 
+def rank_correlation_matrix(
+        data, labels, func, print_port=print, name=""):
+    t = gen_table([["\\"] + labels])
+    t2 = gen_table([["\\"] + labels])
+    values, p_values = [], []
+    n = len(data)
+    for y in range(n):
+        res_tmp = []
+        row = [labels[y]]
+        row2 = [labels[y]]
+        for x in range(n):
+            # Correlation methods are symmetric; evaluate their real diagonals too.
+            if x < y:
+                r = {'cor': values[x][y + 1], 'p': p_values[x][y + 1]}
+            else:
+                r = func(data[x], data[y], print_out=False)
+            row.append(format_stat(r["cor"]))
+            row2.append(format_stat(r["p"]))
+            res_tmp.append(r)
+        values.append([labels[y]] + [r['cor'] for r in res_tmp])
+        p_values.append([labels[y]] + [r['p'] for r in res_tmp])
+        t.add_row(row)
+        t2.add_row(row2)
+
+    print = print_port
+    t.align = t2.align = 'r'
+    t.align['\\'] = t2.align['\\'] = 'l'
+    print(f"\n---- {name} 相关系数矩阵（N = {len(data[0])}） ----")
+    print(StatTable(t, f'{name} 相关系数矩阵（N = {len(data[0])}）', t.field_names, values,
+        display=[[str(v) for v in row] for row in t.rows]))
+    print("\n---- " + name + " p 值矩阵 ----")
+    print(StatTable(t2, name + ' p 值矩阵', t2.field_names, p_values,
+        display=[[str(v) for v in row] for row in t2.rows]))
+    return {"correlation": [row[1:] for row in values], "p": [row[1:] for row in p_values]}
+
+
 if __name__ == "__main__":
     l1 = [0.276054974090457, 0.0899289063522398, 0.231651196339091, 0.0330764279084449, 0.367658351155205, 0.130477153153308, 0.783413726366693, 0.667374723260036, 0.641938575216257, 3.61724714184063, 0.218655991783686, 0.945107232675843, 1.16028890958127, 0.839573829832848, 0.667927943621081, 0.497905771893942, 0.63186521899019, 1.2693032394988, 2.03622385034504, 2.31914810376975]
     l2 = [2.0, 1.0, 3.0, 1.0, 24.0, 5.0, 3.0, 10.0, 4.0, 3.0, 2.0, 12.0, 4.0, 3.0, 23.0, 1.0, 23.0, 2.0, 12.0, 3.0]

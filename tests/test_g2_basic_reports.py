@@ -266,7 +266,7 @@ def test_both_pearson_matrix_implementations_preserve_cell_mapping(monkeypatch, 
 
 @pytest.mark.parametrize('method', [nonpara_cor.spearman, nonpara_cor.kendall, nonpara_cor.hoeffding])
 def test_rank_and_hoeffding_matrices_preserve_method_and_variable_mapping(monkeypatch, method):
-    tables = capture_tables(monkeypatch, fit_dialog)
+    tables = capture_tables(monkeypatch, nonpara_cor)
     lines = []
     assert fit_dialog.print_multi_col_tables([DATA, OTHER], ['温度', '压力'], method,
         name=method.__name__, print_port=lines.append) is None
