@@ -17,6 +17,7 @@
 - Web 和 MCP 接入 1 型量具运行图及量具线性与偏倚，复用原绘图和统计核心。
 - Web 和 MCP 接入 P、NP、C、U 控制图及逐点控制限和异常规则报告。
 - Web 和 MCP 接入 I、MR、I-MR、Xbar、R、S、Xbar-R、Xbar-S 和中位数控制图。
+- Web 和 MCP 接入 EWMA、CUSUM、Nelson、Hotelling T² 与稀有事件 G／T 控制图。
 
 ## V1.5.0（2026-12-06）
 

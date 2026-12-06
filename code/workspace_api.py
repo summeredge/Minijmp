@@ -41,6 +41,7 @@ def wire_result(value):
 
 
 def analysis_catalog():
+    from web_advanced_spc import ANALYSES as advanced_spc
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
     from web_doe import TWO_LEVEL
@@ -59,7 +60,7 @@ def analysis_catalog():
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
     return {**builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
+            **control_charts, **advanced_spc, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
 def analysis_options():
@@ -551,6 +552,11 @@ class Workspace:
             minimum = maximum - spec.get('optional_columns', 0)
             if len(columns) < minimum or (len(columns) > maximum and not spec.get('multiple_columns')):
                 raise ValueError('请选择所需的工作表列。')
+            if 'baseline' in fields:
+                baseline = parameters['baseline']
+                if baseline and baseline == name:
+                    raise ValueError('请选择其他工作表作为独立历史基线。')
+                parameters['baseline'] = self._unfiltered_record(baseline)['table'] if baseline else None
             return spec['run']([self._series(name, column) for column in columns], parameters, blocks.append), blocks
         if method == 'linear_fit' and len(columns) == 2:
             from linear_fit import linear_fit

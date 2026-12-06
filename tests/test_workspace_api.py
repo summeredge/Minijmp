@@ -7,6 +7,32 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_advanced_and_rare_spc_match_existing_core(tmp_path):
+    import pandas as pd
+
+    from advanced_spc import analyze_spc, rare_event_chart
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'X': [1, 3, 4, 5, 2, 3, 8, 2], 'Y': [2, 4, 5, 2, 7, 8, 3, 5]})
+    baseline = frame.iloc[::-1].reset_index(drop=True)
+    workspace = Workspace()
+    for name, data in [('spc', frame), ('baseline', baseline)]:
+        path = tmp_path / (name + '.csv')
+        data.to_csv(path, index=False)
+        workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    cases = [
+        ('spc_ewma', [0, 1], {'baseline': 'baseline'},
+         analyze_spc(frame, ['X'], subgroup_size='Y', baseline=baseline)),
+        ('spc_t2', [0, 1], {}, analyze_spc(frame, ['X', 'Y'], kind='T2')),
+        ('spc_rare_g', [0], {}, rare_event_chart(frame, 'X')),
+    ]
+    for method, columns, options, expected in cases:
+        result = workspace.analyze('spc', method, columns, parameters=options, remember=True)
+        assert result['statistics']['tables'] == wire_result(expected.tables)
+        assert result['statistics']['notes'] == expected.notes
+        assert result['png'].startswith('iVBORw0KGgo')
+
+
 def test_variable_spc_workspaces_match_shared_limits(tmp_path):
     from control_chart import median_chart_limits, xBar_R, x_mR
     from workspace_api import wire_result
