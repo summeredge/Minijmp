@@ -3,6 +3,7 @@
 import numpy as np
 from scipy.cluster.hierarchy import dendrogram
 
+from chart_style import apply_text_fonts
 from multivariate_cluster import complete_numeric, kmeans_cluster
 from stat_table import StatTable
 
@@ -20,6 +21,7 @@ def render_hierarchical(figure, result, columns, cut, mode, title):
     ax.set(title=title + '树状图', ylabel='合并距离',
            xlabel=('来源行号' if observations else '变量') +
            ('（括号为折叠组成员数）' if len(labels) > 60 else ''))
+    apply_text_fonts(figure)
     figure.tight_layout()
 
 
@@ -94,6 +96,7 @@ def render_kmeans(fig, result, raw, cols, x, y, elbow, parameters):
         ax.axvline(result.silhouette.mean(), color='black', linestyle='--')
         ax.set(xlim=(-1, 1), xlabel='轮廓系数', title='轮廓图')
         ax.legend()
+    apply_text_fonts(fig)
     fig.tight_layout()
 
 

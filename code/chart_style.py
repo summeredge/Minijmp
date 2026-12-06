@@ -19,6 +19,11 @@ def font_families(preferred):
     return list(dict.fromkeys(families + ["DejaVu Sans"] + CJK_FONTS))
 
 
+def apply_text_fonts(artist):
+    for text in artist.findobj(match=Text):
+        text.set_fontfamily(font_families(text.get_fontfamily()))
+
+
 def style_axes(ax):
     """Apply the same compact typography and quiet frame to finished axes."""
     ax.set_facecolor("white")
@@ -41,5 +46,4 @@ def style_axes(ax):
         ax.tick_params(axis="x", labelrotation=60)
         for label in labels:
             label.set_ha("right")
-    for text in ax.findobj(match=Text):
-        text.set_fontfamily(font_families(text.get_fontfamily()))
+    apply_text_fonts(ax)
