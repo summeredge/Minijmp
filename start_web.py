@@ -198,6 +198,19 @@ class Desktop:
         with self._lock:
             return self._workspace.design_analysis_options(name, family)
 
+    def taguchi_arrays(self):
+        return self._workspace.taguchi_arrays()
+
+    def preview_taguchi_design(self, factors, responses, options):
+        with self._lock:
+            return self._workspace.create_taguchi_design(factors, responses, **options, preview=True)
+
+    def create_taguchi_design(self, factors, responses, options):
+        with self._lock:
+            name = self._workspace.create_taguchi_design(factors, responses, **options)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def foldover_options(self, name):
         with self._lock:
             return self._workspace.foldover_options(name)

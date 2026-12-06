@@ -263,6 +263,49 @@ class Workspace:
                                     columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
         return self._add_design(frame, metadata)
 
+    @staticmethod
+    def taguchi_arrays():
+        from doe_taguchi_arrays import ARRAYS
+
+        return [dict(id=array.array_id, runs=array.run_count,
+                     columns=[dict(number=number, levels=levels)
+                              for number, levels in zip(array.column_numbers, array.levels)])
+                for array in ARRAYS.values()]
+
+    def create_taguchi_design(self, factors, responses, *, array_id, kind='static', noise_array_id=None,
+                              seed=1, replicates=1, preview=False):
+        from doe_core import FactorSpec
+        from doe_taguchi import build_taguchi
+        from doe_taguchi_arrays import ARRAYS
+
+        array = ARRAYS.get(array_id)
+        noise = ARRAYS.get(noise_array_id)
+        if array is None or (noise_array_id is not None and noise is None):
+            raise ValueError('请选择目录中的田口正交表。')
+        specs, columns, noise_columns, signal = [], {}, {}, None
+        for definition in factors:
+            fields = dict(definition)
+            role = fields.pop('role')
+            number = fields.pop('column', None)
+            spec = FactorSpec(low=None, high=None, factor_type='categorical', **fields)
+            specs.append(spec)
+            if role == 'control':
+                columns[spec.factor_id] = array.column_position(number)
+            elif role == 'noise' and noise is not None:
+                noise_columns[spec.factor_id] = noise.column_position(number)
+            elif role == 'signal' and signal is None:
+                signal = spec.factor_id
+            else:
+                raise ValueError('请检查因子角色、噪声表及唯一信号因子。')
+        frame, metadata = build_taguchi(specs, responses, array_id=array_id, columns=columns, kind=kind,
+                                       noise_array_id=noise_array_id, noise_columns=noise_columns,
+                                       signal_factor=signal, seed=seed, replicates=replicates)
+        if preview:
+            mapping = metadata['column_map']
+            return wire_result(dict(rows=len(frame), control_runs=frame[mapping['control_run_id']].nunique(),
+                                    columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
+        return self._add_design(frame, metadata, name='Taguchi')
+
     def design_analysis_options(self, name, family):
         if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction',
                       'continuous_rsm_optimization'):

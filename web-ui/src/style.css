@@ -138,6 +138,7 @@ dialog .checkbox { display: flex; align-items: center; }
 .optimization-factor strong { grid-column: 1 / -1; }
 .objective-enable { grid-column: 1 / -1; }
 dialog form { gap: 10px; }
+.design-fields { display: grid; gap: 10px; padding: 0; margin: 0; border: 0; min-width: 0; }
 dialog h2 { font-size: 16px; }
 input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9bcb8; border-radius: 4px; color: inherit; background: var(--paper); padding: 3px 7px; }
 textarea { resize: vertical; }

@@ -2,9 +2,9 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from doe_core import DesignSpec, FactorSpec
+from doe_core import FactorSpec
 from doe_dialog import ccd_number
-from doe_taguchi import create_taguchi
+from doe_taguchi import build_taguchi
 from doe_taguchi_arrays import ARRAYS, ARRAY_IDS, validate_independent_columns
 from help_link import open_help
 
@@ -239,17 +239,11 @@ class CreateTaguchi:
             validate_independent_columns(noise, noise_columns, '噪声')
         if limit := self._projection_limit(array, list(columns.values())):
             raise ValueError(limit)
-        spec = DesignSpec(
-            'Taguchi', tuple(factors),
-            tuple(value.strip() for value in self.responses.get().split(',')),
-            seed=int(self.seed.get()), design_type='taguchi',
-            taguchi={
-                'kind': self.kind.get(), 'array_id': array.array_id,
-                'matrix_sha256': array.sha256, 'columns': columns,
-                'noise_array_id': noise_id,
-                'noise_matrix_sha256': None if noise is None else noise.sha256,
-                'noise_columns': noise_columns, 'signal_factor': signal})
-        return create_taguchi(spec, replicates=int(self.replicates.get()))
+        return build_taguchi(
+            factors, [value.strip() for value in self.responses.get().split(',')],
+            array_id=array.array_id, columns=columns, kind=self.kind.get(), noise_array_id=noise_id,
+            noise_columns=noise_columns, signal_factor=signal, seed=int(self.seed.get()),
+            replicates=int(self.replicates.get()))
 
     def _show(self, text):
         self.preview_text.configure(state='normal')

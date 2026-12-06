@@ -9,6 +9,23 @@ from doe_core import DesignSpec, taguchi_grid, worksheet_metadata
 _MAX_RUNS = 10000
 
 
+def build_taguchi(factors, responses, *, array_id, columns, kind='static', noise_array_id=None,
+                  noise_columns=None, signal_factor=None, seed=1, replicates=1):
+    from doe_taguchi_arrays import ARRAYS
+
+    array = ARRAYS.get(array_id)
+    noise = None if noise_array_id is None else ARRAYS.get(noise_array_id)
+    if array is None or (noise_array_id is not None and noise is None):
+        raise ValueError('请选择目录中的田口正交表。')
+    if not 2 <= len(factors) <= array.factor_capacity:
+        raise ValueError(f'{array_id} 的因子数必须介于 2 与 {array.factor_capacity} 之间。')
+    spec = DesignSpec('Taguchi', tuple(factors), tuple(responses), seed=seed, design_type='taguchi',
+                      taguchi=dict(kind=kind, array_id=array_id, matrix_sha256=array.sha256, columns=columns,
+                                   noise_array_id=noise_array_id, noise_matrix_sha256=noise.sha256 if noise else None,
+                                   noise_columns=noise_columns or {}, signal_factor=signal_factor))
+    return create_taguchi(spec, replicates)
+
+
 def _plan(spec):
     """按标准序展开完整网格；返回 (行, 控制运行数)。"""
     if not isinstance(spec, DesignSpec) or spec.design_type != "taguchi":

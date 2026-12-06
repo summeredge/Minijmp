@@ -166,5 +166,13 @@ def test_local_stdio_workflow(tmp_path):
             created_split = await call('create_split_plot_design', factors=split_factors, responses=['Y'])
             added = await call('modify_doe_design', name=created_split['result'], operation='replicate', count=1)
             assert not (await call('design_modification_options', name=added['name']))['can_replicate']
+            catalog = await call('list_taguchi_arrays')
+            l18 = next(array for array in catalog['result'] if array['id'] == 'L18(2^1 3^7)')
+            assert l18['columns'][-1]['number'] == 9
+            taguchi = await call('create_taguchi_design', array_id='L4(2^3)', factors=[
+                dict(factor_id=key, name=key, levels=['低', '高'], level_type='text', role='control', column=i)
+                for i, key in enumerate('AB', 1)
+            ], responses=['Y'])
+            assert taguchi['name'] == 'Taguchi'
 
     asyncio.run(run())

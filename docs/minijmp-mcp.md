@@ -42,6 +42,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `design_modification_options` 返回工作表允许的设计修改操作。`modify_doe_design` 可重排显示、重新随机化、按标准序重编号或增加完整重复。对裂区使用 `replicate` 增加完整区组。传入 `preview: true` 可先对照修改前后的运行数、区组数和运行序。
 
+`list_taguchi_arrays` 列出每个田口正交表的官方列号和水平数。用 `create_taguchi_design` 分配控制、噪声及信号因子。动态设计须有一个升序数值信号因子，控制和噪声因子须指定各自正交表的官方列号。
+
 `predict_doe_continuous_response` 使用响应列索引与全部因子实际值预测连续响应。返回点预测、均值 CI 和单次观测 PI。将 `confidence` 设为空可只计算点预测。
 
 `optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。

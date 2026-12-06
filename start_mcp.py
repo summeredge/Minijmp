@@ -70,6 +70,11 @@ class SplitPlotCategorical(CategoricalFactor):
     randomization_role: Literal['hard_to_change', 'easy_to_change']
 
 
+class TaguchiFactor(CategoricalFactor):
+    role: Literal['control', 'noise', 'signal']
+    column: NotRequired[int]
+
+
 class TimeFilter(TypedDict):
     column: int
     method: Literal['none', 'moving_average', 'first_order_lowpass', 'ewm']
@@ -223,6 +228,23 @@ async def preview_design_foldover(name: str, factors: list[str] | None = None) -
 async def foldover_design(name: str, factors: list[str] | None = None) -> str:
     """折叠试验设计并返回新增工作表名称。原有观测保留，新增运行响应留空。"""
     return workspace.foldover_design(name, factors)
+
+
+@server.tool()
+async def list_taguchi_arrays() -> list[dict[str, JsonValue]]:
+    """列出固定田口正交表、运行数及各官方列号的水平数。"""
+    return workspace.taguchi_arrays()
+
+
+@server.tool()
+async def create_taguchi_design(factors: list[TaguchiFactor], responses: list[str], array_id: str,
+                                kind: Literal['static', 'dynamic'] = 'static', noise_array_id: str | None = None,
+                                seed: int = 1, replicates: int = 1, preview: bool = False) -> dict[str, JsonValue]:
+    """预览或生成田口设计。控制与噪声因子须指定官方列号，动态设计须有一个升序数值信号因子。"""
+    result = workspace.create_taguchi_design(factors, responses, array_id=array_id, kind=kind,
+                                             noise_array_id=noise_array_id, seed=seed, replicates=replicates,
+                                             preview=preview)
+    return {'name': result} if isinstance(result, str) else result
 
 
 @server.tool()

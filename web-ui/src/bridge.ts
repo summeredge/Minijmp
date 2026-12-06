@@ -41,6 +41,11 @@ export type RsmDesignFamily = 'central_composite' | 'box_behnken'
 export type SplitPlotFactor = (ContinuousFactor | CategoricalFactor) & {
   randomization_role: 'hard_to_change' | 'easy_to_change'
 }
+export type TaguchiFactor = CategoricalFactor & { role: 'control' | 'noise' | 'signal'; column?: number }
+export type TaguchiArray = { id: string; runs: number; columns: { number: number; levels: number }[] }
+export type TaguchiOptions = { array_id: string; kind: 'static' | 'dynamic'; noise_array_id: string | null
+  seed: number; replicates: number }
+export type TaguchiPreview = { rows: number; control_runs: number; columns: string[]; sample: Cell[][] }
 export type RsmDesignOptions = {
   seed: number; replicates: number; center_points: number | null; blocks: number | null;
   ccd_type: 'CCF' | 'CCC'; fraction: 'full' | 'half' | 'quarter' | 'eighth'; measured: boolean
@@ -88,6 +93,9 @@ interface DesktopApi {
                      responses: string[], options: RsmDesignOptions): Promise<RsmDesignPreview>
   create_split_plot_design(factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number): Promise<NewSheet>
   preview_split_plot_design(factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number): Promise<RsmDesignPreview>
+  taguchi_arrays(): Promise<TaguchiArray[]>
+  preview_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<TaguchiPreview>
+  create_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
   }>

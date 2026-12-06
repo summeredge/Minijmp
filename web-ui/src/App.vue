@@ -4,6 +4,7 @@ import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
 import ModifyDesignDialog from './ModifyDesignDialog.vue'
+import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
@@ -12,7 +13,7 @@ import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
-  type SplitPlotFactor, type TrendData } from './bridge'
+  type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -112,6 +113,7 @@ const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
+const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
@@ -511,6 +513,19 @@ function createFoldover(name: string, factors: string[]) {
   })
 }
 
+function openTaguchiDesign() {
+  void action('正在读取田口正交表…', async () => {
+    taguchiDesignDialog.value?.open(await (await desktop()).taguchi_arrays())
+  })
+}
+
+function createTaguchiDesign(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions) {
+  void action('正在生成田口设计…', async () => {
+    const result = await (await desktop()).create_taguchi_design(factors, responses, options)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function openModifyDesign() {
   const name = selected.value!.name
   void action('正在读取试验设计…', async () => {
@@ -681,6 +696,7 @@ onMounted(async () => {
         <summary>分析</summary>
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); openTaguchiDesign()">创建田口设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
@@ -781,6 +797,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 

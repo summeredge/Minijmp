@@ -855,6 +855,33 @@ def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
     assert len(design.spec.augmentation_lineage['run_map']) == 8
 
 
+def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
+    from doe_core import restore_design_result
+    from worksheet_io import read_project_file
+
+    workspace = Workspace()
+    factors = [
+        dict(factor_id='A', name='温度', levels=[1, 2, 3], level_type='numeric', role='control', column=1),
+        dict(factor_id='B', name='介质', levels=['甲', '乙', '丙'], level_type='text', role='control', column=2),
+        dict(factor_id='C', name='噪声', levels=['低', '高'], level_type='text', role='noise', column=1),
+        dict(factor_id='D', name='信号', levels=[1, 2], level_type='numeric', role='signal'),
+    ]
+    options = dict(kind='dynamic', array_id='L9(3^4)', noise_array_id='L4(2^3)', seed=7, replicates=2)
+    preview = workspace.create_taguchi_design(factors, ['Y'], **options, preview=True)
+    assert preview['rows'] == 72 and preview['control_runs'] == 9
+    assert not workspace.list_datasets()
+    name = workspace.create_taguchi_design(factors, ['Y'], **options)
+    labels = [column['name'] for column in workspace.schema(name)]
+    workspace.edit_cell(name, 0, labels.index('响应_Y'), '3')
+    path = tmp_path / 'taguchi.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    result = restore_design_result(record['table'], record['meta']['doe'])
+    assert result.spec.taguchi['noise_columns'] == {'C': 1}
+    assert result.spec.taguchi['signal_factor'] == 'D'
+    assert result.runs[0].responses['Y'] == 3
+
+
 def test_workspace_modifies_order_without_mutating_source():
     workspace = Workspace()
     name = workspace.create_two_level_design(
