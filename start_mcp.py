@@ -180,6 +180,12 @@ async def import_dataset(filename: str, csv_options: CsvOptions | None = None) -
 
 
 @server.tool()
+async def new_dataset() -> str:
+    """在当前会话中创建空白工作表，返回工作表名称。"""
+    return workspace.new_dataset()
+
+
+@server.tool()
 async def list_datasets() -> list[Dataset]:
     """列出会话内的工作表和行列数。"""
     return workspace.list_datasets()

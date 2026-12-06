@@ -17,7 +17,7 @@ def test_local_stdio_workflow(tmp_path):
         source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')
         async with Client(params) as client:
             tools = await client.list_tools()
-            assert {'analyze', 'list_analyses', 'import_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
+            assert {'analyze', 'list_analyses', 'import_dataset', 'new_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
 
             async def call(tool, **arguments):
                 result = await client.call_tool(tool, arguments)
@@ -31,6 +31,9 @@ def test_local_stdio_workflow(tmp_path):
                        for method in catalog['result'] for field in method['parameters'])
             await call('import_dataset', filename=str(source),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            created = await call('new_dataset')
+            assert created['result'] == '工作表'
+            await call('remove_dataset', name='工作表')
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
             assert (await call('worksheet_quality', name='demo'))['result'] == []
             assert await call('clean_dataset', name='demo', options={'drop_duplicate_rows': True},

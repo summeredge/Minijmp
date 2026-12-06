@@ -28,6 +28,8 @@ uv pip install --python $python -r requirements-mcp.txt
 3. 用 `list_analyses` 获取分析方法和参数，再用 `analyze` 执行。列索引从零开始。参数使用 `parameters` 对象，回归列顺序为 X、Y。
 4. 用 `export_report` 导出完整 TXT 或单表 XLSX，用 `export_scatter` 导出 PNG 或 PDF，用 `save_project` 保存工程。
 
+`new_dataset` 创建空白工作表。`copy_dataset` 复制会话内工作表及工程元数据，`remove_dataset` 只移除当前会话中的工作表，不删除源文件。
+
 `create_two_level_design` 可生成试验工作表。传入含 `factor_id`、`name`、`low`、`high` 的连续因子对象列表及响应名称。部分因子可传入如 `["D=ABC"]` 的生成元。用 `dataset_schema` 获取响应列位置，由 `edit_cell` 填入响应，再用 `doe_two_level` 运行分析；`export_analysis_chart` 可导出残差图。
 
 工业时序数据可先用 `inspect_time_column` 检查采样间隔和缺口。再用 `process_time_dataset` 指定重采样间隔和逐列滤波，返回新工作表名与处理摘要。空重采样间隔仅执行时间整理和指定滤波。滤波列参数按方法使用 `window`、`tau` 或 `alpha`，列索引从零开始。
