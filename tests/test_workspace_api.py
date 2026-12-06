@@ -1201,6 +1201,33 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_rectangular_clipboard_is_typed_and_atomic():
+    import pandas as pd
+
+    frame = pd.DataFrame({'A': [1, 2, 3], 'B': [True, False, True],
+                          'C': ['=1+1', 'comma, text', 'multi\nline']})
+    workspace = Workspace()
+    name, = workspace._add({'Grid': frame})
+    copied = workspace.copy_cells(name, 0, 2, 3, 1)
+    assert copied == "'=1+1\ncomma, text\n\"multi\nline\"\n"
+    with pytest.raises(ValueError, match='布尔'):
+        workspace.paste_cells(name, 0, 0, 2, 2, '8\ttrue\n9\tbad')
+    assert workspace._frame(name).equals(frame)
+    assert not workspace.edit_history(name)
+    workspace.paste_cells(name, 0, 0, 2, 2, '8,true\n9,false')
+    assert workspace._frame(name)['A'].tolist() == [8, 9, 3]
+    assert workspace.edit_history(name)
+    assert workspace._frame(name).equals(frame)
+    workspace.paste_cells(name, 1, 1, 1, 1, 'true\t"hello\nworld"\nfalse\tgoodbye')
+    assert workspace._frame(name)['C'].tolist()[1:] == ['hello\nworld', 'goodbye']
+    workspace.clear_cells(name, 1, 0, 2, 2)
+    edited = workspace._frame(name)
+    assert str(edited['A'].dtype) == 'Int64'
+    assert edited.iloc[1:, :2].isna().all().all()
+    assert workspace.edit_history(name)
+    assert workspace._frame(name)['A'].tolist() == [1, 2, 3]
+
+
 def test_workspace_pca_locator_uses_complete_case_source_rows():
     import base64
     import struct

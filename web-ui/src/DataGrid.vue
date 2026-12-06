@@ -4,7 +4,10 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean }>()
-const emit = defineEmits<{ error: [message: string]; edit: [row: number, column: number, value: string] }>()
+const emit = defineEmits<{
+  error: [message: string]; edit: [row: number, column: number, value: string]
+  rangeAction: [operation: 'copy' | 'paste' | 'clear' | 'cut', row: number, column: number, height: number, width: number]
+}>()
 const ROW = 27
 const COL = 148
 const INDEX = 68
@@ -65,6 +68,68 @@ function edit(row: number, col: number) {
   }
 }
 
+type Position = { row: number; column: number }
+const anchor = ref<Position>()
+const endpoint = ref<Position>()
+const selection = computed(() => {
+  const a = anchor.value, b = endpoint.value
+  if (!a || !b) return undefined
+  return {
+    row: Math.min(a.row, b.row), column: Math.min(a.column, b.column),
+    height: Math.abs(a.row - b.row) + 1, width: Math.abs(a.column - b.column) + 1,
+  }
+})
+
+function selected(row: number, column: number) {
+  const box = selection.value
+  return !!box && row >= box.row && row < box.row + box.height
+    && column >= box.column && column < box.column + box.width
+}
+
+function startSelection(event: PointerEvent, row: number, column: number) {
+  if (event.button !== 0) return
+  const cell = { row, column }
+  if (!event.shiftKey || !anchor.value) anchor.value = cell
+  endpoint.value = cell
+  scroller.value?.focus({ preventScroll: true })
+}
+
+function extendSelection(event: PointerEvent, row: number, column: number) {
+  if (event.buttons === 1 && anchor.value) endpoint.value = { row, column }
+}
+
+function selectRow(event: PointerEvent, row: number) {
+  if (event.button !== 0 || !props.columns.length) return
+  if (!event.shiftKey || !anchor.value) anchor.value = { row, column: 0 }
+  else anchor.value = { row: anchor.value.row, column: 0 }
+  endpoint.value = { row, column: props.columns.length - 1 }
+  scroller.value?.focus({ preventScroll: true })
+}
+
+function selectColumn(event: PointerEvent, column: number) {
+  if (event.button !== 0 || !props.dataset.rows) return
+  if (!event.shiftKey || !anchor.value) anchor.value = { row: 0, column }
+  else anchor.value = { row: 0, column: anchor.value.column }
+  endpoint.value = { row: props.dataset.rows - 1, column }
+  scroller.value?.focus({ preventScroll: true })
+}
+
+function handleKey(event: KeyboardEvent) {
+  const box = selection.value
+  if (!box || props.busy) return
+  const key = event.key.toLowerCase()
+  const operations = { c: 'copy', v: 'paste', x: 'cut' } as const
+  const op = (event.ctrlKey || event.metaKey)
+    ? operations[key as keyof typeof operations] : key === 'delete' ? 'clear' : undefined
+  if (!op) return
+  event.preventDefault()
+  if (props.dataset.filtered && op !== 'copy') {
+    emit('error', '请先关闭筛选，再修改选区。')
+    return
+  }
+  emit('rangeAction', op, box.row, box.column, box.height, box.width)
+}
+
 const locatedRow = ref<number>()
 
 async function locateRow(row: number) {
@@ -92,11 +157,11 @@ function changeSegment() {
       </select>
     </label>
   </div>
-  <div ref="scroller" class="grid-scroller" tabindex="0" aria-label="数据表格">
+  <div ref="scroller" class="grid-scroller" tabindex="0" @keydown="handleKey" aria-label="数据表格">
     <div class="grid" :style="gridSize" role="table" :aria-rowcount="dataset.rows + 1" :aria-colcount="columns.length + 1">
       <div class="grid-header" role="row">
         <span class="index" role="columnheader">行</span>
-        <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader"
+        <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
               :title="columns[col.index].name + ' · ' + columns[col.index].dtype">
           {{ columns[col.index].name }}
@@ -105,10 +170,12 @@ function changeSegment() {
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
            :class="{ located: row.index + rowOffset === locatedRow }"
            :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px' }">
-        <span class="index" role="rowheader">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
+        <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
-              :class="{ numeric: typeof cell(row.index, col.index) === 'number' }"
+              :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
+              @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
+              @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
               :title="String(cell(row.index, col.index) ?? '')"
               :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
               @dblclick="edit(row.index, col.index)" @keydown.enter="edit(row.index, col.index)">
@@ -120,5 +187,6 @@ function changeSegment() {
 </template>
 
 <style scoped>
+.grid-cell.selected { background: #d9efe9; }
 .grid-row.located, .grid-row.located :deep(.index) { background: #d9efe9; }
 </style>

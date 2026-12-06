@@ -271,4 +271,8 @@ def test_local_stdio_workflow(tmp_path):
             predicted = await call('analyze', name='cluster-input', method='discriminant_prediction', columns=[0, 1])
             assert len(predicted['statistics']['posterior']) == 4
 
+            await call('edit_cells', name='cluster-input', row=0, column=0, values=[[21, 22], [23, 24]])
+            edited = await call('dataset_page', name='cluster-input', limit=2)
+            assert [row[:2] for row in edited['result']] == [[21, 22], [23, 24]]
+
     asyncio.run(run())

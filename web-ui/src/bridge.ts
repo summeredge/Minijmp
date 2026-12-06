@@ -98,6 +98,9 @@ interface DesktopApi {
   schema(name: string): Promise<Column[]>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
+  copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  paste_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   edit_history(name: string, redo: boolean): Promise<boolean>
   define_formula(name: string, column: number, newColumn: string, expression: string, link: boolean): Promise<Dataset[]>

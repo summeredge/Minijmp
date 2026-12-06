@@ -340,6 +340,13 @@ async def modify_doe_design(
 
 
 @server.tool()
+async def edit_cells(name: str, row: int, column: int, values: list[list[float | int | bool | str | None]]) -> bool:
+    """以零基行列为起点，原子写入二维矩形数据，整次编辑可撤销。"""
+    workspace.edit_cells(name, row, column, values)
+    return True
+
+
+@server.tool()
 async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
     """修改指定工作表单元格，行列均从零开始。试验设计表允许修改响应列和实测水平列。"""
     workspace.edit_cell(name, row, column, value)

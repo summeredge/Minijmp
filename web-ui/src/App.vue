@@ -593,6 +593,20 @@ function showTableAction(kind: typeof tableAction.value) {
   tableDialog.value?.showModal()
 }
 
+function gridRangeAction(operation: 'copy' | 'paste' | 'clear' | 'cut', row: number, column: number, height: number, width: number) {
+  const name = selected.value!.name
+  void action('正在处理单元格选区…', async () => {
+    const api = await desktop()
+    if (operation === 'copy' || operation === 'cut') await api.copy_cells(name, row, column, height, width)
+    if (operation === 'clear' || operation === 'cut') await api.clear_cells(name, row, column, height, width)
+    if (operation === 'paste') await api.paste_cells(name, row, column, height, width)
+    if (operation !== 'copy') {
+      columns.value = await api.schema(name)
+      revision.value++
+    }
+  })
+}
+
 function editCell(row: number, column: number, value: string) {
   showTableAction('edit')
   tableColumn.value = column
@@ -963,7 +977,7 @@ onMounted(async () => {
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
-                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" />
+                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>

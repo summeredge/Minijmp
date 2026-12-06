@@ -754,28 +754,70 @@ class Workspace:
         self._redo.pop(name, None)
         self._project[name] = {'table': updated, 'meta': record['meta'] if meta is None else meta}
 
+    def copy_cells(self, name, row, column, height, width):
+        from pandastable_local.util import protected_frame
+
+        frame = self._frame(name)
+        self._check_cell_range(frame, row, column, height, width)
+        return protected_frame(frame.iloc[row:row + height, column:column + width]).to_csv(
+            index=False, header=False, sep='\t', na_rep='', lineterminator='\n')
+
+    @staticmethod
+    def _check_cell_range(frame, row, column, height, width):
+        if (not all(isinstance(value, Integral) and not isinstance(value, bool)
+                    for value in (row, column, height, width))
+                or row < 0 or column < 0 or height < 1 or width < 1
+                or row + height > len(frame) or column + width > frame.shape[1]):
+            raise ValueError('选区超出工作表范围。')
+
+    def paste_cells(self, name, row, column, height, width, text):
+        from pandastable_local.worksheet_selection import parse_clipboard
+
+        expected = None if (height, width) == (1, 1) else (height, width)
+        values = parse_clipboard(text.lstrip('\ufeff'), expected)
+        if expected is not None and (len(values), len(values[0])) != expected:
+            raise ValueError('剪贴板尺寸与所选单元格范围不一致。')
+        self.edit_cells(name, row, column, values)
+
+    def clear_cells(self, name, row, column, height, width):
+        frame = self._frame(name)
+        self._check_cell_range(frame, row, column, height, width)
+        self._apply_cell_updates(name, row, column, height, width, None)
+
     def edit_cell(self, name, row, column, value):
-        from pandastable_local.data_orig import TableModel
+        self.edit_cells(name, row, column, [[value]])
+
+    def edit_cells(self, name, row, column, values):
+        if not values or not values[0] or any(len(line) != len(values[0]) for line in values):
+            raise ValueError('请提供规则的二维单元格数据。')
+        self._apply_cell_updates(name, row, column, len(values), len(values[0]), values)
+
+    def _apply_cell_updates(self, name, row, column, height, width, values):
+        from pandastable_local.data_orig import _commit_cell_updates, _prepare_cell_updates
 
         record = self._unfiltered_record(name)
         frame = record['table']
-        if not 0 <= row < len(frame) or not 0 <= column < frame.shape[1]:
-            raise ValueError('无效的单元格位置。')
+        self._check_cell_range(frame, row, column, height, width)
         meta = record['meta']
         formulas = meta.get('formulas', {})
-        label = frame.columns[column]
+        labels = frame.columns[column:column + width]
         design = meta.get('doe')
-        if meta.get('mixture'):
-            if label not in design['column_map']['responses'].values():
-                raise ValueError('混料设计工作表只允许修改响应列。')
-        elif design:
-            column_map = design['column_map']
-            if label not in column_map['responses'].values() and label not in column_map['measured_levels'].values():
-                raise ValueError('试验设计工作表只允许修改响应列和实测水平列。')
-        if label in formulas:
-            raise ValueError('请通过编辑列公式修改此列。')
+        if design:
+            mapping = design['column_map']
+            allowed = set(mapping['responses'].values())
+            if not meta.get('mixture'):
+                allowed.update(mapping['measured_levels'].values())
+            if any(label not in allowed for label in labels):
+                raise ValueError('试验设计工作表只允许修改响应列和允许编辑的实测水平列。')
+        if any(label in formulas for label in labels):
+            raise ValueError('请通过编辑列公式修改公式列。')
+        rows = range(row, row + height)
+        prepared = _prepare_cell_updates(frame, {
+            column + offset: (rows, [line[offset] for line in values] if values is not None else None)
+            for offset in range(width)
+        })
         updated = frame.copy(deep=False)
-        TableModel(dataframe=updated).setValueAt(value, row, column)
+        _commit_cell_updates(updated, prepared)
         if design:
             from doe_core import restore_design_result
 

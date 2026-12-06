@@ -170,6 +170,7 @@ def run(screenshot, large_scatter, large_trend=False):
                         capture(window, screenshot)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
+                    clipboard_roundtrip(window, js, until, ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
@@ -656,6 +657,47 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def clipboard_roundtrip(window, js, until, ready):
+    from System import Action
+    from System.Windows.Forms import Clipboard
+
+    native = window.native
+    original = []
+    native.Invoke(Action(lambda: original.append(Clipboard.GetDataObject())))
+    try:
+        until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '1'")
+        js("""
+            const first = document.querySelector('.grid-row .grid-cell');
+            first.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, button:0}));
+            first.nextElementSibling.dispatchEvent(new PointerEvent('pointerdown', {
+              bubbles:true, button:0, shiftKey:true,
+            }));
+            document.querySelector('.grid-scroller').dispatchEvent(
+              new KeyboardEvent('keydown', {bubbles:true, key:'c', ctrlKey:true}));
+        """)
+        until(ready)
+        copied = []
+        native.Invoke(Action(lambda: copied.append(Clipboard.GetText())))
+        assert copied[0].strip() == '1\t5'
+        native.Invoke(Action(lambda: Clipboard.SetText('12\t13')))
+        js("""
+            document.querySelector('.grid-scroller').dispatchEvent(
+              new KeyboardEvent('keydown', {bubbles:true, key:'v', ctrlKey:true}));
+        """)
+        until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '12'")
+        js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+        until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '1'")
+        until(ready)
+    finally:
+        def restore():
+            if original[0] is None:
+                Clipboard.Clear()
+            else:
+                Clipboard.SetDataObject(original[0], True)
+
+        native.Invoke(Action(restore))
 
 
 def drag(window, bounds):

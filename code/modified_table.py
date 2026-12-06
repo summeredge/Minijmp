@@ -1,12 +1,11 @@
 import copy
-import csv
-import io
 
 import pandas as pd
 from tkinter import END, BooleanVar, StringVar, Entry, Menu, messagebox, simpledialog
 import numpy as np
 #  import os
 ############ pandastable #############
+from pandastable_local.worksheet_selection import parse_clipboard
 from pandastable_local.core import Table
 from pandastable_local.data import TableModel
 from pandastable_local.data_orig import _prepare_cell_updates, _commit_cell_updates
@@ -421,24 +420,7 @@ class MTable(Table):
             return False
         return True
 
-    @staticmethod
-    def _parse_context_clipboard(text, expected_shape=None):
-        def parse(delimiter):
-            return list(csv.reader(io.StringIO(text, newline=''), delimiter=delimiter))
-
-        rows = parse('\t') if text else [['']]
-        rows = [row or [''] for row in rows]
-        # shortcut: a matching selection disambiguates legacy CSV from comma text in one TSV column.
-        if '\t' not in text and ',' in text and expected_shape is not None:
-            csv_rows = parse(',')
-            shape = (len(csv_rows), len(csv_rows[0]) if csv_rows else 0)
-            matches = shape[0] == expected_shape[0]
-            if (matches and shape[1] == expected_shape[1]
-                    and shape != (len(rows), len(rows[0]) if rows else 0)):
-                rows = csv_rows
-        if not rows or not rows[0] or any(len(row) != len(rows[0]) for row in rows):
-            raise ValueError('剪贴板内容不是规则的二维表格。')
-        return [[np.nan if value == '' else value for value in row] for row in rows]
+    _parse_context_clipboard = staticmethod(parse_clipboard)
 
     def paste_context_selection(self, axis='cell', rows=None, cols=None):
         """Safely overwrite an existing cell, row, or column range from the clipboard."""

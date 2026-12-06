@@ -126,6 +126,40 @@ class Desktop:
             self._workspace.filter_dataset(name, column, text, operator, upper)
             return self._workspace.list_datasets()
 
+    def _clipboard(self, text=None):
+        from System import Action
+        from System.Windows.Forms import Clipboard
+
+        result = []
+
+        def access():
+            if text is None:
+                result.append(Clipboard.GetText() if Clipboard.ContainsText() else None)
+            else:
+                Clipboard.SetText(text)
+
+        # Windows clipboard access runs on the WebView2 window's STA thread.
+        self._window.native.Invoke(Action(access))
+        return result[0] if result else None
+
+    def copy_cells(self, name, row, column, height, width):
+        with self._lock:
+            text = self._workspace.copy_cells(name, row, column, height, width)
+        self._clipboard(text)
+
+    def paste_cells(self, name, row, column, height, width):
+        text = self._clipboard()
+        if text is None:
+            raise ValueError('剪贴板不含文本数据。')
+        with self._lock:
+            self._workspace.paste_cells(name, row, column, height, width, text)
+            self._dirty = True
+
+    def clear_cells(self, name, row, column, height, width):
+        with self._lock:
+            self._workspace.clear_cells(name, row, column, height, width)
+            self._dirty = True
+
     def edit_cell(self, name, row, column, value):
         with self._lock:
             self._workspace.edit_cell(name, row, column, value)
