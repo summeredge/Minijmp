@@ -62,6 +62,8 @@ py -3.12 -m venv .venv
 
 已有 `.venv` 时无需重复创建，依赖以 [requirements.txt](requirements.txt) 为准。
 
+V2.0 Web 桌面迁移在独立分支 `next/web-ui` 开发。开发运行使用 `.\\.venv\\Scripts\\python.exe start_web.py`，首次构建前端需运行 `npm --prefix web-ui ci` 和 `npm --prefix web-ui run build`。原 Tk 入口仍保留；迁移范围、验收状态和性能数据见 [Web UI 迁移记录](docs/web-ui-migration.md)。本地 MCP Server 使用 `start_mcp.py`，配置见 [MCP 使用说明](docs/minijmp-mcp.md)。
+
 ### Windows 打包程序
 
 仓库提供 [Windows 构建脚本](tools/build_windows_release.ps1)、[打包操作卡](PACKAGING.md) 和锁定依赖文件，采用 PyInstaller **`onedir` 目录模式**。这代表具备构建方案，并不保证每次源码修改都有经过验收的 EXE 发布包。使用打包版本时应完整解压压缩包，保留 `MiniJMP.exe`、`_internal` 和 `PIReader` 等依赖文件夹。
