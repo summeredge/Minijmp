@@ -192,8 +192,12 @@ const foundTags = ref<string[]>([])
 const tagStatus = ref('')
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
+const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
+  ? [1, 2].map(group => ['n', 'u', 's'].every(key => typeof parameters.value[`${key}${group}`] === 'number'))
+  : [])
 const selectedAnalysisColumns = computed(() =>
-  [...analysisColumns.value, ...analysisMultiple.value].filter(index => index >= 0))
+  [...analysisColumns.value.filter((_, index) => !summarizedTSamples.value[index]), ...analysisMultiple.value]
+    .filter(index => index >= 0))
 const validColumns = computed(() => {
   if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
@@ -202,7 +206,9 @@ const validColumns = computed(() => {
   if (method.value?.id === 'discriminant_prediction') {
     return chosen.length === discriminantPredictors.value.length && new Set(chosen).size === chosen.length
   }
-  const minimum = (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
+  const minimum = method.value?.id === 'two_sample_t'
+    ? summarizedTSamples.value.filter(summarized => !summarized).length
+    : (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
 
@@ -318,7 +324,7 @@ function openAnalysis(which: string) {
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
-  analysisColumns.value = fixed.map((_, i) => i < required || option.id === 't_test'
+  analysisColumns.value = fixed.map((_, i) => i < required || ['t_test', 'two_sample_t'].includes(option.id)
     ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
@@ -1200,7 +1206,7 @@ onMounted(async () => {
       <h2>{{ method?.label }}</h2>
       <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
              :key="role">{{ role }}
-        <select v-model="analysisColumns[index]">
+        <select v-model="analysisColumns[index]" :disabled="summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="!binaryMethod || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>

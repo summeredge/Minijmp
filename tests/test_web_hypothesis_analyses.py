@@ -16,14 +16,15 @@ def _run(method, series, parameters=None):
 
 
 def test_analysis_metadata_exposes_expected_columns_and_defaults():
-    assert set(ANALYSES) == {"paired_t", "two_sample_t", "normality", "one_way_anova"}
-    assert all(callable(analysis["run"]) for analysis in ANALYSES.values())
+    assert {"paired_t", "two_sample_t", "normality", "one_way_anova"} <= ANALYSES.keys()
+    assert all(callable(analysis.get("run") or analysis.get("run_frame")) for analysis in ANALYSES.values())
     assert ANALYSES["paired_t"]["columns"] == ["样本 1", "样本 2"]
     assert ANALYSES["normality"]["columns"] == ["数据"]
     assert {item["id"]: item["default"] for item in ANALYSES["two_sample_t"]["parameters"]} == {
         "d0": 0,
         "alpha": 0.05,
         "pooled": False,
+        **{f"{key}{group}": None for group in (1, 2) for key in ("n", "u", "s")},
     }
     assert {item["id"]: item["default"] for item in ANALYSES["one_way_anova"]["parameters"]} == {
         "alpha": 0.05,

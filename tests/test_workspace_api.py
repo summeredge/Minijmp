@@ -2202,3 +2202,22 @@ def test_correlation_workflows_use_complete_observations_and_legacy_methods():
     pair = workspace.analyze(name, 'correlation', [0, 1], parameters=settings, remember=True)
     assert pair['png'].startswith('iVBOR')
     assert pair['statistics']['Pearson'] == wire_result(pearson_correlation([*x, 99], [*y, 88], print_out=False))
+
+
+@pytest.mark.parametrize('summarized', [(1,), (2,), (1, 2)])
+def test_two_sample_t_can_mix_summary_and_raw_groups(summarized):
+    import pandas as pd
+    from t_test import t_test_2samples
+    from workspace_api import wire_result
+
+    samples = [[1, 2, 5, 6], [8, 9, 10, 12]]
+    api = Workspace()
+    name, = api._add({'数据': pd.DataFrame({'甲': samples[0], '乙': samples[1]})})
+    summary = {group: {f'n{group}': 9 + group, f'u{group}': 5 + group, f's{group}': 2}
+               for group in summarized}
+    parameters = {'d0': 2, 'pooled': True, **{key: value for info in summary.values() for key, value in info.items()}}
+    indices = [group - 1 for group in (1, 2) if group not in summarized]
+    expected = t_test_2samples(**parameters, **{f'l{index + 1}': samples[index] for index in indices})
+    result = api.analyze(name, 'two_sample_t', indices, parameters=parameters, remember=True)
+    assert result['statistics'] == wire_result(expected)
+    assert any(block.get('title') == '样本统计' for block in result['report'])

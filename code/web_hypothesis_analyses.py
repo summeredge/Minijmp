@@ -52,26 +52,38 @@ def _two_sample_t(
     from t_test import t_test_2samples
     from utilities import number_list
 
-    if len(series) != 2:
-        raise ValueError("双样本 t 检验需要两列样本数据。")
     alpha = _alpha(parameters)
-    first, second = [
-        number_list(
-            column,
-            col_name=_column_name(column, fallback),
-            print_out=True,
-            print_port=emit,
-        )
-        for column, fallback in zip(series, ("样本 1", "样本 2"))
-    ]
+    summaries = [{f"{key}{group}": parameters.get(f"{key}{group}") for key in ("n", "u", "s")}
+                 for group in (1, 2)]
+    uses_summary = [None not in summary.values() for summary in summaries]
+    needed = uses_summary.count(False)
+    if len(series) not in (needed, 2):
+        raise ValueError("请为两组分别选择样本列或填写完整的汇总数据。")
+    remaining = iter(series)
+    inputs = {}
+    zero_spread = []
+    for index, (summary, use_summary) in enumerate(zip(summaries, uses_summary)):
+        group = index + 1
+        if use_summary:
+            n, std = summary[f"n{group}"], summary[f"s{group}"]
+            if int(n) != n or n < 2 or std < 0:
+                raise ValueError(f"样本 {group} 的数量须为至少 2 的整数，标准差须为非负数。")
+            summary[f"n{group}"] = int(n)
+            inputs.update(summary)
+            zero_spread.append(std == 0)
+        else:
+            column = series[index] if len(series) == 2 else next(remaining)
+            sample = number_list(column, col_name=_column_name(column, f"样本 {group}"),
+                                 print_out=True, print_port=emit)
+            if len(sample) < 2:
+                raise ValueError(f"样本 {group} 至少需要两个有效观测。")
+            inputs[f"l{group}"] = sample
+            zero_spread.append(min(sample) == max(sample))
+    if all(zero_spread):
+        raise ValueError("两组标准差不能同时为零。")
     return t_test_2samples(
-        l1=first,
-        l2=second,
-        d0=parameters.get("d0", 0),
-        alpha=alpha,
-        pooled=parameters.get("pooled", False),
-        print_out=True,
-        print_port=emit,
+        **inputs, d0=parameters.get("d0", 0), alpha=alpha,
+        pooled=parameters.get("pooled", False), print_out=True, print_port=emit,
     )
 
 
@@ -446,10 +458,13 @@ ANALYSES = {
     "two_sample_t": {
         "label": "双样本 t 检验",
         "columns": ["样本 1", "样本 2"],
+        "optional_columns": 2,
         "parameters": [
             {"id": "d0", "label": "假设均值差（样本 2 - 样本 1）", "type": "number", "default": 0},
             {"id": "alpha", "label": "显著性水平", "type": "number", "default": 0.05},
             {"id": "pooled", "label": "假定方差相等", "type": "boolean", "default": False},
+            *(dict(id=f"{key}{group}", label=f"样本 {group} 汇总{label}", type="number", default=None)
+              for group in (1, 2) for key, label in (("n", "样本量"), ("u", "均值"), ("s", "标准差"))),
         ],
         "run": _two_sample_t,
     },

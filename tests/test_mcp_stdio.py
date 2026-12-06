@@ -62,6 +62,10 @@ def test_local_stdio_workflow(tmp_path):
                                   parameters={'sample_n': 25, 'sample_std': 5, 's0': 4})
             assert std_test['statistics']['df'] == 24
             assert std_test['statistics']['Bonett p'] is None
+            compared = await call('analyze', name='demo', method='two_sample_t', columns=[0],
+                                  parameters={'n1': 10, 'u1': 1, 's1': 2})
+            samples = next(block for block in compared['report'] if block.get('title') == '样本统计')
+            assert [row[1] for row in samples['rows']] == [10, 4]
             proportion = await call('analyze', name='demo', method='proportion_1', columns=[],
                                     parameters={'proportion_1_column': 0, 'event_1': '3'})
             assert any(block.get('kind') == 'table' for block in proportion['report'])

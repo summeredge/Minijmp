@@ -939,6 +939,24 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=基础功效与样本量]')?.naturalWidth > 0")
                     until("[...document.querySelectorAll('.report-table tbody tr')].some(row => row.cells[3]?.textContent.includes('64'))")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '双样本 t 检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双样本 t 检验'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const fields = [...dialog.querySelectorAll('label')];
+                        const second = dialog.querySelectorAll('select')[1];
+                        second.value = '2';
+                        second.dispatchEvent(new Event('change'));
+                        for (const [name, value] of [['样本 1 汇总样本量', '9'], ['样本 1 汇总均值', '3'], ['样本 1 汇总标准差', '2']]) {
+                            const input = fields.find(el => el.textContent.trim() === name).querySelector('input');
+                            input.value = value;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    """)
+                    until("document.querySelector('dialog[open] select').disabled")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-heading h2')?.textContent === '双样本 t 检验'")
+                    until("[...document.querySelectorAll('.report-table tbody tr')].some(row => row.cells[0]?.textContent === '样本 1' && row.cells[1]?.textContent === '9')")
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
