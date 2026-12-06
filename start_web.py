@@ -17,7 +17,7 @@ class Desktop:
         self._window = None
         self._pending_import = None
         self._lock = Lock()
-        self._optimization_cancel = None
+        self._analysis_cancel = None
         self._dirty = False
 
     def _file(self, filters, *, save_as=None):
@@ -476,8 +476,8 @@ class Desktop:
 
     def analyze(self, name, method, columns, parameters):
         with self._lock:
-            cancel = Event() if method == 'doe_binary_optimization' else None
-            self._optimization_cancel = cancel
+            cancel = Event() if method in ('doe_binary_optimization', 'attribute_agreement') else None
+            self._analysis_cancel = cancel
             try:
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
                                                  remember=True, include_statistics=False, report_limit=100)
@@ -488,10 +488,10 @@ class Desktop:
                     raise
                 return None
             finally:
-                self._optimization_cancel = None
+                self._analysis_cancel = None
 
-    def cancel_optimization(self):
-        cancel = self._optimization_cancel
+    def cancel_analysis(self):
+        cancel = self._analysis_cancel
         if cancel is not None:
             cancel.set()
         return cancel is not None

@@ -501,7 +501,9 @@ function runAnalysis() {
     }
   }
   dialog.value?.close()
-  void action(choice.id === 'doe_binary_optimization' ? '正在优化二元响应…' : '正在计算…', async () => {
+  const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
+    : choice.id === 'attribute_agreement' ? '正在计算属性一致性…' : '正在计算…'
+  void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
       const [x, y] = indices
@@ -522,7 +524,7 @@ function runAnalysis() {
     } else {
       const result = await api.analyze(name, choice.id, indices, parameters.value)
       if (!result) {
-        notice.value = '二元响应优化已取消'
+        notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消' : '属性一致性分析已取消'
         return
       }
       report.value = result
@@ -542,9 +544,11 @@ function runAnalysis() {
   })
 }
 
-async function cancelOptimization() {
-  if (await (await desktop()).cancel_optimization() && busy.value === '正在优化二元响应…') {
-    busy.value = '正在取消优化…'
+const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…'].includes(busy.value))
+
+async function cancelAnalysis() {
+  if (await (await desktop()).cancel_analysis() && cancelableAnalysis.value) {
+    busy.value = '正在取消…'
   }
 }
 
@@ -1149,7 +1153,7 @@ onMounted(async () => {
   </div>
   <footer>
     <span role="status">{{ busy || notice || (connected ? '就绪' : '正在启动…') }}</span>
-    <button v-if="busy === '正在优化二元响应…'" @click="cancelOptimization">取消优化</button>
+    <button v-if="cancelableAnalysis" @click="cancelAnalysis">{{ busy === '正在优化二元响应…' ? '取消优化' : '取消分析' }}</button>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
@@ -1332,6 +1336,14 @@ onMounted(async () => {
             {{ control }} × {{ noise }}
           </label>
         </fieldset>
+        <label v-else-if="method?.id === 'attribute_agreement' &&
+                          ['trial_column', 'standard_column'].includes(field.id)">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option :value="null">不指定</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index"
+                    :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
+          </select>
+        </label>
         <label v-else-if="method?.id === 'cause_effect' && field.id === 'causes'">{{ field.label }}
           <textarea :value="String(parameters[field.id] ?? '')" rows="5"
                     @input="parameters[field.id] = ($event.target as HTMLTextAreaElement).value"></textarea>

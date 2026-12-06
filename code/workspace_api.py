@@ -1308,7 +1308,7 @@ class Workspace:
             options = {'target': target, 'alpha': alpha, **options}
         result, blocks = self._analyze(name, method, columns, options, cancel=cancel)
         if cancel is not None and cancel.is_set():
-            raise InterruptedError('二元响应优化已取消。')
+            raise InterruptedError('分析已取消。')
         response = dict(report=[report_data(block, report_limit) for block in blocks])
         if include_statistics:
             serialize = analysis_catalog()[method].get('statistics')
@@ -1867,6 +1867,8 @@ class Workspace:
                 parameters['baseline'] = self._unfiltered_record(baseline)['table'] if baseline else None
             selected = [self._series(name, column) for column in columns]
             if 'run_frame' in spec:
+                if method == 'attribute_agreement' and cancel is not None:
+                    parameters['cancel_event'] = cancel
                 if 'prediction_dataset' in parameters:
                     destination = parameters['prediction_dataset']
                     parameters['prediction_dataset'] = self._frame(destination) if destination else None

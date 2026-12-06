@@ -190,6 +190,37 @@ def _cause_effect(series, options, emit):
     return _emit_quality(cause_effect(data, options['problem']), emit)
 
 
+def _attribute_agreement(frame, columns, options, emit):
+    from attribute_agreement import attribute_agreement
+
+    roles = dict(zip(('sample', 'appraiser', 'response'), columns))
+    for role, label in (('trial', '试次'), ('standard', '标准答案')):
+        column = options[f'{role}_column']
+        if column is not None:
+            if column != int(column) or not 0 <= column < frame.shape[1]:
+                raise ValueError(f'请选择有效的{label}列。')
+            roles[role] = frame.columns[int(column)]
+    if len(set(roles.values())) != len(roles):
+        raise ValueError('属性一致性各角色必须选择不同列。')
+    selected = frame.loc[:, list(roles.values())].set_axis(list(roles), axis=1)
+    order = None
+    if options['scale'] == '有序':
+        if not options['order'].strip():
+            raise ValueError('有序类别必须明确填写类别顺序。')
+        order = [value.strip() for value in options['order'].replace('，', ',').split(',')]
+    cancel = options.get('cancel_event')
+    try:
+        result = attribute_agreement(selected, 'sample', 'appraiser', 'response',
+                                     trial='trial' if 'trial' in roles else None,
+                                     standard='standard' if 'standard' in roles else None,
+                                     order=order, confidence=options['confidence'] / 100, cancel_event=cancel)
+    except ValueError as error:
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError('属性一致性分析已取消。') from error
+        raise
+    return _emit_quality(result, emit)
+
+
 def _plot_quality(result, options):
     from quality_tools import multi_vari_plot_warning
     from quality_tools_plots import plot_quality
@@ -212,6 +243,14 @@ _HISTORICAL_STD = dict(id='hist_std', label='历史标准差', type='number', de
 
 
 ANALYSES = {
+    'attribute_agreement': dict(label='属性一致性分析', columns=['样本编号列', '评价员列', '评价结果列'],
+                                run_frame=_attribute_agreement, plot=_plot_quality, parameters=[
+                                    dict(id='trial_column', label='试次列（可空）', type='number', default=None),
+                                    dict(id='standard_column', label='标准答案列（可空）', type='number', default=None),
+                                    dict(id='scale', label='类别尺度', type='select', default='名义', choices=['名义', '有序']),
+                                    dict(id='order', label='有序类别顺序（逗号分隔）', type='text', default=''),
+                                    dict(id='confidence', label='置信水平 %', type='number', default=95),
+                                    *_QUALITY_LABELS]),
     'run_chart': dict(label='运行图', columns=['测量列（原顺序）', '子组 ID 列'], optional_columns=1,
                       run_frame=_run_chart, plot=_plot_quality, parameters=[
                           dict(id='size', label='固定子组大小', type='number', default=1),

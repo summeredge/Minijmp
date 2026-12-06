@@ -157,3 +157,28 @@ def test_kendall_tau_asymptotic_direction_against_pair_count_formula():
     z = 45/np.sqrt(10*9*25/18)
     assert tau['系数'].tolist() == pytest.approx([1., -1.])
     np.testing.assert_allclose(tau['右尾 p'], [stats.norm.sf(z), stats.norm.sf(-z)])
+
+
+def test_attribute_agreement_workspace_order_optional_roles_and_cancel():
+    from threading import Event
+    from workspace_api import Workspace, wire_result
+
+    ratings = long_data([[0, 0, 0, 1], [1, 1, 1, 1], [2, 2, 1, 2], [0, 1, 0, 0]],
+                        trials=2, standard=[0, 1, 2, 0])
+    api = Workspace()
+    name, = api._add({'评定': ratings})
+    options = dict(standard_column=4, order='0，1，2', scale='有序', confidence=90)
+    expected = attribute_agreement(ratings, 'sample', 'appraiser', 'response', standard='standard',
+                                   order=['0', '1', '2'], confidence=.9)
+    actual = api.analyze(name, 'attribute_agreement', [0, 1, 3], parameters=options, remember=True)
+    assert actual['statistics'] == wire_result(expected)
+    assert actual['png'].startswith('iVBORw0KGgo')
+    assert actual['statistics']['has_standard']
+    explicit = api.analyze(name, 'attribute_agreement', [0, 1, 3], parameters={**options, 'trial_column': 2})
+    assert explicit['statistics']['tables'] == actual['statistics']['tables']
+    before = api.result_history()
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(InterruptedError, match='已取消'):
+        api.analyze(name, 'attribute_agreement', [0, 1, 3], parameters=options, remember=True, cancel=cancel)
+    assert api.result_history() == before

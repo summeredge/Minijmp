@@ -58,6 +58,11 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
         binary_project = root / 'binary.dexpl'
         write_project_file(binary_project, {'meta': {}, '响应面': {'table': frame, 'meta': {'doe': metadata}}})
         paths.append(binary_project)
+        ratings = root / 'ratings.csv'
+        ratings.write_text('Sample,Rater,Rating,Trial,Standard\n' + ''.join(
+            f'{sample},{rater},{sample % 3},{trial},{sample % 3}\n'
+            for sample in range(1, 5) for rater in ('A', 'B') for trial in (1, 2)), encoding='utf-8')
+        paths.append(ratings)
         optimize_binary_rsm = doe_optimize.optimize_binary_rsm
 
         def wait_for_cancel(analysis, **kwargs):
@@ -752,6 +757,19 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('h1')?.textContent === '混料最优设计'")
                     until(ready)
+                    click('.toolbar button:first-child')
+                    until("document.querySelector('h1').textContent === 'ratings'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '属性一致性分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '属性一致性分析'")
+                    js("""
+                        const fields = [...document.querySelectorAll('dialog[open] label')];
+                        const standard = fields.find(el => el.textContent.trim().startsWith('标准答案列')).querySelector('select');
+                        standard.value = '4';
+                        standard.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=属性一致性分析]')?.naturalWidth > 0")
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '正确评价比例')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

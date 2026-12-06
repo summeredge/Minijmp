@@ -52,6 +52,14 @@ def test_local_stdio_workflow(tmp_path):
             assert result['statistics']['slope'] == pytest.approx(2.1)
             chart = await call('analyze', name='demo', method='run_chart', columns=[0])
             assert chart['statistics']['center'] == pytest.approx(2.5)
+            ratings = tmp_path / 'ratings.csv'
+            ratings.write_text('Sample,Rater,Rating,Standard\n1,A,Good,Good\n1,B,Good,Good\n'
+                               '2,A,Bad,Bad\n2,B,Good,Bad\n', encoding='utf-8')
+            await call('import_dataset', filename=str(ratings))
+            agreement = await call('analyze', name='ratings', method='attribute_agreement', columns=[0, 1, 2],
+                                   parameters={'standard_column': 3})
+            assert agreement['statistics']['has_standard'] is True
+            assert '正确评价比例' in agreement['statistics']['tables']
             capability = await call('analyze', name='demo', method='poisson_capability',
                                     columns=[0], parameters={'fixed': 10})
             assert capability['statistics']['summary']['估计值']['0'] == pytest.approx(.25)

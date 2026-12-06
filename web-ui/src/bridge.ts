@@ -256,7 +256,7 @@ interface DesktopApi {
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>
-  cancel_optimization(): Promise<boolean>
+  cancel_analysis(): Promise<boolean>
   scatter(name: string, x: number, y: number): Promise<ChartData>
   save_scatter(name: string, x: number, y: number, png: string): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
