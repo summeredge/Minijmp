@@ -7,6 +7,27 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize('kind', ['ecdf', 'individual', 'interval', 'marginal', 'bubble', 'probability', 'stem'])
+def test_workspace_stat_plot_menu(tmp_path, kind):
+    from stat_plot_data import mean_interval
+
+    source = tmp_path / 'observations.csv'
+    source.write_text('X,Y,A,G\n1,2,1,A\n2,4,2,A\n3,1,0,A\n4,3,1,B\n5,2,3,B\n6,9,2,B\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    columns = [0, 1, 2] if kind == 'bubble' else [0, 1] if kind == 'marginal' else [0]
+    options = {'group': 'G'} if kind in ('ecdf', 'individual', 'interval', 'bubble') else {}
+    result = workspace.analyze(name, 'plot_' + kind, columns, parameters=options, remember=True)
+    if kind == 'stem':
+        assert '样本数 N = 6' in result['statistics']['report']
+        assert result['png'] is None
+    else:
+        assert result['statistics']['valid_count'] == 6
+        assert result['png'].startswith('iVBORw0KGgo')
+    if kind == 'interval':
+        assert result['statistics']['intervals']['X / A'] == list(mean_interval([1, 2, 3], .95))
+
+
 @pytest.mark.parametrize(('method', 'columns', 'count'), [
     ('box_grouped', [0, 2, 3], 5), ('box_wide', [0, 1], 11),
     ('box_hue', [0, 3], 5),

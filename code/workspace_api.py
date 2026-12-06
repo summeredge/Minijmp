@@ -52,6 +52,7 @@ def analysis_catalog():
     from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
+    from web_stat_plots import ANALYSES as stat_plots
     from web_rank_analyses import ANALYSES as ranks
     from web_time_series import ANALYSES as time_series
 
@@ -62,7 +63,7 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots}.items()
+    charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots, **stat_plots}.items()
               if method != 'fit_distributions'}
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
