@@ -184,7 +184,7 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("!!document.querySelector('.scatter canvas')")
                     click('.toolbar button:nth-of-type(3)')
-                    until(ready)
+                    until("document.querySelector('footer [role=status]')?.innerText.includes('工程已保存')")
                     assert project.stat().st_size > 0
                     click('.toolbar button:nth-of-type(2)')
                     until(first_cell + " === '1'")
