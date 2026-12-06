@@ -82,6 +82,8 @@ export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
   datasets(): Promise<Dataset[]>
+  load_pca_model(): Promise<{ columns: string[]; n_components: number } | null>
+  save_pca_model(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
   save_project(): Promise<boolean>
   choose_import(): Promise<{ csv: CsvOptions | null } | null>

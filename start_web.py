@@ -52,6 +52,23 @@ class Desktop:
             self._dirty = False
             return True
 
+    def load_pca_model(self):
+        with self._lock:
+            path = self._file('PCA 模型 (*.json)')
+            if path:
+                model = self._workspace.load_pca_model(path)
+                self._dirty = True
+                return model
+
+    def save_pca_model(self):
+        with self._lock:
+            self._workspace.pca_model_options()
+            path = self._file('PCA 模型 (*.json)', save_as='PCA.json')
+            if path:
+                self._workspace.save_pca_model(path)
+                return True
+            return False
+
     def choose_import(self):
         with self._lock:
             self._pending_import = self._file('数据文件 (*.csv;*.tsv;*.txt;*.xlsx;*.xls)')

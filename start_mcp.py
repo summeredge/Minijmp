@@ -420,6 +420,25 @@ async def optimize_doe_binary_response(
 
 
 @server.tool()
+async def pca_model_info() -> dict[str, JsonValue]:
+    """查询当前 PCA 模型需要的变量和保留的主成分数。"""
+    return workspace.pca_model_options()
+
+
+@server.tool()
+async def load_pca_model(filename: str) -> dict[str, JsonValue]:
+    """加载 MiniJMP PCA JSON，替换本会话的 PCA 模型。"""
+    return workspace.load_pca_model(filename)
+
+
+@server.tool()
+async def save_pca_model(filename: str) -> str:
+    """导出最近拟合或加载的 PCA 模型及其训练结果。"""
+    workspace.save_pca_model(filename)
+    return filename
+
+
+@server.tool()
 async def open_project(filename: str) -> list[Dataset]:
     """打开本地 .dexpl 工程并替换当前会话工作区。"""
     return workspace.open_project(filename)

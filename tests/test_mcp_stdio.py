@@ -229,4 +229,16 @@ def test_local_stdio_workflow(tmp_path):
                                  options=options, snapshot=selection['snapshot'])
             assert created['name'] == '混料最优设计'
 
+            columns = (await call('dataset_schema', name='Taguchi'))['result']
+            taguchi_response = next(index for index, column in enumerate(columns) if column['name'] == '响应_Y')
+            pca = await call('analyze', name='Taguchi', method='pca', columns=[taguchi_response],
+                             parameters={'n_components': 1})
+            assert pca['statistics']['n_components'] == 1
+            model_path = tmp_path / 'model.json'
+            await call('save_pca_model', filename=str(model_path))
+            loaded = await call('load_pca_model', filename=str(model_path))
+            assert loaded['columns'] == ['响应_Y']
+            projection = await call('analyze', name='Taguchi', method='pca_projection', columns=[])
+            assert projection['statistics']['n_components'] == 1
+
     asyncio.run(run())

@@ -335,8 +335,8 @@ class PCAModel:
                              'mean_b': b.mean().to_numpy(), 'std_b': b.std(ddof=1).to_numpy(),
                              'difference': (a.mean()-b.mean()).to_numpy()})
 
-    def save(self, path):
-        """保存有限数值及训练结果，JSON 编码成功后才打开目标文件。"""
+    def encode(self):
+        """编码版本 1 模型及训练结果。"""
         def label(value):
             if isinstance(value, np.generic):
                 value = value.item()
@@ -351,7 +351,10 @@ class PCAModel:
                        source_row=self.training.source.source_row.tolist(),
                        source_index=[label(x) for x in self.training.source.source_index],
                        cv=self.cv.to_dict(orient='records'))
-        encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        return json.dumps(payload, ensure_ascii=False, allow_nan=False)
+
+    def save(self, path):
+        encoded = self.encode()
         path = Path(path)
         temporary = None
         try:
@@ -430,9 +433,13 @@ def fit_pca(df, columns, n_components=None, scaling='autoscale', variance=.95,
 
 
 def load_pca(path):
-    """读取版本 1 JSON，校验形状、有限值及谱/预处理与训练原值的一致性。"""
+    return decode_pca(Path(path).read_text(encoding='utf-8'))
+
+
+def decode_pca(encoded):
+    """校验形状、有限值及谱/预处理与训练原值的一致性。"""
     try:
-        payload = json.loads(Path(path).read_text(encoding='utf-8'))
+        payload = json.loads(encoded)
         if not isinstance(payload, dict) or payload.get('format') != 'MiniJMP-PCA' or type(payload.get('version')) is not int or payload['version'] != 1:
             raise ValueError('模型格式或版本不支持。')
         columns = payload['columns']

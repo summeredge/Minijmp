@@ -252,6 +252,19 @@ function openProject() {
   })
 }
 
+function loadPcaModel() {
+  void action('正在加载 PCA 模型…', async () => {
+    const model = await (await desktop()).load_pca_model()
+    if (model) notice.value = `已加载 PCA 模型 · ${model.n_components} 个主成分`
+  })
+}
+
+function savePcaModel() {
+  void action('正在保存 PCA 模型…', async () => {
+    if (await (await desktop()).save_pca_model()) notice.value = 'PCA 模型已保存'
+  })
+}
+
 function saveProject() {
   void action('正在保存工程…', async () => { await (await desktop()).save_project() })
 }
@@ -773,6 +786,8 @@ onMounted(async () => {
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openProject()">打开工程…</button>
           <button :disabled="!!busy || !datasets.length" @click="closeMenu($event); saveProject()">保存工程…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); loadPcaModel()">打开 PCA 模型…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); savePcaModel()">保存 PCA 模型…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); importData()">导入数据…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); pi?.showModal()">导入 PI 数据…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); exportData('csv')">导出 CSV…</button>

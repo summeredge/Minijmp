@@ -197,6 +197,12 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '特征值与贡献率')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'PCA 新样本投影…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === 'PCA 新样本投影'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
                     score = "[...document.querySelectorAll('.report-table')].find(el => el.querySelector('caption')?.textContent === '得分')"
                     assert js(f"({score}).querySelectorAll('tbody tr').length") == 100
                     js(f"({score}).querySelector('.result-actions:last-child button:last-child').click()")

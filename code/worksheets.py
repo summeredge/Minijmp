@@ -38,6 +38,7 @@ class Worksheets:
         self.sheets = {}
         self.sheetframes = {}
         self.project_results = []
+        self.project_pca_model = None
         self.graph_layouts = []
         self._plot_records = {}
         self._result_scope = None
@@ -329,6 +330,8 @@ class Worksheets:
                         'results': self.project_results,
                         'layouts': self.graph_layouts,
                         'navigation': self.result_navigation_state()}
+        if self.project_pca_model is not None:
+            data['meta']['pca_model'] = self.project_pca_model
         return data
 
     def _state(self):
@@ -399,6 +402,7 @@ class Worksheets:
             self._dispose_sheet(table, frame)
         self.project_results = []
         self.graph_layouts = data.get('meta', {}).get('layouts', [])
+        self.project_pca_model = data.get('meta', {}).get('pca_model')
         try:
             try:
                 self.updatePlotsMenu()

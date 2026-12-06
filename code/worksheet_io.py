@@ -388,6 +388,7 @@ def write_project_file(filename, data):
     metadata = dict(data.get('meta', {}))
     results = metadata.pop('results', [])
     layouts = metadata.pop('layouts', [])
+    pca_model = metadata.pop('pca_model', None)
     manifest = {'format': 'MiniJMP', 'version': 1,
                 'metadata': _encode_json(metadata), 'sheets': []}
     temporary = None
@@ -416,6 +417,9 @@ def write_project_file(filename, data):
 
                     manifest['layouts'] = write_layouts(archive, layouts)
                     manifest['version'] = 3
+                if pca_model is not None:
+                    archive.writestr('models/pca.json', pca_model)
+                    manifest['pca_model'] = 'models/pca.json'
                 content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
                 if len(content) > import_limits.MAX_METADATA_BYTES:
                     raise ValueError('工程元数据超过 16 MiB 上限。')
@@ -482,6 +486,12 @@ def read_project_file(filename):
                 from graph_layout import read_layouts
 
                 data['meta']['layouts'] = read_layouts(archive, manifest['layouts'], paths)
+            if 'pca_model' in manifest:
+                path = manifest['pca_model']
+                if path != 'models/pca.json' or path in paths:
+                    raise ValueError('无效的 PCA 模型文件。')
+                data['meta']['pca_model'] = archive.read(path).decode('utf-8')
+                paths.add(path)
             if set(names) != paths:
                 raise ValueError('工程文件结构无效')
             active = data['meta'].get('active')

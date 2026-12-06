@@ -1174,6 +1174,33 @@ def test_workspace_pca_uses_original_model_and_report(tmp_path):
     json.dumps(analysis_options())
 
 
+def test_workspace_pca_model_json_and_project_projection(tmp_path):
+    import pandas as pd
+
+    from pca_analysis import fit_pca, load_pca
+    from workspace_api import wire_result
+
+    train = pd.DataFrame({'A': [1, 4, 2, 6, 7, 3], 'B': [5, 4, 7, 1, 2, 8]})
+    samples = pd.DataFrame({'B': [4, 6, 9], 'A': [2, 3, 8]})
+    workspace = Workspace()
+    train_name, samples_name = workspace._add({'Training': train, 'Samples': samples})
+    workspace.analyze(train_name, 'pca', [0, 1], parameters={'n_components': 2})
+    model_file = tmp_path / 'pca.json'
+    workspace.save_pca_model(model_file)
+    assert load_pca(model_file).columns == ['A', 'B']
+    filename = tmp_path / 'pca.dexpl'
+    workspace.save_project(filename)
+    reopened = Workspace()
+    reopened.open_project(filename)
+    assert reopened.pca_model_options() == dict(columns=['A', 'B'], n_components=2)
+    expected = fit_pca(train, ['A', 'B'], n_components=2).project(samples)
+    projected = reopened.analyze(samples_name, 'pca_projection', [], remember=True)
+    assert projected['statistics']['tables']['scores'] == wire_result(expected.tables['scores'])
+    assert projected['png'].startswith('iVBORw0KGgo')
+    separate = Workspace()
+    assert separate.load_pca_model(model_file)['n_components'] == 2
+
+
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
     import pandas as pd
 

@@ -5,7 +5,6 @@ def run(series, parameters, emit):
     import pandas as pd
 
     from pca_analysis import fit_pca
-    from pca_report import report_table
 
     names = [str(column.name) for column in series]
     frame = pd.concat([column.rename(name) for column, name in zip(series, names)], axis=1)
@@ -17,12 +16,7 @@ def run(series, parameters, emit):
                 raise ValueError(f'{name} 必须为整数。')
             options[name] = int(value)
     model = fit_pca(frame, names, **options)
-    for note in model.training.notes:
-        emit(note)
-    tables = model.tables | model.training.tables
-    for key, table in tables.items():
-        if not table.empty:
-            emit(report_table(key, table))
+    _report(model, model.training, emit)
     return model
 
 
@@ -31,7 +25,7 @@ def statistics(model):
             'notes': model.training.notes}
 
 
-def plot(model, options):
+def plot(model, options, projection=None):
     from matplotlib.figure import Figure
 
     from pca_plots import pca_plot
@@ -42,7 +36,7 @@ def plot(model, options):
     if kind == 'auto':
         kind = 'score' if model.n_components > 1 else 'scree'
     figure = Figure(figsize=(8, 6))
-    pca_plot(model, kind, figure)
+    pca_plot(model, kind, figure, projection=projection)
     return figure
 
 
@@ -56,3 +50,34 @@ PCA = dict(label='主成分分析', columns=['变量'], multiple_columns=True, r
     dict(id='chart', label='图表', type='select', default='auto',
          choices=['auto', 'score', 'loading', 'biplot', 'scree', 'cumulative', 't2', 'q', '无']),
 ])
+
+
+def _report(model, projection, emit):
+    from pca_report import report_table
+
+    for note in projection.notes:
+        emit(note)
+    for key, table in (model.tables | projection.tables).items():
+        if not table.empty:
+            emit(report_table(key, table))
+
+
+def project(model, frame, options, emit):
+    projection = model.project(frame, missing=options['missing'])
+    _report(model, projection, emit)
+    return model, projection
+
+
+def projection_statistics(result):
+    model, projection = result
+    return dict(n_components=model.n_components, tables=model.tables | projection.tables,
+                notes=projection.notes)
+
+
+def projection_plot(result, options):
+    model, projection = result
+    return plot(model, options, projection)
+
+
+PCA_PROJECTION = dict(label='PCA 新样本投影', columns=[], statistics=projection_statistics,
+                      plot=projection_plot, parameters=PCA['parameters'][-2:])

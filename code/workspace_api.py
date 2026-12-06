@@ -54,7 +54,7 @@ def analysis_catalog():
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
-    from web_pca import PCA
+    from web_pca import PCA, PCA_PROJECTION
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
     from web_stat_plots import ANALYSES as stat_plots
@@ -72,7 +72,7 @@ def analysis_catalog():
               if method != 'fit_distributions'}
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
+            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
@@ -106,6 +106,7 @@ class Workspace:
 
     def __init__(self):
         self._project = {'meta': {}}
+        self._pca_model = None
         self._views = {}
         self._undo = {}
         self._redo = {}
@@ -657,7 +658,15 @@ class Workspace:
                     rows=[[wire_cell(value) for value in row] for row in frame.itertuples(index=False, name=None)])
 
     def open_project(self, filename):
-        self._project = read_project_file(filename)
+        project = read_project_file(filename)
+        encoded = project['meta'].pop('pca_model', None)
+        model = None
+        if encoded is not None:
+            from pca_analysis import decode_pca
+
+            model = decode_pca(encoded)
+        self._project = project
+        self._pca_model = model
         self._views.clear()
         self._undo.clear()
         self._redo.clear()
@@ -822,7 +831,27 @@ class Workspace:
     def save_project(self, filename):
         if Path(filename).suffix.lower() != '.dexpl':
             raise ValueError('请使用 .dexpl 扩展名保存工程。')
-        write_project_file(filename, self._project)
+        project = self._project
+        if self._pca_model is not None:
+            project = {**project, 'meta': {**project['meta'], 'pca_model': self._pca_model.encode()}}
+        write_project_file(filename, project)
+
+    def pca_model_options(self):
+        model = self._pca_model
+        if model is None:
+            raise ValueError('请先建立或加载 PCA 模型。')
+        return dict(columns=model.columns, n_components=model.n_components)
+
+    def load_pca_model(self, filename):
+        from pca_analysis import load_pca
+
+        import_limits.check_file(filename)
+        self._pca_model = load_pca(filename)
+        return self.pca_model_options()
+
+    def save_pca_model(self, filename):
+        self.pca_model_options()
+        self._pca_model.save(filename)
 
     def export_dataset(self, name, filename):
         if Path(filename).suffix.lower() not in {'.csv', '.xlsx'}:
@@ -890,6 +919,8 @@ class Workspace:
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
+        if method == 'pca':
+            self._pca_model = result
         return response
 
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
@@ -1061,6 +1092,13 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+        if method == 'pca_projection':
+            from web_pca import project
+
+            self.pca_model_options()
+            if columns:
+                raise ValueError('投影按模型变量名称匹配，请传入空列列表。')
+            return project(self._pca_model, self._frame(name), parameters, blocks.append), blocks
         if method in ('doe_mixture_fit', 'doe_mixture_prediction', 'doe_mixture_optimization', 'doe_mixture_plot'):
             from web_mixture import mixture_analysis
 
