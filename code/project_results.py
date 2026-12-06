@@ -71,6 +71,19 @@ def png_image(data, *, verify=False):
         return image.convert("RGB")
 
 
+def snapshot_figure(png, figure=None):
+    from matplotlib.figure import Figure
+
+    image = png_image(png)
+    if figure is None:
+        figure = Figure(figsize=(image.width/110, image.height/110), dpi=110)
+    figure.set_layout_engine('none')
+    ax = figure.add_axes((0, 0, 1, 1))
+    ax.imshow(image)
+    ax.axis('off')
+    return figure
+
+
 def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):

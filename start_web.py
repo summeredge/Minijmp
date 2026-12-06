@@ -634,6 +634,26 @@ class Desktop:
                 self._workspace.export_result(index, path)
             return bool(path)
 
+    def remove_result(self, index):
+        with self._lock:
+            self._workspace.remove_result(index)
+            self._dirty = True
+            return self._workspace.result_history()
+
+    def export_sheet_reports(self, name):
+        path = self._file('文本报告 (*.txt)', save_as='工作表报告.txt')
+        if not path:
+            return None
+        with self._lock:
+            return self._workspace.export_sheet_reports(name, path)
+
+    def export_project_graphs(self):
+        path = self._file('PDF 报告 (*.pdf)', save_as='工程图形.pdf')
+        if not path:
+            return None
+        with self._lock:
+            return self._workspace.export_project_graphs(path)
+
     def pi_config(self):
         from pi_settings import load_pi_paths
 

@@ -585,16 +585,9 @@ class Minijmp(Worksheets, Minijmp_pre):
 
     @staticmethod
     def _snapshot_figure(png, figure=None):
-        from matplotlib.figure import Figure
+        from project_results import snapshot_figure
 
-        image = png_image(png)
-        if figure is None:
-            figure = Figure(figsize=(image.width/110, image.height/110), dpi=110)
-        figure.set_layout_engine('none')
-        ax = figure.add_axes((0, 0, 1, 1))
-        ax.imshow(image)
-        ax.axis('off')
-        return figure
+        return snapshot_figure(png, figure)
 
     def show_result_plot(self, png, label, *, record=None):
         viewer = plot_viewer(table=None, showoptions=False)

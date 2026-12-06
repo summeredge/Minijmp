@@ -69,8 +69,15 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
         started = perf_counter()
         choices = iter(paths)
         text_output = root / 'worksheet-text.txt'
-        start_web.Desktop._file = lambda *args, **kwargs: str(
-            text_output if kwargs.get('save_as') == '工作表.txt' else next(choices))
+        sheet_reports = root / 'sheet-reports.txt'
+        graph_report = root / 'graph-report.pdf'
+        exports = {'工作表.txt': text_output, '工作表报告.txt': sheet_reports, '工程图形.pdf': graph_report}
+
+        def choose_file(*args, **kwargs):
+            chosen = exports.get(kwargs.get('save_as'))
+            return str(chosen if chosen is not None else next(choices))
+
+        start_web.Desktop._file = choose_file
         start_web.Desktop._can_discard = lambda self: True
 
         def start(**kwargs):
@@ -250,6 +257,12 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     until("document.querySelectorAll('.layout-dialog .layout-slot')[1]?.title === '2 · 条形图'")
                     click('.layout-dialog .dialog-actions button')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '工程图形 PDF 报告…').click()")
+                    until("document.querySelector('footer [role=status]')?.innerText === '工程图形已导出'")
+                    assert graph_report.read_bytes().startswith(b'%PDF')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '导出工作表报告…').click()")
+                    until("document.querySelector('footer [role=status]')?.innerText === '工作表报告已导出'")
+                    assert '条形图' in sheet_reports.read_text(encoding='utf-8')
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '普通最小二乘回归…').click()")
                     js("""const form = document.querySelector('dialog[open]');
                         const response = form.querySelector('select');
@@ -523,7 +536,7 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                           clientY: box.y + box.height / 2, bubbles: true, cancelable: true}));""")
                     until("document.querySelector('.trend-plot canvas').toDataURL() !== window.trendBefore")
                     click('.result-heading button')
-                    until("document.querySelector('.result-heading button:last-child')?.textContent === '导出图形'")
+                    until("[...document.querySelectorAll('.result-heading button')].some(el => el.textContent === '导出图形')")
                     click('.toolbar button:nth-of-type(2)')
                     until("document.querySelector('h1')?.textContent === '响应面'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元概率预测…').click()")

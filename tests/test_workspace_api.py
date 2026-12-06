@@ -1829,3 +1829,32 @@ def test_web_layout_edits_preserve_legacy_project_layouts(tmp_path):
     assert reopened.layout_state(layout)['cells'] == {}
     reopened.remove_layout(layout)
     assert reopened.layout_list() == []
+
+
+def test_export_project_graphs_and_sheet_reports_preserve_result_scope(tmp_path):
+    import re
+    import pandas as pd
+
+    api = Workspace()
+    left, right = api._add({'源数据': pd.DataFrame({'X': [1, 2, 3, 4]}),
+                            '对照数据': pd.DataFrame({'对照': [5, 6, 7, 8]})})
+    api.analyze(left, 'describe', [0], remember=True)
+    api.analyze(left, 'histogram', [0], remember=True)
+    api.analyze(right, 'histogram', [0], remember=True)
+    pdf = tmp_path / '工程图形.pdf'
+    api.export_project_graphs(pdf)
+    assert len(re.findall(rb'/Type\s*/Page\b', pdf.read_bytes())) == 2
+    text = tmp_path / '报告.txt'
+    api.export_sheet_reports(left, text)
+    report = text.read_text(encoding='utf-8')
+    assert '描述性统计' in report and '单列直方图' in report
+    assert '对照' not in report
+    api.remove_result(1)
+    assert [(item['sheet'], item['has_graph']) for item in api.result_history()] == [(left, False), (right, True)]
+    api.export_project_graphs(pdf)
+    assert len(re.findall(rb'/Type\s*/Page\b', pdf.read_bytes())) == 1
+    project = tmp_path / '报告.dexpl'
+    api.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.result_history() == api.result_history()

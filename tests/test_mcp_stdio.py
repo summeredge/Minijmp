@@ -59,6 +59,12 @@ def test_local_stdio_workflow(tmp_path):
             report = tmp_path / 'report.txt'
             await call('export_report', name='demo', method='describe', columns=[0], filename=str(report))
             assert '2.500' in report.read_text(encoding='utf-8')
+            await call('analyze', name='demo', method='histogram', columns=[0], remember=True)
+            project_report = tmp_path / 'graphs.pdf'
+            await call('export_project_graphs', filename=str(project_report))
+            assert project_report.read_bytes().startswith(b'%PDF')
+            await call('export_sheet_reports', name='demo', filename=str(report))
+            assert '单列直方图' in report.read_text(encoding='utf-8')
             samples = tmp_path / 'samples.csv'
             samples.write_text('time,value\n2026-03-01 00:00:00,2\n2026-03-01 00:01:00,4\n', encoding='utf-8')
             await call('import_dataset', filename=str(samples),

@@ -556,6 +556,34 @@ function exportReport(image = false) {
   })
 }
 
+function exportSheetReports() {
+  const name = selected.value?.name
+  if (!name) return
+  void action('正在导出工作表报告…', async () => {
+    if (await (await desktop()).export_sheet_reports(name)) notice.value = '工作表报告已导出'
+  })
+}
+
+function exportProjectGraphs() {
+  void action('正在导出工程图形…', async () => {
+    if (await (await desktop()).export_project_graphs()) notice.value = '工程图形已导出'
+  })
+}
+
+function removeResult() {
+  const index = resultIndex.value
+  if (index === undefined || !window.confirm(`删除“${resultTitle.value}”及其报告和图形？`)) return
+  void action('正在删除工程结果…', async () => {
+    results.value = await (await desktop()).remove_result(index)
+    resultIndex.value = undefined
+    report.value = scatter.value = trend.value = undefined
+    resultImage.value = ''
+    resultTitle.value = resultSource.value = ''
+    taguchiConfirmation.value = undefined
+    panel.value = 'data'
+  })
+}
+
 function saveScatter() {
   const png = scatterPlot.value?.snapshot()
   const request = scatterRequest.value
@@ -968,6 +996,8 @@ onMounted(async () => {
       <details>
         <summary>工作表</summary>
         <div class="menu">
+          <button :disabled="!!busy || !selected || !results.some(item => item.sheet === selected?.name && item.has_report)"
+                  @click="closeMenu($event); exportSheetReports()">导出工作表报告…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); timeProcessingDialog?.open()">时间序列预处理…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); newSheet()">新建工作表</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); newSheet(true)">复制工作表</button>
@@ -1029,6 +1059,8 @@ onMounted(async () => {
         <summary>图形</summary>
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); graphLayouts?.show()">多图布局…</button>
+          <button :disabled="!!busy || !results.some(item => item.has_graph)"
+                  @click="closeMenu($event); exportProjectGraphs()">工程图形 PDF 报告…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
           <button v-for="option in plotMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
@@ -1098,6 +1130,7 @@ onMounted(async () => {
             <button v-if="resultImage && resultIndex !== undefined" :disabled="!!busy"
                     @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
             <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
+            <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult">删除结果</button>
           </div>
         </div>
         <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter" />

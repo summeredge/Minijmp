@@ -1443,7 +1443,7 @@ class Workspace:
         raise ValueError('找不到多图布局。')
 
     def layout_graphs(self):
-        return [item for item in self.result_history() if 'png' in self._result(item['index'])]
+        return [item for item in self.result_history() if item['has_graph']]
 
     def layout_state(self, name):
         from io import BytesIO
@@ -1523,8 +1523,8 @@ class Workspace:
         return str(filename)
 
     def result_history(self):
-        return [dict(index=index, title=record['title'], source=record['source_label'],
-                     time=record['time'])
+        return [dict(index=index, title=record['title'], source=record['source_label'], sheet=record['source'],
+                     time=record['time'], has_report=bool(record['blocks']), has_graph='png' in record)
                 for index, record in enumerate(self._project['meta'].get('results', []))]
 
     def _result(self, index):
@@ -1708,6 +1708,43 @@ class Workspace:
                 Path(temporary).write_text(''.join(str(block) + end for block, end in blocks), encoding='utf-8')
             else:
                 raise ValueError('所选结果不支持该文件格式。')
+
+    def remove_result(self, index):
+        self._result(index)
+        del self._project['meta']['results'][index]
+
+    def export_sheet_reports(self, name, filename):
+        from project_results import restore_block
+
+        self._frame(name)
+        reports = [record for record in self._project['meta'].get('results', [])
+                   if record['source'] == name and record['blocks']]
+        if not reports:
+            raise ValueError('当前工作表没有统计报告。')
+        if Path(filename).suffix.lower() != '.txt':
+            raise ValueError('请选择 TXT 输出文件。')
+        with atomic_output(filename) as temporary, open(temporary, 'w', encoding='utf-8') as stream:
+            for record in reports:
+                stream.write(f"{record['title']} · {record['time']}\n")
+                for block in record['blocks']:
+                    content, end = restore_block(block)
+                    stream.write(str(content) + end)
+                stream.write('\n')
+        return str(filename)
+
+    def export_project_graphs(self, filename):
+        from matplotlib.backends.backend_pdf import PdfPages
+        from project_results import snapshot_figure
+
+        graphs = [record['png'] for record in self._project['meta'].get('results', []) if 'png' in record]
+        if not graphs:
+            raise ValueError('工程没有可导出的图形快照。')
+        if Path(filename).suffix.lower() != '.pdf':
+            raise ValueError('请选择 PDF 输出文件。')
+        with atomic_output(filename) as temporary, PdfPages(temporary) as pages:
+            for png in graphs:
+                pages.savefig(snapshot_figure(png))
+        return str(filename)
 
     def _analyze(self, name, method, columns, options, *, cancel=None):
         from utilities import number_list, number_2lists

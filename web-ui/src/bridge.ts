@@ -7,7 +7,7 @@ export type CsvOptions = { encoding: string; delimiter: string; header: boolean 
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
 export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
-export type ResultItem = { index: number; title: string; source: string; time: string }
+export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
@@ -268,6 +268,9 @@ interface DesktopApi {
   remove_layout(name: string): Promise<void>
   copy_layout(name: string, dpi: number): Promise<void>
   export_layout(name: string, dpi: number, format: 'pdf' | 'png'): Promise<string | null>
+  remove_result(index: number): Promise<ResultItem[]>
+  export_sheet_reports(name: string): Promise<string | null>
+  export_project_graphs(): Promise<string | null>
   result_history(): Promise<ResultItem[]>
   write_factor_scores(index: number): Promise<NewSheet>
   export_mca_result(index: number): Promise<boolean>

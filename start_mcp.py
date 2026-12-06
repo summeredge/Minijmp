@@ -397,6 +397,18 @@ async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
 
 
 @server.tool()
+async def export_sheet_reports(name: str, filename: str) -> str:
+    """将工作表在当前工程会话中保存的统计报告合并导出到本机 TXT。"""
+    return workspace.export_sheet_reports(name, filename)
+
+
+@server.tool()
+async def export_project_graphs(filename: str) -> str:
+    """按工程结果顺序将图形快照汇总到本机多页 PDF。"""
+    return workspace.export_project_graphs(filename)
+
+
+@server.tool()
 async def edit_history(name: str, redo: bool = False) -> bool:
     """撤销工作表的上次修改，或用 redo 重做。无可用历史时返回 false。"""
     return workspace.edit_history(name, redo=redo)
