@@ -1,4 +1,4 @@
-"""Compare desktop startup and worksheet interaction with the same CSV on Windows."""
+"""Compare desktop startup, worksheet interaction and chart rendering on Windows."""
 import argparse
 import hashlib
 import json
@@ -18,6 +18,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'code')]
 ROWS, COLUMNS = 100_000, 20
 SCROLL_ROW = 1_000
 FILTER_FROM = 50_000
+SCATTER_ROWS = 250_000
+HISTOGRAM_BINS = 50
 
 
 def elapsed(start):
@@ -27,9 +29,12 @@ def elapsed(start):
 def tk_worker(source, started):
     import tkinter as tk
 
+    import dialog as dialog_module
+
     from basic_dialogs import DescribeDialog
     from MiniJMP import Minijmp
 
+    dialog_module._write_column_history = lambda *args: None
     Minijmp.start_logging = lambda self: None
     root = tk.Tk()
     root.geometry('1260x800')
@@ -82,6 +87,50 @@ def tk_worker(source, started):
         paint()
         assert table.tOut is not None and table.tOut.main.winfo_viewable()
         output['describe_ms'] = elapsed(tick)
+        dialog.main.destroy()
+        from sb_hist_dialog import singleHistoDialog
+        from sb_misc_dialog import dotPlotDialog
+        from time_series_dialog import TimeSeriesDialog
+
+        def measure_plot(key, settings, verify):
+            paint()
+            tick = perf_counter()
+            settings.preview()
+            paint()
+            viewer = app.getCurrentTable().pf
+            assert viewer.main.winfo_viewable()
+            output[key + '_ms'] = elapsed(tick)
+            assert verify(viewer.ax), key
+            output[key + '_mib'] = round(_memory_bytes()[0] / 2**20, 2)
+            viewer.close()
+            settings.main.destroy()
+            paint()
+
+        trend = TimeSeriesDialog(table, app=app, df=table.model.df, title='时间序列图')
+        trend.engine.set('Matplotlib')
+        trend.sample_mode.set(True)
+        trend.ylist.selection_clear(0, 'end')
+        for label in ('列1', '列4'):
+            trend.ylist.selection_set(trend.ylist.get(0, 'end').index(label))
+        trend.update_variables()
+        measure_plot('trend', trend, lambda ax: [len(line.get_xdata()) for line in ax.lines] == [ROWS, ROWS])
+
+        hist = singleHistoDialog(table, app=app, df=table.model.df, title='单列直方图')
+        hist.xvar.set('列1')
+        hist.bins.set(str(HISTOGRAM_BINS))
+        measure_plot('histogram', hist, lambda ax: len(ax.patches) == HISTOGRAM_BINS
+                     and round(sum(patch.get_height() for patch in ax.patches)) == ROWS)
+
+        assert app.import_csv(filename=str(source.with_name('scatter.csv')))
+        paint()
+        table = app.getCurrentTable()
+        scatter = dotPlotDialog(table, app=app, df=table.model.df, title='Dot Plot with Groups')
+        scatter.yvar.set('X')
+        scatter.xvar.set('Y')
+        scatter.grouping.set('')
+        scatter.grpvar.selection_clear(0, 'end')
+        scatter.engine.set('Matplotlib')
+        measure_plot('scatter', scatter, lambda ax: len(ax.collections[0].get_offsets()) == SCATTER_ROWS)
         return output
     finally:
         root.destroy()
@@ -91,7 +140,8 @@ def web_worker(source, started):
     import webview
     import start_web
 
-    start_web.Desktop._file = lambda *args, **kwargs: str(source)
+    inputs = iter([source, source.with_name('scatter.csv')])
+    start_web.Desktop._file = lambda *args, **kwargs: str(next(inputs))
     start_web.Desktop._can_discard = lambda self: True
     real_start = webview.start
     output, errors = {}, []
@@ -147,6 +197,41 @@ def web_worker(source, started):
                 click('dialog[open] .primary')
                 until("document.querySelector('.report-table td')?.textContent.trim() === '列1'")
                 output['describe_ms'] = elapsed(tick)
+
+                def graph_menu(title):
+                    js(f"[...document.querySelectorAll('nav details button')]"
+                       f".find(el => el.textContent.trim() === {json.dumps(title)}).click()")
+
+                def graph(key, complete):
+                    tick = perf_counter()
+                    click('dialog[open] .primary')
+                    until(complete)
+                    output[key + '_ms'] = elapsed(tick)
+                    output[key + '_mib'] = memory(window)['total']
+
+                graph_menu('时间序列图…')
+                js("""
+                    const dialog = document.querySelector('dialog[open]');
+                    const columns = dialog.querySelector('select[multiple]');
+                    for (const option of columns.options) option.selected = ['列1', '列4'].includes(option.textContent.trim());
+                    columns.dispatchEvent(new Event('change'));
+                    [...dialog.querySelectorAll('label')].find(el => el.textContent.trim() === '使用样本序号')
+                        .querySelector('input').click();
+                """)
+                graph('trend', "document.querySelector('.trend-plot')?.dataset.ready === 'true'")
+                graph_menu('单列直方图…')
+                js(f"""
+                    const input = [...document.querySelectorAll('dialog[open] label')]
+                        .find(el => el.textContent.trim() === '组数（空白自动）').querySelector('input');
+                    input.value = '{HISTOGRAM_BINS}';
+                    input.dispatchEvent(new Event('input'));
+                """)
+                graph('histogram', "document.querySelector('.result-image[alt=单列直方图]')?.naturalWidth > 0")
+                click('.toolbar button:first-child')
+                until("document.querySelector('h1').textContent === 'scatter'")
+                click('.toolbar button:nth-of-type(5)')
+                graph('scatter', "document.querySelector('.scatter')?.dataset.ready === 'true'")
+
             except Exception as error:
                 errors.append(error)
             finally:
@@ -166,7 +251,14 @@ def run(repeats):
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory, 'benchmark.csv')
         generate_csv(source, ROWS, COLUMNS)
+        import numpy as np
+        import pandas as pd
+
+        scatter_source = source.with_name('scatter.csv')
+        pd.DataFrame({'X': np.arange(SCATTER_ROWS), 'Y': np.random.default_rng(20261126).normal(size=SCATTER_ROWS)}
+                     ).to_csv(scatter_source, index=False)
         sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+        scatter_sha256 = hashlib.sha256(scatter_source.read_bytes()).hexdigest()
         for trial in range(repeats):
             for mode in (('tk', 'web') if trial % 2 == 0 else ('web', 'tk')):
                 command = [sys.executable, '-X', 'utf8', str(Path(__file__).resolve()),
@@ -181,7 +273,7 @@ def run(repeats):
         for mode, results in samples.items()
     }
     return dict(platform=platform.platform(), rows=ROWS, columns=COLUMNS,
-                sha256=sha256, samples=samples, medians=medians)
+                sha256=sha256, scatter_sha256=scatter_sha256, samples=samples, medians=medians)
 
 
 if __name__ == '__main__':
