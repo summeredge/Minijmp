@@ -2265,3 +2265,28 @@ def test_theoretical_probability_charts_keep_original_calculation_and_overlay():
     assert [entry['distribution'] for entry in comparison['statistics']['distributions']] == ['Binomial', 'Poisson']
     assert [entry['statistics']['mean'] for entry in comparison['statistics']['distributions']] == [2.5, 3.]
     assert comparison['png'].startswith('iVBOR')
+
+
+def test_find_duplicate_rows_keeps_selected_occurrence_and_persists(tmp_path):
+    import pandas as pd
+
+    api = Workspace()
+    name, = api._add({'原表': pd.DataFrame({'类别': ['甲', '乙', '甲', '乙', '丙'],
+                                         '测量': [1, 2, 3, 4, 5]})})
+    result = api.find_duplicate_rows(name, [0], keep='last', remove=True)
+    assert result == {'name': '原表 重复项', 'count': 2, 'removed': True}
+    assert api.page(name) == [['甲', 3], ['乙', 4], ['丙', 5]]
+    assert api.page(result['name']) == [['甲', 1], ['乙', 2]]
+    assert api.find_duplicate_rows(name) == {'name': None, 'count': 0, 'removed': False}
+    assert api.edit_history(name)
+    assert api.page(name) == [['甲', 1], ['乙', 2], ['甲', 3], ['乙', 4], ['丙', 5]]
+    assert api.edit_history(name, redo=True)
+    path = tmp_path / 'duplicates.dexpl'
+    api.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert reopened.page(name) == api.page(name)
+    assert reopened.page(result['name']) == api.page(result['name'])
+    reopened.filter_dataset(name, 0, '甲')
+    with pytest.raises(ValueError, match='清除筛选'):
+        reopened.find_duplicate_rows(name, [0], remove=True)

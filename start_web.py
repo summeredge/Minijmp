@@ -442,6 +442,13 @@ class Desktop:
             self._dirty = True
             return {'name': target, 'datasets': self._workspace.list_datasets()}
 
+    def find_duplicate_rows(self, name, columns, keep, remove):
+        with self._lock:
+            result = self._workspace.find_duplicate_rows(name, columns, keep=keep, remove=remove)
+            if result['count']:
+                self._dirty = True
+            return {**result, 'datasets': self._workspace.list_datasets()}
+
     def split_sheet(self, name, columns):
         with self._lock:
             names = self._workspace.split_dataset(name, columns)

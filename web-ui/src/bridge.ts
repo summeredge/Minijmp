@@ -1,4 +1,5 @@
 export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
+export type DuplicateRows = { name: string | null; count: number; removed: boolean; datasets: Dataset[] }
 export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
@@ -248,6 +249,7 @@ interface DesktopApi {
   worksheet_text(name: string, options: WorksheetTextOptions): Promise<WorksheetTextPreview>
   export_worksheet_text(name: string, options: WorksheetTextOptions): Promise<string | null>
   transform_worksheet(name: string, action: TransformAction, method: string, options: TransformOptions): Promise<NewSheet>
+  find_duplicate_rows(name: string, columns: number[], keep: 'first' | 'last', remove: boolean): Promise<DuplicateRows>
   reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>

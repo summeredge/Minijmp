@@ -494,6 +494,22 @@ async def combine_datasets(left: str, right: str, options: WorksheetCombineOptio
     return workspace.combine_datasets(left, right, **options)
 
 
+class DuplicateRows(TypedDict):
+    name: str | None
+    count: int
+    removed: bool
+
+
+@server.tool()
+async def find_duplicate_rows(
+    name: str, columns: list[int] | None = None, keep: Literal['first', 'last'] = 'first',
+    remove: bool = False,
+) -> DuplicateRows:
+    """按零起始列索引比较行，留空使用全部列。有重复项时将其复制到新表。
+    remove 为真时从原表移除这些行，原表可撤销。没有重复项时不创建工作表。"""
+    return workspace.find_duplicate_rows(name, columns or (), keep=keep, remove=remove)
+
+
 class WorksheetReshapeOptions(TypedDict, total=False):
     rows: list[int]
     columns: list[int]

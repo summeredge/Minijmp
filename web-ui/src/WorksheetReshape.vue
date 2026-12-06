@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { desktop, type Column, type Dataset, type NewSheet, type ReshapeAction, type ReshapeOptions } from './bridge'
+import { desktop, type Column, type Dataset, type DuplicateRows, type NewSheet, type ReshapeAction, type ReshapeOptions } from './bridge'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
-const emit = defineEmits<{ created: [output: NewSheet] }>()
-const titles = { counts: '取值计数', aggregate: '分组聚合', crosstab: '交叉表', pivot: '透视表', melt: '逆透视表' }
+const emit = defineEmits<{ created: [output: NewSheet]; duplicates: [output: DuplicateRows] }>()
+const titles = { counts: '取值计数', aggregate: '分组聚合', crosstab: '交叉表', pivot: '透视表', melt: '逆透视表', duplicates: '查找重复项' }
 const functions = { mean: '均值', median: '中位数', sum: '求和', size: '行数', count: '非空数',
   std: '标准差', first: '首个有效值', last: '末个有效值', min: '最小值', max: '最大值', var: '方差' }
 const pivotFunctions = ['mean', 'sum', 'count', 'max', 'min', 'std', 'first', 'last']
 const dialog = ref<HTMLDialogElement>()
-const mode = ref<ReshapeAction>('counts')
+const mode = ref<ReshapeAction | 'duplicates'>('counts')
+const keepDuplicate = ref<'first' | 'last'>('first')
+const removeDuplicates = ref(false)
 const defaults = (): ReshapeOptions => ({
   rows: [], columns: [], values: [], functions: [], mapped: false, group_index: false, margins: false, variable: 'var',
 })
@@ -22,12 +24,14 @@ const error = ref('')
 const totals = computed(() => mode.value === 'aggregate' || mode.value === 'crosstab')
 const scalarRow = computed(() => mode.value === 'pivot' || mode.value === 'melt')
 
-function show(action: ReshapeAction) {
+function show(action: ReshapeAction | 'duplicates') {
   mode.value = action
   Object.assign(options, defaults())
   firstColumn.value = 0
   scalarValue.value = -1
   pivotFunction.value = 'mean'
+  keepDuplicate.value = 'first'
+  removeDuplicates.value = false
   error.value = ''
   dialog.value?.showModal()
 }
@@ -36,6 +40,13 @@ async function apply() {
   working.value = true
   error.value = ''
   try {
+    if (mode.value === 'duplicates') {
+      const result = await (await desktop()).find_duplicate_rows(
+        props.active.name, options.columns, keepDuplicate.value, removeDuplicates.value)
+      dialog.value?.close()
+      emit('duplicates', result)
+      return
+    }
     const payload = { ...options, rows: scalarRow.value ? [firstColumn.value] : options.rows,
       values: mode.value === 'crosstab' ? (scalarValue.value < 0 ? [] : [scalarValue.value]) : options.values,
       functions: mode.value === 'pivot' ? [pivotFunction.value] : options.functions }
@@ -55,6 +66,19 @@ defineExpose({ show })
   <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
       <h2>{{ titles[mode] }}</h2>
+      <template v-if="mode === 'duplicates'">
+        <label>比较列（留空使用全部列）
+          <select v-model="options.columns" multiple size="5">
+            <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
+          </select>
+        </label>
+        <label>保留
+          <select v-model="keepDuplicate">
+            <option value="first">首次出现的行</option><option value="last">末次出现的行</option>
+          </select>
+        </label>
+        <label class="checkbox"><input v-model="removeDuplicates" type="checkbox" :disabled="active.filtered">从原表移除重复行</label>
+      </template>
       <label v-if="scalarRow">{{ mode === 'melt' ? '标识列' : '索引列' }}
         <select v-model="firstColumn">
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>

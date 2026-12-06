@@ -32,6 +32,8 @@ def test_local_stdio_workflow(tmp_path):
             await call('import_dataset', filename=str(source),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
+            duplicates = await call('find_duplicate_rows', name='demo', columns=[0], keep='last')
+            assert duplicates == {'name': None, 'count': 0, 'removed': False}
             text = await call('worksheet_text', name='demo',
                               options={'cells': [0, 1, 1, 1], 'index': False, 'header': False})
             assert text['text'].strip() == '3'

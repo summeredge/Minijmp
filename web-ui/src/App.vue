@@ -22,7 +22,7 @@ import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
 
@@ -741,7 +741,7 @@ function gridRangeAction(operation: GridOperation, row: number, column: number, 
       await updateDataset(await api.paste_with_header(name, column), name)
       return
     }
-    if (operation === 'up') {
+    if (operation === 'up' || (operation === 'clear' && wholeColumns)) {
       const items = await api.delete_cells_up(name, row, column, height, width, wholeColumns)
       if (items) await updateDataset(items, name)
       return
@@ -777,6 +777,13 @@ function newSheet(copy = false) {
 
 function showCreated(result: NewSheet) {
   void action('正在加载工作表…', () => updateDataset(result.datasets, result.name))
+}
+
+function showDuplicates(result: DuplicateRows) {
+  void action('正在加载重复项…', async () => {
+    if (result.name) await updateDataset(result.datasets, result.name)
+    notice.value = result.count ? `找到 ${result.count} 行重复项` : '未找到重复项'
+  })
 }
 
 function resultToSheet(result: number, index: number) {
@@ -1061,6 +1068,7 @@ onMounted(async () => {
       <details>
         <summary>工作表</summary>
         <div class="menu">
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('duplicates')">查找重复项…</button>
           <button :disabled="!!busy || !selected || !results.some(item => item.sheet === selected?.name && item.has_report)"
                   @click="closeMenu($event); exportSheetReports()">导出工作表报告…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); timeProcessingDialog?.open()">时间序列预处理…</button>
@@ -1230,7 +1238,7 @@ onMounted(async () => {
   </footer>
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
                         :columns="columns" @created="showCreated" />
-  <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" />
+  <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" @duplicates="showDuplicates" />
   <WorksheetTransform v-if="selected" ref="worksheetTransform" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"

@@ -772,6 +772,30 @@ class Workspace:
         subset.attrs.clear()
         return self._add({f'{name[:67]} 子集': subset})[0]
 
+    def find_duplicate_rows(self, name, columns=(), *, keep='first', remove=False):
+        if keep not in ('first', 'last'):
+            raise ValueError('请选择保留首次或末次出现的行。')
+        if len(set(columns)) != len(columns):
+            raise ValueError('请为查找重复项选择不同的列。')
+        record = self._editable_record(name) if remove else None
+        frame = self._frame(name)
+        if not frame.shape[1]:
+            raise ValueError('工作表没有可用于比较的列。')
+        labels = [self._series(name, column).name for column in columns]
+        repeated = frame.duplicated(subset=labels or None, keep=keep)
+        count = int(repeated.sum())
+        if not count:
+            return dict(name=None, count=0, removed=False)
+        duplicates = frame.loc[repeated]
+        output, = self._add({name[:67] + ' 重复项': duplicates})
+        if remove:
+            try:
+                self._save_cell_edit(name, record, frame.loc[~repeated])
+            except Exception:
+                del self._project[output]
+                raise
+        return dict(name=output, count=count, removed=remove)
+
     def split_dataset(self, name, columns):
         from pandastable_local.worksheet_selection import split_worksheet_groups
 

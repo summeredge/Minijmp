@@ -1037,6 +1037,22 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     js("window.dispatchEvent(new KeyboardEvent('keydown', {key: 'F1', cancelable: true}))")
                     until(ready)
                     assert help_urls and help_urls[-1].endswith('/help/index.html')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '查找重复项…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '查找重复项'")
+                    js("""
+                        const form = document.querySelector('dialog[open]');
+                        const list = form.querySelector('select[multiple]');
+                        list.options[0].selected = true;
+                        list.dispatchEvent(new Event('change'));
+                        form.querySelector('input[type=checkbox]').click();
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1')?.textContent === 'ratings 重复项'")
+                    click('.sheet[title="ratings"]')
+                    until("document.querySelector('h1')?.textContent === 'ratings'")
+                    until("document.body.textContent.includes('4 行 · 5 列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("document.body.textContent.includes('16 行 · 5 列')")
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
