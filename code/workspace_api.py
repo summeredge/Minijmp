@@ -46,6 +46,7 @@ def analysis_catalog():
     from web_control_charts import ANALYSES as control_charts
     from web_doe import TWO_LEVEL
     from web_describe import ANALYSES as descriptive
+    from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
     from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
@@ -60,7 +61,7 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**descriptive, **builtins, **inference, **ranks, **quality, **capability, **time_series,
+    return {**descriptive, **distributions, **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 

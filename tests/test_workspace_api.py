@@ -7,6 +7,33 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_distribution_comparison_and_histogram_use_existing_fits(tmp_path):
+    from dist_fit import compare_dist
+    from scipy.stats import probplot
+    from workspace_api import wire_result
+
+    source = tmp_path / 'distribution.csv'
+    source.write_text('x\n1\n2\n4\n3\n6\n1\n8\n4\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    values = [1, 2, 4, 3, 6, 1, 8, 4]
+    selected = ['Normal', 'Gamma']
+    actual = workspace.analyze(name, 'fit_distributions', [0], parameters={'normal': True, 'gamma': True})
+    expected = compare_dist(values, selected=selected, print_out=False)
+    assert [item['distribution'] for item in actual['statistics']['fits']] == [row[0] for row in expected]
+    assert [item['parameters'] for item in actual['statistics']['fits']] == [wire_result(row[2]['fits']) for row in expected]
+    assert any(block.get('title') == '分布比较' for block in actual['report'])
+    histogram = workspace.analyze(name, 'histogram', [0], parameters={'distribution': 'Gamma'}, remember=True)
+    assert histogram['statistics']['fitted_parameters'] == wire_result(
+        next(row[2]['fits'] for row in expected if row[0] == 'Gamma'))
+    assert histogram['png'].startswith('iVBORw0KGgo')
+    qq = workspace.analyze(name, 'normal_probability_plot', [0], remember=True)
+    (theoretical, ordered), _ = probplot(values, dist='norm')
+    assert qq['statistics']['theoretical'] == wire_result(theoretical)
+    assert qq['statistics']['ordered'] == wire_result(ordered)
+    assert qq['png'].startswith('iVBORw0KGgo')
+
+
 def test_descriptive_workspace_custom_percentiles_and_column_selection(tmp_path):
     from describe import describe
     from workspace_api import wire_result
