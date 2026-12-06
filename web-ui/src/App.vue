@@ -306,9 +306,8 @@ function openAnalysis(which: string) {
     })
     return
   }
-  if (!columns.value.length) return
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
-  if (!option) return
+  if (!selected.value || !option || columns.value.length < option.columns.length - (option.optional_columns ?? 0)) return
   predictionFactors.value = []
   responseObjectives.value = {}
   method.value = option
@@ -1055,7 +1054,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
-                  :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
+                  :disabled="!!busy || !selected || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
       </details>
@@ -1067,7 +1066,7 @@ onMounted(async () => {
                   @click="closeMenu($event); exportProjectGraphs()">工程图形 PDF 报告…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
           <button v-for="option in plotMenu" :key="option.id"
-                  :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
+                  :disabled="!!busy || !selected || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
       </details>

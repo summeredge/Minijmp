@@ -770,6 +770,41 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=属性一致性分析]')?.naturalWidth > 0")
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '正确评价比例')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '六西格玛质量指标（单工序）…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '六西格玛质量指标（单工序）'")
+                    js("""
+                        const fields = [...document.querySelectorAll('dialog[open] label')];
+                        const units = fields.find(el => el.textContent.startsWith('检查单位数列')).querySelector('select');
+                        units.value = '0';
+                        units.dispatchEvent(new Event('change'));
+                        const defects = fields.find(el => el.textContent.startsWith('缺陷数汇总数')).querySelector('input');
+                        defects.value = '1';
+                        defects.dispatchEvent(new Event('input'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '六西格玛质量指标')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '六西格玛质量指标（多工序）…').click()")
+                    until("!!document.querySelector('dialog[open] textarea')")
+                    js(r"""
+                        const stages = document.querySelector('dialog[open] textarea');
+                        stages.value = 'A,20,19\nB,0.8';
+                        stages.dispatchEvent(new Event('input'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.result-image')].some(el => el.alt.includes('多工序') && el.naturalWidth > 0)")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '统计容差区间…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '统计容差区间'")
+                    js("""
+                        const sample = document.querySelector('dialog[open] select');
+                        sample.value = '0';
+                        sample.dispatchEvent(new Event('change'));
+                        const method = [...document.querySelectorAll('dialog[open] label')]
+                            .find(el => el.textContent.trim().startsWith('方法')).querySelector('select');
+                        method.value = '非参数';
+                        method.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '统计容差区间（非参数方法）')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

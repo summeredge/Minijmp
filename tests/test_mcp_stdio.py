@@ -60,6 +60,15 @@ def test_local_stdio_workflow(tmp_path):
                                    parameters={'standard_column': 3})
             assert agreement['statistics']['has_standard'] is True
             assert '正确评价比例' in agreement['statistics']['tables']
+            yields = await call('analyze', name='demo', method='six_sigma_yields', columns=[],
+                                parameters={'stages': 'A,20,19\nB,0.8'})
+            assert yields['statistics']['rty'] == pytest.approx(.76)
+            metrics = await call('analyze', name='demo', method='six_sigma_metrics', columns=[],
+                                 parameters={'count_0_column': 0, 'total_1': '2'})
+            assert metrics['statistics']['inputs']['检查单位数'] == 10
+            limits = await call('analyze', name='demo', method='tolerance_interval', columns=[0],
+                                parameters={'method': '非参数', 'coverage': .5})
+            assert any(block.get('title') == '统计容差区间（非参数方法）' for block in limits['report'])
             capability = await call('analyze', name='demo', method='poisson_capability',
                                     columns=[0], parameters={'fixed': 10})
             assert capability['statistics']['summary']['估计值']['0'] == pytest.approx(.25)
