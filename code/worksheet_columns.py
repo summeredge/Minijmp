@@ -155,3 +155,74 @@ def categorical_columns(frame, column, mode='category', *, name='', prefix='', b
     else:
         updated.insert(column + 1, target, values)
     return updated
+
+
+STRING_OPERATIONS = ('split', 'strip', 'lstrip', 'lower', 'upper', 'title', 'swapcase', 'len', 'slice', 'replace', 'concat')
+DATE_COMPONENTS = ('day', 'month', 'hour', 'minute', 'second', 'year', 'dayofyear', 'weekofyear', 'quarter')
+
+
+def text_columns(frame, columns, mode, *, separator=',', start=0, end=1,
+                 pattern='', replacement='', inplace=True):
+    if mode not in STRING_OPERATIONS or len(columns) != (2 if mode == 'concat' else 1):
+        raise ValueError('请选择字符串操作所需的列。')
+    first = columns[0]
+    source = frame.iloc[:, first]
+    updated = frame.copy(deep=False)
+    if mode == 'split':
+        if not separator:
+            raise ValueError('请输入拆分分隔符。')
+        pieces = source.str.split(separator).apply(pd.Series)
+        for index, values in pieces.items():
+            name = verifyNewColName(f'{source.name}_{index}', updated.columns)
+            updated.insert(len(updated.columns), name, values)
+        return updated
+    if mode == 'lstrip':
+        values = source.str.lstrip(pattern)
+    elif mode == 'slice':
+        values = source.str.slice(start, end)
+    elif mode == 'replace':
+        values = source.replace(pattern, replacement, regex=True)
+    elif mode == 'concat':
+        values = source.str.cat(frame.iloc[:, columns[1]].astype(str), sep=separator)
+    else:
+        values = getattr(source.str, mode)()
+    if inplace:
+        updated.isetitem(first, values)
+    else:
+        name = verifyNewColName(f'{source.name}_{mode}', updated.columns)
+        updated.insert(first + 1, name, values)
+    return updated
+
+
+def datetime_values(source, *, date_format='infer', component=None, force=False):
+    if component is None:
+        return pd.to_datetime(source, format=None if date_format in ('', 'infer') else date_format,
+                              errors='coerce' if force else 'raise')
+    if component not in DATE_COMPONENTS or not pd.api.types.is_datetime64_any_dtype(source.dtype):
+        raise ValueError('请选择日期时间列及有效的日期部件。')
+    return source.dt.isocalendar().week if component == 'weekofyear' else getattr(source.dt, component)
+
+
+def datetime_columns(frame, columns, mode, *, date_format='infer', component='day',
+                     force=False, output_name='', inplace=False):
+    if mode == 'parts':
+        if len(columns) < 3 or inplace:
+            raise ValueError('组装日期需选择至少三列年、月、日部件，并写入结果列。')
+        source = frame.iloc[:, list(columns)]
+        default_name = '-'.join(str(name) for name in source.columns)
+    elif mode in ('parse', 'extract') and len(columns) == 1:
+        source = frame.iloc[:, columns[0]]
+        default_name = component if mode == 'extract' else f'{source.name}_日期'
+    else:
+        raise ValueError('请选择所需的日期数据列。')
+    values = datetime_values(source, date_format=date_format,
+                             component=component if mode == 'extract' else None, force=force)
+    updated = frame.copy(deep=False)
+    if inplace:
+        updated.isetitem(columns[0], values)
+    else:
+        target = output_name or verifyNewColName(default_name, updated.columns)
+        if target in updated.columns:
+            raise ValueError('结果列已存在，请输入不同的列名。')
+        updated.insert(columns[-1] + 1, target, values)
+    return updated

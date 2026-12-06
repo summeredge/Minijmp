@@ -155,6 +155,11 @@ def test_local_stdio_workflow(tmp_path):
             samples.write_text('time,value\n2026-03-01 00:00:00,2\n2026-03-01 00:01:00,4\n', encoding='utf-8')
             await call('import_dataset', filename=str(samples),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            converted_dates = await call('convert_worksheet_columns', name='samples', action='datetime', columns=[0],
+                                         options={'mode': 'parse', 'date_format': '%Y-%m-%d %H:%M:%S', 'inplace': True})
+            assert converted_dates['result'] == 'samples'
+            assert (await call('dataset_schema', name='samples'))['result'][0]['dtype'].startswith('datetime64')
+            assert (await call('edit_history', name='samples'))['result'] is True
             combined = await call('combine_datasets', left='demo', right='samples',
                                   options={'method': 'concat', 'how': 'outer', 'ignore_index': True})
             assert await call('dataset_page', name=combined['result'], offset=5) == {

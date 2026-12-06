@@ -547,6 +547,20 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '运行概率')")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '日期和时间转换…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '日期和时间转换'")
+                    js("""
+                        const form = document.querySelector('dialog[open]');
+                        const format = form.querySelector('input[list]');
+                        format.value = '%Y-%m-%d %H:%M:%S';
+                        format.dispatchEvent(new Event('input'));
+                        [...form.querySelectorAll('label')].find(el => el.textContent.trim() === '覆盖来源列')
+                            .querySelector('input').click();
+                    """)
+                    click('dialog[open] .primary')
+                    until("!document.querySelector('dialog[open]')")
+                    js("window.convertedDate = ''; window.pywebview.api.schema('time-processing').then(schema => window.convertedDate = schema[0].dtype)")
+                    until("window.convertedDate.startsWith('datetime64')")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")
                     until("document.querySelector('dialog[open] .time-summary')?.textContent.includes('有效时间戳 8')")
                     js("const input = document.querySelector('dialog[open] input[list]'); "
@@ -1129,6 +1143,21 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                             until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '等效性区间及结论')")
                             if label != '单样本等效性检验':
                                 until("document.querySelector('.results').textContent.includes('Sample − Rating')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '字符串处理…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '字符串处理'")
+                    js("""
+                        const form = document.querySelector('dialog[open]');
+                        const [mode, source] = form.querySelectorAll('select');
+                        mode.value = 'lower';
+                        mode.dispatchEvent(new Event('change'));
+                        source.value = '1';
+                        source.dispatchEvent(new Event('change'));
+                        form.querySelector('input[type=checkbox]').click();
+                    """)
+                    click('dialog[open] .primary')
+                    until("!document.querySelector('dialog[open]')")
+                    js("window.convertedText = ''; window.pywebview.api.page('ratings', 0, 1, 2, 1).then(page => window.convertedText = page[0][0])")
+                    until("window.convertedText === 'a'")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

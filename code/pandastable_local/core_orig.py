@@ -1792,8 +1792,6 @@ class Table(Canvas):
             return
 
         df = self.model.df
-        cols = list(df.columns[self.multiplecollist])
-        col = cols[0]
         funcs = [
             '',
             'split',
@@ -1852,39 +1850,13 @@ class Table(Canvas):
         pat = d.results[4]
         repl = d.results[5]
         inplace = d.results[6]
-        if func == 'split':
-            new = df[col].str.split(sep).apply(pd.Series)
-            new.columns = [col + '_' + str(i) for i in new.columns]
-            self.model.df = pd.concat([df, new], axis=1)
-            self.redraw()
+        from worksheet_columns import text_columns
+
+        if not func:
             return
-        elif func == 'strip':
-            x = df[col].str.strip()
-        elif func == 'lstrip':
-            x = df[col].str.lstrip(pat)
-        elif func == 'upper':
-            x = df[col].str.upper()
-        elif func == 'lower':
-            x = df[col].str.lower()
-        elif func == 'title':
-            x = df[col].str.title()
-        elif func == 'swapcase':
-            x = df[col].str.swapcase()
-        elif func == 'len':
-            x = df[col].str.len()
-        elif func == 'slice':
-            x = df[col].str.slice(start, end)
-        elif func == 'replace':
-            x = df[col].replace(pat, repl, regex=True)
-        elif func == 'concat':
-            x = df[col].str.cat(df[cols[1]].astype(str), sep=sep)
-        if inplace == 0:
-            newcol = col + '_' + func
-        else:
-            newcol = col
-        df[newcol] = x
-        if inplace == 0:
-            self.placeColumn(newcol, col)
+        positions = list(self.multiplecollist[:2 if func == 'concat' else 1])
+        self.model.df = text_columns(df, positions, func, separator=sep, start=start, end=end,
+                                     pattern=pat, replacement=repl, inplace=inplace)
         self.redraw()
         return
 
@@ -1945,17 +1917,15 @@ class Table(Canvas):
         prop = d.results[2]
         inplace = d.results[3]
         force = d.results[4]
-        if fmt == 'infer':
-            fmt = None
+        from worksheet_columns import datetime_values
+
         if is_datetime:
             if newname == '':
                 colname = prop
-            df[colname] = (temp.dt.isocalendar().week if prop == 'weekofyear'
-                           else getattr(temp.dt, prop))
+            df[colname] = datetime_values(temp, component=prop)
         else:
             try:
-                df[colname] = pd.to_datetime(
-                    temp, format=fmt, errors='coerce' if force else 'raise')
+                df[colname] = datetime_values(temp, date_format=fmt, force=force)
             except (ValueError, TypeError, OverflowError) as e:
                 if not force:
                     df[colname] = temp

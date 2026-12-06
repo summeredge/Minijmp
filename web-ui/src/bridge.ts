@@ -1,8 +1,9 @@
 export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
 export type DuplicateRows = { name: string | null; count: number; removed: boolean; datasets: Dataset[] }
-export type ConversionAction = 'numeric' | 'categorical'
+export type ConversionAction = 'numeric' | 'categorical' | 'string' | 'datetime'
 export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean;
-  output_name: string; prefix: string; bins: string; labels: string }
+  output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
+  pattern: string; replacement: string; inplace: boolean; date_format: string; component: string; force: boolean }
 export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }

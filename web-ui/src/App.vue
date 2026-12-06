@@ -1071,6 +1071,10 @@ onMounted(async () => {
         <summary>工作表</summary>
         <div class="menu">
           <button :disabled="!!busy || !columns.length || selected?.filtered"
+                  @click="closeMenu($event); columnConversion?.show('string', dataGrid?.selection)">字符串处理…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered"
+                  @click="closeMenu($event); columnConversion?.show('datetime', dataGrid?.selection)">日期和时间转换…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered"
                   @click="closeMenu($event); columnConversion?.show('numeric', dataGrid?.selection)">转换为数值…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered"
                   @click="closeMenu($event); columnConversion?.show('categorical', dataGrid?.selection)">创建分类变量…</button>

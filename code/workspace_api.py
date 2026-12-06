@@ -683,8 +683,10 @@ class Workspace:
         return self._add({title: result})[0]
 
     def convert_worksheet_columns(self, name, action, columns, *, mode, currency=True,
-                                  remove_text=True, fill_empty=False, output_name='', prefix='', bins='', labels=''):
-        from worksheet_columns import categorical_columns, numeric_column
+                                  remove_text=True, fill_empty=False, output_name='', prefix='', bins='', labels='',
+                                  separator=',', start=0, end=1, pattern='', replacement='', inplace=None,
+                                  date_format='infer', component='day', force=False):
+        from worksheet_columns import categorical_columns, datetime_columns, numeric_column, text_columns
 
         record = self._editable_record(name)
         frame = record['table']
@@ -701,6 +703,12 @@ class Workspace:
         elif action == 'categorical' and len(columns) == 1:
             updated = categorical_columns(frame, columns[0], mode, name=output_name,
                                           prefix=prefix, bins=bins, labels=labels)
+        elif action == 'string':
+            updated = text_columns(frame, columns, mode, separator=separator, start=start, end=end,
+                                   pattern=pattern, replacement=replacement, inplace=inplace is not False)
+        elif action == 'datetime':
+            updated = datetime_columns(frame, columns, mode, date_format=date_format, component=component,
+                                       force=force, output_name=output_name, inplace=bool(inplace))
         else:
             raise ValueError('请选择转换方式及所需的列。')
         if any(not frame[label].equals(updated[label]) for label in record['meta'].get('formulas', {})):

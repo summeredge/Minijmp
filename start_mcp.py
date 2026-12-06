@@ -452,7 +452,9 @@ async def export_worksheet_text(name: str, filename: str, options: WorksheetText
 
 
 class ColumnConversionOptions(TypedDict, total=False):
-    mode: Required[Literal['float', 'int', 'category', 'codes', 'dummies', 'bins']]
+    mode: Required[Literal['float', 'int', 'category', 'codes', 'dummies', 'bins',
+                           'split', 'strip', 'lstrip', 'lower', 'upper', 'title', 'swapcase',
+                           'len', 'slice', 'replace', 'concat', 'parse', 'parts', 'extract']]
     currency: bool
     remove_text: bool
     fill_empty: bool
@@ -461,14 +463,24 @@ class ColumnConversionOptions(TypedDict, total=False):
     bins: str
     labels: str
 
+    separator: str
+    start: int
+    end: int
+    pattern: str
+    replacement: str
+    inplace: bool
+    date_format: str
+    component: Literal['day', 'month', 'hour', 'minute', 'second', 'year', 'dayofyear', 'weekofyear', 'quarter']
+    force: bool
+
 
 @server.tool()
 async def convert_worksheet_columns(
-    name: str, action: Literal['numeric', 'categorical'], columns: list[int], options: ColumnConversionOptions,
+    name: str, action: Literal['numeric', 'categorical', 'string', 'datetime'], columns: list[int], options: ColumnConversionOptions,
 ) -> str:
-    """在原表转换数值或创建分类变量。列索引从零开始，数值模式留空时转换全部列。
+    """在原表转换数值或类别、处理字符串、解析或组装日期。列索引从零开始，数值模式留空时转换全部列。
     分类模式选一列，可保留类别、生成整数编码、指示列或按整数边界分箱。
-    分箱数和边界填入 bins，显式边界使用逗号分隔，标签填入 labels。可撤销。"""
+    分箱数和边界填入 bins。连续日期部件列需命名为 year、month、day 等。转换可撤销。"""
     return workspace.convert_worksheet_columns(name, action, columns, **options)
 
 

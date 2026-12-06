@@ -2321,3 +2321,33 @@ def test_numeric_and_category_conversions_undo_and_save(tmp_path):
     reopened.open_project(output)
     assert reopened.page(name) == api.page(name)
     assert reopened.schema(name) == schema
+
+
+def test_string_and_datetime_conversions_preserve_rows_and_round_trip(tmp_path):
+    import pandas as pd
+
+    api = Workspace()
+    name, = api._add({'转换': pd.DataFrame({
+        '文本': ['A|X', 'B|Y', None], '后缀': ['甲', '乙', '丙'],
+        '日期文本': ['31/12/2025', '02/01/2026', 'bad'],
+        'year': [2025, 2026, 2026], 'month': [12, 1, 5], 'day': [31, 2, 4],
+    })})
+    api.convert_worksheet_columns(name, 'string', [0], mode='split', separator='|')
+    assert [row[-2:] for row in api.page(name)] == [['A', 'X'], ['B', 'Y'], [None, None]]
+    api.convert_worksheet_columns(name, 'string', [0, 1], mode='concat', separator='：', inplace=False)
+    assert [row[1] for row in api.page(name)] == ['A|X：甲', 'B|Y：乙', None]
+    with pytest.raises(ValueError):
+        api.convert_worksheet_columns(name, 'datetime', [3], mode='parse', date_format='%d/%m/%Y')
+    api.convert_worksheet_columns(name, 'datetime', [3], mode='parse',
+                                  date_format='%d/%m/%Y', force=True, output_name='日期')
+    api.convert_worksheet_columns(name, 'datetime', [4], mode='extract', component='weekofyear')
+    assert [row[4:6] for row in api.page(name)] == [
+        ['2025-12-31 00:00:00', 1], ['2026-01-02 00:00:00', 1], [None, None]]
+    api.convert_worksheet_columns(name, 'datetime', [6, 7, 8], mode='parts', output_name='组装日期')
+    assert api.page(name)[2][9] == '2026-05-04 00:00:00'
+    assert api.edit_history(name) and api.edit_history(name, redo=True)
+    path = tmp_path / 'date.dexpl'
+    api.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert reopened.page(name) == api.page(name)
