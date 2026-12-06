@@ -80,6 +80,34 @@ def field(id, label, type, default, **extra):
     return dict(id=id, label=label, type=type, default=default, **extra)
 
 
+def _run_pair(series, options, emit, *, residual=False):
+    from matplotlib.figure import Figure
+    from utilities import number_2lists
+
+    predictor, response = series
+    x, y = number_2lists(predictor, response, col_name1=predictor.name, col_name2=response.name,
+                         print_out=True, print_port=emit)
+    if len(x) < 3 or len(set(x)) < 2 or len(set(y)) < 2:
+        raise ValueError('回归分析至少需要三对数据，且 X 和 Y 均不能为常量。')
+    figure = Figure(figsize=(10, 6), layout='constrained')
+    if residual:
+        from Residual import linear_fit_resid_test
+
+        result = linear_fit_resid_test(x, y, axs=figure.subplots(2, 2), print_out=True, print_port=emit)
+    else:
+        from linear_plot import fit_plot
+
+        settings = dict(options)
+        for axis, name in (('xlabel', predictor.name), ('ylabel', response.name)):
+            settings[axis] = settings[axis] or name
+        result = fit_plot(x, y, ax=figure.add_subplot(), print_out=True, print_port=emit, **settings)
+    return result, figure
+
+
+def _pair_plot(result, _options):
+    return result[1]
+
+
 LINEAR = [
     field('categorical', '分类 X 列名（逗号分隔）', 'text', ''),
     field('degree', '多项式次数', 'number', 1),
@@ -91,7 +119,34 @@ SELECTION = [
 ]
 BASE_PLOTS = ['observed', 'residual', 'sequence', 'coefficients', 'prediction']
 
-ANALYSES = {}
+PAIR_COLUMNS = ['预测变量（X）', '响应变量（Y）']
+ANALYSES = {
+    'orthogonal_fit': dict(label='正交回归', columns=PAIR_COLUMNS, run=_run_pair,
+                           plot=_pair_plot, statistics=lambda result: result[0], parameters=[
+                               field('ortho', '显示正交拟合曲线', 'boolean', True),
+                               field('ortho_ratio', '测量误差方差比（Y/X）', 'number', 1),
+                               field('ortho_resid', '逐观测残差表', 'boolean', False),
+                               field('linear', '显示线性拟合曲线', 'boolean', False),
+                               field('show_CI', '线性拟合置信区间', 'boolean', False),
+                               field('show_PI', '线性拟合预测区间', 'boolean', False),
+                               field('alpha', '显著性水平（α）', 'number', .05),
+                               field('scatter', '显示散点', 'boolean', True),
+                               field('ellipse', '相关椭圆', 'boolean', False),
+                               field('red_ellipse', '椭圆轮廓', 'boolean', False),
+                               field('xlabel', '横轴标签', 'text', ''),
+                               field('ylabel', '纵轴标签', 'text', ''),
+                               field('x_min', '横轴最小值', 'number', None),
+                               field('x_max', '横轴最大值', 'number', None),
+                               field('y_min', '纵轴最小值', 'number', None),
+                               field('y_max', '纵轴最大值', 'number', None),
+                               field('ax_margin', '轴边距比例', 'number', .1),
+                               field('show_legend', '显示图例', 'boolean', False),
+                               field('grid', '显示网格线', 'boolean', False),
+                           ]),
+    'regression_residuals': dict(label='残差图', columns=PAIR_COLUMNS, parameters=[],
+                                 run=partial(_run_pair, residual=True), plot=_pair_plot,
+                                 statistics=lambda result: result[0]),
+}
 for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小二乘回归'),
                      ('Logistic', '二元 Logistic 回归'), ('Poisson', '泊松回归'),
                      ('Nominal', '名义 Logistic 回归'), ('Ordinal', '有序 Logistic 回归'),

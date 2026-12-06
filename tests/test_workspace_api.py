@@ -1909,3 +1909,26 @@ def test_six_sigma_and_tolerance_adapters():
     assert result['statistics'] == wire_result(ti_norm(sample_n=50, sample_mean=12, sample_std=2))
     result = api.analyze(name, 'tolerance_interval', [1], parameters={'method': '非参数', 'coverage': .5})
     assert result['statistics'] == wire_result(ti_nonparametric([1, 2], P=.5))
+
+
+def test_pair_regression_adapters_preserve_legacy_coefficients_and_diagnostics():
+    import pandas as pd
+    from linear_fit import linear_fit
+    from ortho_fit import orthogonal_fit
+    from utilities import norm_test
+    from workspace_api import wire_result
+
+    x = [1, 2, 3, 4, 5, 6]
+    y = [2, 4, 7, 7, 11, 13]
+    api = Workspace()
+    name, = api._add({'回归': pd.DataFrame({'X': [1, 2, 99, 3, 4, 5, 6],
+                                          'Y': [2, 4, None, 7, 7, 11, 13]})})
+    result = api.analyze(name, 'orthogonal_fit', [0, 1], remember=True,
+                         parameters={'ortho_ratio': 2, 'alpha': .1, 'ortho_resid': True})
+    expected = orthogonal_fit(x, y, error_ratio=2, alpha=.1, print_out=False)
+    assert result['statistics']['Orthogonal Regression'] == wire_result(expected)
+    assert result['png'].startswith('iVBOR')
+    assert any(block.get('title') == '逐观测诊断' for block in result['report'])
+    result = api.analyze(name, 'regression_residuals', [0, 1], remember=True)
+    assert result['statistics'] == wire_result(norm_test(linear_fit(x, y, print_out=False)['Residual']))
+    assert result['png'].startswith('iVBOR')
