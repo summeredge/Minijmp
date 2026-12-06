@@ -49,3 +49,22 @@ def plot_binary_probability(result, factor_x, factor_y):
     style_axes(colorbar.ax)
     figure.tight_layout()
     return figure
+
+
+def probability_table(result, factors):
+    from stat_table import StatTable
+
+    direction = {'two_sided': '双侧', 'lower': '单侧下限', 'upper': '单侧上限'}[result['side']]
+    values = [[f'{factor.factor_id} {factor.name}', result['settings'][factor.factor_id]] for factor in factors]
+    measurements = [
+        ['Logit 预测值 η̂', result['eta_hat']], ['SE on Logit scale', result['se_eta']],
+        ['预测事件概率', result['p_hat']], ['概率标准误', result['se_p']],
+        ['置信度 / 方向', f"{result['confidence']:.0%} / {direction}"],
+        ['Wald 概率下限', result['ci_low']], ['Wald 概率上限', result['ci_high']],
+        ['区间状态', result['interval_status']], ['方法', result['method']],
+        ['模型快照', result['model_snapshot']], ['说明', result['assumption']],
+    ]
+    display = [[name, str(value)] for name, value in values]
+    display += [[name, '—' if value is None else f'{value:.10g}' if isinstance(value, float) else str(value)]
+                for name, value in measurements]
+    return StatTable(title='事件概率估计', headers=['项目', '值'], values=[*values, *measurements], display=display)

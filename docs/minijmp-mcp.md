@@ -32,6 +32,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 工业时序数据可先用 `inspect_time_column` 检查采样间隔和缺口。再用 `process_time_dataset` 指定重采样间隔和逐列滤波，返回新工作表名与处理摘要。空重采样间隔仅执行时间整理和指定滤波。滤波列参数按方法使用 `window`、`tau` 或 `alpha`，列索引从零开始。
 
+响应面二元试验可通过 `predict_doe_binary_probability` 计算事件概率及 Wald 区间。打开含响应面设计的工程，指定事件数和试验数列索引，并在 `settings` 中按因子 ID 提供全部实际设置，例如 `{"A": 0.25, "B": 0, "C": 0}`。置信水平使用 0 到 1 之间的比例，`side` 可取 `two_sided`、`lower` 或 `upper`。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

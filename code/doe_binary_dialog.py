@@ -476,27 +476,9 @@ class BinaryProbabilityDialog:
             self.status.set("预测失败：" + str(error))
 
     def _show_result(self, result):
-        fmt = lambda value: "—" if value is None else f"{value:.10g}"
-        direction = {"two_sided": "双侧", "lower": "单侧下限",
-                     "upper": "单侧上限"}[result["side"]]
-        values = [[f"{factor.factor_id} {factor.name}", result["settings"][factor.factor_id]]
-                  for factor in self.factors]
-        values.extend([
-            ["Logit 预测值 η̂", fmt(result["eta_hat"])],
-            ["SE on Logit scale", fmt(result["se_eta"])],
-            ["预测事件概率", fmt(result["p_hat"])],
-            ["概率标准误", fmt(result["se_p"])],
-            ["置信度 / 方向", f"{result['confidence']:.0%} / {direction}"],
-            ["Wald 概率下限", fmt(result["ci_low"])],
-            ["Wald 概率上限", fmt(result["ci_high"])],
-            ["区间状态", result["interval_status"]],
-            ["方法", result["method"]],
-            ["模型快照", result["model_snapshot"]],
-            ["说明", result["assumption"]],
-        ])
-        self.result_block = TableBlock(self.result_frame, StatTable(
-            title="事件概率估计", headers=("项目", "值"), values=values,
-        ), paginate=True)
+        from doe_binary_report import probability_table
+
+        self.result_block = TableBlock(self.result_frame, probability_table(result, self.factors), paginate=True)
         self.result_block.pack(fill="both", expand=True)
         self.status.set(
             f"预测事件概率 {result['p_hat']:.10g}；区间状态：{result['interval_status']}"

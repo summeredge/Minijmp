@@ -1,4 +1,5 @@
 """MiniJMP 的本地 stdio MCP 入口。"""
+import json
 from pathlib import Path
 import sys
 from typing import Literal
@@ -201,6 +202,17 @@ async def remove_dataset(name: str) -> str:
     """从本次会话移除工作表。源文件和已保存的统计快照仍可使用。"""
     workspace.remove_dataset(name)
     return name
+
+
+@server.tool()
+async def predict_doe_binary_probability(name: str, events_column: int, trials_column: int,
+                                         settings: dict[str, str | int | float], confidence: float = .95,
+                                         side: Literal['two_sided', 'lower', 'upper'] = 'two_sided') -> dict[str, JsonValue]:
+    """按实际值设置所有响应面因子，返回事件概率估计及 Wald 区间。列号从零开始。"""
+    return workspace.analyze(
+        name, 'doe_binary_prediction', [events_column, trials_column],
+        parameters={'settings': json.dumps(settings, ensure_ascii=False, allow_nan=False),
+                    'confidence': confidence, 'side': side})
 
 
 @server.tool()

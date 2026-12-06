@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import BINARY, DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL
+    from web_doe import BINARY, BINARY_PREDICTION, DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -70,7 +70,7 @@ def analysis_catalog():
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
-            'doe_binary': BINARY}
+            'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION}
 
 
 def analysis_options():
@@ -177,14 +177,24 @@ class Workspace:
                                                              center_points))
 
     def design_analysis_options(self, name, family):
-        if family == 'binary':
+        if family in ('binary', 'binary_prediction'):
             from doe_binary_analysis import BINARY_FAMILIES
 
-            result = self._design_options(name, tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
+            allowed = (BINARY_FAMILIES['rsm'] if family == 'binary_prediction'
+                       else tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
+            result = self._design_options(name, allowed)
             if len(result['responses']) < 2:
                 raise ValueError('请在创建设计时声明事件数和试验数两个响应列。')
             design = self._project[name]['meta']['doe']['design']
-            if design['design_type'] in BINARY_FAMILIES['rsm']:
+            if family == 'binary_prediction':
+                from doe_core import DesignSpec
+
+                result['prediction_factors'] = [
+                    dict(id=factor.factor_id, name=factor.name, unit=factor.unit,
+                         low=wire_cell(factor.low), high=wire_cell(factor.high), levels=[wire_cell(v) for v in factor.levels],
+                         default=wire_cell(factor.levels[0] if factor.levels else factor.from_coded(0)))
+                    for factor in DesignSpec.from_dict(design).factors]
+            elif design['design_type'] in BINARY_FAMILIES['rsm']:
                 continuous = {factor['factor_id'] for factor in design['factors'] if factor['factor_type'] == 'continuous'}
                 result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
             result['design_type'] = design['design_type']
@@ -685,15 +695,16 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
-        if method == 'doe_binary':
-            from web_doe import analyze_binary
+        if method in ('doe_binary', 'doe_binary_prediction'):
+            from web_doe import analyze_binary, predict_binary
 
             record = self._unfiltered_record(name)
             metadata = record['meta'].get('doe')
             if metadata is None or len(columns) != 2:
                 raise ValueError('请选择 DOE 工作表及事件数和试验数列。')
             names = [self._series(name, column).name for column in columns]
-            return analyze_binary(record['table'], metadata, names, parameters, blocks.append), blocks
+            calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
+            return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection'):
             from web_doe import analyze, analyze_definitive_screening, analyze_general, analyze_plackett_burman

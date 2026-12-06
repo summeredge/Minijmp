@@ -635,7 +635,7 @@ def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
 @pytest.mark.parametrize('family', ['screening', 'factorial', 'rsm'])
 def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
     from doe_bbd import create_bbd
-    from doe_binary_analysis import analyze_binary_doe
+    from doe_binary_analysis import analyze_binary_doe, predict_binary_probability
     from doe_core import DesignSpec, FactorSpec
     from worksheet_io import read_project_file, write_project_file
     from workspace_api import wire_result
@@ -670,6 +670,14 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
         assert actual['statistics'][key] == wire_result(expected[key])
     if family == 'rsm':
         assert actual['png'].startswith('iVBORw0KGgo')
+        options = workspace.design_analysis_options(name, 'binary_prediction')
+        assert options['responses'] == ['响应_Events', '响应_Trials']
+        settings = {factor['id']: factor['default'] for factor in options['prediction_factors']}
+        settings['A'] = .25
+        predicted = workspace.analyze(name, 'doe_binary_prediction', [events, trials], remember=True,
+                                      parameters={'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
+        assert predicted['statistics'] == wire_result(predict_binary_probability(expected, settings, .9, 'lower'))
+        assert predicted['report'][0]['title'] == '事件概率估计'
     else:
         assert actual['png'] is None
 

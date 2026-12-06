@@ -412,11 +412,8 @@ DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动�
                  ]}
 
 
-def analyze_binary(frame, metadata, columns, options, emit):
+def fit_binary(frame, metadata, columns, options):
     from doe_binary_analysis import BINARY_FAMILIES, analyze_binary_doe
-    from doe_binary_report import show_binary_tables
-    from stat_table import StatTable
-
     design = metadata['design']
     design_type = design['design_type']
     family = next((key for key, types in BINARY_FAMILIES.items() if design_type in types), None)
@@ -437,8 +434,15 @@ def analyze_binary(frame, metadata, columns, options, emit):
             terms = screening_terms(options['terms'])
             if not terms:
                 raise ValueError('自定义模型至少需要一个模型项。')
-    result = analyze_binary_doe(frame, metadata, *columns, family, model_order=int(order or default_order),
-                                selected_terms=terms)
+    return analyze_binary_doe(frame, metadata, *columns, family, model_order=int(order or default_order),
+                              selected_terms=terms)
+
+
+def analyze_binary(frame, metadata, columns, options, emit):
+    from doe_binary_report import show_binary_tables
+    from stat_table import StatTable
+
+    result = fit_binary(frame, metadata, columns, options)
     emit(result['fit_status'])
     emit(result['assumption'])
     show_binary_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
@@ -469,3 +473,35 @@ BINARY = dict(label='DOE 二元响应分析', columns=['事件数', '试验数']
                           dict(id='terms', label='模型项（分号分隔）', type='text', default=''),
                           {**MAIN_FACTOR, 'label': '概率图 X 因子'},
                           {**INTERACTION_FACTOR, 'label': '概率图 Y 因子'}])
+
+
+def predict_binary(frame, metadata, columns, options, emit):
+    import json
+
+    from doe_binary_analysis import BINARY_FAMILIES, predict_binary_probability
+    from doe_binary_report import probability_table
+
+    if metadata['design']['design_type'] not in BINARY_FAMILIES['rsm']:
+        raise ValueError('请选择响应面设计工作表。')
+    try:
+        settings = json.loads(options['settings'])
+    except json.JSONDecodeError as error:
+        raise ValueError('因子设置必须是有效的 JSON 对象。') from error
+    model = fit_binary(frame, metadata, columns, {'order': None})
+    factors = model['design'].spec.factors
+    if isinstance(settings, dict):
+        for factor in factors:
+            value = settings.get(factor.factor_id)
+            if factor.level_type == 'numeric' and isinstance(value, str):
+                settings[factor.factor_id] = next((level for level in factor.levels if str(level) == value), value)
+    result = predict_binary_probability(model, settings, options['confidence'], options['side'])
+    emit(probability_table(result, factors))
+    return result
+
+
+BINARY_PREDICTION = dict(
+    label='响应面二元概率预测', columns=BINARY['columns'],
+    parameters=[dict(id='settings', label='因子设置', type='text', default=''),
+                dict(id='confidence', label='置信水平（0–1）', type='number', default=.95),
+                dict(id='side', label='区间方向', type='select', default='two_sided',
+                     choices=['two_sided', 'lower', 'upper'])])

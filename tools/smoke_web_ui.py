@@ -45,6 +45,18 @@ def run(screenshot, large_scatter, large_trend=False):
         time_data.write_text('时间,X\n' + ''.join(f'2026-03-01 00:0{i}:00,{i + 1}\n' for i in range(8)),
                              encoding='utf-8')
         paths.append(time_data)
+        from doe_bbd import create_bbd
+        from doe_core import DesignSpec, FactorSpec
+        from worksheet_io import write_project_file
+
+        factors = tuple(FactorSpec(key, key, -1, 1) for key in 'ABC')
+        design = DesignSpec('binary', factors, ('Events', 'Trials'), seed=37, design_type='box_behnken')
+        frame, metadata = create_bbd(design)
+        frame['响应_Events'] = [8 + i % 3 + int(value > 0) for i, value in enumerate(frame['设定_A'])]
+        frame['响应_Trials'] = 20
+        binary_project = root / 'binary.dexpl'
+        write_project_file(binary_project, {'meta': {}, '响应面': {'table': frame, 'meta': {'doe': metadata}}})
+        paths.append(binary_project)
         started = perf_counter()
         choices = iter(paths)
         start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
@@ -330,6 +342,18 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('.trend-plot canvas').toDataURL() !== window.trendBefore")
                     click('.result-heading button')
                     until("document.querySelector('.result-heading button:last-child')?.textContent === '导出图形'")
+                    click('.toolbar button:nth-of-type(2)')
+                    until("document.querySelector('h1')?.textContent === '响应面'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元概率预测…').click()")
+                    until("document.querySelectorAll('dialog[open] input[type=number]').length === 4")
+                    js("const dialog = document.querySelector('dialog[open]'); "
+                       "const field = dialog.querySelector('input[type=number]'); "
+                       "field.value = '.25'; field.dispatchEvent(new Event('input')); "
+                       "const side = [...dialog.querySelectorAll('select')].at(-1); "
+                       "side.value = 'upper'; side.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '事件概率估计')")
+                    until("[...document.querySelectorAll('.report-table td')].some(el => el.textContent.includes('单侧上限'))")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

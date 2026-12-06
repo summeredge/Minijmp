@@ -15,6 +15,10 @@ export type TrendData = { data: string; count: number; dated: boolean; title: st
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
+export type PredictionFactor = DesignFactor & {
+  low: number | string | null; high: number | string | null; unit: string | null
+  levels: (number | string)[]; default: number | string
+}
 export type FoldoverPreview = {
   rows: number[]; source_run: string; added_run: string
   settings: { factor: string; before: Cell; after: Cell }[]
@@ -59,7 +63,7 @@ interface DesktopApi {
   create_definitive_screening_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
                                      seed: number, replicates: number, blocks: number, centerPoints: number): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
-    factors: DesignFactor[]; responses: string[]; design_type?: string
+    factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
   }>
   foldover_options(name: string): Promise<DesignFactor[]>
   foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>

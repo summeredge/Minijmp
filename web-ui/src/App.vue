@@ -10,7 +10,7 @@ import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
-  type NewSheet, type ResultItem, type TrendData } from './bridge'
+  type NewSheet, type PredictionFactor, type ResultItem, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -28,13 +28,18 @@ const parameters = ref<Record<string, ParameterValue>>({})
 const designFactors = ref<{ id: string; name: string }[]>([])
 const binaryDesignType = ref('')
 const binaryResponses = ref<string[]>([])
+const predictionFactors = ref<PredictionFactor[]>([])
+const predictionSettings = ref<Record<string, string | number>>({})
 const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
   doe_plackett_burman: 'plackett_burman',
   doe_definitive_screening: 'definitive_screening',
   doe_dsd_selection: 'definitive_screening',
   doe_binary: 'binary',
+  doe_binary_prediction: 'binary_prediction',
 }
+const binaryMethod = computed(() => method.value?.id === 'doe_binary' || method.value?.id === 'doe_binary_prediction')
+const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
 const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
@@ -207,11 +212,13 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
-      if (which === 'doe_binary') {
+      if (family === 'binary' || family === 'binary_prediction') {
         binaryResponses.value = options.responses
         binaryDesignType.value = options.design_type ?? ''
         analysisColumns.value = options.responses.slice(0, 2).map(label =>
           columns.value.findIndex(column => column.name === label))
+        predictionFactors.value = options.prediction_factors ?? []
+        predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
       } else {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
       }
@@ -226,6 +233,7 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (choice.id === 'doe_binary_prediction') parameters.value.settings = JSON.stringify(predictionSettings.value)
   dialog.value?.close()
   void action('正在计算…', async () => {
     const api = await desktop()
@@ -662,7 +670,7 @@ onMounted(async () => {
         <select v-model="analysisColumns[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
-            <option v-if="method?.id !== 'doe_binary' || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>
+            <option v-if="!binaryMethod || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>
           </template>
         </select>
       </label>
@@ -672,13 +680,24 @@ onMounted(async () => {
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
-        <label v-if="field.type === 'boolean'" class="checkbox">
+        <div v-if="method?.id === 'doe_binary_prediction' && field.id === 'settings'" class="paired-fields">
+          <label v-for="factor in predictionFactors" :key="factor.id">
+            {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}
+            <select v-if="factor.levels.length" v-model="predictionSettings[factor.id]">
+              <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
+            </select>
+            <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any"
+                   :min="factor.low ?? undefined" :max="factor.high ?? undefined" required>
+          </label>
+        </div>
+        <label v-else-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
         <label v-else-if="field.type === 'select'">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option v-for="choice in field.choices" :key="choice" :value="choice">
-              {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice : choice }}
+              {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice
+                : field.id === 'side' ? predictionSides[choice] ?? choice : choice }}
             </option>
           </select>
         </label>

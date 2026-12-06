@@ -104,5 +104,23 @@ def test_local_stdio_workflow(tmp_path):
             assert selected['statistics']['selection']['criterion_path']
             binary = await call('analyze', name=dsd_name, method='doe_binary', columns=[dsd_response, dsd_trials])
             assert binary['statistics']['n_trials'] == len(dsd_page) * 200
+            from doe_bbd import create_bbd
+            from doe_core import DesignSpec, FactorSpec
+            from worksheet_io import write_project_file
+
+            factors = tuple(FactorSpec(key, key, -1, 1) for key in 'ABC')
+            design = DesignSpec('binary', factors, ('Events', 'Trials'), seed=37, design_type='box_behnken')
+            frame, metadata = create_bbd(design)
+            frame['响应_Events'] = [8 + i % 3 for i in range(len(frame))]
+            frame['响应_Trials'] = 20
+            project = tmp_path / 'binary.dexpl'
+            write_project_file(project, {'meta': {}, 'binary': {'table': frame, 'meta': {'doe': metadata}}})
+            await call('open_project', filename=str(project))
+            prediction = await call('predict_doe_binary_probability', name='binary',
+                                    events_column=frame.columns.get_loc('响应_Events'),
+                                    trials_column=frame.columns.get_loc('响应_Trials'),
+                                    settings={'A': .25, 'B': 0, 'C': 0}, side='upper')
+            assert prediction['statistics']['ci_high'] > prediction['statistics']['p_hat']
+            assert prediction['statistics']['ci_low'] is None
 
     asyncio.run(run())
