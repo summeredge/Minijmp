@@ -426,6 +426,32 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                           window.doeReady = true;
                         })()""")
                     until("window.doeReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '定义自定义设计…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '定义自定义设计'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const set = (input, value, event = 'input') => {
+                          input.value = value;
+                          input.dispatchEvent(new Event(event));
+                        };
+                        for (const [index, key] of ['A', 'B'].entries()) {
+                          const field = dialog.querySelectorAll('fieldset fieldset')[index + 1];
+                          set(field.querySelector('input'), key);
+                          set(field.querySelector('select'), '设定_' + key, 'change');
+                          const [low, high] = field.querySelectorAll('input[type=number]');
+                          set(low, '-1');
+                          set(high, '1');
+                        }
+                        set(dialog.querySelector('select:nth-of-type(1)[required]'), '响应_Y', 'change');
+                        [...dialog.querySelectorAll('button')].find(el => el.textContent.trim() === '预览').click();
+                    """)
+                    until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('矩阵秩 3 / 3')")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'DOE 自定义'")
+                    until(ready)
+                    click('aside button[title="DOE"]')
+                    until("document.querySelector('h1').textContent === 'DOE'")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '试验设计功效与样本量…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '试验设计功效与样本量'")
                     js("""

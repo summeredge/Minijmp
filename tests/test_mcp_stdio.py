@@ -103,6 +103,16 @@ def test_local_stdio_workflow(tmp_path):
             assert power['statistics']['power'] >= .8
             power_design = await call('create_two_level_design', factors=[
                 dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'])
+            custom_options = dict(
+                name=power_design['result'], design_type='custom_factorial', response='响应_Y',
+                factors=[dict(factor_id=key, name=key, low=-1, high=1, column=f'设定_{key}') for key in 'AB'],
+                columns=dict(run_id='运行ID', standard_order='标准序', run_order='运行序',
+                             point_type='点类型', replicate='重复'),
+            )
+            custom_preview = await call('define_custom_design', **custom_options, preview=True)
+            assert custom_preview['result']['rank'] == 3
+            custom_created = await call('define_custom_design', **custom_options)
+            assert custom_created['result'] == f"{power_design['result']} 自定义"
             doe_power = await call('analyze', name=power_design['result'], method='doe_power', columns=[],
                                    parameters={'main_factor': 'B', 'mode': '目标功效', 'target_power': .8})
             assert doe_power['statistics']['power'] >= .8
