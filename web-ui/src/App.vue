@@ -29,6 +29,8 @@ const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
+const taguchiInteractions = ref<[string, string][]>([])
+const selectedTaguchiInteractions = ref<string[]>([])
 const designFactors = ref<{ id: string; name: string }[]>([])
 const binaryDesignType = ref('')
 const binaryResponses = ref<string[]>([])
@@ -56,6 +58,8 @@ const factorPlotFamilies: Record<string, string> = {
   doe_split_plot: 'split_plot',
   doe_taguchi_static: 'taguchi',
   doe_taguchi_dynamic: 'taguchi',
+  doe_taguchi_noise: 'taguchi',
+  doe_taguchi_noise_model: 'taguchi',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -251,6 +255,8 @@ function openAnalysis(which: string) {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
       if (family === 'taguchi') {
+        taguchiInteractions.value = options.taguchi_interactions ?? []
+        selectedTaguchiInteractions.value = []
         analysisColumns.value = [columns.value.findIndex(column => column.name === options.responses[0])]
       }
       if (family === 'binary' || family === 'binary_prediction') {
@@ -292,6 +298,9 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (choice.id === 'doe_taguchi_noise_model') {
+    parameters.value.interactions = selectedTaguchiInteractions.value.join(';')
+  }
   if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
   }
@@ -909,6 +918,13 @@ onMounted(async () => {
             <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">{{ factor.name }} ({{ factor.id }})</option>
           </select>
         </label>
+        <fieldset v-else-if="method?.id === 'doe_taguchi_noise_model' && field.id === 'interactions'">
+          <legend>控制×噪声项</legend>
+          <label v-for="[control, noise] in taguchiInteractions" :key="control + ':' + noise" class="checkbox">
+            <input v-model="selectedTaguchiInteractions" type="checkbox" :value="control + ':' + noise">
+            {{ control }} × {{ noise }}
+          </label>
+        </fieldset>
         <label v-else-if="field.type === 'text'">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"
                  :required="field.required ?? (field.default !== null && field.default !== '')">

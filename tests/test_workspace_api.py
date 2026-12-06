@@ -896,6 +896,31 @@ def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
                                            'signal_reference': 0, 'response_reference': 0})
     assert actual['png']
     assert actual['statistics']['combinations'][0]['sn'] == expected['combinations'][0]['sn']
+    noise = workspace.analyze(name, 'doe_taguchi_noise', [column], parameters={'sn_kind': 'larger'})
+    assert noise['statistics']['kind'] == 'smaller'
+    assert noise['statistics']['rows'][0]['condition_count'] == 2
+    assert noise['statistics']['rows'][0]['observation_count'] == 4
+
+
+
+def test_workspace_taguchi_noise_model():
+    workspace = Workspace()
+    factors = [dict(factor_id=key, name=key, levels=[-1, 1], level_type='numeric',
+                    role=role, column=column)
+               for key, role, column in [('A', 'control', 1), ('B', 'control', 2), ('N', 'noise', 1)]]
+    name = workspace.create_taguchi_design(factors, ['Y'], kind='static', array_id='L4(2^3)',
+                                           noise_array_id='L4(2^3)', seed=3)
+    assert workspace.design_analysis_options(name, 'taguchi')['taguchi_interactions'] == [['A', 'N'], ['B', 'N']]
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for index, value in enumerate([10, 16, 12, 19, 13, 18, 11, 15]):
+        workspace.edit_cell(name, index, response, value)
+    result = workspace.analyze(name, 'doe_taguchi_noise_model', [response],
+                               parameters={'interactions': 'A:N', 'constraint_mode': '均值范围',
+                                           'lower': 0, 'upper': 30})
+    assert result['statistics']['interactions'] == [['A', 'N']]
+    assert result['statistics']['residual_df'] == 3
+    assert result['statistics']['best'] in [row['settings'] for row in result['statistics']['candidates']]
 
 
 def test_workspace_modifies_order_without_mutating_source():

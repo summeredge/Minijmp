@@ -98,6 +98,7 @@ interface DesktopApi {
   create_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
+    taguchi_interactions?: [string, string][]
   }>
   foldover_options(name: string): Promise<DesignFactor[]>
   foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>

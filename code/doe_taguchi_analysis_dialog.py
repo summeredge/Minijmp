@@ -4,7 +4,8 @@ from tkinter import messagebox, ttk
 
 from doe_core import restore_design_result, validate_worksheet_metadata
 from doe_dialog import ccd_number
-from doe_taguchi_report import STATIC_LABELS, plot_taguchi, show_taguchi_tables
+from doe_taguchi_report import (STATIC_LABELS, plot_taguchi, show_noise_model_tables,
+                                show_noise_tables, show_taguchi_tables)
 from help_link import open_help
 from sheet_context import SheetApp
 from stat_table import StatTable, TableBlock
@@ -553,29 +554,7 @@ class NoiseTaguchi:
         ttk.Button(body, text='响应模型法', command=self.response_model).pack(anchor='w', pady=(4, 0))
         self.tabs = ttk.Notebook(body)
         self.tabs.pack(fill='both', expand=True, pady=6)
-        self._tab('控制设定', ['控制运行', '控制设定', '信号', '噪声条件数',
-                              '观测数', 'Mean', 'SD', '噪声均值极差', 'S/N'], [
-            [row['control_run_id'],
-             '、'.join(f'{key}={value}' for key, value in row['settings'].items()),
-             row['signal'], row['condition_count'], row['observation_count'],
-             row['mean'], row['sd'], row['condition_mean_range'], row['sn']]
-            for row in result['rows']])
-        self._tab('噪声设置', ['控制运行', '噪声条件', '噪声设定', '重复', '标准序', '运行 ID',
-                               '观测数', 'Mean', 'SD', '重复内极差'], [
-            [row['control_run_id'], condition['condition_id'],
-             '、'.join(f'{key}={value}' for key, value in condition['noise_settings'].items()),
-             '、'.join(map(str, condition['replicates'])),
-             '、'.join(map(str, condition['standard_orders'])),
-             '、'.join(map(str, condition['run_ids'])), condition['n'],
-             condition['mean'], condition['sd'], condition['response_range']]
-            for row in result['rows'] for condition in row['noise_conditions']])
-        table = result['response_table']
-        self._tab('因子水平 S/N', ['因子', '水平', 'Mean', 'SD', 'S/N'], [
-            [row['factor_id'], level['level'], level['mean'], level['sd'], level['sn']]
-            for row in table['factors'] for level in row['levels']])
-        self._tab('Delta/Rank', ['因子', 'Delta', 'Rank'], [
-            [row['factor_id'], row['delta'], row['rank']]
-            for row in sorted(table['factors'], key=lambda item: item['rank'])])
+        show_noise_tables(result, self._tab)
         ttk.Label(body, text=result['assumption'], wraplength=780).pack(anchor='w')
         ttk.Button(body, text='关闭', command=self.main.destroy).pack(anchor='e')
 
@@ -686,29 +665,5 @@ class NoiseResponseModelTaguchi:
         self.status.set(f"{result['status']}；秩 {result['rank']}/{result['parameter_count']}；"
                         f"残差 df={result['residual_df']}；"
                         f"{result['search'].get('optimality_scope', result['search']['stop_reason'])}")
-        self._tab('系数', ['模型项', '估计值', '标准误', 't', 'p', '95% CI'], [
-            [term, estimate,
-             next((row['se'] for row in result['inference'] or ()
-                   if row['term'] == term), None),
-             next((row['t'] for row in result['inference'] or ()
-                   if row['term'] == term), None),
-             next((row['p'] for row in result['inference'] or ()
-                   if row['term'] == term), None),
-             (None if not result['inference'] else
-              f"{next(row['ci_low'] for row in result['inference'] if row['term'] == term):.6g}–"
-              f"{next(row['ci_high'] for row in result['inference'] if row['term'] == term):.6g}")]
-            for term, estimate in (result['coefficients'] or {}).items()])
-        self._tab('交互可估性', ['交互项', '状态'], [
-            [row['interaction'], '可估' if row['estimable'] else '不可估/混杂']
-            for row in result['interaction_estimability']])
-        if result['residuals'] is not None:
-            self._tab('残差', ['运行 ID', '拟合值', '残差'], [
-                [row['run_id'], row['fitted'], row['residual']]
-                for row in result['residuals']])
-        self._tab('控制组合', ['最优', '控制设置', '预测 Mean', '预测 SD', '目标偏差', '已观测'], [
-            ['✓' if row['settings'] == result['best'] else '',
-             '；'.join(f'{key}={value}' for key, value in row['settings'].items()),
-             row['predicted_mean'], row['predicted_sd'], row['target_deviation'],
-             '是' if row['observed_control_setting'] else '否']
-            for row in result['candidates']])
+        show_noise_model_tables(result, self._tab)
         return True

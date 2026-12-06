@@ -96,3 +96,57 @@ def _effect_panel(axis, table, title, metric='sn'):
     axis.set_title(title)
     axis.set_xticks(range(1, len(table['factors'][0]['levels']) + 1))
     axis.legend()
+
+
+def show_noise_tables(result, show_table):
+    show_table('控制设定', ['控制运行', '控制设定', '信号', '噪声条件数',
+                          '观测数', 'Mean', 'SD', '噪声均值极差', 'S/N'], [
+        [row['control_run_id'],
+         '、'.join(f'{key}={value}' for key, value in row['settings'].items()),
+         row['signal'], row['condition_count'], row['observation_count'],
+         row['mean'], row['sd'], row['condition_mean_range'], row['sn']]
+        for row in result['rows']])
+    show_table('噪声设置', ['控制运行', '噪声条件', '噪声设定', '重复', '标准序', '运行 ID',
+                           '观测数', 'Mean', 'SD', '重复内极差'], [
+        [row['control_run_id'], condition['condition_id'],
+         '、'.join(f'{key}={value}' for key, value in condition['noise_settings'].items()),
+         '、'.join(map(str, condition['replicates'])),
+         '、'.join(map(str, condition['standard_orders'])),
+         '、'.join(map(str, condition['run_ids'])), condition['n'],
+         condition['mean'], condition['sd'], condition['response_range']]
+        for row in result['rows'] for condition in row['noise_conditions']])
+    table = result['response_table']
+    show_table('因子水平 S/N', ['因子', '水平', 'Mean', 'SD', 'S/N'], [
+        [row['factor_id'], level['level'], level['mean'], level['sd'], level['sn']]
+        for row in table['factors'] for level in row['levels']])
+    show_table('Delta/Rank', ['因子', 'Delta', 'Rank'], [
+        [row['factor_id'], row['delta'], row['rank']]
+        for row in sorted(table['factors'], key=lambda item: item['rank'])])
+
+
+def show_noise_model_tables(result, show_table):
+    show_table('系数', ['模型项', '估计值', '标准误', 't', 'p', '95% CI'], [
+        [term, estimate,
+         next((row['se'] for row in result['inference'] or ()
+               if row['term'] == term), None),
+         next((row['t'] for row in result['inference'] or ()
+               if row['term'] == term), None),
+         next((row['p'] for row in result['inference'] or ()
+               if row['term'] == term), None),
+         (None if not result['inference'] else
+          f"{next(row['ci_low'] for row in result['inference'] if row['term'] == term):.6g}–"
+          f"{next(row['ci_high'] for row in result['inference'] if row['term'] == term):.6g}")]
+        for term, estimate in (result['coefficients'] or {}).items()])
+    show_table('交互可估性', ['交互项', '状态'], [
+        [row['interaction'], '可估' if row['estimable'] else '不可估/混杂']
+        for row in result['interaction_estimability']])
+    if result['residuals'] is not None:
+        show_table('残差', ['运行 ID', '拟合值', '残差'], [
+            [row['run_id'], row['fitted'], row['residual']]
+            for row in result['residuals']])
+    show_table('控制组合', ['最优', '控制设置', '预测 Mean', '预测 SD', '目标偏差', '已观测'], [
+        ['✓' if row['settings'] == result['best'] else '',
+         '；'.join(f'{key}={value}' for key, value in row['settings'].items()),
+         row['predicted_mean'], row['predicted_sd'], row['target_deviation'],
+         '是' if row['observed_control_setting'] else '否']
+        for row in result['candidates']])

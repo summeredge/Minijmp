@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_taguchi import TAGUCHI_DYNAMIC, TAGUCHI_STATIC
+    from web_taguchi import TAGUCHI_DYNAMIC, TAGUCHI_NOISE, TAGUCHI_NOISE_MODEL, TAGUCHI_STATIC
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
                          DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
@@ -77,7 +77,8 @@ def analysis_catalog():
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
-            'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC}
+            'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
+            'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL}
 
 
 def analysis_options():
@@ -336,7 +337,13 @@ class Workspace:
                 result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
             result['design_type'] = design['design_type']
             return result
-        return self._design_options(name, (family,))
+        result = self._design_options(name, (family,))
+        if family == 'taguchi':
+            taguchi = self._project[name]['meta']['doe']['design']['taguchi']
+            result['taguchi_interactions'] = [
+                [control, noise] for control in taguchi['columns'] for noise in taguchi['noise_columns']
+            ]
+        return result
 
     def foldover_options(self, name):
         return self._design_options(name, ('two_level_fractional', 'plackett_burman', 'split_plot'))['factors']
@@ -858,7 +865,8 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
-        if method in ('doe_taguchi_static', 'doe_taguchi_dynamic'):
+        if method in ('doe_taguchi_static', 'doe_taguchi_dynamic',
+                      'doe_taguchi_noise', 'doe_taguchi_noise_model'):
             from web_taguchi import analyze_taguchi
 
             record = self._unfiltered_record(name)
@@ -866,7 +874,7 @@ class Workspace:
             if metadata is None or len(columns) != 1:
                 raise ValueError('请选择田口设计工作表和一个响应列。')
             return analyze_taguchi(record['table'], metadata, self._series(name, columns[0]).name,
-                                   parameters, blocks.append, method == 'doe_taguchi_dynamic'), blocks
+                                   parameters, blocks.append, method), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
                       'doe_continuous_rsm_prediction', 'doe_split_plot'):
