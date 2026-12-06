@@ -102,6 +102,8 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  const visibility = field.visible_when
+  if (visibility) return visibility.values.includes(String(parameters.value[visibility.parameter]))
   if (method.value?.id === 'doe_power') {
     if (field.id === 'repeats') return parameters.value.mode === '固定重复次数'
     if (field.id === 'target_power') return parameters.value.mode === '目标功效'

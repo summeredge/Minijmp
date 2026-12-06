@@ -70,6 +70,9 @@ def test_local_stdio_workflow(tmp_path):
                                parameters={'comp_mean': True})
             assert anova['statistics']['df W'] == 6
             assert any(block.get('title') == '均值逐对比较' for block in anova['report'])
+            theoretical = await call('analyze', name='demo', method='distribution_probability_chart', columns=[],
+                                     parameters={'distribution_1': 't', 'df_1': 12, 'probability': .1, 'show_plot': False})
+            assert theoretical['statistics']['distributions'][0]['statistics']['x_left'] == pytest.approx(-1.356217334, rel=1e-7)
             proportion = await call('analyze', name='demo', method='proportion_1', columns=[],
                                     parameters={'proportion_1_column': 0, 'event_1': '3'})
             assert any(block.get('kind') == 'table' for block in proportion['report'])

@@ -2,11 +2,10 @@ from dialog import option_combobox, display_text
 from tkinter import ttk
 import tkinter as tk
 from tkinter import TOP, LEFT, X, BOTH
-from matplotlib.lines import Line2D
 ###################################
 ########### Own Modules ###########
 #  from dialog import Dialogs
-from cont_plot import cont_dist
+from cont_plot import PROBABILITY_CHART_DISTRIBUTIONS, cont_dist, distribution_comparison_legend
 from utilities import get_number
 from sbplot_dialog import SBDialog
 
@@ -72,13 +71,8 @@ class comboNEntries:
 class displayProbDialog(SBDialog):
     def createWidgets(self, m):
         """Create a set of grp-agg-func options together"""
-        self.dist_list = ["Normal", "Chi Square", "F", "LogNormal", "t", "Binomial", "Poisson"]
-        self.dist_entries = [["Mean", "Standard deviation"],
-                             ["Degrees of freedom"],
-                             ["Numerator degrees of freedom", "Denominator degrees of freedom"],
-                             ["Scale"],
-                             ["Degrees of freedom"],
-                             ["Number of trials", "Event probability"], ["Mean"]]
+        self.dist_list = list(PROBABILITY_CHART_DISTRIBUTIONS)
+        self.dist_entries = list(PROBABILITY_CHART_DISTRIBUTIONS.values())
         f = tk.LabelFrame(m, text='分布')
         f.pack(side=TOP, fill=BOTH, padx=2)
         self.dist = comboNEntries("Distribution",
@@ -137,13 +131,8 @@ class displayProbDialog(SBDialog):
 class displayProb2xDialog(SBDialog):
     def createWidgets(self, m):
         """Create a set of grp-agg-func options together"""
-        self.dist_list = ["Normal", "Chi Square", "F", "LogNormal", "t", "Binomial", "Poisson"]
-        self.dist_entries = [["Mean", "Standard deviation"],
-                             ["Degrees of freedom"],
-                             ["Numerator degrees of freedom", "Denominator degrees of freedom"],
-                             ["Scale"],
-                             ["Degrees of freedom"],
-                             ["Number of trials", "Event probability"], ["Mean"]]
+        self.dist_list = list(PROBABILITY_CHART_DISTRIBUTIONS)
+        self.dist_entries = list(PROBABILITY_CHART_DISTRIBUTIONS.values())
         f = tk.LabelFrame(m, text='分布 1')
         f.pack(side=TOP, fill=BOTH, padx=2)
         self.dist1 = comboNEntries("Distribution",
@@ -166,13 +155,6 @@ class displayProb2xDialog(SBDialog):
                   ax=ax, print_port=self.app.print, **dist_args1)
         cont_dist(dist=dist_select2, print_out=True, plot_out=True, color='green',
                   ax=ax, print_port=self.app.print, **dist_args2)
-        # Create custom legend handles
-        legend_handles = [
-            Line2D([0], [0], color='blue', lw=2),  # Blue line for Dist. 1
-            Line2D([0], [0], color='green', lw=2)  # Green line for Dist. 2
-        ]
-
-        # Add the legend to the axis with custom labels
-        ax.legend(handles=legend_handles, labels=['Dist. 1', 'Dist. 2'])
+        distribution_comparison_legend(ax)
 
         return

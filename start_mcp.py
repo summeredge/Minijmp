@@ -159,6 +159,7 @@ class Parameter(TypedDict, total=False):
     default: float | bool | str | None
     required: bool
     choices: list[str]
+    visible_when: dict[str, str | list[str]]
 
 
 class AnalysisOption(TypedDict, total=False):

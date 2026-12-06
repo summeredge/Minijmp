@@ -1,15 +1,30 @@
-from scipy import stats
-from chart_style import style_axes
-import matplotlib.pyplot as plt
-import numpy as np
-#### Own Modules ####
-from binomial import binomial
-from poisson import poisson
+PROBABILITY_CHART_DISTRIBUTIONS = {
+    "Normal": ("Mean", "Standard deviation"),
+    "Chi Square": ("Degrees of freedom",),
+    "F": ("Numerator degrees of freedom", "Denominator degrees of freedom"),
+    "LogNormal": ("Scale",),
+    "t": ("Degrees of freedom",),
+    "Binomial": ("Number of trials", "Event probability"),
+    "Poisson": ("Mean",),
+}
+
+
+def distribution_comparison_legend(ax):
+    from matplotlib.lines import Line2D
+
+    ax.legend(handles=[Line2D([0], [0], color=color, lw=2) for color in ('blue', 'green')],
+              labels=['Dist. 1', 'Dist. 2'])
 
 
 def cont_dist(dist=None, pvalue=None, x=None, print_out=True, plot_out=False,
               color='black',
               plot_tail=0.001, p=None, print_port=print, ax=None, **kwargs):
+    import numpy as np
+    from scipy import stats
+
+    from binomial import binomial
+    from chart_style import style_axes
+    from poisson import poisson
 
     if pvalue is None and p is not None:
         pvalue = p
@@ -72,6 +87,8 @@ def cont_dist(dist=None, pvalue=None, x=None, print_out=True, plot_out=False,
 
         if plot_out:
             if ax is None:
+                from matplotlib import pyplot as plt
+
                 _, ax = plt.subplots(1, 1, layout="constrained")
             left = rv.ppf(plot_tail)
             right = rv.ppf(1 - plot_tail)

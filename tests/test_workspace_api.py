@@ -2245,3 +2245,23 @@ def test_anova_wide_and_stacked_share_estimates_and_interval_charts():
         assert any(block.get('title') == '均值逐对比较' for block in result['report'])
     comparison = api.analyze('分列', 'anova_mean_comparison', [0, 1, 2], parameters={'alpha': .1})
     assert comparison['statistics'] == wire_result(JMP_ANOVA_t_test(groups, labels, alpha=.1))
+
+
+def test_theoretical_probability_charts_keep_original_calculation_and_overlay():
+    import pandas as pd
+    from cont_plot import cont_dist
+    from workspace_api import wire_result
+
+    api = Workspace()
+    name, = api._add({'空表': pd.DataFrame()})
+    single = api.analyze(name, 'distribution_probability_chart', [], remember=True, parameters={
+        'distribution_1': 'Normal', 'mean_1': 2, 'std_1': 3, 'x': 5, 'probability': .4})
+    assert single['statistics']['distributions'][0]['statistics'] == wire_result(
+        cont_dist(dist='Normal', x=5, print_out=False, **{'Mean': 2, 'Standard deviation': 3}))
+    assert single['png'].startswith('iVBOR')
+    comparison = api.analyze(name, 'distribution_probability_comparison', [], remember=True, parameters={
+        'distribution_1': 'Binomial', 'trials_1': 5, 'event_probability_1': .5,
+        'distribution_2': 'Poisson', 'mean_2': 3})
+    assert [entry['distribution'] for entry in comparison['statistics']['distributions']] == ['Binomial', 'Poisson']
+    assert [entry['statistics']['mean'] for entry in comparison['statistics']['distributions']] == [2.5, 3.]
+    assert comparison['png'].startswith('iVBOR')

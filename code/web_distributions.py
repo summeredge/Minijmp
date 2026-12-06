@@ -141,6 +141,68 @@ def _normal_probability(series, _options, emit):
                         intercept=intercept, correlation=correlation)
 
 
+def _probability_chart(_series, options, emit, *, compare=False):
+    from cont_plot import PROBABILITY_CHART_DISTRIBUTIONS, cont_dist, distribution_comparison_legend
+    from matplotlib.figure import Figure
+
+    show = compare or options['show_plot']
+    figure = Figure(figsize=(9, 6), layout='constrained') if show else None
+    axis = figure.add_subplot() if show else None
+    output = []
+    for slot, color in enumerate(('blue', 'green') if compare else ('black',), 1):
+        distribution = options[f'distribution_{slot}']
+        args = {name: options[f'{_CHART_FIELDS[name][0]}_{slot}']
+                for name in PROBABILITY_CHART_DISTRIBUTIONS[distribution]}
+        if None in args.values():
+            raise ValueError(f'请输入第 {slot} 个分布的全部参数。')
+        for key, value in args.items():
+            if key == 'Number of trials' and (value < 0 or int(value) != value):
+                raise ValueError('试验次数须为非负整数。')
+            if key == 'Event probability' and not 0 <= value <= 1:
+                raise ValueError('事件概率须介于 0 和 1 之间。')
+            if key.endswith('degrees of freedom') or key in ('Degrees of freedom', 'Standard deviation', 'Scale'):
+                if value <= 0:
+                    raise ValueError(f'{_CHART_FIELDS[key][1]}须为正数。')
+        if distribution == 'Poisson' and args['Mean'] < 0:
+            raise ValueError('泊松分布的均值须为非负数。')
+        x, p = (None, None) if compare else (options['x'], options['probability'])
+        if x is not None or p is not None and not 0 < p < 1:
+            p = None
+        result = cont_dist(dist=distribution, x=x, p=p, plot_out=show,
+                           print_out=True, print_port=emit, ax=axis, color=color, **args)
+        output.append(dict(distribution=distribution, statistics=result))
+    if compare:
+        distribution_comparison_legend(axis)
+    return figure, dict(distributions=output)
+
+
+_CHART_FIELDS = {
+    'Mean': ('mean', '均值'),
+    'Standard deviation': ('std', '标准差'),
+    'Degrees of freedom': ('df', '自由度'),
+    'Numerator degrees of freedom': ('df_num', '分子自由度'),
+    'Denominator degrees of freedom': ('df_den', '分母自由度'),
+    'Scale': ('scale', '尺度'),
+    'Number of trials': ('trials', '试验次数'),
+    'Event probability': ('event_probability', '事件概率'),
+}
+
+
+def _probability_chart_fields(slot):
+    from cont_plot import PROBABILITY_CHART_DISTRIBUTIONS
+
+    name = f'distribution_{slot}'
+    return [
+        dict(id=name, label=f'分布 {slot}', type='select', default='Normal',
+             choices=list(PROBABILITY_CHART_DISTRIBUTIONS)),
+        *(dict(id=f'{key}_{slot}', label=f'分布 {slot} {label}', type='number', default=None,
+               visible_when=dict(parameter=name, values=[distribution for distribution, arguments
+                                                        in PROBABILITY_CHART_DISTRIBUTIONS.items()
+                                                        if argument in arguments]))
+          for argument, (key, label) in _CHART_FIELDS.items()),
+    ]
+
+
 ANALYSES = {
     'fit_distributions': dict(label='分布拟合与比较', columns=['数据列'], run=_compare, parameters=[
         dict(id=key, label=label, type='boolean', default=False) for key, _, label in DISTRIBUTIONS
@@ -194,3 +256,16 @@ for layout, label, roles in [
         run=partial(_grouped_histogram, layout=layout),
         plot=lambda result, _: result[0], statistics=lambda result: result[1],
         parameters=[*fields, *histogram_fields, palette])
+
+ANALYSES['distribution_probability_chart'] = dict(
+    label='概率图', columns=[], run=_probability_chart,
+    plot=lambda result, _: result[0], statistics=lambda result: result[1], parameters=[
+        *_probability_chart_fields(1),
+        dict(id='probability', label='指定概率', type='number', default=None),
+        dict(id='x', label='指定 X 值（优先使用）', type='number', default=None),
+        dict(id='show_plot', label='显示图形', type='boolean', default=True),
+    ])
+ANALYSES['distribution_probability_comparison'] = dict(
+    label='概率图对比', columns=[], run=partial(_probability_chart, compare=True),
+    plot=lambda result, _: result[0], statistics=lambda result: result[1],
+    parameters=[*_probability_chart_fields(1), *_probability_chart_fields(2)])

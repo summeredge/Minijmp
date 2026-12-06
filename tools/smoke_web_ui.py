@@ -970,6 +970,27 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '均值逐对比较')")
                     until("[...document.querySelectorAll('.result-image')].some(el => el.alt === '单因子方差分析（多列）' && el.naturalWidth > 0)")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '概率图对比…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '概率图对比'")
+                    js("""
+                        const fields = document.querySelectorAll('dialog[open] select');
+                        fields[0].value = 't';
+                        fields[0].dispatchEvent(new Event('change'));
+                        fields[1].value = 'Poisson';
+                        fields[1].dispatchEvent(new Event('change'));
+                    """)
+                    until("[...document.querySelectorAll('dialog[open] label')].some(el => el.textContent.trim() === '分布 1 自由度')")
+                    js("""
+                        const labels = [...document.querySelectorAll('dialog[open] label')];
+                        for (const [name, value] of [['分布 1 自由度', '8'], ['分布 2 均值', '3']]) {
+                            const input = labels.find(el => el.textContent.trim() === name).querySelector('input');
+                            input.value = value;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=概率图对比]')?.naturalWidth > 0")
+                    until("document.querySelector('.results').textContent.includes('Poisson')")
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
