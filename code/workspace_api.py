@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import TWO_LEVEL
+    from web_doe import GENERAL, TWO_LEVEL
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -67,7 +67,8 @@ def analysis_catalog():
               if method != 'fit_distributions'}
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
+            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
+            'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL}
 
 
 def analysis_options():
@@ -137,7 +138,14 @@ class Workspace:
     def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=()):
         from web_doe import create_two_level
 
-        frame, metadata = create_two_level(factors, responses, seed, replicates, center_points, generators)
+        return self._add_design(*create_two_level(factors, responses, seed, replicates, center_points, generators))
+
+    def create_general_factorial_design(self, factors, responses, seed=0, replicates=1, block_replicates=False):
+        from web_doe import create_general
+
+        return self._add_design(*create_general(factors, responses, seed, replicates, block_replicates))
+
+    def _add_design(self, frame, metadata):
         name, = self._add({'DOE': frame})
         self._project[name]['meta']['doe'] = metadata
         return name
@@ -621,15 +629,16 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
-        if method == 'doe_two_level':
-            from web_doe import analyze
+        if method in ('doe_two_level', 'doe_general_factorial'):
+            from web_doe import analyze, analyze_general
 
             self._unfiltered_record(name)
             metadata = self._project[name]['meta'].get('doe')
             if metadata is None or len(columns) != 1:
                 raise ValueError('请选择设计工作表和一个响应列。')
-            return analyze(self._frame(name), metadata, self._series(name, columns[0]).name,
-                           parameters, blocks.append), blocks
+            calculation = analyze_general if method == 'doe_general_factorial' else analyze
+            return calculation(self._frame(name), metadata, self._series(name, columns[0]).name,
+                               parameters, blocks.append), blocks
         if 'run' in spec or 'run_frame' in spec:
             maximum = len(spec['columns'])
             minimum = maximum - spec.get('optional_columns', 0)

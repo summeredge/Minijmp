@@ -185,7 +185,7 @@ def run(screenshot, large_scatter, large_trend=False):
                     js(f"({score}).querySelector('button').click()")
                     until("document.querySelector('h1').textContent === '得分'")
                     until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
-                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建两水平因子试验…').click()")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")
                     click('dialog[open] .primary')
@@ -207,6 +207,29 @@ def run(screenshot, large_scatter, large_trend=False):
                        "select.dispatchEvent(new Event('change'))")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '方差分析')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = 'general'; select.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'DOE (2)'")
+                    js("""window.generalReady = false;
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const columns = await api.schema('DOE (2)');
+                          const idx = columns.findIndex(col => col.name === '响应_Y');
+                          for (let row = 0; row < 8; row++) {
+                            await api.edit_cell('DOE (2)', row, idx, String([5, 9, 6, 8, 4, 5, 8, 9][row]));
+                          }
+                          window.generalReady = true;
+                        })()""")
+                    until("window.generalReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '一般全因子试验分析…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.selectedIndex = [...select.options].findIndex(option => option.textContent === '响应_Y'); "
+                       "select.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '边际均值')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")

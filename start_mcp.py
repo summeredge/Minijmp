@@ -42,6 +42,13 @@ class ContinuousFactor(TypedDict):
     high: float
 
 
+class CategoricalFactor(TypedDict):
+    factor_id: str
+    name: str
+    level_type: Literal['text', 'numeric']
+    levels: list[str | float]
+
+
 class TimeFilter(TypedDict):
     column: int
     method: Literal['none', 'moving_average', 'first_order_lowpass', 'ewm']
@@ -128,6 +135,14 @@ async def create_two_level_design(factors: list[ContinuousFactor], responses: li
     """生成两水平全因子或正规部分因子试验。因子标识使用 A、B 等，生成元例如 D=ABC。返回工作表名称。"""
     return workspace.create_two_level_design(
         factors, responses, seed, replicates, center_points, generators or ())
+
+
+@server.tool()
+async def create_general_factorial_design(factors: list[CategoricalFactor], responses: list[str],
+                                          seed: int = 0, replicates: int = 1,
+                                          block_replicates: bool = False) -> str:
+    """生成混合水平的一般全因子试验。数值水平仍按分类标签分析。返回工作表名称。"""
+    return workspace.create_general_factorial_design(factors, responses, seed, replicates, block_replicates)
 
 
 @server.tool()

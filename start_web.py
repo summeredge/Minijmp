@@ -143,6 +143,13 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def create_general_factorial_design(self, factors, responses, seed, replicates, block_replicates):
+        with self._lock:
+            name = self._workspace.create_general_factorial_design(
+                factors, responses, seed, replicates, block_replicates)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def time_processing_options(self, name):
         with self._lock:
             return self._workspace.time_processing_options(name)

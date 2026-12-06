@@ -521,6 +521,34 @@ def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, gen
     assert actual['png'].startswith('iVBORw0KGgo')
 
 
+@pytest.mark.parametrize('ss_type', ['I', 'III'])
+def test_workspace_general_factorial_matches_core_after_project_reopen(tmp_path, ss_type):
+    from doe_general_factorial_analysis import analyze_general_factorial
+    from worksheet_io import read_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    name = workspace.create_general_factorial_design([
+        dict(factor_id='A', name='温度', level_type='numeric', levels=[100, 150, 200]),
+        dict(factor_id='B', name='工艺', level_type='text', levels=['甲', '乙']),
+    ], ['Y'], seed=31, replicates=4, block_replicates=True)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for i, row in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, i, response, str(i % 7 + row[labels.index('设定_A')] / 10))
+    path = tmp_path / 'general.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    expected = analyze_general_factorial(record['table'], record['meta']['doe'], 'Y', ss_type=ss_type)
+    reopened = Workspace()
+    reopened.open_project(path)
+    actual = reopened.analyze(name, 'doe_general_factorial', [response],
+                              parameters={'ss_type': ss_type}, remember=True)
+    for key in ('anova', 'marginal_means', 'cell_means', 'residuals'):
+        assert actual['statistics'][key] == wire_result(expected[key])
+    assert actual['png'].startswith('iVBORw0KGgo')
+
+
 def test_workspace_pca_uses_original_model_and_report(tmp_path):
     import pandas as pd
 

@@ -53,5 +53,16 @@ def test_local_stdio_workflow(tmp_path):
                                      filters=[{'column': 1, 'method': 'moving_average', 'parameters': {'window': 2}}])
             result = await call('dataset_page', name=transformed['name'], limit=1)
             assert result['result'][0][1:] == [3, 3]
+            design = await call('create_general_factorial_design', factors=[
+                dict(factor_id='A', name='A', level_type='numeric', levels=[100, 150, 200]),
+                dict(factor_id='B', name='B', level_type='text', levels=['x', 'y']),
+            ], responses=['Y'])
+            name = design['result']
+            columns = await call('dataset_schema', name=name)
+            response = next(i for i, column in enumerate(columns['result']) if column['name'] == '响应_Y')
+            for row in range(6):
+                await call('edit_cell', name=name, row=row, column=response, value=str(row + 1))
+            analysis = await call('analyze', name=name, method='doe_general_factorial', columns=[response])
+            assert analysis['statistics']['n'] == 6
 
     asyncio.run(run())

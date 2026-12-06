@@ -15,6 +15,9 @@ export type TrendData = { data: string; count: number; dated: boolean; title: st
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
+export type CategoricalFactor = {
+  factor_id: string; name: string; level_type: 'text' | 'numeric'; levels: (string | number)[]
+}
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
   methods: { id: string; label: string; defaults: Record<string, string | number> }[] }
@@ -39,6 +42,8 @@ interface DesktopApi {
   new_sheet(copyFrom?: string): Promise<NewSheet>
   create_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
                           centerPoints: number, generators: string[]): Promise<NewSheet>
+  create_general_factorial_design(factors: CategoricalFactor[], responses: string[], seed: number,
+                                  replicates: number, blockReplicates: boolean): Promise<NewSheet>
   time_processing_options(name: string): Promise<TimeOptions>
   inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
   preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,

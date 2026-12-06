@@ -8,7 +8,7 @@ import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
   type NewSheet, type ResultItem, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
@@ -309,6 +309,15 @@ function createDesign(factors: ContinuousFactor[], responses: string[], seed: nu
   })
 }
 
+function createGeneralDesign(factors: CategoricalFactor[], responses: string[], seed: number, replicates: number,
+                             blockReplicates: boolean) {
+  void action('正在生成试验…', async () => {
+    const result = await (await desktop()).create_general_factorial_design(factors, responses, seed,
+                                                                            replicates, blockReplicates)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function applyTableAction() {
   const name = selected.value!.name
   tableDialog.value?.close()
@@ -464,7 +473,7 @@ onMounted(async () => {
       <details>
         <summary>分析</summary>
         <div class="menu">
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建两水平因子试验…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
           <button v-for="option in analysisMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
@@ -557,7 +566,7 @@ onMounted(async () => {
   </footer>
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
-  <DesignDialog ref="designDialog" @create="createDesign" />
+  <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
