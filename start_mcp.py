@@ -411,12 +411,14 @@ class WorksheetCalculationOptions(TypedDict, total=False):
 
 @server.tool()
 async def calculate_worksheet(
-    name: str, action: Literal['unstack', 'sample', 'random', 'probability'],
+    name: str, action: Literal['unstack', 'sample', 'random', 'probability', 'split_column',
+                               'stack_columns', 'promote_headers'],
     options: WorksheetCalculationOptions,
 ) -> str:
     """逆堆叠用 [数据列, 分组列]，抽样用所选列。概率计算用单列或常数。
     分布参数依次为均值/标准差、下限/上限、试验次数/成功概率或平均发生次数。
-    均匀分布用于随机生成。返回结果工作表名称。
+    均匀分布用于随机生成。拆分数据列、堆叠所选列和首行提升为列名修改当前表。
+    拆分用 [数据列, 分组列]，堆叠按给定顺序处理所选列。返回结果工作表名称。
     """
     return workspace.calculate_worksheet(name, action, **options)
 

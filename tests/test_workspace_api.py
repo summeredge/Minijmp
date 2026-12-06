@@ -1607,3 +1607,36 @@ def test_worksheet_calculations_preserve_values_and_undo(tmp_path):
     assert api.page(name) == cells
     api.edit_history(name)
     assert [column['name'] for column in api.schema(name)] == ['X', 'G']
+
+
+def test_worksheet_column_operations_keep_original_data_and_formula_links(tmp_path):
+    source = tmp_path / 'source.csv'
+    source.write_text('X,G\n1152921504606846977,a\n3,b\n4,a\n5,\n', encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    original = api.page(name)
+    assert api.calculate_worksheet(name, 'split_column', columns=[0, 1]) == name
+    assert [c['name'] for c in api.schema(name)] == ['X', 'G', 'a', 'b']
+    assert api.page(name)[0][-2:] == [original[0][0], original[1][0]]
+    assert api.page(name)[1][-2:] == [original[2][0], None]
+    api.edit_history(name)
+    assert api.page(name) == original
+    assert api.calculate_worksheet(name, 'stack_columns', columns=[0, 1]) == name
+    assert api.page(name, offset=4)[0][-2:] == ['G', 'a']
+    assert api.page(name)[0][-2:] == ['X', original[0][0]]
+
+    source = tmp_path / 'header.csv'
+    source.write_text('X,G\n4,Group\n2,a\n3,b\n', encoding='utf-8')
+    name, = api.import_file(source)
+    api.define_formula(name, 0, 'Formula', 'C1 * 2', True)
+    assert api.calculate_worksheet(name, 'promote_headers') == name
+    assert [c['name'] for c in api.schema(name)][:2] == ['4', 'Group']
+    assert api.page(name)[0] == [4, 'Group', 8]
+    path = tmp_path / 'promoted.dexpl'
+    api.save_project(path)
+    restored = Workspace()
+    restored.open_project(path)
+    restored.edit_cell(name, 0, 0, '5')
+    assert restored.page(name)[0] == [5, 'Group', 10]
+    api.edit_history(name)
+    assert [c['name'] for c in api.schema(name)] == ['X', 'G', 'Formula']

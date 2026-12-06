@@ -612,6 +612,22 @@ class Workspace:
         frame = self._frame(name)
         for column in columns:
             self._series(name, column)
+        if action in ('split_column', 'stack_columns', 'promote_headers'):
+            from worksheet_columns import promote_first_row, split_data_column, stack_data_columns
+
+            record = self._editable_record(name)
+            mapping = None
+            if action == 'split_column':
+                if len(columns) != 2:
+                    raise ValueError('请选择数据列和分组列。')
+                updated = split_data_column(frame, *columns)
+            elif action == 'stack_columns':
+                updated = stack_data_columns(frame, columns)
+            else:
+                updated = promote_first_row(frame)
+                mapping = dict(zip(frame.columns, updated.columns))
+            self._save_cell_edit(name, record, updated, mapping)
+            return name
         if action == 'unstack':
             if len(columns) != 2 or columns[0] == columns[1]:
                 raise ValueError('请选择不同的数据列和分组列。')
@@ -945,6 +961,7 @@ class Workspace:
             meta = deepcopy(meta)
             formulas = meta['formulas']
             if mapping:
+                formulas = {mapping.get(target, target): item for target, item in formulas.items()}
                 for item in formulas.values():
                     item['sources'] = {token: mapping.get(source, source) for token, source in item['sources'].items()}
             if meta.get('formula_auto', True):

@@ -15,9 +15,8 @@ from pandastable_local.dialogs import MultipleValDialog, applyStyle, filedialog
 ############## Own Module ###############
 #  from modified_header import MColumnHeader as ColumnHeader
 #  from modified_header import RowHeader
-from df_combine import df_combine
 from worksheet_editing import clipboard_header_frame, paste_header_frame, prepare_delete_up
-from utilities import grouping_by_labels, verifyNewColName, filter_voids, is_void
+from utilities import verifyNewColName
 from dialog import findRepDialog
 from worksheet_formulas import (CalculatorDialog, FormulaError, cycle_message,
                                 evaluate, formula_columns, make_formula, signature)
@@ -342,20 +341,12 @@ class MTable(Table):
         df = self.model.df
         if len(df) == 0:
             return
+        from worksheet_columns import promote_first_row
+
+        updated = promote_first_row(df)
         self.storeCurrent()
-        cols = list(df)
-        old_headers = list(df.columns)
-        new_headers = []
-        for x in range(len(cols)):
-            if is_void(df.iloc[0, x]):
-                new_name = cols[x]
-            else:
-                new_name = df.iloc[0, x]
-            new_headers.append(
-                verifyNewColName(new_name, new_headers))
-        df.columns = new_headers
-        # References are keyed by column name; follow each original position.
-        self.formula_columns_renamed(dict(zip(old_headers, new_headers)))
+        self.model.df = updated
+        self.formula_columns_renamed(dict(zip(df.columns, updated.columns)))
         self.tableChanged()
         self.redraw()
         return
@@ -950,27 +941,12 @@ class MTable(Table):
             parent=self.parentframe)
         if d.result is None:
             return
+        from worksheet_columns import split_data_column
+
+        updated = split_data_column(df, *(cols.index(label) for label in d.results[:2]))
         self.storeCurrent()
-        data = df[d.results[0]]
-        grpList = df[d.results[1]]
-        [data, grpList] = filter_voids([data, grpList])
-        keys = list(set(grpList))
-
-        resList = grouping_by_labels(data, grpList, keys=keys)
-
-        def insertCol(col1, col2):
-            """
-            Move col1 next to col2, useful for placing a new column
-            made from the first one next to it so user can see it easily
-            """
-            ind1 = self.model.df.columns.get_loc(col1)
-            ind2 = self.model.df.columns.get_loc(col2)
-            self.model.moveColumn(ind1, ind2 + 1)
-
-        for i in range(len(resList)):
-            key = verifyNewColName(str(keys[i]), cols)
-            df[key] = resList[i] + [np.nan] * \
-                (df.shape[0] - len(resList[i]))
+        self.model.df = updated
+        self.tableChanged()
         self.redraw()
         return
 
@@ -982,28 +958,13 @@ class MTable(Table):
         if not self.requireUnfiltered():
             return
 
+        from worksheet_columns import stack_data_columns
+
+        if not len(self.multiplecollist):
+            return
+        model = TableModel(stack_data_columns(self.model.df, self.multiplecollist))
         self.storeCurrent()
-        df = self.model.df
-        selected_cols = list(df.columns[self.multiplecollist])
-        cols = list(df)
-
-        self.addColumn(newname=verifyNewColName('Stk Keys', cols))
-        self.addColumn(newname=verifyNewColName('Stk Data', cols))
-
-        resKeys, resData = [], []
-        for col in selected_cols:
-            data = list(df[col])
-            resKeys = resKeys + [col] * len(data)
-            resData = resData + data
-        [resKeys, resData] = filter_voids([resKeys, resData])
-        ins_y = 0
-        ins_x = df.shape[1] - 2
-        model = TableModel(df_combine(
-            self.model.df,
-            pd.DataFrame({'1': resKeys, '2': resData}),
-            ins_y=ins_y, ins_x=ins_x))
         self.updateModel(model)
-
         self.redraw()
         self.updateIndex(ask=False)
         return

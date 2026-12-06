@@ -948,6 +948,9 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
           <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); worksheetCalculation?.show('unstack')">逆堆叠列…</button>
+          <button :disabled="!!busy || columns.length < 2 || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('split_column')">拆分数据列…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('stack_columns')">堆叠所选列…</button>
+          <button :disabled="!!busy || !selected?.rows || selected.filtered" @click="closeMenu($event); worksheetCalculation?.show('promote_headers')">首行提升为列名…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetCalculation?.show('sample')">从列随机抽样…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('random')">生成随机数据…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('probability')">概率分布…</button>

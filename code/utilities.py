@@ -2,7 +2,8 @@ from stat_table import StatTable
 from functools import lru_cache
 import numpy as np
 import statistics as stat
-from math import isfinite, isnan
+from math import isfinite
+from worksheet_columns import is_void, verifyNewColName
 import re
 from pandas import DataFrame as DF
 from prettytable import PrettyTable as PT
@@ -70,17 +71,6 @@ def is_number(x):
         return isfinite(float(x))
     except BaseException:
         return False
-
-
-def is_void(x):
-    if len(str(x).replace(" ", "")) == 0:
-        return True
-    try:
-        if isnan(x):
-            return True
-    except BaseException:
-        pass
-    return False
 
 
 def count_1factor(col):
@@ -647,15 +637,6 @@ def number_2Dlist(df=None, cols=None,
         print("Received %d cols of data. Found %d rows valid." % (
             len(cols), len(res)))
     return transpose_2D_list(res)
-
-
-def verifyNewColName(newName, cols):
-    cnt = 0
-    res = newName
-    while res in cols:
-        cnt += 1
-        res = newName + "_" + str(cnt)
-    return res
 
 
 if __name__ == "__main__":

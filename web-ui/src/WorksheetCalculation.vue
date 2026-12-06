@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { desktop, type CalculationAction, type CalculationOptions, type Column,
   type Dataset, type NewSheet } from './bridge'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
-const titles = { unstack: '逆堆叠列', sample: '从列随机抽样', random: '生成随机数据', probability: '概率分布' }
+const titles = { unstack: '逆堆叠列', sample: '从列随机抽样', random: '生成随机数据', probability: '概率分布',
+  split_column: '拆分数据列', stack_columns: '堆叠所选列', promote_headers: '首行提升为列名' }
 const distributions = {
   normal: { label: '正态', fields: ['均值', '标准差'], defaults: ['0', '1'] },
   uniform: { label: '均匀', fields: ['下限', '上限'], defaults: ['0', '1'] },
@@ -14,6 +15,8 @@ const distributions = {
 }
 const dialog = ref<HTMLDialogElement>()
 const action = ref<CalculationAction>('unstack')
+const usesPair = computed(() => action.value === 'unstack' || action.value === 'split_column')
+const usesSelection = computed(() => action.value === 'sample' || action.value === 'stack_columns')
 const error = ref('')
 const working = ref(false)
 const seed = ref('')
@@ -30,7 +33,7 @@ function show(mode: CalculationAction) {
   action.value = mode
   Object.assign(options, defaults())
   seed.value = ''
-  source.value = mode === 'unstack' ? 0 : -1
+  source.value = usesPair.value ? 0 : -1
   group.value = 1
   error.value = ''
   dialog.value?.showModal()
@@ -40,7 +43,7 @@ async function apply() {
   working.value = true
   error.value = ''
   try {
-    const columns = action.value === 'unstack' ? [source.value, group.value]
+    const columns = usesPair.value ? [source.value, group.value]
       : action.value === 'probability' && source.value >= 0 ? [source.value] : [...options.columns]
     const result = await (await desktop()).calculate_worksheet(props.active.name, action.value,
       { ...options, columns, parameters: [...options.parameters], seed: seed.value === '' ? null : seed.value })
@@ -59,22 +62,22 @@ defineExpose({ show })
   <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
       <h2>{{ titles[action] }}</h2>
-      <label v-if="action === 'unstack' || action === 'probability'">{{ action === 'unstack' ? '数据列' : '输入' }}
+      <label v-if="usesPair || action === 'probability'">{{ usesPair ? '数据列' : '输入' }}
         <select v-model="source">
           <option v-if="action === 'probability'" :value="-1">常数</option>
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select>
       </label>
-      <label v-if="action === 'unstack'">分组列
+      <label v-if="usesPair">分组列
         <select v-model="group">
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select>
       </label>
-      <template v-if="action === 'sample'">
-        <label>抽样列<select v-model="options.columns" multiple required>
+      <template v-if="usesSelection">
+        <label>{{ action === 'sample' ? '抽样列' : '堆叠列' }}<select v-model="options.columns" multiple required>
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select></label>
-        <label class="checkbox"><input v-model="options.replace" type="checkbox">有放回</label>
+        <label v-if="action === 'sample'" class="checkbox"><input v-model="options.replace" type="checkbox">有放回</label>
       </template>
       <template v-if="action === 'random' || action === 'probability'">
         <label>分布<select v-model="options.distribution" @change="options.parameters = [...distributions[options.distribution].defaults]">

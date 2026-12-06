@@ -50,7 +50,7 @@ uv pip install --python $python -r requirements-mcp.txt
 
 用 `export_analysis_chart` 导出连续优化等高线时，`method` 取 `doe_continuous_rsm_optimization`，`columns` 为空数组。在 `parameters` 中提供 JSON 字符串形式的 `objectives` 和可选的 `constraints`。可通过 `plot_response` 指定响应列名，并用 `main_factor`、`interaction_factor` 指定坐标轴的连续因子 ID。
 
-`calculate_worksheet` 支持逆堆叠（`unstack`）、按列抽样（`sample`）、生成随机数据（`random`）与概率分布（`probability`）。新工作表保留在当前 MCP 会话中。概率值可写入当前工作表的新列。
+`calculate_worksheet` 支持逆堆叠（`unstack`）、按列抽样（`sample`）、生成随机数据（`random`）与概率分布（`probability`）。新工作表保留在当前 MCP 会话中。概率值可写入当前工作表的新列。`split_column`、`stack_columns` 与 `promote_headers` 在原表执行拆分列、堆叠列与首行提升。
 
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 

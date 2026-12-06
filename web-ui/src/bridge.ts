@@ -34,7 +34,7 @@ export type AnalysisOption = { id: string; label: string; columns: string[]; par
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
-export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability'
+export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
 export type CalculationOptions = {
   columns: number[]
   distribution: 'normal' | 'uniform' | 'binomial' | 'poisson'
