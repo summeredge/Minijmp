@@ -4,7 +4,8 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell, type GridOperation } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
-  queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number }>()
+  queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
+  wrapHeaders?: boolean }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
@@ -12,6 +13,7 @@ const emit = defineEmits<{
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round(27 * zoomFactor.value))
+const HEADER = computed(() => Math.round((props.wrapHeaders ? 52 : 27) * zoomFactor.value))
 const COL = 148
 const INDEX = computed(() => Math.round(68 * zoomFactor.value))
 const SEGMENT = 250_000
@@ -22,7 +24,7 @@ const rowOffset = computed(() => segment.value * SEGMENT)
 const rowCount = computed(() => Math.min(props.dataset.rows - rowOffset.value, SEGMENT))
 const rowVirtual = useVirtualizer(computed(() => ({
   count: rowCount.value, getScrollElement: () => scroller.value, estimateSize: () => ROW.value,
-  overscan: 10, paddingStart: ROW.value,
+  overscan: 10, paddingStart: HEADER.value,
 })))
 const colVirtual = useVirtualizer(computed(() => ({
   count: props.columns.length, getScrollElement: () => scroller.value,
@@ -214,6 +216,7 @@ function finishResize() {
 
 watch(() => [props.widths, props.zoom, props.columns], () => colVirtual.value.measure(), { deep: true })
 watch(() => props.widths, () => { renderWidths.value = {} }, { deep: true })
+watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
 </script>
 
 <template>
@@ -226,9 +229,10 @@ watch(() => props.widths, () => { renderWidths.value = {} }, { deep: true })
       </select>
     </label>
   </div>
-  <div ref="scroller" class="grid-scroller" tabindex="0" @keydown="handleKey" aria-label="数据表格">
+  <div ref="scroller" class="grid-scroller" :class="{ 'wrap-headers': wrapHeaders }" tabindex="0"
+       @keydown="handleKey" aria-label="数据表格">
     <div class="grid" :style="gridSize" role="table" :aria-rowcount="dataset.rows + 1" :aria-colcount="columns.length + 1">
-      <div class="grid-header" role="row">
+      <div class="grid-header" role="row" :style="{ height: HEADER + 'px' }">
         <span class="index" role="columnheader">行</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
@@ -261,5 +265,8 @@ watch(() => props.widths, () => { renderWidths.value = {} }, { deep: true })
 .grid-cell.selected { background: var(--selected-cell); }
 .grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }
 .grid-header .grid-cell { overflow: visible; }
+.grid-scroller.wrap-headers .grid-header .grid-cell {
+  display: flex; align-items: center; white-space: normal; overflow: hidden; line-height: 1.15;
+}
 .resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
 </style>

@@ -47,6 +47,7 @@ function readTheme() {
   }
 }
 const dark = ref(readTheme())
+const wrapHeaders = ref(false)
 watchEffect(() => {
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
 })
@@ -313,6 +314,10 @@ function toggleTheme() {
   } catch {
     // The embedded about:blank page may not expose a storage origin.
   }
+}
+
+function toggleHeaderWrap() {
+  wrapHeaders.value = !wrapHeaders.value
 }
 
 async function replace(items: Dataset[], last = false) {
@@ -1242,6 +1247,9 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom + .1)">放大</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom - .1)">缩小</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(1)">实际大小</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); toggleHeaderWrap()">
+            {{ wrapHeaders ? '取消列名换行' : '列名自动换行' }}
+          </button>
           <button @click="closeMenu($event); toggleTheme()">{{ dark ? '浅色主题' : '深色主题' }}</button>
         </div>
       </details>
@@ -1332,7 +1340,7 @@ onMounted(async () => {
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
-                :widths="display?.column_widths" :zoom="zoom"
+                :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
