@@ -221,6 +221,22 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def mixture_design_sources(self):
+        with self._lock:
+            return self._workspace.mixture_design_sources()
+
+    def mixture_design_inputs(self, name):
+        with self._lock:
+            return self._workspace.mixture_design_inputs(name)
+
+    def modify_mixture_design(self, candidate, operation, options, snapshot=None):
+        with self._lock:
+            result = self._workspace.modify_mixture_design(candidate, operation, options, snapshot=snapshot)
+            if 'name' in result:
+                self._dirty = True
+                result['datasets'] = self._workspace.list_datasets()
+            return result
+
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
         with self._lock:
             created = self._workspace.create_taguchi_confirmation(name, column, parameters, snapshot)

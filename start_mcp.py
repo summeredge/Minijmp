@@ -73,6 +73,22 @@ class MixtureAmount(MixtureVariable):
     levels: NotRequired[list[float] | None]
 
 
+class MixtureModification(TypedDict, total=False):
+    parent: str
+    count: int
+    criterion: Literal['d_optimal', 'distance']
+    degree: int
+    terms: list[str]
+    distance_variables: list[str]
+    allow_repeats: bool
+    batch_id: str
+    locked_run_ids: list[int | str]
+    replaceable_run_ids: list[int | str]
+    candidate_run_ids: list[int | str]
+    seed: int
+    evaluation_budget: int
+
+
 class ContinuousObjective(TypedDict):
     mode: Literal['maximize', 'minimize', 'target']
     low: float
@@ -281,6 +297,19 @@ async def create_mixture_design(
         components, responses, design_type=design_type, degree=degree, process=process or (), amount=amount,
         constraints=constraints, seed=seed, replicates=replicates, preview=preview)
     return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
+async def mixture_design_inputs(name: str) -> dict[str, JsonValue]:
+    """查询混料工作表中可用于距离准则的变量、原始运行 ID 及响应保护状态。"""
+    return workspace.mixture_design_inputs(name)
+
+
+@server.tool()
+async def modify_mixture_design(candidate: str, operation: Literal['select', 'evaluate', 'augment', 'improve'],
+                                options: MixtureModification, snapshot: str | None = None) -> dict[str, JsonValue]:
+    """预览选点、增补或改善，或只读评价设计。传回同一预览快照和参数以创建独立工作表。"""
+    return workspace.modify_mixture_design(candidate, operation, options, snapshot=snapshot)
 
 
 @server.tool()

@@ -4,6 +4,7 @@ import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
 import ModifyDesignDialog from './ModifyDesignDialog.vue'
+import MixtureModificationDialog from './MixtureModificationDialog.vue'
 import MixtureDesignDialog from './MixtureDesignDialog.vue'
 import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
@@ -136,6 +137,7 @@ const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
+const mixtureModificationDialog = ref<InstanceType<typeof MixtureModificationDialog>>()
 const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
@@ -605,6 +607,14 @@ function createTaguchiDesign(factors: TaguchiFactor[], responses: string[], opti
   })
 }
 
+function openMixtureModification() {
+  void action('正在读取混料设计…', async () => {
+    const sources = await (await desktop()).mixture_design_sources()
+    if (!sources.length) throw new Error('请先创建混料候选工作表。')
+    mixtureModificationDialog.value?.open(sources, selected.value?.name)
+  })
+}
+
 function createMixtureDesign(components: MixtureComponent[], responses: string[], options: MixtureOptions) {
   void action('正在生成混料设计…', async () => {
     const result = await (await desktop()).create_mixture_design(components, responses, options)
@@ -794,6 +804,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openTaguchiDesign()">创建田口设计…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); mixtureDesignDialog?.open()">创建混料设计…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); openMixtureModification()">混料最优设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
@@ -896,6 +907,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"

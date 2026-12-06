@@ -219,4 +219,14 @@ def test_local_stdio_workflow(tmp_path):
                        })
             assert chart.stat().st_size > 0
 
+            inputs = await call('mixture_design_inputs', name=mixture['name'])
+            assert all(run['protected'] for run in inputs['runs'])
+            options = {'degree': 1, 'count': 3}
+            selection = await call('modify_mixture_design', candidate=mixture['name'],
+                                   operation='select', options=options)
+            assert selection['rows'] == 3
+            created = await call('modify_mixture_design', candidate=mixture['name'], operation='select',
+                                 options=options, snapshot=selection['snapshot'])
+            assert created['name'] == '混料最优设计'
+
     asyncio.run(run())

@@ -9,6 +9,17 @@ export type ResultItem = { index: number; title: string; source: string; time: s
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[] }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
+export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
+export type MixtureRun = { id: string | number; protected: boolean }
+export type MixtureModification = {
+  parent?: string; count?: number; criterion: 'd_optimal' | 'distance'; degree: number
+  terms: string[]; distance_variables: string[]; allow_repeats: boolean; batch_id?: string
+  locked_run_ids?: MixtureRun['id'][]; replaceable_run_ids?: MixtureRun['id'][]
+  candidate_run_ids?: MixtureRun['id'][]; seed?: number; evaluation_budget?: number
+}
+export type MixtureModificationPreview = {
+  snapshot?: string; summary: Record<string, unknown>; rows?: number; columns?: string[]; sample?: Cell[][]
+}
 export type MixtureComponent = { component_id: string; name: string; lower: number; upper: number }
 export type MixtureVariable = { variable_id: string; name: string; low: number; high: number; unit: string | null }
 export type MixtureOptions = {
@@ -104,6 +115,10 @@ interface DesktopApi {
   taguchi_arrays(): Promise<TaguchiArray[]>
   preview_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<TaguchiPreview>
   create_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<NewSheet>
+  mixture_design_sources(): Promise<string[]>
+  mixture_design_inputs(name: string): Promise<{ variables: string[]; runs: MixtureRun[] }>
+  modify_mixture_design(candidate: string, operation: MixtureOperation, options: MixtureModification): Promise<MixtureModificationPreview>
+  modify_mixture_design(candidate: string, operation: MixtureOperation, options: MixtureModification, snapshot: string): Promise<NewSheet>
   preview_mixture_design(components: MixtureComponent[], responses: string[], options: MixtureOptions): Promise<MixturePreview>
   create_mixture_design(components: MixtureComponent[], responses: string[], options: MixtureOptions): Promise<NewSheet>
   create_taguchi_confirmation(name: string, column: number, parameters: Record<string, ParameterValue>,

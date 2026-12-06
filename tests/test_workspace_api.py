@@ -949,6 +949,55 @@ def test_workspace_mixture_chart_export(tmp_path, kind):
     assert path.read_bytes().startswith(bytes.fromhex('89504e470d0a1a0a'))
 
 
+def test_workspace_mixture_select_evaluate_and_augment():
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    candidate = workspace.create_mixture_design(components, ['Y'], design_type='simplex_centroid')
+    options = dict(count=3, degree=1)
+    preview = workspace.modify_mixture_design(candidate, 'select', options)
+    assert preview['rows'] == 3
+    assert workspace.mixture_design_sources() == [candidate]
+    with pytest.raises(ValueError, match='重新预览'):
+        workspace.modify_mixture_design(candidate, 'select', {**options, 'count': 4}, snapshot=preview['snapshot'])
+    selected = workspace.modify_mixture_design(candidate, 'select', options, snapshot=preview['snapshot'])['name']
+    evaluated = workspace.modify_mixture_design(selected, 'evaluate', {'degree': 1})
+    assert evaluated['summary']['rank'] == 3
+    options = dict(parent=selected, count=1, degree=1, batch_id='AUG2')
+    preview = workspace.modify_mixture_design(candidate, 'augment', options)
+    assert preview['summary']['added_n'] == 1
+    created = workspace.modify_mixture_design(candidate, 'augment', options, snapshot=preview['snapshot'])['name']
+    assert len(workspace._project[created]['table']) == 4
+    assert len(workspace._project[selected]['table']) == 3
+
+
+def test_workspace_mixture_improvement_keeps_protected_runs(tmp_path):
+    from test_doe_mixture_improve import _oracle_sources
+
+    case, parent, parent_meta, parent_doe, candidate, candidate_meta, candidate_doe = _oracle_sources()
+    workspace = Workspace()
+    workspace._project.update({
+        'Parent': {'table': parent, 'meta': {'mixture': parent_meta, 'doe': parent_doe}},
+        'Candidate': {'table': candidate, 'meta': {'mixture': candidate_meta, 'doe': candidate_doe}},
+    })
+    runs = workspace.mixture_design_inputs('Parent')['runs']
+    assert [run['protected'] for run in runs] == [True, True, False]
+    options = dict(parent='Parent', degree=1, locked_run_ids=[run['id'] for run in runs[:2]],
+                   replaceable_run_ids=[runs[2]['id']],
+                   candidate_run_ids=[run['id'] for run in workspace.mixture_design_inputs('Candidate')['runs']
+                                      if not run['protected']])
+    preview = workspace.modify_mixture_design('Candidate', 'improve', options)
+    assert preview['summary']['replaced_n'] == 1
+    result = workspace.modify_mixture_design('Candidate', 'improve', options, snapshot=preview['snapshot'])
+    record = workspace._project[result['name']]
+    assert record['table']['运行ID'].tolist() == case['after']['run_ids']
+    assert record['meta']['mixture']['schema_version'] == 2
+    path = tmp_path / 'improved.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert reopened._project[result['name']]['meta']['mixture']['schema_version'] == 2
+
+
 def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     from doe_core import restore_design_result
     from worksheet_io import read_project_file

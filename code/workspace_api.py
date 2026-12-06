@@ -344,6 +344,84 @@ class Workspace:
         self._project[name]['meta'].update(metadata)
         return name
 
+    def _mixture_source(self, name):
+        record = self._unfiltered_record(name)
+        meta = record['meta']
+        if 'mixture' not in meta or 'doe' not in meta:
+            raise ValueError('请选择混料设计工作表。')
+        return record['table'], meta['mixture'], meta['doe']
+
+    def mixture_design_sources(self):
+        return [name for name, record in self._project.items()
+                if name != 'meta' and 'mixture' in record['meta']]
+
+    def mixture_design_inputs(self, name):
+        from doe_core import restore_design_result
+        from doe_mixture import MixtureSpec
+
+        frame, mixture, doe = self._mixture_source(name)
+        spec = MixtureSpec.from_dict(mixture['spec'])
+        design = restore_design_result(frame, doe)
+        return wire_result(dict(
+            variables=spec.variable_ids,
+            runs=[dict(id=run.run_id, protected=any(value is not None for values in
+                                                   (run.responses, run.measured_levels) for value in values.values()))
+                  for run in design.runs]))
+
+    def modify_mixture_design(self, candidate, operation, options, *, snapshot=None):
+        from doe_augment import augment_mixture
+        from doe_mixture_improvement import improve_mixture_design
+        from doe_optimal_design import evaluate_mixture_design, select_mixture_optimal
+        from doe_predict import snapshot_id
+
+        source = self._mixture_source(candidate)
+        parent_name = options.get('parent')
+        parent = None
+        if operation in ('augment', 'improve'):
+            if not parent_name:
+                raise ValueError('请选择父设计工作表。')
+            if operation == 'improve' and candidate == parent_name:
+                raise ValueError('父设计与候选设计必须是不同工作表。')
+            parent = self._mixture_source(parent_name)
+        expected = snapshot_id(source[0], dict(
+            candidate=candidate, mixture=source[1], doe=source[2], operation=operation, options=options,
+            parent=snapshot_id(parent[0], list(parent[1:])) if parent else None))
+        if snapshot is not None and snapshot != expected:
+            raise ValueError('预览参数或来源数据已变化，请重新预览。')
+        degree = options.get('degree', 2)
+        terms = options.get('terms') or None
+        criterion = options.get('criterion', 'd_optimal')
+        distance_variables = options.get('distance_variables', [])
+        if operation == 'evaluate':
+            return wire_result(dict(summary=evaluate_mixture_design(
+                *source, criterion=criterion, degree=degree, terms=terms, distance_variables=distance_variables)))
+        if operation == 'improve':
+            result = improve_mixture_design(
+                *parent, *source, options.get('locked_run_ids', []), options.get('replaceable_run_ids', []),
+                options.get('candidate_run_ids', []), degree=degree, terms=terms,
+                seed=options.get('seed', 0), evaluation_budget=options.get('evaluation_budget', 200000))
+            name = '混料改善设计'
+        elif operation in ('select', 'augment'):
+            args = dict(criterion=criterion, degree=degree, terms=terms, distance_variables=distance_variables,
+                        allow_repeats=options.get('allow_repeats', False))
+            count = options.get('count', 6)
+            if operation == 'select':
+                result = select_mixture_optimal(*source, count, **args)
+                name = '混料最优设计'
+            else:
+                result = augment_mixture(*parent, *source, count, **args, batch_id=options.get('batch_id', 'AUG1'))
+                name = '混料增补设计'
+        else:
+            raise ValueError('未知混料设计操作。')
+        frame, doe, mixture, model, summary = result
+        if snapshot is None:
+            sample = frame.tail(summary['added_n']) if operation == 'augment' else frame
+            return wire_result(dict(snapshot=expected, summary=summary, rows=len(sample),
+                                    columns=list(sample.columns), sample=sample.head(12).to_numpy().tolist()))
+        name, = self._add({name: frame})
+        self._project[name]['meta'].update(doe=doe, mixture=mixture, mixture_model=model)
+        return dict(name=name)
+
     def design_analysis_options(self, name, family):
         if family in ('mixture', 'mixture_optimization', 'mixture_plot'):
             from doe_mixture import restore_mixture_model
