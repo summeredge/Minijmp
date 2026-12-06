@@ -881,6 +881,22 @@ def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     assert result.spec.taguchi['signal_factor'] == 'D'
     assert result.runs[0].responses['Y'] == 3
 
+    from doe_taguchi_analysis import analyze_dynamic
+
+    column = labels.index('响应_Y')
+    signal = record['meta']['doe']['column_map']['factors']['D']
+    for index, value in enumerate(record['table'][signal]):
+        workspace.edit_cell(name, index, column, 2 * float(value) + (index % 7) / 10)
+    updated = tmp_path / 'analyzed.dexpl'
+    workspace.save_project(updated)
+    record = read_project_file(updated)[name]
+    expected = analyze_dynamic(record['table'], record['meta']['doe'], 'Y', (0, 0))
+    actual = workspace.analyze(name, 'doe_taguchi_dynamic', [column], remember=True,
+                               parameters={'reference_mode': '固定参考点',
+                                           'signal_reference': 0, 'response_reference': 0})
+    assert actual['png']
+    assert actual['statistics']['combinations'][0]['sn'] == expected['combinations'][0]['sn']
+
 
 def test_workspace_modifies_order_without_mutating_source():
     workspace = Workspace()

@@ -54,6 +54,8 @@ const factorPlotFamilies: Record<string, string> = {
   doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
   doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
   doe_split_plot: 'split_plot',
+  doe_taguchi_static: 'taguchi',
+  doe_taguchi_dynamic: 'taguchi',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -248,6 +250,9 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
+      if (family === 'taguchi') {
+        analysisColumns.value = [columns.value.findIndex(column => column.name === options.responses[0])]
+      }
       if (family === 'binary' || family === 'binary_prediction') {
         binaryResponses.value = options.responses
         binaryDesignType.value = options.design_type ?? ''

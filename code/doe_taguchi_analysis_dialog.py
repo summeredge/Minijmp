@@ -4,17 +4,10 @@ from tkinter import messagebox, ttk
 
 from doe_core import restore_design_result, validate_worksheet_metadata
 from doe_dialog import ccd_number
+from doe_taguchi_report import STATIC_LABELS, plot_taguchi, show_taguchi_tables
 from help_link import open_help
 from sheet_context import SheetApp
 from stat_table import StatTable, TableBlock
-
-
-_STATIC_LABELS = {
-    'Smaller is better': 'smaller',
-    'Larger is better': 'larger',
-    'Nominal is best (I)': 'nominal',
-    'Nominal is best (II)': 'nominal_ii',
-}
 
 
 class AnalyzeTaguchi:
@@ -63,7 +56,7 @@ class AnalyzeTaguchi:
             self.response_reference.pack(side='left')
         else:
             ttk.Label(controls, text='S/N').pack(side='left', padx=(10, 2))
-            self.sn_kind = ttk.Combobox(controls, values=tuple(_STATIC_LABELS),
+            self.sn_kind = ttk.Combobox(controls, values=tuple(STATIC_LABELS),
                                         state='readonly', width=20)
             self.sn_kind.set('Smaller is better')
             self.sn_kind.pack(side='left')
@@ -138,7 +131,7 @@ class AnalyzeTaguchi:
                     entry.delete(0, 'end')
                     entry.insert(0, str(value))
         else:
-            self.sn_kind.set(next(label for label, value in _STATIC_LABELS.items()
+            self.sn_kind.set(next(label for label, value in STATIC_LABELS.items()
                                   if value == saved['sn_kind']))
             self.ln_sd.set(saved['ln_sd'])
 
@@ -150,7 +143,7 @@ class AnalyzeTaguchi:
                           ccd_number(self.response_reference.get())])
             return {'kind': 'dynamic', 'reference_mode': mode,
                     'reference': reference, 'adjusted': self.adjusted.get()}
-        return {'kind': 'static', 'sn_kind': _STATIC_LABELS[self.sn_kind.get()],
+        return {'kind': 'static', 'sn_kind': STATIC_LABELS[self.sn_kind.get()],
                 'adjusted': self.adjusted.get(), 'ln_sd': self.ln_sd.get()}
 
     def analyze(self):
@@ -173,7 +166,7 @@ class AnalyzeTaguchi:
             else:
                 from doe_taguchi_sn import analyze_static
                 result = analyze_static(frame, metadata, self.response.get(),
-                                        _STATIC_LABELS[self.sn_kind.get()],
+                                        STATIC_LABELS[self.sn_kind.get()],
                                         self.adjusted.get(), self.ln_sd.get())
             self.analysis_frame = frame
             self.metadata = validate_worksheet_metadata(frame, {
@@ -198,39 +191,7 @@ class AnalyzeTaguchi:
         self.result = result
         self.status.set(f"响应 {result['response']}；{result['n_observations']} 条原始观测；"
                         + result['status'])
-        if self.dynamic:
-            self.show_table('动态拟合', ['控制设定', 'n', '斜率', '截距', 'MSE', 'df', '动态S/N'], [
-                ['、'.join(f'{key}={value}' for key, value in row['settings'].items()),
-                 row['n'], row['slope'], row['intercept'], row['mse'], row['df'], row['sn']]
-                for row in result['combinations']])
-            self._response_tabs(result['slope_table'], '斜率')
-            self._response_tabs(result['response_table'], '动态 S/N')
-        else:
-            headers = (['控制设定', 'n', 'Mean', 'SD', 'ln(SD)', 'S/N']
-                       if result['ln_sd'] else ['控制设定', 'n', 'Mean', 'SD', 'S/N'])
-            self.show_table('组合统计', headers, [
-                ['、'.join(f'{key}={value}' for key, value in row['settings'].items()),
-                 row['n'], row['mean'], row['sd'],
-                 *([row['ln_sd']] if result['ln_sd'] else []), row['sn']]
-                for row in result['combinations']])
-            self._response_tabs(result['response_table'], 'S/N')
-            self.show_table('设定', ['项目', '值'], [
-                ['S/N 类型', self.sn_kind.get()],
-                ['adjusted', '是' if result['adjusted'] else '否'],
-                ['ln(s)', '是' if result['ln_sd'] else '否'],
-                ['原始观测数', result['n_observations']]])
-
-    def _response_tabs(self, table, label):
-        ln_sd = bool(self.result and self.result.get('ln_sd'))
-        self.show_table(f'{label}响应表', ['因子', '水平', 'Mean',
-                                          'ln(SD)' if ln_sd else 'SD', 'S/N', '效应', 'n'], [
-            [row['factor_id'], level['level'], level['mean'],
-             level.get('ln_sd') if ln_sd else level['sd'],
-             level['sn'], level['effect'], level['n']]
-            for row in table['factors'] for level in row['levels']])
-        self.show_table(f'{label} Delta', ['因子', 'Delta', 'Rank'], [
-            [row['factor_id'], row['delta'], row['rank']]
-            for row in sorted(table['factors'], key=lambda item: item['rank'])])
+        show_taguchi_tables(result, self.show_table)
 
     def noise(self):
         """噪声条件稳健性窗口；无噪声因子时不可达。"""
@@ -240,7 +201,7 @@ class AnalyzeTaguchi:
             self.app._check_table()
             frame = self.owner._full_frame(self.source).copy(deep=True)
             kind = ('smaller' if self.dynamic
-                    else _STATIC_LABELS[self.sn_kind.get()])
+                    else STATIC_LABELS[self.sn_kind.get()])
             result = noise_robustness(frame, self.source.doe_metadata,
                                       self.response.get(), kind)
         except (ValueError, TypeError, RuntimeError, OverflowError) as error:
@@ -290,44 +251,7 @@ class AnalyzeTaguchi:
             result = self.result
             viewer = self.app.showPlotViewer(deferred=True, figsize=(11, 7))
             try:
-                from chart_style import font_families
-                from matplotlib.font_manager import FontProperties
-                font = FontProperties(family=font_families('Microsoft YaHei'))
-                if self.dynamic:
-                    axes = viewer.fig.subplots(2, 2)
-                    for row in result['combinations'][:6]:
-                        axes[0, 0].plot(row['signal'], row['response'], marker='o',
-                                        linestyle='none')
-                        span = [float(row['signal'].min()), float(row['signal'].max())]
-                        axes[0, 0].plot(span, [row['intercept'] + row['slope'] * value
-                                               for value in span], linewidth=1)
-                    axes[0, 0].set_title('Signal vs Response')
-                    axes[0, 0].set_xlabel('Signal')
-                    axes[0, 0].set_ylabel('Response')
-                    self._effect_panel(axes[0, 1], result['slope_table'], '斜率主效应')
-                    self._effect_panel(axes[1, 0], result['response_table'], '动态 S/N 主效应')
-                    residuals = [value for row in result['combinations']
-                                 for value in (row['response'] - row['intercept']
-                                               - row['slope'] * row['signal'])]
-                    axes[1, 1].scatter(range(1, len(residuals) + 1), residuals)
-                    axes[1, 1].axhline(0, color='gray')
-                    axes[1, 1].set_title('残差（按观测顺序）')
-                else:
-                    axes = viewer.fig.subplots(2, 2)
-                    self._effect_panel(axes[0, 0], result['response_table'], 'S/N 主效应')
-                    self._effect_panel(axes[0, 1], result['response_table'], 'Mean 主效应',
-                                       metric='mean')
-                    self._effect_panel(axes[1, 0], result['response_table'], 'SD 主效应',
-                                       metric='sd')
-                    values = [row['sn'] for row in result['combinations']]
-                    axes[1, 1].scatter(range(1, len(values) + 1), values)
-                    axes[1, 1].set_title('各控制组合 S/N')
-                    axes[1, 1].set_xlabel('控制组合')
-                for axis in axes.flat:
-                    axis.title.set_fontproperties(font)
-                    axis.xaxis.label.set_fontproperties(font)
-                    axis.yaxis.label.set_fontproperties(font)
-                viewer.fig.tight_layout()
+                plot_taguchi(viewer.fig, result)
                 viewer.canvas.draw()
                 self.app.replacePlotViewer(viewer)
                 viewer.main.deiconify()
@@ -337,15 +261,6 @@ class AnalyzeTaguchi:
         except (ValueError, RuntimeError) as error:
             messagebox.showerror('Taguchi', str(error), parent=self.main)
 
-    @staticmethod
-    def _effect_panel(axis, table, title, metric='sn'):
-        for row in table['factors']:
-            axis.plot(range(1, len(row['levels']) + 1),
-                      [level[metric] for level in row['levels']], marker='o',
-                      label=row['factor_id'])
-        axis.set_title(title)
-        axis.set_xticks(range(1, len(table['factors'][0]['levels']) + 1))
-        axis.legend()
 
 
 class TaguchiTermsDialog:

@@ -45,6 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
+    from web_taguchi import TAGUCHI_DYNAMIC, TAGUCHI_STATIC
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
                          DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
@@ -75,7 +76,8 @@ def analysis_catalog():
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
-            'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT}
+            'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
+            'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC}
 
 
 def analysis_options():
@@ -856,6 +858,15 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+        if method in ('doe_taguchi_static', 'doe_taguchi_dynamic'):
+            from web_taguchi import analyze_taguchi
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta'].get('doe')
+            if metadata is None or len(columns) != 1:
+                raise ValueError('请选择田口设计工作表和一个响应列。')
+            return analyze_taguchi(record['table'], metadata, self._series(name, columns[0]).name,
+                                   parameters, blocks.append, method == 'doe_taguchi_dynamic'), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
                       'doe_continuous_rsm_prediction', 'doe_split_plot'):

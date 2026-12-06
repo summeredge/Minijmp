@@ -486,6 +486,22 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("document.querySelector('h1')?.textContent === 'Taguchi'")
                     until("document.querySelector('footer .shape')?.textContent.includes('9 行')")
+                    js("""
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const columns = await api.schema('Taguchi');
+                          const response = columns.findIndex(col => col.name === '响应_Y');
+                          for (let row = 0; row < 9; row++) {
+                            await api.edit_cell('Taguchi', row, response, String(row + 1));
+                          }
+                          window.taguchiReady = true;
+                        })()""")
+                    until("window.taguchiReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '田口静态信噪比分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '田口静态信噪比分析'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === 'S/N响应表')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
