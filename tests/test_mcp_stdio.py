@@ -25,6 +25,10 @@ def test_local_stdio_workflow(tmp_path):
                 assert result.structured_content is not None
                 return result.structured_content
 
+            catalog = await call('list_analyses')
+            assert any(method.get('multiple_columns') for method in catalog['result'])
+            assert any(field['type'] == 'text'
+                       for method in catalog['result'] for field in method['parameters'])
             await call('import_dataset', filename=str(source),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}

@@ -56,7 +56,7 @@ class Analysis(TypedDict):
 class Parameter(TypedDict, total=False):
     id: str
     label: str
-    type: Literal['number', 'boolean', 'select']
+    type: Literal['number', 'boolean', 'select', 'text']
     default: float | bool | str | None
     required: bool
     choices: list[str]
@@ -68,6 +68,7 @@ class AnalysisOption(TypedDict, total=False):
     columns: list[str]
     parameters: list[Parameter]
     optional_columns: int
+    multiple_columns: bool
 
 
 @server.tool()
@@ -153,7 +154,7 @@ async def export_scatter(name: str, x_column: int, y_column: int, filename: str)
 @server.tool()
 async def export_analysis_chart(name: str, method: str, columns: list[int], filename: str,
                                 parameters: dict[str, float | bool | str | None] | None = None) -> str:
-    """导出支持绘图的分析（当前为帕累托图），保存为本地 PNG 或 PDF。"""
+    """导出支持绘图的分析，保存为本地 PNG 或 PDF。"""
     workspace.export_analysis_chart(name, method, columns, filename, parameters=parameters)
     return filename
 
