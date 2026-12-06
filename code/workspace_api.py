@@ -682,6 +682,27 @@ class Workspace:
         result.attrs.clear()
         return self._add({title: result})[0]
 
+    def worksheet_quality(self, name):
+        from industrial_time import inspect_quality, numeric_like_frame
+
+        frame = self._frame(name)
+        return inspect_quality(frame, numeric_like_frame(frame))
+
+    def clean_dataset(self, name, *, subset=(), preview=False, **options):
+        from worksheet_columns import clean_worksheet
+
+        record = self._editable_record(name)
+        frame, meta = record['table'], record['meta']
+        labels = [self._series(name, column).name for column in subset]
+        formulas = meta.get('formulas', {})
+        updated = clean_worksheet(frame, subset=labels or None, formula_targets=formulas.keys(), **options)
+        required = set(formulas) | {source for formula in formulas.values() for source in formula['sources'].values()}
+        if required.difference(updated.columns):
+            raise ValueError('清洗会删除公式列或公式引用的列，请调整删除条件。')
+        if not preview:
+            self._save_cell_edit(name, record, updated)
+        return dict(rows=len(updated), columns=updated.shape[1])
+
     def convert_worksheet_columns(self, name, action, columns, *, mode, currency=True,
                                   remove_text=True, fill_empty=False, output_name='', prefix='', bins='', labels='',
                                   separator=',', start=0, end=1, pattern='', replacement='', inplace=None,

@@ -451,6 +451,37 @@ async def export_worksheet_text(name: str, filename: str, options: WorksheetText
     return workspace.export_worksheet_text(name, filename, **options)
 
 
+class SheetCleaningOptions(TypedDict, total=False):
+    method: Literal['', 'fill scalar', 'interpolate', 'ffill', 'bfill']
+    symbol: str | float | bool
+    limit: int
+    drop_columns: bool
+    drop_rows: bool
+    how: Literal['all', 'any']
+    subset: list[int]
+    drop_duplicate_rows: bool
+    drop_duplicate_columns: bool
+    decimals: int
+
+
+class SheetShape(TypedDict):
+    rows: int
+    columns: int
+
+
+@server.tool()
+async def worksheet_quality(name: str) -> list[str]:
+    """检查工作表各列的缺失、空白、不可转换数值和 PI 质量状态。"""
+    return workspace.worksheet_quality(name)
+
+
+@server.tool()
+async def clean_dataset(name: str, options: SheetCleaningOptions, preview: bool = False) -> SheetShape:
+    """按选项处理缺失值、删除重复或舍入。subset 是删除缺失行时检查的零起始列索引。
+    preview 为真仅返回清洗后的尺寸，实际修改原表后可撤销。"""
+    return workspace.clean_dataset(name, preview=preview, **options)
+
+
 class ColumnConversionOptions(TypedDict, total=False):
     mode: Required[Literal['float', 'int', 'category', 'codes', 'dummies', 'bins',
                            'split', 'strip', 'lstrip', 'lower', 'upper', 'title', 'swapcase',

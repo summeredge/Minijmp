@@ -1158,6 +1158,34 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("!document.querySelector('dialog[open]')")
                     js("window.convertedText = ''; window.pywebview.api.page('ratings', 0, 1, 2, 1).then(page => window.convertedText = page[0][0])")
                     until("window.convertedText === 'a'")
+                    js("window.missingCell = false; window.pywebview.api.edit_cell('ratings', 0, 5, '').then(() => window.missingCell = true)")
+                    until("window.missingCell")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '缺失值与异常值处理…').click()")
+                    until("document.querySelector('.quality-summary')?.textContent.includes('Standard：缺失或空白 1')")
+                    js("""
+                        const form = document.querySelector('dialog[open]');
+                        const method = form.querySelector('select');
+                        method.value = 'fill scalar';
+                        method.dispatchEvent(new Event('change'));
+                    """)
+                    until("document.querySelectorAll('dialog[open] select').length === 2")
+                    js("""
+                        const kind = document.querySelectorAll('dialog[open] select')[1];
+                        kind.value = 'number';
+                        kind.dispatchEvent(new Event('change'));
+                    """)
+                    js("""
+                        const input = [...document.querySelectorAll('dialog[open] label')]
+                            .find(el => el.textContent.trim() === '填充值').querySelector('input');
+                        input.value = '15';
+                        input.dispatchEvent(new Event('input'));
+                        [...document.querySelectorAll('dialog[open] button')].find(button => button.textContent.trim() === '预览').click();
+                    """)
+                    until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('清洗后 16 行 · 8 列')")
+                    click('dialog[open] .primary')
+                    until("!document.querySelector('dialog[open]')")
+                    js("window.filledCell = null; window.pywebview.api.page('ratings', 0, 1, 5, 1).then(page => window.filledCell = page[0][0])")
+                    until("window.filledCell === 15")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

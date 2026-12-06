@@ -226,3 +226,47 @@ def datetime_columns(frame, columns, mode, *, date_format='infer', component='da
             raise ValueError('结果列已存在，请输入不同的列名。')
         updated.insert(columns[-1] + 1, target, values)
     return updated
+
+
+def clean_worksheet(frame, *, method='', symbol='', limit=10, drop_columns=False,
+                    drop_rows=False, how='all', subset=None, drop_duplicate_rows=False,
+                    drop_duplicate_columns=False, decimals=0, formula_targets=()):
+    if method not in ('', 'fill scalar', 'interpolate', 'ffill', 'bfill') or how not in ('all', 'any'):
+        raise ValueError('请选择有效的清洗方式。')
+    if method in ('ffill', 'bfill') and limit < 1:
+        raise ValueError('最大连续填补数须为正整数。')
+    updated = frame
+    if drop_columns:
+        updated = updated.dropna(axis=1, how=how)
+    if drop_rows:
+        if subset and any(label not in updated.columns for label in subset):
+            raise ValueError('用于删除缺失行的列已被删除。')
+        updated = updated.dropna(axis=0, how=how, subset=subset)
+    if method:
+        if formula_targets:
+            editable = [column for column in updated.columns if column not in formula_targets]
+            values = updated.loc[:, editable]
+        else:
+            values = updated
+        if method == 'fill scalar':
+            filled = values.fillna(symbol)
+        elif method == 'interpolate':
+            filled = values.copy(deep=False)
+            numeric = filled.select_dtypes(include='number').columns
+            if len(numeric):
+                filled[numeric] = filled[numeric].interpolate()
+        else:
+            filled = getattr(values, method)(limit=limit)
+        if formula_targets:
+            updated = updated.copy(deep=False)
+            updated[editable] = filled
+        else:
+            updated = filled
+    if drop_duplicate_rows:
+        updated = updated.drop_duplicates()
+    if drop_duplicate_columns:
+        updated = updated.loc[:, ~updated.columns.duplicated()]
+    if decimals:
+        precision = {column: decimals for column in updated.columns if column not in formula_targets}
+        updated = updated.round(precision)
+    return updated

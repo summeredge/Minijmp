@@ -1,5 +1,10 @@
 export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
 export type DuplicateRows = { name: string | null; count: number; removed: boolean; datasets: Dataset[] }
+export type SheetCleaning = {
+  method: '' | 'fill scalar' | 'interpolate' | 'ffill' | 'bfill'; symbol: string | number;
+  limit: number; drop_columns: boolean; drop_rows: boolean; how: 'all' | 'any'; subset: number[];
+  drop_duplicate_rows: boolean; drop_duplicate_columns: boolean; decimals: number
+}
 export type ConversionAction = 'numeric' | 'categorical' | 'string' | 'datetime'
 export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean;
   output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
@@ -252,6 +257,8 @@ interface DesktopApi {
   worksheet_info(name: string): Promise<string>
   worksheet_text(name: string, options: WorksheetTextOptions): Promise<WorksheetTextPreview>
   export_worksheet_text(name: string, options: WorksheetTextOptions): Promise<string | null>
+  worksheet_quality(name: string): Promise<string[]>
+  clean_dataset(name: string, options: SheetCleaning, preview: boolean): Promise<NewSheet & { rows: number; columns: number }>
   convert_worksheet_columns(name: string, action: ConversionAction, columns: number[], options: ConversionOptions): Promise<NewSheet>
   transform_worksheet(name: string, action: TransformAction, method: string, options: TransformOptions): Promise<NewSheet>
   find_duplicate_rows(name: string, columns: number[], keep: 'first' | 'last', remove: boolean): Promise<DuplicateRows>

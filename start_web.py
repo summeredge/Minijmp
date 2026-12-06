@@ -423,6 +423,17 @@ class Desktop:
             self._dirty = True
             return {'name': target, 'datasets': self._workspace.list_datasets()}
 
+    def worksheet_quality(self, name):
+        with self._lock:
+            return self._workspace.worksheet_quality(name)
+
+    def clean_dataset(self, name, options, preview):
+        with self._lock:
+            result = self._workspace.clean_dataset(name, preview=preview, **options)
+            if not preview:
+                self._dirty = True
+            return {**result, 'name': name, 'datasets': self._workspace.list_datasets()}
+
     def convert_worksheet_columns(self, name, action, columns, options):
         with self._lock:
             target = self._workspace.convert_worksheet_columns(name, action, columns, **options)

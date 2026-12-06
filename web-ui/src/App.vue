@@ -16,6 +16,7 @@ import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
+import WorksheetCleaning from './WorksheetCleaning.vue'
 import WorksheetCalculation from './WorksheetCalculation.vue'
 import WorksheetReshape from './WorksheetReshape.vue'
 import WorksheetTransform from './WorksheetTransform.vue'
@@ -172,6 +173,7 @@ const supportDialog = ref<HTMLDialogElement>()
 const supportTitle = ref('')
 const supportText = ref('')
 const analysisGuide = ref<InstanceType<typeof AnalysisGuide>>()
+const worksheetCleaning = ref<InstanceType<typeof WorksheetCleaning>>()
 const columnConversion = ref<InstanceType<typeof ColumnConversion>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -1070,6 +1072,8 @@ onMounted(async () => {
       <details>
         <summary>工作表</summary>
         <div class="menu">
+          <button :disabled="!!busy || !columns.length"
+                  @click="closeMenu($event); worksheetCleaning?.show()">缺失值与异常值处理…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered"
                   @click="closeMenu($event); columnConversion?.show('string', dataGrid?.selection)">字符串处理…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered"
@@ -1249,6 +1253,7 @@ onMounted(async () => {
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
                         :columns="columns" @created="showCreated" />
   <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" @duplicates="showDuplicates" />
+  <WorksheetCleaning v-if="selected" ref="worksheetCleaning" :active="selected" :columns="columns" @created="showCreated" />
   <ColumnConversion v-if="selected" ref="columnConversion" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetTransform v-if="selected" ref="worksheetTransform" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />

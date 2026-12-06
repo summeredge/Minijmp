@@ -2351,3 +2351,29 @@ def test_string_and_datetime_conversions_preserve_rows_and_round_trip(tmp_path):
     reopened = Workspace()
     reopened.open_project(path)
     assert reopened.page(name) == api.page(name)
+
+
+def test_clean_dataset_preview_apply_and_undo_keep_text_and_missing_values(tmp_path):
+    import pandas as pd
+
+    api = Workspace()
+    name, = api._add({'原表': pd.DataFrame({
+        '测量': [1.25, None, 3.75, 3.75],
+        '状态': ['ok', 'bad', 'ok', 'ok'],
+        '空列': [None] * 4,
+    })})
+    original = api.page(name)
+    assert any('空列' in message and '4' in message for message in api.worksheet_quality(name))
+    parameters = dict(method='interpolate', drop_columns=True, drop_duplicate_rows=True, decimals=1)
+    assert api.clean_dataset(name, preview=True, **parameters) == {'rows': 3, 'columns': 2}
+    assert api.page(name) == original
+    assert api.edit_history(name) is False
+    assert api.clean_dataset(name, **parameters) == {'rows': 3, 'columns': 2}
+    assert api.page(name) == [[1.2, 'ok'], [2.5, 'bad'], [3.8, 'ok']]
+    assert api.edit_history(name) and api.page(name) == original
+    assert api.edit_history(name, redo=True)
+    project = tmp_path / 'cleaned.dexpl'
+    api.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.page(name) == api.page(name)

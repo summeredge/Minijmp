@@ -1547,27 +1547,12 @@ class Table(Canvas):
         dropdupcols = d.results[8]
         rounddecimals = int(d.results[9])
 
-        if dropcols == 1:
-            df = df.dropna(axis=1, how=how)
-        if droprows == 1:
-            df = df.dropna(axis=0, how=how, subset=subset)
-            print(len(df))
-        if method == '':
-            pass
-        elif method == 'fill scalar':
-            df = df.fillna(symbol)
-        elif method == 'interpolate':
-            df = df.interpolate()
-        elif method == 'ffill':
-            df = df.ffill(limit=limit)
-        elif method == 'bfill':
-            df = df.bfill(limit=limit)
-        if dropdups == 1:
-            df = df.drop_duplicates()
-        if dropdupcols == 1:
-            df = df.loc[:, ~df.columns.duplicated()]
-        if rounddecimals != 0:
-            df = df.round(rounddecimals)
+        from worksheet_columns import clean_worksheet
+
+        df = clean_worksheet(df, method=method, symbol=symbol, limit=limit,
+                             drop_columns=dropcols, drop_rows=droprows, how=how, subset=subset,
+                             drop_duplicate_rows=dropdups, drop_duplicate_columns=dropdupcols,
+                             decimals=rounddecimals)
 
         r = len(df)
         c = len(df.columns)
