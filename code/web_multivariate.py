@@ -1,12 +1,9 @@
 """工作区因子分析及对应分析。"""
 
-from correspondence_analysis import correspondence_categories, correspondence_table, multiple_correspondence
-from correspondence_report import render_correspondence, report_correspondence
-from factor_analysis import fit_factors
-from factor_report import render_factor, report_factor
-
-
 def factor(frame, columns, options, emit):
+    from factor_analysis import fit_factors
+    from factor_report import report_factor
+
     factors = options['factors']
     if factors != int(factors):
         raise ValueError('因子数必须是整数。')
@@ -19,6 +16,7 @@ def factor(frame, columns, options, emit):
 
 
 def factor_plot(result, _):
+    from factor_report import render_factor
     from matplotlib.figure import Figure
 
     figure = Figure(figsize=(10, 7), layout='constrained')
@@ -27,6 +25,9 @@ def factor_plot(result, _):
 
 
 def correspondence(frame, columns, options, emit):
+    from correspondence_analysis import correspondence_categories, correspondence_table
+    from correspondence_report import report_correspondence
+
     if options['input'] == 'categories':
         if len(columns) != 2:
             raise ValueError('简单对应分析请选择两列分类变量。')
@@ -57,6 +58,8 @@ def correspondence(frame, columns, options, emit):
 def mca(frame, columns, options, emit):
     import json
 
+    from correspondence_analysis import multiple_correspondence
+    from correspondence_report import report_correspondence
     from pandastable_local.import_limits import MAX_METADATA_BYTES
     from project_results import report_block
 
@@ -72,6 +75,7 @@ def mca(frame, columns, options, emit):
 
 
 def correspondence_plot(result, _):
+    from correspondence_report import render_correspondence
     from matplotlib.figure import Figure
 
     figure = Figure(figsize=(10, 7), layout='constrained')

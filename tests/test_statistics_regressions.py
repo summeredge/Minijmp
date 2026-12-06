@@ -53,6 +53,22 @@ def test_nonfinite_numeric_values_are_not_observations():
     assert result["mean"] == pytest.approx(1.5)
 
 
+@pytest.mark.parametrize('series', [
+    pd.Series([1., float('inf'), 2., float('-inf'), float('nan')]),
+    pd.Series([1., pd.NA, 2.], dtype='Float32'),
+    pd.Series([2**53 + 1, pd.NA, -3], dtype='Int64'),
+    pd.Series([True, pd.NA, False], dtype='boolean'),
+    pd.Series(['1_000', 'bad', None, '-2.']),
+])
+def test_numeric_series_cleaning_matches_scalar_rules(series):
+    from utilities import number_list
+
+    expected = number_list(series.tolist())
+    observed = []
+    assert number_list(series, print_out=True, print_port=observed.append) == expected
+    assert observed == [f'Col: unknown, inputs: {len(series)}, valid numbers: {len(expected)}']
+
+
 @pytest.mark.parametrize("data", [[], [1], [np.nan, "bad"]])
 def test_describe_insufficient_data_retains_no_result_contract(data):
     assert describe(data) is None

@@ -5,7 +5,7 @@ import statistics as stat
 from math import isfinite
 from worksheet_columns import is_void, verifyNewColName
 import re
-from pandas import DataFrame as DF
+from pandas import DataFrame as DF, Series
 from prettytable import PrettyTable as PT
 
 def gen_table(input_list):
@@ -538,21 +538,27 @@ def norm_test(data, print_out=False, print_port=print):
 
 def number_list(data, col_name="unknown", print_out=False,
                 print_port=print):
-    l = list(data)
-    res = []
-    for i in l:
-        try:
-            j = float(i)
-            if isfinite(j):
-                res.append(j)
-        except BaseException:
-            pass
+    if isinstance(data, Series) and data.dtype.kind in 'biuf':
+        values = data.to_numpy(dtype=float, na_value=np.nan)
+        res = values[np.isfinite(values)].tolist()
+        count = len(data)
+    else:
+        values = list(data)
+        count = len(values)
+        res = []
+        for value in values:
+            try:
+                number = float(value)
+                if isfinite(number):
+                    res.append(number)
+            except BaseException:
+                pass
     if print_out:
         print = print_port
         print("Col: " +
               col_name +
               ", inputs: %d, valid numbers: %d" %
-              (len(l), len(res)))
+              (count, len(res)))
     return res
 
 

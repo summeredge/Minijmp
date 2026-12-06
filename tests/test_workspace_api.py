@@ -1520,6 +1520,9 @@ from pandastable_local.worksheet_selection import subset_row_mask
 from workspace_api import analysis_options
 assert analysis_options()
 assert 'tkinter' not in sys.modules
+assert 'factor_analysis' not in sys.modules
+assert 'cluster_report' not in sys.modules
+assert 'correspondence_report' not in sys.modules
 '''], cwd=root / 'code', check=True, capture_output=True)
 
 

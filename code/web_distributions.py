@@ -34,7 +34,6 @@ def _compare(series, options, emit):
 
 def _histogram(series, options, emit):
     import pandas as pd
-    from dist_fit import compare_dist
     from matplotlib.figure import Figure
     from sb_histo import histo_n_fit
     from utilities import number_list
@@ -45,6 +44,8 @@ def _histogram(series, options, emit):
         raise ValueError('没有可供绘图的数值观测值。')
     fit = None
     if options['distribution'] != '无':
+        from dist_fit import compare_dist
+
         fitted = compare_dist(values, selected=[options['distribution']], print_out=True, print_port=emit)
         if fitted:
             fit = fitted[0][2]

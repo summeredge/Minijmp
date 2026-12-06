@@ -1,9 +1,5 @@
 """工作区聚类方法及图形。"""
 
-from cluster_report import (fit_kmeans, render_hierarchical, render_kmeans,
-                            report_hierarchical, report_kmeans)
-from multivariate_cluster import hierarchical_cluster
-
 
 def _integer(value, label):
     if value is not None and int(value) != value:
@@ -12,6 +8,9 @@ def _integer(value, label):
 
 
 def hierarchical(frame, columns, options, emit, mode):
+    from cluster_report import report_hierarchical
+    from multivariate_cluster import hierarchical_cluster
+
     observations = mode == 'observations'
     title = '观测聚类' if observations else '变量聚类'
     value = options['threshold']
@@ -36,6 +35,8 @@ def variables(frame, columns, options, emit):
 
 
 def kmeans(frame, columns, options, emit):
+    from cluster_report import fit_kmeans, report_kmeans
+
     k = _integer(options['clusters'], '聚类数')
     x, y = (_integer(options[key], '散点图坐标') - 1 for key in ('x', 'y'))
     if min(x, y) < 0 or max(x, y) >= len(columns) or x == y:
@@ -52,6 +53,7 @@ def kmeans(frame, columns, options, emit):
 
 
 def hierarchical_plot(result, _):
+    from cluster_report import render_hierarchical
     from matplotlib.figure import Figure
 
     figure = Figure(figsize=(9, 5))
@@ -60,6 +62,7 @@ def hierarchical_plot(result, _):
 
 
 def kmeans_plot(result, _):
+    from cluster_report import render_kmeans
     from matplotlib.figure import Figure
 
     figure = Figure(figsize=(10, 7))
