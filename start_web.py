@@ -371,6 +371,14 @@ class Desktop:
             self._dirty = True
             return {'name': created, 'datasets': self._workspace.list_datasets()}
 
+    def define_custom_design(self, name, settings, preview=False):
+        with self._lock:
+            result = self._workspace.define_custom_design(name, **settings, preview=preview)
+            if preview:
+                return result
+            self._dirty = True
+            return {'name': result, 'datasets': self._workspace.list_datasets()}
+
     def foldover_options(self, name):
         with self._lock:
             return self._workspace.foldover_options(name)

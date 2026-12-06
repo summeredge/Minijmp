@@ -2377,3 +2377,35 @@ def test_clean_dataset_preview_apply_and_undo_keep_text_and_missing_values(tmp_p
     reopened = Workspace()
     reopened.open_project(project)
     assert reopened.page(name) == api.page(name)
+
+
+def test_define_custom_design_preview_and_project_round_trip(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text(
+        "ID,Standard,Order,Point,Repeat,A,B,Y\n"
+        "R1,1,1,factorial,1,low,low,10\n"
+        "R2,2,2,factorial,1,high,low,14\n"
+        "R3,3,3,factorial,1,low,high,12\n"
+        "R4,4,4,factorial,1,high,high,20\n",
+        encoding="utf-8",
+    )
+    workspace = Workspace()
+    name, = workspace.import_file(source)
+    factors = [
+        dict(factor_id=key, name=key, column=key, low=None, high=None,
+             factor_type="categorical", levels=["low", "high"], level_type="text")
+        for key in ("A", "B")
+    ]
+    columns = dict(run_id="ID", standard_order="Standard", run_order="Order",
+                   point_type="Point", replicate="Repeat")
+    preview = workspace.define_custom_design(name, "custom_factorial", factors, "Y", columns, preview=True)
+    assert (preview["n"], preview["rank"], preview["p"]) == (4, 3, 3)
+    assert len(workspace.list_datasets()) == 1
+    target = workspace.define_custom_design(name, "custom_factorial", factors, "Y", columns)
+    project = tmp_path / "custom.dexpl"
+    workspace.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    record = reopened._unfiltered_record(target)
+    assert record["meta"]["doe"]["design"]["design_type"] == "custom_factorial"
+    assert record["table"]["Y"].tolist() == [10, 14, 12, 20]

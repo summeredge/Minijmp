@@ -135,6 +135,19 @@ export type PredictionFactor = DesignFactor & {
   low: number | string | null; high: number | string | null; unit: string | null
   levels: (number | string)[]; default: number | string
 }
+export type CustomDesign = {
+  design_type: 'custom_factorial' | 'custom_screening' | 'custom_rsm'
+  factors: { factor_id: string; name: string; column: string; low: number | null; high: number | null;
+    factor_type?: 'categorical'; levels?: string[]; level_type?: 'text' | 'numeric' }[]
+  response: string
+  columns: Record<string, string>
+  design_id?: string
+  model_terms: string[]
+}
+export type CustomDesignSummary = {
+  n: number; factor_count: number; rank: number; p: number; terms?: string[]
+}
+
 export type FoldoverPreview = {
   rows: number[]; source_run: string; added_run: string
   settings: { factor: string; before: Cell; after: Cell }[]
@@ -239,6 +252,8 @@ interface DesktopApi {
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
   }>
+  define_custom_design(name: string, settings: CustomDesign, preview: true): Promise<CustomDesignSummary>
+  define_custom_design(name: string, settings: CustomDesign, preview?: false): Promise<NewSheet>
   foldover_options(name: string): Promise<DesignFactor[]>
   foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>
   foldover_design(name: string, factors: string[]): Promise<NewSheet>

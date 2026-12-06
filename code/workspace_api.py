@@ -172,6 +172,39 @@ class Workspace:
         self._project[name]['meta']['doe'] = metadata
         return name
 
+    def define_custom_design(self, name, design_type, factors, response, columns,
+                             design_id=None, model_terms=(), *, preview=False):
+        from doe_core import FactorSpec
+        from doe_custom import define_custom
+
+        frame = self._unfiltered_record(name)['table']
+
+        def label(value):
+            matches = [column for column in frame.columns if str(column) == value]
+            if len(matches) != 1:
+                raise ValueError(f'找不到唯一的列：{value}')
+            return matches[0]
+
+        required = ('run_id', 'standard_order', 'run_order', 'point_type', 'replicate')
+        mapping = {key: label(columns.get(key)) for key in required}
+        mapping['block'] = label(columns['block']) if columns.get('block') else None
+        mapping['responses'] = {response: label(response)}
+        mapping['factors'] = {
+            factor['factor_id']: label(factor['column']) for factor in factors
+        }
+        if len(mapping['factors']) != len(factors):
+            raise ValueError('因子 ID 必须唯一')
+        specs = [FactorSpec(**{key: value for key, value in factor.items() if key != 'column'})
+                 for factor in factors]
+        if design_type == 'custom_rsm' and not model_terms:
+            raise ValueError('自定义响应面设计必须声明模型项')
+        result, metadata, summary = define_custom(
+            frame, design_type=design_type, factors=specs, responses=(response,),
+            column_map=mapping, design_id=design_id, model_terms=model_terms)
+        if preview:
+            return wire_result(summary)
+        return self._add_design(result, metadata, f'{name} 自定义')
+
     def foldover_design(self, name, factors=None, *, preview=False):
         from web_doe import fold_design
 

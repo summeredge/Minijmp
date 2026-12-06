@@ -261,6 +261,37 @@ async def preview_split_plot_design(factors: list[SplitPlotContinuous | SplitPlo
     return workspace.create_split_plot_design(factors, responses, seed, blocks, preview=True)
 
 
+class CustomFactor(TypedDict):
+    factor_id: str
+    name: str
+    column: str
+    low: float | None
+    high: float | None
+    factor_type: NotRequired[Literal['continuous', 'categorical']]
+    levels: NotRequired[list[str]]
+    level_type: NotRequired[Literal['text', 'numeric']]
+
+
+class CustomDesignColumns(TypedDict):
+    run_id: str
+    standard_order: str
+    run_order: str
+    point_type: str
+    replicate: str
+    block: NotRequired[str]
+
+
+@server.tool()
+async def define_custom_design(
+    name: str, design_type: Literal['custom_factorial', 'custom_screening', 'custom_rsm'],
+    factors: list[CustomFactor], response: str, columns: CustomDesignColumns,
+    design_id: str | None = None, model_terms: list[str] | None = None, preview: bool = False,
+) -> str | dict[str, JsonValue]:
+    """从现有工作表定义自定义 DOE。使用工作表列名映射运行字段和因子设定。响应面必须声明模型项。预览返回设计摘要，确认创建返回新工作表名称。"""
+    return workspace.define_custom_design(name, design_type, factors, response, columns,
+                                          design_id, model_terms or (), preview=preview)
+
+
 @server.tool()
 async def preview_design_foldover(name: str, factors: list[str] | None = None) -> dict[str, JsonValue]:
     """预览正规部分因子、Plackett–Burman 或裂区设计折叠。不传因子 ID 时折叠全部因子。"""
