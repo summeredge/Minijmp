@@ -127,5 +127,11 @@ def test_local_stdio_workflow(tmp_path):
                                    trials_column=frame.columns.get_loc('响应_Trials'),
                                    lower=0., target=.6, bounds={'A': [-.5, .5]})
             assert optimized['statistics']['candidate_found']
+            preview = await call('create_rsm_design', family='central_composite', factors=[
+                dict(factor_id='A', name='A', low=0, high=2),
+                dict(factor_id='B', name='B', low=0, high=2),
+            ], responses=['Y'], ccd_type='CCC', preview=True)
+            assert preview['rows'] == 13
+            assert len(preview['axial']) == 2
 
     asyncio.run(run())

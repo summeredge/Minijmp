@@ -340,48 +340,20 @@ class CreateDOE:
                               design_type='plackett_burman', screening_matrix=pb_matrix_identity(n))
             return create_pb(spec, n, replicates, center_points=int(center_text),
                              block_replicates=self.pb_block_replicates.get())
-        if self.bbd:
-            from doe_bbd import _DEFAULT_CENTERS, create_bbd
-            k = len([f for f in factors if f.factor_type == 'continuous'])
-            centers = _DEFAULT_CENTERS.get(k) if center_text in ('', '默认') else int(center_text)
-            blocks = self.block_count.get()
-            block_count = None if blocks == '自动' else int(blocks)
-            spec = DesignSpec('DOE', tuple(factors), responses,
-                              seed=int(self.options['随机 seed'].get()),
-                              design_type='box_behnken', ccd_center_points=centers,
-                              block_count=block_count)
-            return create_bbd(spec, replicates, measured=self.measured.get())
-        if self.ccd:
-            from doe_ccd import create_ccd
-            continuous = [f for f in factors if f.factor_type == 'continuous']
-            k = len(continuous)
-            fraction = {'全因子': 'full', '1/2 分数': 'half',
-                        '1/4 分数': 'quarter', '1/8 分数': 'eighth'}[
-                            self.ccd_fraction.get()]
-            cubes = 2 ** (k - {'full': 0, 'half': 1,
-                               'quarter': 2, 'eighth': 3}[fraction])
-            if self.ccd_type.get() == 'CCF':
-                if self.ccd_blocks.get() != '无区组':
-                    raise ValueError(
-                        '面心设计（alpha = 1）不能保证区组正交；'
-                        '请选择 CCC 或取消区组。')
-                alpha = 1
-            elif self.ccd_blocks.get() == '无区组':
-                alpha = cubes ** .25
-            else:
-                alpha = None  # 由区组布局推导正交 alpha
-            blocks = (None if self.ccd_blocks.get() == '无区组'
-                      else int(self.ccd_blocks.get()))
-            centers = ((5 if blocks is None else None)
-                       if center_text in ('', '默认', '自动') else int(center_text))
-            spec = DesignSpec('DOE', tuple(factors), responses,
-                              seed=int(self.options['随机 seed'].get()),
-                              design_type='central_composite', ccd_alpha=alpha,
-                              ccd_center_points=centers,
-                              ccd_axial_points=2*k*replicates,
-                              ccd_fraction=None if fraction == 'full' else fraction,
-                              block_count=blocks)
-            return create_ccd(spec, replicates, measured=self.measured.get())
+        if self.bbd or self.ccd:
+            from doe_rsm_creation import create_rsm_design
+
+            family = 'box_behnken' if self.bbd else 'central_composite'
+            blocks = self.block_count.get() if self.bbd else self.ccd_blocks.get()
+            fraction = ('full' if self.bbd else
+                        {'全因子': 'full', '1/2 分数': 'half', '1/4 分数': 'quarter', '1/8 分数': 'eighth'}[
+                            self.ccd_fraction.get()])
+            return create_rsm_design(
+                family, factors, responses, seed=int(self.options['随机 seed'].get()), replicates=replicates,
+                center_points=None if center_text in ('', '默认', '自动') else int(center_text),
+                blocks=None if blocks in ('自动', '无区组') else int(blocks),
+                ccd_type='CCF' if self.bbd else self.ccd_type.get(), fraction=fraction,
+                measured=self.measured.get())
         centers = int(center_text)
         blocked = (hasattr(self, 'block_replicates') and self.block_replicates.get())
         block_generator_text = (

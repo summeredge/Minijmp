@@ -10,7 +10,7 @@ import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
-  type NewSheet, type PredictionFactor, type ResultItem, type TrendData } from './bridge'
+  type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -417,6 +417,14 @@ function createPBDesign(factors: (ContinuousFactor | CategoricalFactor)[], respo
   })
 }
 
+function createRsmDesign(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
+                         responses: string[], options: RsmDesignOptions) {
+  void action('正在生成响应面设计…', async () => {
+    const result = await (await desktop()).create_rsm_design(family, factors, responses, options)
+    if (result) await updateDataset(result.datasets, result.name)
+  })
+}
+
 function openFoldover() {
   const name = selected.value!.name
   void action('正在读取试验设计…', async () => {
@@ -691,7 +699,7 @@ onMounted(async () => {
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
-                @create-pb="createPBDesign" @create-dsd="createDsdDesign" />
+                @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />

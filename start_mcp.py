@@ -41,6 +41,7 @@ class ContinuousFactor(TypedDict):
     name: str
     low: float
     high: float
+    unit: NotRequired[str]
 
 
 class CategoricalFactor(TypedDict):
@@ -48,6 +49,7 @@ class CategoricalFactor(TypedDict):
     name: str
     level_type: Literal['text', 'numeric']
     levels: list[str | float]
+    unit: NotRequired[str]
 
 
 class TimeFilter(TypedDict):
@@ -165,6 +167,21 @@ async def create_definitive_screening_design(factors: list[ContinuousFactor | Ca
 
 
 @server.tool()
+async def create_rsm_design(
+        family: Literal['central_composite', 'box_behnken'],
+        factors: list[ContinuousFactor | CategoricalFactor], responses: list[str],
+        seed: int = 1, replicates: int = 1, center_points: int | None = None,
+        blocks: int | None = None, ccd_type: Literal['CCF', 'CCC'] = 'CCF',
+        fraction: Literal['full', 'half', 'quarter', 'eighth'] = 'full', measured: bool = False,
+        preview: bool = False) -> dict[str, JsonValue]:
+    """生成响应面设计。preview 返回运行数及超出低高水平的 CCD 轴点，且不会创建工作表。"""
+    result = workspace.create_rsm_design(family, factors, responses, seed=seed, replicates=replicates,
+                                         center_points=center_points, blocks=blocks, ccd_type=ccd_type,
+                                         fraction=fraction, measured=measured, preview=preview)
+    return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
 async def preview_design_foldover(name: str, factors: list[str] | None = None) -> dict[str, JsonValue]:
     """预览正规部分因子、Plackett–Burman 或裂区设计折叠。不传因子 ID 时折叠全部因子。"""
     return workspace.foldover_design(name, factors, preview=True)
@@ -178,7 +195,7 @@ async def foldover_design(name: str, factors: list[str] | None = None) -> str:
 
 @server.tool()
 async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
-    """修改指定工作表单元格，行列均从零开始。试验设计表仅允许修改响应列。"""
+    """修改指定工作表单元格，行列均从零开始。试验设计表允许修改响应列和实测水平列。"""
     workspace.edit_cell(name, row, column, value)
     return True
 

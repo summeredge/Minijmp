@@ -27,9 +27,19 @@ export type FoldoverPreview = {
   complete?: number[]; partial?: number[]; estimable?: number[]; unestimable?: number[]
   removed_aliases?: string[]; added_aliases?: string[]
 }
-export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
+export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number; unit?: string }
 export type CategoricalFactor = {
-  factor_id: string; name: string; level_type: 'text' | 'numeric'; levels: (string | number)[]
+  factor_id: string; name: string; level_type: 'text' | 'numeric'; levels: (string | number)[]; unit?: string
+}
+export type RsmDesignFamily = 'central_composite' | 'box_behnken'
+export type RsmDesignOptions = {
+  seed: number; replicates: number; center_points: number | null; blocks: number | null;
+  ccd_type: 'CCF' | 'CCC'; fraction: 'full' | 'half' | 'quarter' | 'eighth'; measured: boolean
+}
+export type RsmDesignPreview = {
+  rows: number; alpha: number | null; blocks: number | null; points: Record<string, number>
+  axial: { factor: string; unit: string | null; levels: (number | string)[] }[]
+  columns: string[]; sample: Cell[][]
 }
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
@@ -62,6 +72,10 @@ interface DesktopApi {
                                blockReplicates: boolean): Promise<NewSheet>
   create_definitive_screening_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
                                      seed: number, replicates: number, blocks: number, centerPoints: number): Promise<NewSheet>
+  create_rsm_design(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
+                    responses: string[], options: RsmDesignOptions): Promise<NewSheet | null>
+  preview_rsm_design(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
+                     responses: string[], options: RsmDesignOptions): Promise<RsmDesignPreview>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
   }>

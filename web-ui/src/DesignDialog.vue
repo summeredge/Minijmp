@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { CategoricalFactor, ContinuousFactor } from './bridge'
+import { desktop, type CategoricalFactor, type ContinuousFactor, type RsmDesignFamily,
+         type RsmDesignOptions, type RsmDesignPreview } from './bridge'
 
 const emit = defineEmits<{
   create: [factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
@@ -11,12 +12,14 @@ const emit = defineEmits<{
              seed: number, replicates: number, centerPoints: number, blockReplicates: boolean]
   createDsd: [factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
               seed: number, replicates: number, blocks: number, centerPoints: number]
+  createRsm: [family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
+              responses: string[], options: RsmDesignOptions]
 }>()
 const dialog = ref<HTMLDialogElement>()
 const factorCount = ref(2)
 const factors = ref(Array.from({ length: 48 }, (_, index) => {
   const id = index < 26 ? String.fromCharCode(65 + index) : `F${index + 1}`
-  return { factor_id: id, name: id, low: -1, high: 1, levels: '低;高',
+  return { factor_id: id, name: id, low: -1, high: 1, unit: '', levels: '低;高',
     level_type: 'text' as 'text' | 'numeric', categorical: false }
 }))
 const responses = ref('Y')
@@ -29,9 +32,33 @@ const generators = ref('')
 const runCount = ref(12)
 const blocks = ref(1)
 const screening = computed(() => family.value === 'pb' || family.value === 'dsd')
-const factorLimit = computed(() => family.value === 'pb' ? runCount.value - 1 : family.value === 'dsd' ? 48
-  : family.value === 'general' ? 10 : 6)
-watch(factorLimit, limit => { factorCount.value = Math.min(factorCount.value, limit) })
+const rsm = computed(() => family.value === 'central_composite' || family.value === 'box_behnken')
+const rsmCenters = ref<number | ''>('')
+const rsmBlocks = ref<number | null>(null)
+const ccdType = ref<RsmDesignOptions['ccd_type']>('CCF')
+const fraction = ref<RsmDesignOptions['fraction']>('full')
+const measured = ref(false)
+const preview = ref<RsmDesignPreview>()
+const previewError = ref('')
+const previewBusy = ref(false)
+const factorCounts = computed(() => {
+  if (family.value === 'box_behnken') return [3, 4, 5, 6, 7, 9, 10]
+  const limit = family.value === 'pb' ? runCount.value - 1 : family.value === 'dsd' ? 48
+    : family.value === 'general' || rsm.value ? 10 : 6
+  return Array.from({ length: limit - 1 }, (_, index) => index + 2)
+})
+const rsmBlockChoices = computed(() => {
+  if (family.value === 'central_composite') return ccdType.value === 'CCC' ? [2, 3, 5] : []
+  const continuous = factors.value.slice(0, factorCount.value).filter(factor => !factor.categorical).length
+  const choices: Record<number, number[]> = { 3: [1], 4: [1, 3], 5: [1, 2], 6: [1, 2], 7: [1, 2], 9: [1, 5, 10], 10: [1, 2] }
+  return choices[continuous] ?? []
+})
+watch(factorCounts, counts => {
+  if (!counts.includes(factorCount.value)) factorCount.value = counts.find(count => count >= factorCount.value) ?? counts.at(-1)!
+})
+watch(rsmBlockChoices, choices => {
+  if (rsmBlocks.value !== null && !choices.includes(rsmBlocks.value)) rsmBlocks.value = null
+})
 
 function categoricalSpec(factor: typeof factors.value[number], id = factor.factor_id): CategoricalFactor {
   const { name, levels, level_type } = factor
@@ -41,6 +68,35 @@ function categoricalSpec(factor: typeof factors.value[number], id = factor.facto
   }) }
 }
 
+function rsmRequest(): [RsmDesignFamily, (ContinuousFactor | CategoricalFactor)[], string[], RsmDesignOptions] {
+  const definitions = factors.value.slice(0, factorCount.value).map(factor => {
+    const { factor_id, name, low, high } = factor
+    const unit = factor.unit.trim() || undefined
+    return factor.categorical ? { ...categoricalSpec(factor), unit } : { factor_id, name, low, high, unit }
+  })
+  return [family.value as RsmDesignFamily, definitions, responses.value.split(/[,，]/).map(text => text.trim()), {
+    seed: seed.value, replicates: replicates.value, center_points: rsmCenters.value === '' ? null : rsmCenters.value,
+    blocks: rsmBlocks.value, ccd_type: ccdType.value, fraction: fraction.value, measured: measured.value,
+  }]
+}
+
+async function previewRsm() {
+  if (!dialog.value?.querySelector('form')?.reportValidity()) return
+  const request = rsmRequest()
+  const signature = JSON.stringify(request)
+  previewBusy.value = true
+  preview.value = undefined
+  previewError.value = ''
+  try {
+    const result = await (await desktop()).preview_rsm_design(...request)
+    if (signature === JSON.stringify(rsmRequest())) preview.value = result
+  } catch (reason) {
+    if (signature === JSON.stringify(rsmRequest())) previewError.value = (reason as Error).message
+  } finally {
+    previewBusy.value = false
+  }
+}
+
 function submit() {
   dialog.value?.close()
   const selected = factors.value.slice(0, factorCount.value)
@@ -48,6 +104,10 @@ function submit() {
   if (family.value === 'general') {
     emit('createGeneral', selected.map(factor => categoricalSpec(factor)),
          names, seed.value, replicates.value, blocked.value)
+    return
+  }
+  if (rsm.value) {
+    emit('createRsm', ...rsmRequest())
     return
   }
   if (screening.value) {
@@ -66,12 +126,16 @@ function submit() {
     family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [])
 }
 
-defineExpose({ open: () => dialog.value?.showModal() })
+defineExpose({ open: () => {
+  preview.value = undefined
+  previewError.value = ''
+  dialog.value?.showModal()
+} })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools">
-    <form @submit.prevent="submit">
+  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!previewBusy && dialog?.close()">
+    <form @submit.prevent="submit" @input="preview = undefined; previewError = ''" @change="preview = undefined; previewError = ''">
       <h2>创建因子试验</h2>
       <div class="paired-fields">
         <label>设计类型
@@ -81,11 +145,13 @@ defineExpose({ open: () => dialog.value?.showModal() })
             <option value="general">一般全因子</option>
             <option value="pb">Plackett–Burman</option>
             <option value="dsd">确定性筛选设计</option>
+            <option value="central_composite">中心复合设计</option>
+            <option value="box_behnken">Box–Behnken</option>
           </select>
         </label>
         <label>因子数
           <select v-model="factorCount">
-            <option v-for="index in factorLimit - 1" :key="index" :value="index + 1">{{ index + 1 }}</option>
+            <option v-for="count in factorCounts" :key="count" :value="count">{{ count }}</option>
           </select>
         </label>
         <label v-if="family === 'pb'">基础运行数
@@ -96,10 +162,10 @@ defineExpose({ open: () => dialog.value?.showModal() })
       </div>
       <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields">
         <label>{{ screening ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
-        <label v-if="screening">因子类型
+        <label v-if="screening || rsm">因子类型
           <select v-model="factor.categorical"><option :value="false">连续</option><option :value="true">分类</option></select>
         </label>
-        <template v-if="family === 'general' || (screening && factor.categorical)">
+        <template v-if="family === 'general' || ((screening || rsm) && factor.categorical)">
           <label>水平类型 <select v-model="factor.level_type"><option value="text">文字</option><option value="numeric">数值</option></select></label>
           <label>水平（分号分隔） <input v-model="factor.levels" required></label>
         </template>
@@ -107,23 +173,56 @@ defineExpose({ open: () => dialog.value?.showModal() })
           <label>低水平 <input v-model.number="factor.low" type="number" step="any" required></label>
           <label>高水平 <input v-model.number="factor.high" type="number" step="any" required></label>
         </template>
+        <label v-if="rsm">单位 <input v-model="factor.unit"></label>
       </div>
       <label v-if="family === 'fractional'">生成元（如 D=ABC，多个用分号） <input v-model="generators" required></label>
       <label>响应名称（多个用逗号） <input v-model="responses" required></label>
       <div class="paired-fields">
         <label>随机种子 <input v-model.number="seed" type="number" required></label>
         <label>重复数 <input v-model.number="replicates" type="number" min="1" required></label>
-        <label v-if="family !== 'general'">{{ family === 'pb' ? '每重复及分类组合中心点数' : family === 'dsd' ? '每重复额外中心点数' : '中心点数' }}
+        <label v-if="family !== 'general' && !rsm">{{ family === 'pb' ? '每重复及分类组合中心点数' : family === 'dsd' ? '每重复额外中心点数' : '中心点数' }}
           <input v-model.number="centers" type="number" min="0" required>
         </label>
         <label v-if="family === 'dsd'">区组数 <input v-model.number="blocks" type="number" min="1" required></label>
+      </div>
+      <div v-if="rsm" class="paired-fields">
+        <label v-if="family === 'central_composite'">CCD 类型
+          <select v-model="ccdType"><option>CCF</option><option>CCC</option></select>
+        </label>
+        <label v-if="family === 'central_composite'">设计分数
+          <select v-model="fraction">
+            <option value="full">全因子</option><option value="half">1/2</option>
+            <option value="quarter">1/4</option><option value="eighth">1/8</option>
+          </select>
+        </label>
+        <label>中心点数 <input v-model.number="rsmCenters" type="number" min="0" placeholder="自动"></label>
+        <label v-if="rsmBlockChoices.length">区组数
+          <select v-model="rsmBlocks">
+            <option :value="null">{{ family === 'box_behnken' ? '自动' : '无区组' }}</option>
+            <option v-for="count in rsmBlockChoices" :key="count" :value="count">{{ count }}</option>
+          </select>
+        </label>
+      </div>
+      <label v-if="rsm" class="checkbox"><input v-model="measured" type="checkbox"> 添加实测水平列</label>
+      <p v-if="previewError" role="alert">{{ previewError }}</p>
+      <div v-if="preview" class="report-table">
+        <p>运行数 {{ preview.rows }}{{ preview.alpha === null ? '' : ` · α = ${preview.alpha.toPrecision(8)}` }}{{ preview.blocks ? ` · 区组数 ${preview.blocks}` : '' }}</p>
+        <p v-for="entry in preview.axial" :key="entry.factor">{{ entry.factor }} {{ entry.levels.join(' / ') }} {{ entry.unit }}</p>
+        <table>
+          <caption>运行预览（前 {{ preview.sample.length }} 行）</caption>
+          <thead><tr><th v-for="column in preview.columns" :key="column">{{ column }}</th></tr></thead>
+          <tbody><tr v-for="(row, index) in preview.sample" :key="index">
+            <td v-for="(cell, position) in row" :key="position">{{ cell }}</td>
+          </tr></tbody>
+        </table>
       </div>
       <label v-if="family === 'general' || family === 'pb'" class="checkbox">
         <input v-model="blocked" type="checkbox"> 每个完整重复作为一个区组
       </label>
       <div class="dialog-actions">
-        <button type="button" @click="dialog?.close()">取消</button>
-        <button class="primary">创建</button>
+        <button type="button" :disabled="previewBusy" @click="dialog?.close()">取消</button>
+        <button v-if="rsm" type="button" :disabled="previewBusy" @click="previewRsm">{{ previewBusy ? '正在预览…' : '预览' }}</button>
+        <button class="primary" :disabled="previewBusy">创建</button>
       </div>
     </form>
   </dialog>

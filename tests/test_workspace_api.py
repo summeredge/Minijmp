@@ -704,6 +704,44 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
         assert actual['png'] is None
 
 
+@pytest.mark.parametrize('family', ['central_composite', 'box_behnken'])
+def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, family):
+    from doe_bbd import create_bbd
+    from doe_ccd import create_ccd
+    from doe_core import DesignSpec, FactorSpec, restore_design_result
+    from worksheet_io import read_project_file
+
+    workspace = Workspace()
+    factors = [dict(factor_id=key, name=key, low=0, high=2, unit='mm') for key in 'ABC']
+    options = dict(seed=13, measured=True, ccd_type='CCC' if family == 'central_composite' else 'CCF')
+    preview = workspace.create_rsm_design(family, factors, ['Y'], **options, preview=True)
+    assert not workspace.list_datasets()
+    if family == 'central_composite':
+        assert preview['alpha'] == pytest.approx(8 ** .25)
+        assert preview['axial'][0]['levels'] == pytest.approx([1 - 8 ** .25, 1 + 8 ** .25])
+        details = dict(ccd_alpha=8 ** .25, ccd_center_points=5, ccd_axial_points=6)
+        create = create_ccd
+    else:
+        assert preview['axial'] == []
+        details = {}
+        create = create_bbd
+    spec = DesignSpec('DOE', tuple(FactorSpec(**factor) for factor in factors), ('Y',), seed=13,
+                      design_type=family, **details)
+    expected, _ = create(spec, measured=True)
+    name = workspace.create_rsm_design(family, factors, ['Y'], **options)
+    schema = [column['name'] for column in workspace.schema(name)]
+    measured = schema.index('实测_A')
+    workspace.edit_cell(name, 0, measured, '0.25')
+    expected.iloc[0, measured] = .25
+    path = tmp_path / 'rsm.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    assert record['table'].equals(expected)
+    design = restore_design_result(record['table'], record['meta']['doe'])
+    assert design.runs[0].measured_levels['A'] == .25
+    assert preview['rows'] == len(expected)
+
+
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])
 def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, family):
     from doe_core import DesignSpec, FactorSpec, restore_design_result

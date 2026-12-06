@@ -178,6 +178,29 @@ class Workspace:
         return self._add_design(*create_definitive_screening(factors, responses, seed, replicates, blocks,
                                                              center_points))
 
+    def create_rsm_design(self, family, factors, responses, *, seed=1, replicates=1, center_points=None,
+                          blocks=None, ccd_type='CCF', fraction='full', measured=False, preview=False):
+        from doe_rsm_creation import create_rsm_design
+        from web_doe import screening_factors
+
+        frame, metadata = create_rsm_design(
+            family, screening_factors(factors), responses, seed=seed, replicates=replicates,
+            center_points=center_points, blocks=blocks, ccd_type=ccd_type, fraction=fraction, measured=measured)
+        if preview:
+            from doe_ccd import axial_levels
+            from doe_core import DesignSpec
+
+            spec = DesignSpec.from_dict(metadata['design'])
+            axial = []
+            if spec.ccd_alpha and spec.ccd_alpha > 1:
+                axial = [dict(factor=factor.name, unit=factor.unit, levels=list(axial_levels(factor, spec.ccd_alpha)))
+                         for factor in spec.factors if factor.factor_type == 'continuous']
+            labels = metadata['column_map']
+            return wire_result(dict(rows=len(frame), alpha=spec.ccd_alpha, axial=axial, blocks=spec.block_count,
+                                    points=frame[labels['point_type']].value_counts().to_dict(),
+                                    columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
+        return self._add_design(frame, metadata)
+
     def design_analysis_options(self, name, family):
         if family in ('binary', 'binary_prediction'):
             from doe_binary_analysis import BINARY_FAMILIES
@@ -440,8 +463,12 @@ class Workspace:
         formulas = meta.get('formulas', {})
         label = frame.columns[column]
         design = meta.get('doe')
-        if meta.get('mixture') or (design and label not in design['column_map']['responses'].values()):
+        if meta.get('mixture'):
             raise ValueError('试验设计工作表只允许修改响应列。')
+        if design:
+            column_map = design['column_map']
+            if label not in column_map['responses'].values() and label not in column_map['measured_levels'].values():
+                raise ValueError('试验设计工作表只允许修改响应列和实测水平列。')
         if label in formulas:
             raise ValueError('请通过编辑列公式修改此列。')
         updated = frame.copy(deep=False)

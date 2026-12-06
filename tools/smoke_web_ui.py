@@ -384,6 +384,21 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('footer [role=status]')?.textContent.includes('优化已取消')")
                     until("window.optimizationResults > 0 && "
                           "document.querySelectorAll('aside button.sheet[title*=\" · \"]').length === window.optimizationResults")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = 'central_composite'; select.dispatchEvent(new Event('change'))")
+                    until("document.querySelector('dialog[open]')?.textContent.includes('CCD 类型')")
+                    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '预览').click()")
+                    until("document.querySelector('dialog[open] caption')?.textContent.includes('运行预览')")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1')?.textContent === 'DOE'")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = 'box_behnken'; select.dispatchEvent(new Event('change'))")
+                    until("document.querySelectorAll('dialog[open] input[placeholder=\"自动\"]').length === 1")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1')?.textContent === 'DOE (2)'")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

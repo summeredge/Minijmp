@@ -166,6 +166,24 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def create_rsm_design(self, family, factors, responses, options):
+        with self._lock:
+            if family == 'central_composite' and options['ccd_type'] == 'CCC':
+                preview = self._workspace.create_rsm_design(family, factors, responses, **options, preview=True)
+                if preview['axial']:
+                    levels = '\n'.join(f"{item['factor']}：{item['levels'][0]} / {item['levels'][1]} {item['unit'] or ''}"
+                                       for item in preview['axial'])
+                    if not self._window.create_confirmation_dialog(
+                            '轴点超出低高水平', f'外接设计的轴点超出低高水平，请确认工艺安全。\n\n{levels}'):
+                        return None
+            name = self._workspace.create_rsm_design(family, factors, responses, **options)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
+    def preview_rsm_design(self, family, factors, responses, options):
+        with self._lock:
+            return self._workspace.create_rsm_design(family, factors, responses, **options, preview=True)
+
     def design_analysis_options(self, name, family):
         with self._lock:
             return self._workspace.design_analysis_options(name, family)
