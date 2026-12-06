@@ -132,6 +132,23 @@ def run(screenshot, large_scatter):
                         capture(window, screenshot)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '普通最小二乘回归…').click()")
+                    js("""const form = document.querySelector('dialog[open]');
+                        const response = form.querySelector('select');
+                        response.selectedIndex = 2;
+                        response.dispatchEvent(new Event('change'));
+                        const predictors = form.querySelector('select[multiple]');
+                        for (const [i, item] of Array.from(predictors.options).entries()) item.selected = i < 2;
+                        predictors.dispatchEvent(new Event('change'));""")
+                    form_state = js("""(() => {
+                      const form = document.querySelector('dialog[open] form');
+                      return {disabled: form.querySelector('.primary').disabled,
+                        invalid: Array.from(form.querySelectorAll(':invalid'), node => node.outerHTML),
+                        selection: Array.from(form.querySelectorAll('select'), node => Array.from(node.selectedOptions, option => option.textContent))};
+                    })()""")
+                    assert not form_state['disabled'] and not form_state['invalid'], form_state
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '系数')")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '主成分分析…').click()")
                     js("const list = document.querySelector('dialog[open] select[multiple]'); "
                        "for (const item of list.options) item.selected = true; "

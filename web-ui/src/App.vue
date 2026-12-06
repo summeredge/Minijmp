@@ -19,6 +19,7 @@ const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
+const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const methods = shallowRef<AnalysisOption[]>([])
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
@@ -60,8 +61,10 @@ const foundTags = ref<string[]>([])
 const tagStatus = ref('')
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || resultImage.value))
+const selectedAnalysisColumns = computed(() =>
+  [...analysisColumns.value, ...analysisMultiple.value].filter(index => index >= 0))
 const validColumns = computed(() => {
-  const chosen = analysisColumns.value.filter(index => index >= 0)
+  const chosen = selectedAnalysisColumns.value
   const minimum = (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
@@ -152,7 +155,9 @@ function openAnalysis(which: string) {
   if (!option) return
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
-  analysisColumns.value = option.columns.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
+  const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
+  analysisColumns.value = fixed.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
+  analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
   dialog.value?.showModal()
 }
@@ -160,7 +165,7 @@ function openAnalysis(which: string) {
 function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
-  const indices = analysisColumns.value.filter(index => index >= 0)
+  const indices = selectedAnalysisColumns.value
   dialog.value?.close()
   void action('正在计算…', async () => {
     const api = await desktop()
@@ -518,14 +523,15 @@ onMounted(async () => {
   <dialog ref="dialog">
     <form @submit.prevent="runAnalysis">
       <h2>{{ method?.label }}</h2>
-      <label v-if="method?.multiple_columns">{{ method.columns[0] }}
-        <select v-model="analysisColumns" multiple size="8">
+      <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
+             :key="role">{{ role }}
+        <select v-model="analysisColumns[index]">
+          <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
         </select>
       </label>
-      <label v-else v-for="(role, index) in method?.columns" :key="role">{{ role }}
-        <select v-model="analysisColumns[index]">
-          <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
+      <label v-if="method?.multiple_columns">{{ method.columns.at(-1) }}
+        <select v-model="analysisMultiple" multiple size="8">
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
         </select>
       </label>
@@ -539,7 +545,8 @@ onMounted(async () => {
           </select>
         </label>
         <label v-else-if="field.type === 'text'">{{ field.label }}
-          <input v-model="parameters[field.id]" type="text" :required="field.required ?? field.default !== null">
+          <input v-model="parameters[field.id]" type="text"
+                 :required="field.required ?? (field.default !== null && field.default !== '')">
         </label>
         <label v-else>{{ field.label }}<input type="number" step="any"
           :required="field.required ?? field.default !== null" :value="parameters[field.id] ?? ''"

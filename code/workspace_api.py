@@ -48,6 +48,7 @@ def analysis_catalog():
     from web_hypothesis_analyses import ANALYSES as inference
     from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
+    from web_regression import ANALYSES as regression
     from web_rank_analyses import ANALYSES as ranks
     from web_time_series import ANALYSES as time_series
 
@@ -60,7 +61,7 @@ def analysis_catalog():
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
     return {**builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, **advanced_spc, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
+            **control_charts, **advanced_spc, **regression, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
 def analysis_options():
@@ -562,7 +563,7 @@ class Workspace:
                 raise ValueError('请选择设计工作表和一个响应列。')
             return analyze(self._frame(name), metadata, self._series(name, columns[0]).name,
                            parameters, blocks.append), blocks
-        if 'run' in spec:
+        if 'run' in spec or 'run_frame' in spec:
             maximum = len(spec['columns'])
             minimum = maximum - spec.get('optional_columns', 0)
             if len(columns) < minimum or (len(columns) > maximum and not spec.get('multiple_columns')):
@@ -572,7 +573,13 @@ class Workspace:
                 if baseline and baseline == name:
                     raise ValueError('请选择其他工作表作为独立历史基线。')
                 parameters['baseline'] = self._unfiltered_record(baseline)['table'] if baseline else None
-            return spec['run']([self._series(name, column) for column in columns], parameters, blocks.append), blocks
+            selected = [self._series(name, column) for column in columns]
+            if 'run_frame' in spec:
+                destination = parameters.get('prediction_dataset')
+                parameters['prediction_dataset'] = self._frame(destination) if destination else None
+                return spec['run_frame'](self._frame(name), [column.name for column in selected],
+                                         parameters, blocks.append), blocks
+            return spec['run'](selected, parameters, blocks.append), blocks
         if method == 'linear_fit' and len(columns) == 2:
             from linear_fit import linear_fit
 

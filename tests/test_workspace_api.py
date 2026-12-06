@@ -7,6 +7,62 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize(('model', 'options', 'core_options'), [
+    ('Logistic', {}, {}),
+    ('Nominal', {'reference': '"A"'}, {'reference': 'A'}),
+    ('Ordinal', {'order': '["A","B","C"]'}, {'order': ['A', 'B', 'C']}),
+])
+def test_workspace_classification_regressions(tmp_path, model, options, core_options):
+    import pandas as pd
+    from advanced_regression import fit_regression
+    from workspace_api import wire_result
+
+    labels = 'ABACBBCCABAACABCCBACABBC'
+    values = [int(value == 'A') for value in labels] if model == 'Logistic' else list(labels)
+    frame = pd.DataFrame({'x': range(len(labels)), 'y': values})
+    path = tmp_path / 'classification.csv'
+    frame.to_csv(path, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, f'regression_{model.lower()}', [1, 0], parameters=options, remember=True)
+    expected = fit_regression(frame, 'y', ['x'], model=model, **core_options)
+    assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
+@pytest.mark.parametrize('model', ['OLS', 'WLS', 'Poisson', 'PLS', 'nonlinear'])
+def test_regression_workspace_fits_and_predicts_existing_models(tmp_path, model):
+    import pandas as pd
+    from advanced_regression import fit_regression
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame(dict(z=[1, 2, 4, 2, 1, 4, 8, 2, 0, 3, 1, 2], x=list(range(1, 13)),
+                              y=[2, 5, 5, 6, 8, 9, 9, 11, 11, 13, 12, 14], weights=range(2, 14)))
+    prediction = frame.iloc[:3]
+    workspace = Workspace()
+    for name, data in [('fit', frame), ('prediction', prediction)]:
+        path = tmp_path / (name + '.csv')
+        data.to_csv(path, index=False)
+        workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    core_options = {
+        'WLS': dict(weight='weights'), 'PLS': dict(n_components=1),
+        'nonlinear': dict(formula='a + b*x', initial={'a': 1, 'b': 1}),
+    }.get(model, {})
+    options = {**core_options, 'prediction_dataset': 'prediction', 'chart': 'prediction'}
+    if model == 'nonlinear':
+        options['initial'] = json.dumps(options['initial'])
+    if model == 'WLS':
+        options['prediction_weight'] = 'weights'
+    predictors = ['x'] if model == 'nonlinear' else ['z', 'x']
+    result = workspace.analyze('fit', f'regression_{model.lower()}', [2, *[frame.columns.get_loc(c) for c in predictors]],
+                               parameters=options, remember=True)
+    expected = fit_regression(frame, 'y', predictors, model=model, **core_options)
+    predicted = expected.predict(prediction, weight='weights' if model == 'WLS' else None)
+    assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
+    assert result['statistics']['tables']['prediction'] == wire_result(predicted)
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R')])
 def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
     import pandas as pd
