@@ -66,6 +66,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `analyze` 的 `attribute_agreement` 方法按顺序接收样本、评价员和评价结果列。可在 `parameters` 中指定零起始列索引 `trial_column` 与 `standard_column`、置信水平百分数 `confidence`，或选择 `scale: "有序"` 并在 `order` 中提供逗号分隔的完整类别顺序。省略试次列时按样本和评价员的原始行序推断。
 
+`analyze` 的 `doe_variability` 方法按响应列索引运行因子设计变异性分析。`mode` 取 `同次运行多响应` 时选择同一运行的多条响应列，取 `独立运行单响应` 时只传一个响应列。方法沿用工程的 DOE 元数据和等权 ln(SD) 计算。
+
 `define_custom_design` 接受会话中的源工作表、因子定义、运行列映射和响应列。响应面还需提供模型项。设置 `preview=true` 可检查运行数和模型矩阵秩，确认创建后返回新增工作表名称。
 
 `select_optimal_design` 从已定义的自定义因子或响应面候选工作表选点。默认使用 D-optimal，响应面还可选距离准则。设置 `preview=true` 可检查模型的可估计性和选中运行，确认后创建独立工作表。

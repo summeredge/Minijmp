@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 import pytest
+import numpy as np
 
 
 def test_local_stdio_workflow(tmp_path):
@@ -115,6 +116,30 @@ def test_local_stdio_workflow(tmp_path):
             assert power['statistics']['power'] >= .8
             power_design = await call('create_two_level_design', factors=[
                 dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'])
+            variability = await call('create_two_level_design', factors=[
+                dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'],
+                responses=['Y1', 'Y2', 'Y3'], seed=17)
+            variability_name = variability['result']
+            variability_schema = (await call('dataset_schema', name=variability_name))['result']
+            factor_columns = {column['name']: index for index, column in enumerate(variability_schema)
+                              if column['name'] in ('设定_A', '设定_B')}
+            response_columns = [index for index, column in enumerate(variability_schema)
+                                if column['name'].startswith('响应_')]
+            variability_rows = (await call('dataset_page', name=variability_name))['result']
+            measurements = []
+            for row in variability_rows:
+                coded = (row[factor_columns['设定_A']], row[factor_columns['设定_B']])
+                sd = float(np.exp(
+                    .4 + .2 * coded[0] + .3 * coded[1] + .25 * coded[0] * coded[1]))
+                measurements.append([0., -sd, sd])
+            await call('edit_cells', name=variability_name, row=0,
+                       column=response_columns[0], values=measurements)
+            variability_result = await call(
+                'analyze', name=variability_name, method='doe_variability',
+                columns=response_columns, parameters={'mode': '同次运行多响应'})
+            assert variability_result['statistics']['inference_status'] == 'available'
+            assert any(block.get('title') == '主效应检验'
+                       for block in variability_result['report'])
             candidate = tmp_path / 'candidate.csv'
             candidate.write_text(
                 'ID,Standard,Order,Point,Repeat,A,B,Y\n'

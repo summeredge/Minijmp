@@ -240,6 +240,9 @@ const validColumns = computed(() => {
   if (method.value?.id === 'discriminant_prediction') {
     return chosen.length === discriminantPredictors.value.length && new Set(chosen).size === chosen.length
   }
+  if (method.value?.id === 'doe_variability' && parameters.value.mode === '独立运行单响应') {
+    return chosen.length === 1
+  }
   const minimum = method.value?.id === 'two_sample_t'
     ? summarizedTSamples.value.filter(summarized => !summarized).length
     : (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)

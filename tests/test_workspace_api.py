@@ -2488,3 +2488,56 @@ def test_define_custom_design_preview_and_project_round_trip(tmp_path, kind):
         assert reopened.analyze(optimal, "doe_evaluate_design", [])["statistics"]["metrics"]["rank"] == 3
     else:
         assert evaluation["statistics"]["metrics"] is None
+
+
+def _variability_project(tmp_path, mode):
+    import numpy as np
+    from doe_core import DesignSpec, FactorSpec
+    from doe_factorial import create_factorial
+    from worksheet_io import write_project_file
+
+    factors = tuple(FactorSpec(key, key, -1, 1) for key in 'AB')
+    response_names = ('Y1', 'Y2', 'Y3') if mode == '同次运行多响应' else ('Y',)
+    spec = DesignSpec('variability', factors, response_names, seed=17,
+                      design_type='two_level_full')
+    frame, metadata = create_factorial(
+        spec, replicates=1 if mode == '同次运行多响应' else 3)
+    grouped = {}
+    for index, row in frame.iterrows():
+        coded = (int(row['设定_A']), int(row['设定_B']))
+        offset = grouped.setdefault(coded, 0)
+        grouped[coded] += 1
+        standard_deviation = float(np.exp(
+            .4 + .2 * coded[0] + .3 * coded[1] + .25 * coded[0] * coded[1]))
+        values = [0., -standard_deviation, standard_deviation]
+        if mode == '同次运行多响应':
+            for column, value in zip(('响应_Y1', '响应_Y2', '响应_Y3'), values):
+                frame.loc[index, column] = value
+        else:
+            frame.loc[index, '响应_Y'] = values[offset]
+    project = tmp_path / 'variability.dexpl'
+    write_project_file(project, {'meta': {}, 'Design': {'table': frame, 'meta': {'doe': metadata}}})
+    workspace = Workspace()
+    workspace.open_project(project)
+    response_columns = [frame.columns.get_loc(column)
+                        for column in metadata['column_map']['responses'].values()]
+    return workspace, frame, metadata, response_columns
+
+
+@pytest.mark.parametrize('mode', ['同次运行多响应', '独立运行单响应'])
+def test_workspace_doe_variability_reuses_core_fit_and_plot(tmp_path, mode):
+    from doe_variability import analyze_variability
+
+    workspace, frame, metadata, columns = _variability_project(tmp_path, mode)
+    expected = analyze_variability(
+        frame, metadata, tuple(metadata['column_map']['responses']),
+        mode='within_run' if mode == '同次运行多响应' else 'independent_runs')
+    report = workspace.analyze('Design', 'doe_variability', columns, remember=True,
+                               parameters={'mode': mode})
+    assert report['statistics']['inference_status'] == 'available'
+    assert report['statistics']['fit']['coefficients'] == pytest.approx(
+        expected['fit']['coefficients'])
+    assert report['statistics']['main_effects']
+    assert [block['title'] for block in report['report'] if block['kind'] == 'table'] == [
+        '摘要', '拟合', '主效应检验']
+    assert report['png'].startswith('iVBORw0KGgo')
