@@ -33,8 +33,8 @@ $versionInfo = Join-Path $root 'packaging\windows\version_info.txt'
 $entry = Join-Path $root 'packaging\windows_entrypoint.py'
 $makeZip = Join-Path $root 'tools\make_zip.py'
 $smoke = Join-Path $root 'tools\smoke_launch.py'
-$releaseVersion = 'V1.4.4'
-$productVersion = 'v1.4.4'
+$releaseVersion = 'V1.5.0'
+$productVersion = 'v1.5.0'
 if ($WebPreview) {
     if ($Public -or $InternalReview) { throw 'Web preview is an unsigned local build.' }
     $UnreleasedCandidate = $true

@@ -874,10 +874,20 @@ def test_analysis_navigation_groups_publishes_and_restores_history(workbook, tmp
     plot_item = next(item for item, (record, kind) in nav.by_item.items()
                      if record is last and kind == "plot")
     nav.tree.selection_set(plot_item)
-    plot = nav.open_selected()
-    assert plot.fig.axes[0].images
-    plot.close()
     nav._selection_changed()
+    with monkeypatch.context() as patch:
+        plots = []
+        show_result_plot = app.show_result_plot
+
+        def capture_plot(*args, **kwargs):
+            plot = show_result_plot(*args, **kwargs)
+            plots.append(plot)
+            return plot
+
+        patch.setattr(app, "show_result_plot", capture_plot)
+        nav.open_button.invoke()
+        assert len(plots) == 1 and plots[0].fig.axes[0].images
+        plots[0].close()
     nav.delete_button.invoke()
     assert len(app.project_results) == 3
     assert second.pf._skip_project_result
