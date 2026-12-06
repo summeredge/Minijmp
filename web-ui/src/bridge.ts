@@ -6,9 +6,9 @@ export type Column = { name: string; dtype: string }
 export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
-export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; factor_writeback?: boolean; mca_export?: boolean }
+export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ResultItem = { index: number; title: string; source: string; time: string }
-export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; factor_writeback?: boolean; mca_export?: boolean }
+export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -31,7 +31,8 @@ export type MixtureOptions = {
 }
 export type MixturePreview = { rows: number; counts: Record<string, number>; columns: string[]; sample: Cell[][] }
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
-export type ChartData = { x_label: string; y_label: string; points: string; count: number }
+export type ChartGroup = { label: string; points: string; rows: string }
+export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[] }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
@@ -257,6 +258,8 @@ interface DesktopApi {
   write_factor_scores(index: number): Promise<NewSheet>
   export_mca_result(index: number): Promise<boolean>
   write_cluster_assignments(index: number): Promise<NewSheet>
+  cluster_plot_data(index: number): Promise<ChartData>
+  cluster_plot_locate(index: number, row: number): Promise<string>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>

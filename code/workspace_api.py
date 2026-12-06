@@ -1323,6 +1323,9 @@ class Workspace:
 
                 options = {**options, 'cluster_source_snapshot': snapshot_id(self._frame(name), {})}
                 response['cluster_writeback'] = True
+                if method == 'kmeans':
+                    options['cluster_plot_columns'] = f"{columns[result['x']]},{columns[result['y']]}"
+                    response['cluster_plot'] = True
             if method in ('factor_analysis', 'multiple_correspondence') and name not in self._views:
                 from doe_predict import snapshot_id
 
@@ -1448,6 +1451,7 @@ class Workspace:
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export='mca_source_snapshot' in record['parameters'] and record['source'] is not None,
                     cluster_writeback='cluster_source_snapshot' in record['parameters'] and record['source'] is not None,
+                    cluster_plot='cluster_plot_columns' in record['parameters'] and record['source'] is not None,
                     report=[
                         dict(kind='table', title=block['title'], headers=block['headers'],
                              rows=[[wire_cell(cell) for cell in row] for row in block['values'][:report_limit]],
@@ -1491,6 +1495,41 @@ class Workspace:
             raise ValueError('来源工作表已更改，请重新运行多重对应分析。')
         columns = [int(value) for value in record['parameters']['mca_columns'].split(',')]
         self.export_correspondence_details(name, columns, filename)
+
+    def _cluster_plot_source(self, index):
+        from doe_predict import snapshot_id
+
+        record = self._result(index)
+        name = record['source']
+        parameters = record['parameters']
+        if not name or not parameters.get('cluster_plot_columns'):
+            raise ValueError('此结果没有可定位的聚类散点。')
+        frame = self._frame(name)
+        if name in self._views or snapshot_id(frame, {}) != parameters.get('cluster_source_snapshot'):
+            raise ValueError('来源工作表已更改或正在筛选，请恢复原数据或重新运行聚类。')
+        return name, frame, record
+
+    def cluster_plot_data(self, index):
+        _, frame, record = self._cluster_plot_source(index)
+        x, y = map(int, record['parameters']['cluster_plot_columns'].split(','))
+        block = next(block for block in record['blocks'] if block.get('title') == '聚类归属')
+        grouped = {}
+        for row, cluster, _ in block['values']:
+            grouped.setdefault(cluster, []).append(row)
+        groups = []
+        for cluster, rows in sorted(grouped.items()):
+            indices = np.asarray(rows, dtype='<u4')
+            coordinates = frame.iloc[indices.astype(np.intp) - 1, [x, y]].to_numpy(dtype='<f8')
+            groups.append(dict(label=f'簇 {cluster}', rows=b64encode(indices.tobytes()).decode('ascii'),
+                               points=b64encode(coordinates.tobytes(order='C')).decode('ascii')))
+        return dict(x_label=str(frame.columns[x]), y_label=str(frame.columns[y]),
+                    count=sum(map(len, grouped.values())), groups=groups)
+
+    def cluster_plot_locate(self, index, row):
+        name, frame, _ = self._cluster_plot_source(index)
+        if not isinstance(row, Integral) or not 1 <= row <= len(frame):
+            raise ValueError('无效的来源行号。')
+        return name
 
     def write_factor_scores(self, index):
         from doe_predict import snapshot_id

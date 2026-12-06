@@ -318,6 +318,18 @@ def run(screenshot, large_scatter, large_trend=False):
                     """)
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '聚类归属')")
+                    js("[...document.querySelectorAll('.result-actions button')].find(el => el.textContent === '交互聚类散点').click()")
+                    until("document.querySelector('.cluster-dialog .scatter')?.dataset.ready === 'true'")
+                    point = js("""(() => {
+                        const canvas = document.querySelector('.cluster-dialog canvas').getBoundingClientRect();
+                        // Sample (4, 4), with fixture axes spanning [1, 7] and [1, 8].
+                        return [Math.round(canvas.left + 72 + (canvas.width - 110) / 2),
+                            Math.round(canvas.top + 52 + (canvas.height - 142) * 4 / 7)];
+                    })()""")
+                    drag(window, [*point, *point])
+                    until("""[...document.querySelectorAll('.grid-row.located .grid-cell')]
+                        .slice(0, 2).map(cell => cell.textContent.trim()).join(',') === '4,4'""")
+                    click('.pane-tabs button:nth-child(2)')
                     until(ready)
                     js("[...document.querySelectorAll('.result-actions button')].find(el => el.textContent.trim() === '写回聚类归属').click()")
                     until("document.querySelector('footer .shape')?.textContent.includes('5 列')")

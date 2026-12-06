@@ -132,7 +132,7 @@ const analysisMenu = computed(() => methods.value.filter(method => method.menu !
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback' | 'factor_writeback' | 'mca_export'>>()
+const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback' | 'cluster_plot' | 'factor_writeback' | 'mca_export'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
@@ -400,13 +400,37 @@ function openAnalysis(which: string) {
   dialog.value?.showModal()
 }
 
+async function locateSourceRow(name: string, row: number) {
+  const item = datasets.value.find(sheet => sheet.name === name)
+  if (!item) throw new Error('对应工作表已关闭。')
+  await select(item)
+  await nextTick()
+  await dataGrid.value?.locateRow(row - 1)
+}
+
 function locatePcaSource(name: string, row: number) {
-  void action('正在定位来源行…', async () => {
-    const item = datasets.value.find(sheet => sheet.name === name)
-    if (!item) throw new Error('对应工作表已关闭。')
-    await select(item)
-    await nextTick()
-    await dataGrid.value?.locateRow(row - 1)
+  void action('正在定位来源行…', () => locateSourceRow(name, row))
+}
+
+const clusterDialog = ref<HTMLDialogElement>()
+const clusterChart = shallowRef<ChartData>()
+
+function openClusterPlot() {
+  const index = resultIndex.value
+  if (index === undefined) return
+  void action('正在读取聚类散点…', async () => {
+    clusterChart.value = await (await desktop()).cluster_plot_data(index)
+    clusterDialog.value?.showModal()
+  })
+}
+
+function locateClusterSource(row: number) {
+  const index = resultIndex.value
+  if (index === undefined) return
+  clusterDialog.value?.close()
+  void action('正在定位聚类来源行…', async () => {
+    const name = await (await desktop()).cluster_plot_locate(index, row)
+    await locateSourceRow(name, row)
   })
 }
 
@@ -1064,6 +1088,7 @@ onMounted(async () => {
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
             <button v-if="report?.mca_export" :disabled="!!busy" @click="exportMcaDetails">导出完整 CSV 明细</button>
+            <button v-if="report?.cluster_plot" :disabled="!!busy" @click="openClusterPlot">交互聚类散点</button>
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
@@ -1105,6 +1130,11 @@ onMounted(async () => {
   <QueryDialog ref="queryDialog" :columns="columns" @apply="applyWorksheetQuery" />
   <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace"
                      @locate="(row, column) => dataGrid?.locateCell(row, column)" />
+  <dialog ref="clusterDialog" class="cluster-dialog" @close="clusterChart = undefined">
+    <h2>聚类散点图</h2>
+    <ScatterPlot v-if="clusterChart" :data="clusterChart" @source-row="locateClusterSource" />
+    <div class="dialog-actions"><button @click="clusterDialog?.close()">关闭</button></div>
+  </dialog>
   <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />

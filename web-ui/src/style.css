@@ -144,3 +144,6 @@ input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9b
 textarea { resize: vertical; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .time-summary { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+
+.cluster-dialog { width: min(850px, 94vw); }
+.cluster-dialog .scatter { height: min(510px, 64vh); }

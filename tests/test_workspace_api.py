@@ -1440,11 +1440,26 @@ def test_workspace_clustering_and_writeback(tmp_path):
     reopened = Workspace()
     reopened.open_project(filename)
     assert reopened.result_snapshot(kmeans['result_index'])['cluster_writeback']
+    from base64 import b64decode
+
+    chart = reopened.cluster_plot_data(kmeans['result_index'])
+    assert reopened.result_snapshot(kmeans['result_index'])['cluster_plot']
+    import numpy as np
+
+    points = {}
+    for group in chart['groups']:
+        rows = np.frombuffer(b64decode(group['rows']), dtype='<u4')
+        coordinates = np.frombuffer(b64decode(group['points']), dtype='<f8').reshape(-1, 2)
+        points.update(zip(rows.tolist(), coordinates.tolist()))
+    assert points == {i + 1: row for i, row in enumerate(frame.iloc[:6].values.tolist())}
+    assert reopened.cluster_plot_locate(kmeans['result_index'], 3) == name
     reopened.write_cluster_assignments(kmeans['result_index'])
     output = reopened._frame(name)
     assert output['K-means 聚类编号'].dropna().tolist() == expected_kmeans.labels.tolist()
     assert output['K-means 中心距离'].dropna().tolist() == pytest.approx(expected_kmeans.distances)
     assert pd.isna(output['K-means 聚类编号'].iloc[-1])
+    with pytest.raises(ValueError, match='已更改'):
+        reopened.cluster_plot_locate(kmeans['result_index'], 3)
     with pytest.raises(ValueError, match='已更改'):
         reopened.write_cluster_assignments(kmeans['result_index'])
 

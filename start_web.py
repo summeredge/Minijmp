@@ -516,6 +516,14 @@ class Desktop:
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
 
+    def cluster_plot_data(self, index):
+        with self._lock:
+            return self._workspace.cluster_plot_data(index)
+
+    def cluster_plot_locate(self, index, row):
+        with self._lock:
+            return self._workspace.cluster_plot_locate(index, row)
+
     def result_table_page(self, index, block, offset, limit):
         with self._lock:
             return self._workspace.result_table_page(index, block, offset, limit)
