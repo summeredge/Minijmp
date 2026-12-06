@@ -372,6 +372,20 @@ class Desktop:
             cancel.set()
         return cancel is not None
 
+    def write_factor_scores(self, index):
+        with self._lock:
+            name = self._workspace.write_factor_scores(index)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
+    def export_mca_result(self, index):
+        with self._lock:
+            path = self._file('CSV (*.csv)', save_as='MCA.csv')
+            if path:
+                self._workspace.export_mca_result(index, path)
+                return True
+            return False
+
     def write_cluster_assignments(self, index):
         with self._lock:
             name = self._workspace.write_cluster_assignments(index)

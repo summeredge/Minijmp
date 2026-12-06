@@ -254,6 +254,12 @@ def run(screenshot, large_scatter, large_trend=False):
                     js("[...document.querySelectorAll('.result-actions button')].find(el => el.textContent.trim() === '写回聚类归属').click()")
                     until("document.querySelector('footer .shape')?.textContent.includes('5 列')")
                     until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '简单对应分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '简单对应分析'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '有效频数列联表')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")

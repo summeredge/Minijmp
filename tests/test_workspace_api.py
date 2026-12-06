@@ -1232,6 +1232,39 @@ def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
     assert report['statistics']['tables']['groups'] == wire_result(model.compare_groups(range(6), [0, 1]))
 
 
+def test_workspace_factor_scores_and_correspondence_details(tmp_path):
+    import pandas as pd
+
+    from correspondence_analysis import correspondence_categories, multiple_correspondence
+    from factor_analysis import fit_factors
+    from test_factor_analysis import known_population
+
+    workspace = Workspace()
+    data, _, _ = known_population()
+    data.loc[len(data)] = float('nan')
+    table = pd.DataFrame({'A': ['x', 'x', 'y', 'y', 'x', 'y'],
+                          'B': ['p', 'q', 'p', 'q', 'p', 'q']})
+    names = workspace._add({'Factor': data, 'Categories': table})
+    factor = workspace.analyze(names[0], 'factor_analysis', list(range(6)), remember=True)
+    expected = fit_factors(data, data.columns, 2)
+    assert workspace.write_factor_scores(factor['result_index']) == names[0]
+    assert workspace._frame(names[0])['因子1得分'].dropna().tolist() == pytest.approx(expected.scores[:, 0])
+    assert pd.isna(workspace._frame(names[0])['因子1得分'].iloc[-1])
+    ca = workspace.analyze(names[1], 'correspondence', [0, 1], remember=True)
+    expected_ca = correspondence_categories(table, 'A', 'B')
+    assert ca['statistics']['eigenvalues'] == pytest.approx(expected_ca.eigenvalues)
+    mca = workspace.analyze(names[1], 'multiple_correspondence', [0, 1], remember=True)
+    expected_mca = multiple_correspondence(table, ['A', 'B'])
+    assert mca['statistics']['eigenvalues'] == pytest.approx(expected_mca.eigenvalues)
+    details = tmp_path / 'MCA.csv'
+    workspace.export_mca_result(mca['result_index'], details)
+    detail_rows = pd.read_csv(details)
+    assert len(detail_rows) == sum(expected_mca.frequencies.shape) * len(expected_mca.eigenvalues)
+    workspace.edit_cell(names[1], 0, 0, 'y')
+    with pytest.raises(ValueError, match='已更改'):
+        workspace.export_mca_result(mca['result_index'], details)
+
+
 def test_workspace_clustering_and_writeback(tmp_path):
     import pandas as pd
     from multivariate_cluster import hierarchical_cluster, kmeans_cluster

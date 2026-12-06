@@ -55,6 +55,7 @@ def analysis_catalog():
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
     from web_cluster import KMEANS, OBSERVATIONS, VARIABLES
+    from web_multivariate import CA, FACTOR, MCA
     from web_pca import PCA, PCA_EXPLORATION, PCA_PROJECTION
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
@@ -76,6 +77,7 @@ def analysis_catalog():
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
             'pca_explore': PCA_EXPLORATION, 'cluster_observations': OBSERVATIONS,
             'cluster_variables': VARIABLES, 'kmeans': KMEANS,
+            'factor_analysis': FACTOR, 'correspondence': CA, 'multiple_correspondence': MCA,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
@@ -911,6 +913,16 @@ class Workspace:
 
                 options = {**options, 'cluster_source_snapshot': snapshot_id(self._frame(name), {})}
                 response['cluster_writeback'] = True
+            if method in ('factor_analysis', 'multiple_correspondence') and name not in self._views:
+                from doe_predict import snapshot_id
+
+                if method == 'multiple_correspondence':
+                    options = {**options, 'mca_source_snapshot': snapshot_id(self._frame(name), {}),
+                               'mca_columns': ','.join(map(str, columns))}
+                    response['mca_export'] = True
+                elif not self._project[name]['meta'].get('doe'):
+                    options = {**options, 'factor_source_snapshot': snapshot_id(self._frame(name), {})}
+                    response['factor_writeback'] = True
             if method == 'doe_mixture_fit':
                 from doe_mixture import mixture_model_config
 
@@ -1018,6 +1030,8 @@ class Workspace:
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image,
+                    factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
+                    mca_export='mca_source_snapshot' in record['parameters'] and record['source'] is not None,
                     cluster_writeback='cluster_source_snapshot' in record['parameters'] and record['source'] is not None,
                     report=[
                         dict(kind='table', title=block['title'], headers=block['headers'],
@@ -1039,6 +1053,60 @@ class Workspace:
         if offset < 0 or not 1 <= limit <= 500:
             raise ValueError('无效的结果分页参数。')
         return self._result_table(index, block_index)['display'][offset:offset + limit]
+
+    def export_correspondence_details(self, name, columns, filename):
+        import csv
+        from correspondence_analysis import multiple_correspondence
+        from correspondence_report import write_details
+
+        if Path(filename).suffix.lower() != '.csv':
+            raise ValueError('请指定 .csv 文件。')
+        labels = [self._series(name, column).name for column in columns]
+        result = multiple_correspondence(self._frame(name), labels)
+        with atomic_output(filename) as temporary, open(temporary, 'w', newline='', encoding='utf-8-sig') as stream:
+            write_details(csv.writer(stream), result)
+
+    def export_mca_result(self, index, filename):
+        from doe_predict import snapshot_id
+
+        record = self._result(index)
+        name = record['source']
+        expected = record['parameters'].get('mca_source_snapshot')
+        if not name or not expected or snapshot_id(self._frame(name), {}) != expected:
+            raise ValueError('来源工作表已更改，请重新运行多重对应分析。')
+        columns = [int(value) for value in record['parameters']['mca_columns'].split(',')]
+        self.export_correspondence_details(name, columns, filename)
+
+    def write_factor_scores(self, index):
+        from doe_predict import snapshot_id
+
+        result = self._result(index)
+        name = result['source']
+        expected = result['parameters'].get('factor_source_snapshot')
+        if not name or not expected:
+            raise ValueError('此结果没有可写回的来源工作表。')
+        record = self._editable_record(name)
+        frame = record['table']
+        if snapshot_id(frame, {}) != expected:
+            raise ValueError('来源工作表已更改，请重新运行因子分析。')
+        block = next((block for block in result['blocks'] if block.get('title') == '因子得分'), None)
+        if block is None or not block['headers'] or block['headers'][0] != '来源行号':
+            raise ValueError('因子得分结果无效。')
+        scores = np.full((len(frame), len(block['headers']) - 1), np.nan)
+        for row, *values in block['values']:
+            if not isinstance(row, Integral) or not 1 <= row <= len(frame):
+                raise ValueError('因子得分结果包含无效行号。')
+            scores[row - 1] = values
+        updated = frame.copy(deep=False)
+        for i, values in enumerate(scores.T, start=1):
+            base, suffix = f'因子{i}得分', 2
+            column = base
+            while column in updated.columns:
+                column = f'{base}_{suffix}'
+                suffix += 1
+            updated[column] = values
+        self._replace_frame(name, record, updated)
+        return name
 
     def write_cluster_assignments(self, index):
         from doe_predict import snapshot_id

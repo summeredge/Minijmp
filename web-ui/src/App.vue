@@ -79,12 +79,17 @@ const surfaceFixedFactors = computed(() => {
   return predictionFactors.value.filter(factor => factor.id !== first && factor.id !== second)
 })
 const optimizationLabels: Record<string, string> = {
+  categories: '分类变量', frequencies: '频数列联表', pa: '主轴因子法', ml: '最大似然因子法',
+  varimax: 'Varimax',
   maximize: '最大化', minimize: '最小化', target: '目标值', probability: '概率', desirability: '满意度',
 }
 const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'correspondence' && field.id === 'row_label') {
+    return parameters.value.input === 'frequencies'
+  }
   if (method.value?.id === 'doe_mixture_plot') {
     if (field.id === 'component') return parameters.value.kind === 'Trace'
     if (field.id === 'axis_first' || field.id === 'axis_second') {
@@ -115,7 +120,7 @@ const analysisMenu = computed(() => methods.value.filter(method => method.menu !
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback'>>()
+const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback' | 'factor_writeback' | 'mca_export'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
@@ -507,6 +512,23 @@ function saveTrend() {
     const api = await desktop()
     resultIndex.value = await api.save_time_trend(request.name, request.columns, request.parameters, png)
     results.value = await api.result_history()
+  })
+}
+
+function writeFactorScores() {
+  const index = resultIndex.value
+  if (index === undefined) return
+  void action('正在写回因子得分…', async () => {
+    const updated = await (await desktop()).write_factor_scores(index)
+    await updateDataset(updated.datasets, updated.name)
+  })
+}
+
+function exportMcaDetails() {
+  const index = resultIndex.value
+  if (index === undefined) return
+  void action('正在导出多重对应分析明细…', async () => {
+    if (await (await desktop()).export_mca_result(index)) notice.value = '明细已导出'
   })
 }
 
@@ -924,6 +946,8 @@ onMounted(async () => {
             <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
             <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
+            <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
+            <button v-if="report?.mca_export" :disabled="!!busy" @click="exportMcaDetails">导出完整 CSV 明细</button>
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
@@ -1062,6 +1086,13 @@ onMounted(async () => {
             <template v-for="(objective, name) in responseObjectives" :key="name">
               <option v-if="objective.enabled" :value="name">{{ name }}</option>
             </template>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'correspondence' && field.id === 'row_label'">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option :value="null">行索引</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index"
+                    :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
           </select>
         </label>
         <label v-else-if="method?.id === 'kmeans' && (field.id === 'x' || field.id === 'y')">{{ field.label }}

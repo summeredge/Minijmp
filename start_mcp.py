@@ -148,6 +148,8 @@ class Analysis(TypedDict):
     confirmation_snapshot: NotRequired[str]
     result_index: NotRequired[int]
     cluster_writeback: NotRequired[bool]
+    factor_writeback: NotRequired[bool]
+    mca_export: NotRequired[bool]
 
 
 class Parameter(TypedDict, total=False):
@@ -473,6 +475,19 @@ async def analyze(name: str, method: str, columns: list[int],
     result = workspace.analyze(name, method, columns, parameters=parameters, remember=remember)
     result.pop('png', None)
     return result
+
+
+@server.tool()
+async def write_factor_scores(index: int) -> dict[str, str]:
+    """将已保存分析的因子得分写回与计算时一致的来源工作表。"""
+    return {'name': workspace.write_factor_scores(index)}
+
+
+@server.tool()
+async def export_mca_details(name: str, columns: list[int], filename: str) -> str:
+    """导出当前数据的完整多重对应分析 CSV 明细，columns 使用零基列索引。"""
+    workspace.export_correspondence_details(name, columns, filename)
+    return filename
 
 
 @server.tool()

@@ -137,7 +137,7 @@ def test_numeric_categories_and_display_collisions():
     np.testing.assert_array_equal(ca.frequencies, [[2, 0], [1, 1]])
     np.testing.assert_array_equal(mca.frequencies, [[1, 0, 1, 0], [1, 0, 1, 0],
                                                    [0, 1, 1, 0], [0, 1, 0, 1]])
-    from correspondence_dialog import _frequency_headers
+    from correspondence_report import _frequency_headers
     headers = _frequency_headers(['行标签 (2)', '行标签', 1, '1', '1 (2)'])
     assert headers == ['行标签', '行标签 (2)', '行标签 (3)', '1', '1 (2)', '1 (2) (2)']
 

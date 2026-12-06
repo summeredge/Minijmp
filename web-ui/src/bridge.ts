@@ -4,9 +4,9 @@ export type Column = { name: string; dtype: string }
 export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
-export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean }
+export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ResultItem = { index: number; title: string; source: string; time: string }
-export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean }
+export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -161,6 +161,8 @@ interface DesktopApi {
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   result_history(): Promise<ResultItem[]>
+  write_factor_scores(index: number): Promise<NewSheet>
+  export_mca_result(index: number): Promise<boolean>
   write_cluster_assignments(index: number): Promise<NewSheet>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>

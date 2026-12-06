@@ -258,4 +258,10 @@ def test_local_stdio_workflow(tmp_path):
                 'K-means 聚类编号', 'K-means 中心距离',
             ]
 
+            mca = await call('analyze', name='cluster-input', method='multiple_correspondence', columns=[0, 1])
+            assert mca['statistics']['eigenvalues']
+            details = tmp_path / 'mca.csv'
+            await call('export_mca_details', name='cluster-input', columns=[0, 1], filename=str(details))
+            assert '主坐标' in details.read_text(encoding='utf-8-sig')
+
     asyncio.run(run())
