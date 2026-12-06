@@ -42,6 +42,7 @@ def wire_result(value):
 
 def analysis_catalog():
     from web_advanced_spc import ANALYSES as advanced_spc
+    from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
     from web_doe import TWO_LEVEL
@@ -61,8 +62,11 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**descriptive, **distributions, **builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, **advanced_spc, **regression, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
+    charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots}.items()
+              if method != 'fit_distributions'}
+    return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
+            **builtins, **inference, **ranks, **quality, **capability, **time_series,
+            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
 def analysis_options():
@@ -575,8 +579,9 @@ class Workspace:
                 parameters['baseline'] = self._unfiltered_record(baseline)['table'] if baseline else None
             selected = [self._series(name, column) for column in columns]
             if 'run_frame' in spec:
-                destination = parameters.get('prediction_dataset')
-                parameters['prediction_dataset'] = self._frame(destination) if destination else None
+                if 'prediction_dataset' in parameters:
+                    destination = parameters['prediction_dataset']
+                    parameters['prediction_dataset'] = self._frame(destination) if destination else None
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
             return spec['run'](selected, parameters, blocks.append), blocks

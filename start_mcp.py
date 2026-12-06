@@ -77,6 +77,7 @@ class AnalysisOption(TypedDict, total=False):
     parameters: list[Parameter]
     optional_columns: int
     multiple_columns: bool
+    menu: Literal['plot']
 
 
 @server.tool()

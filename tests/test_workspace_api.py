@@ -7,6 +7,27 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize(('method', 'columns', 'parameters', 'count'), [
+    ('bar', [0, 1], {'labels': 'label', 'horizontal': True}, 3),
+    ('area', [0, 1], {}, 3),
+    ('pie', [0], {'labels': 'label'}, 4),
+    ('line', [0, 1, 2], {}, 3),
+    ('line_wide', [0, 1, 3], {}, 7),
+])
+def test_workspace_legacy_basic_and_line_plots(tmp_path, method, columns, parameters, count):
+    source = tmp_path / 'plot.csv'
+    source.write_text('Values,Y,label,Z\n1,1,甲,2\n2,,乙,3\n3,4,甲,5\n4,5,丙,7\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, method, columns, parameters=parameters, remember=True)
+    assert result['statistics']['valid_count'] == count
+    if method == 'bar':
+        assert result['statistics']['labels'] == ['甲', '甲', '丙']
+    if method == 'line_wide':
+        assert result['statistics']['groups'] == ['Y', 'Z']
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize(('layout', 'columns', 'expected_count', 'groups'), [
     ('grouped', [0, 2], 4, ['A', 'B']), ('wide', [0, 1], 9, ['X', 'Y']),
     ('xy', [0, 1, 2], 4, ['A', 'B']),

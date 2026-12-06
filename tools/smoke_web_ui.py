@@ -132,6 +132,9 @@ def run(screenshot, large_scatter):
                         capture(window, screenshot)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '普通最小二乘回归…').click()")
                     js("""const form = document.querySelector('dialog[open]');
                         const response = form.querySelector('select');

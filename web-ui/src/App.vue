@@ -22,6 +22,8 @@ const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const methods = shallowRef<AnalysisOption[]>([])
+const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
+const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
 const report = shallowRef<Pick<Analysis, 'report'>>()
@@ -431,7 +433,7 @@ onMounted(async () => {
         <summary>分析</summary>
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建两水平因子试验…</button>
-          <button v-for="option in methods" :key="option.id"
+          <button v-for="option in analysisMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
@@ -440,6 +442,9 @@ onMounted(async () => {
         <summary>图形</summary>
         <div class="menu">
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
+          <button v-for="option in plotMenu" :key="option.id"
+                  :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
+                  @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
       </details>
       <button class="menu-button" :disabled="!!busy || !connected" @click="openSettings">设置</button>
