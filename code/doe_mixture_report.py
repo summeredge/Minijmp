@@ -68,3 +68,34 @@ def show_mixture_prediction(result, show_table):
             [key, value] for key, value in result['actual_amounts'].items()])
     show_table('模型范围', ['组分', '下界', '上界'], [
         [key, bounds[0], bounds[1]] for key, bounds in result['model_range'].items()])
+
+
+def show_mixture_optimization(result, show_table):
+    show_table('优化结果', ['状态', '可行', '目标函数', '约束残差', '起点数',
+                                 '综合期望', '停止原因'], [[
+        result['status'], result['feasible'], result['objective'],
+        result['constraint_residual'],
+        result['starts'], result['aggregate_desirability'], result['message']]])
+    show_table('最优组分', ['组分', '比例'], [
+        [key, value] for key, value in result['components'].items()])
+    if result['actual_amounts'] is not None:
+        show_table('实际组分用量', ['组分', '用量'], [
+            [key, value] for key, value in result['actual_amounts'].items()])
+    if result['settings'] is not None:
+        show_table('固定条件', ['变量', '设定'], [
+            [key, value] for key, value in result['settings'].items()
+            if key not in result['components']])
+    def format_interval(interval, low, high):
+        if interval['status'] != '可用':
+            return '—'
+        return f'[{interval[low]:.10g}, {interval[high]:.10g}]'
+    show_table('响应预测', [
+        '响应', '目标', '目标值', '预测值', '期望值', '均值 CI', '单次观测 PI',
+        '残差 df', '置信度', '区间状态'], [
+        [item['response'], item['goal'], item.get('target'), item.get('prediction'),
+         item.get('desirability'),
+         format_interval(item['intervals'], 'ci_low', 'ci_high'),
+         format_interval(item['intervals'], 'pi_low', 'pi_high'),
+         item['intervals']['df'], f"{item['intervals']['confidence']:.0%}",
+         item['intervals']['reason'] or '可用']
+        for item in result['objectives']])

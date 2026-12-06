@@ -204,4 +204,12 @@ def test_local_stdio_workflow(tmp_path):
                                     })
             assert prediction['statistics']['intervals']['status'] == '可用'
 
+            optimum = await call('analyze', name=mixture['name'], method='doe_mixture_optimization',
+                                 columns=[], parameters={
+                                     'degree': 1, 'objectives':
+                                         '[{"response":"Y","goal":"maximize","lower":10,"upper":15}]',
+                                 })
+            assert optimum['statistics']['feasible']
+            assert sum(optimum['statistics']['components'].values()) == pytest.approx(1)
+
     asyncio.run(run())

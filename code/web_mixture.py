@@ -9,11 +9,12 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
     from doe_mixture import restore_mixture_model
     from doe_mixture_analysis import analyze_mixture
     from doe_mixture_predict import predict_mixture
-    from doe_mixture_report import show_mixture_fit, show_mixture_prediction
+    from doe_mixture_optimize import optimize_mixture
+    from doe_mixture_report import show_mixture_fit, show_mixture_optimization, show_mixture_prediction
     from stat_table import StatTable
 
     doe, mixture = metadata['doe'], metadata['mixture']
-    response = response_id(doe, column)
+    response = response_id(doe, column) if column is not None else None
     degree = options.get('degree')
     terms_text = options.get('terms')
     terms = tuple(item.strip() for item in (terms_text or '').split(';') if item.strip()) or None
@@ -25,10 +26,25 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
         if degree not in (1, 2, 3):
             raise ValueError('模型阶次须为 1、2 或 3。')
         degree = int(degree)
-    if method == 'doe_mixture_prediction':
+    if method in ('doe_mixture_prediction', 'doe_mixture_optimization'):
         saved = metadata.get('mixture_model')
         if saved and degree is None and terms_text is None:
             _, degree, terms = restore_mixture_model(frame, mixture, saved, doe)
+    if method == 'doe_mixture_optimization':
+        objectives = json.loads(options['objectives'])
+        conditions = json.loads(options['settings'])
+        if not isinstance(objectives, list) or not objectives:
+            raise ValueError('至少选择一个响应目标。')
+        if not isinstance(conditions, dict):
+            raise ValueError('固定条件须为变量及其数值的映射。')
+        result = optimize_mixture(frame, mixture, objectives, conditions, terms=terms,
+                                  degree=degree if degree is not None else 2, doe_metadata=doe,
+                                  confidence=options['confidence'])
+        emit(result['status'] + '；' + result['interval_note'])
+        show_mixture_optimization(result, show_table)
+        return result
+
+    if method == 'doe_mixture_prediction':
         spec = mixture['spec']
         settings = json.loads(options['settings'])
         expected = {item['component_id'] for item in spec['components']} | {
@@ -70,4 +86,10 @@ MIXTURE_PREDICTION = dict(
                 dict(id='degree', label='模型阶次', type='number', default=None),
                 dict(id='terms', label='模型项（分号分隔）', type='text', default=None),
                 dict(id='confidence', label='置信水平', type='number', default=.95)],
+)
+
+MIXTURE_OPTIMIZATION = dict(
+    label='优化混料响应', columns=[],
+    parameters=[dict(id='objectives', label='响应目标', type='text', default='[]'),
+                *MIXTURE_PREDICTION['parameters']],
 )

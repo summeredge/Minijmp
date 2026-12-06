@@ -908,6 +908,32 @@ def test_workspace_mixture_fit_and_saved_model_prediction(tmp_path):
     assert actual['statistics']['intervals']['pi_high'] == expected['intervals']['pi_high']
 
 
+def test_workspace_mixture_multiresponse_optimization():
+    from doe_mixture_optimize import optimize_mixture
+
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    name = workspace.create_mixture_design(components, ['Y', 'Z'], replicates=2)
+    labels = [column['name'] for column in workspace.schema(name)]
+    for row in range(12):
+        workspace.edit_cell(name, row, labels.index('响应_Y'), row % 7 + 20)
+        workspace.edit_cell(name, row, labels.index('响应_Z'), row % 5 + 10)
+    options = workspace.design_analysis_options(name, 'mixture_optimization')
+    assert options['mixture_objectives'] == {'Y': [20, 26], 'Z': [10, 14]}
+    objectives = [dict(response='Y', goal='maximize', lower=18, upper=32),
+                  dict(response='Z', goal='minimize', lower=8, upper=18)]
+    record = workspace._project[name]
+    expected = optimize_mixture(record['table'], record['meta']['mixture'], objectives, {}, degree=1,
+                                doe_metadata=record['meta']['doe'])
+    from json import dumps
+
+    result = workspace.analyze(name, 'doe_mixture_optimization', [], remember=True,
+                               parameters={'objectives': dumps(objectives), 'degree': 1})
+    assert result['statistics']['feasible']
+    assert result['statistics']['components'] == pytest.approx(expected['components'])
+    assert result['statistics']['aggregate_desirability'] == pytest.approx(expected['aggregate_desirability'])
+
+
 def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     from doe_core import restore_design_result
     from worksheet_io import read_project_file

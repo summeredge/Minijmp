@@ -65,6 +65,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_taguchi_prediction: 'taguchi',
   doe_mixture_fit: 'mixture',
   doe_mixture_prediction: 'mixture',
+  doe_mixture_optimization: 'mixture_optimization',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -155,7 +156,7 @@ const hasResults = computed(() => Boolean(report.value || scatter.value || trend
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value, ...analysisMultiple.value].filter(index => index >= 0))
 const validColumns = computed(() => {
-  if (method.value?.id === 'doe_continuous_rsm_optimization') {
+  if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
@@ -263,12 +264,20 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
-      if (family === 'mixture') {
+      if (family === 'mixture' || family === 'mixture_optimization') {
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         const saved = options.mixture_model
         const response = saved?.response ?? options.responses[0]
-        analysisColumns.value = [columns.value.findIndex(column => column.name === response)]
+        if (family === 'mixture_optimization') {
+          responseObjectives.value = Object.fromEntries(Object.entries(options.mixture_objectives ?? {})
+            .map(([id, [low, high]], index) => [id, {
+              enabled: index === 0, mode: 'maximize', low, high, target: (low + high) / 2,
+              power_low: 1, power_high: 1, weight: 1,
+            }]))
+        } else {
+          analysisColumns.value = [columns.value.findIndex(column => column.name === response)]
+        }
         if (saved && which === 'doe_mixture_fit') {
           parameters.value.degree = saved.degree
           parameters.value.terms = saved.terms
@@ -295,7 +304,7 @@ function openAnalysis(which: string) {
             .map(factor => [factor.id, [...factor.levels]]))
           optimizationStart.value = {}
         }
-      } else {
+      } else if (family !== 'mixture' && family !== 'mixture_optimization' && family !== 'taguchi') {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
         if (['continuous_rsm', 'continuous_rsm_prediction', 'continuous_rsm_optimization'].includes(family)) {
           predictionFactors.value = options.prediction_factors ?? []
@@ -326,6 +335,14 @@ function runAnalysis() {
   if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction' || choice.id === 'doe_taguchi_prediction'
       || choice.id === 'doe_mixture_prediction') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
+  }
+  if (choice.id === 'doe_mixture_optimization') {
+    parameters.value.settings = JSON.stringify(predictionSettings.value)
+    parameters.value.objectives = JSON.stringify(
+      Object.entries(responseObjectives.value).filter(([, objective]) => objective.enabled).map(([response, objective]) => ({
+        response, goal: objective.mode, lower: objective.low, upper: objective.high,
+        target: objective.mode === 'target' ? objective.target : null, weight: objective.weight,
+      })))
   }
   if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
   if (choice.id === 'doe_binary_optimization') {
@@ -882,7 +899,7 @@ onMounted(async () => {
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
         <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
-                   || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction')
+                   || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction' || method?.id === 'doe_mixture_optimization')
                    && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}
@@ -902,7 +919,8 @@ onMounted(async () => {
             <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any" required>
           </label>
         </div>
-        <div v-else-if="method?.id === 'doe_continuous_rsm_optimization' && field.id === 'objectives'">
+        <div v-else-if="(method?.id === 'doe_continuous_rsm_optimization' || method?.id === 'doe_mixture_optimization')
+                        && field.id === 'objectives'">
           <div v-for="(objective, name) in responseObjectives" :key="name" class="optimization-factor">
             <label class="objective-enable checkbox"><input v-model="objective.enabled" type="checkbox">{{ name }}</label>
             <template v-if="objective.enabled">
@@ -914,8 +932,8 @@ onMounted(async () => {
               <label>低阈值 <input v-model.number="objective.low" type="number" step="any" required></label>
               <label>高阈值 <input v-model.number="objective.high" type="number" step="any" required></label>
               <label v-if="objective.mode === 'target'">目标值 <input v-model.number="objective.target" type="number" step="any" required></label>
-              <label v-if="objective.mode !== 'minimize'">低侧指数 <input v-model.number="objective.power_low" type="number" step="any" required></label>
-              <label v-if="objective.mode !== 'maximize'">高侧指数 <input v-model.number="objective.power_high" type="number" step="any" required></label>
+              <label v-if="method?.id === 'doe_continuous_rsm_optimization' && objective.mode !== 'minimize'">低侧指数 <input v-model.number="objective.power_low" type="number" step="any" required></label>
+              <label v-if="method?.id === 'doe_continuous_rsm_optimization' && objective.mode !== 'maximize'">高侧指数 <input v-model.number="objective.power_high" type="number" step="any" required></label>
               <label>权重 <input v-model.number="objective.weight" type="number" step="any" required></label>
             </template>
           </div>

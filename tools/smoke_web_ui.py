@@ -541,6 +541,11 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '预测区间')")
                     until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '优化混料响应…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '优化混料响应'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '最优组分')")
+                    until(ready)
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
