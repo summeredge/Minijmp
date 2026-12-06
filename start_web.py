@@ -2,7 +2,7 @@
 import ctypes
 import sys
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'code'))
@@ -17,6 +17,7 @@ class Desktop:
         self._window = None
         self._pending_import = None
         self._lock = Lock()
+        self._optimization_cancel = None
         self._dirty = False
 
     def _file(self, filters, *, save_as=None):
@@ -239,10 +240,25 @@ class Desktop:
 
     def analyze(self, name, method, columns, parameters):
         with self._lock:
-            result = self._workspace.analyze(name, method, columns, parameters=parameters,
-                                             remember=True, include_statistics=False, report_limit=100)
-            self._dirty = True
-            return result
+            cancel = Event() if method == 'doe_binary_optimization' else None
+            self._optimization_cancel = cancel
+            try:
+                result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
+                                                 remember=True, include_statistics=False, report_limit=100)
+                self._dirty = True
+                return result
+            except InterruptedError:
+                if cancel is None or not cancel.is_set():
+                    raise
+                return None
+            finally:
+                self._optimization_cancel = None
+
+    def cancel_optimization(self):
+        cancel = self._optimization_cancel
+        if cancel is not None:
+            cancel.set()
+        return cancel is not None
 
     def result_history(self):
         with self._lock:

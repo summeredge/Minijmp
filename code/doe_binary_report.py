@@ -68,3 +68,26 @@ def probability_table(result, factors):
     display += [[name, '—' if value is None else f'{value:.10g}' if isinstance(value, float) else str(value)]
                 for name, value in measurements]
     return StatTable(title='事件概率估计', headers=['项目', '值'], values=[*values, *measurements], display=display)
+
+
+def binary_optimization_rows(result, factors):
+    fmt = lambda value: "—" if value is None else f"{value:.10g}"
+    rows = [[f"{factor.factor_id} {factor.name}", result["settings"][factor.factor_id]]
+            for factor in factors]
+    rows.extend([
+        ["预测事件概率", fmt(result["probability"])],
+        ["Desirability", fmt(result["desirability"])],
+        ["目标状态", result["target_status"]],
+        ["目标差值（概率 − T）", fmt(result["target_difference"])],
+        ["搜索状态", result["status"]],
+        ["所有连续起点收敛", "是" if result["solver_converged"] else "否"],
+        ["候选可用", "是" if result["candidate_found"] else "否"],
+        ["函数评价 / 迭代", f"{result['evaluations']} / {result['solver_iterations']}"],
+        ["类别组合数", result["category_combinations_evaluated"]],
+        ["全局最优证明", "是" if result["global_optimum_proven"] else "否"],
+        ["方法", result["method"]],
+        ["终止原因", result["termination_reason"]],
+        ["模型快照", result["model_snapshot"]],
+        ["说明", result["note"]],
+    ])
+    return rows

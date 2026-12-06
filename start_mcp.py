@@ -216,6 +216,23 @@ async def predict_doe_binary_probability(name: str, events_column: int, trials_c
 
 
 @server.tool()
+async def optimize_doe_binary_response(
+        name: str, events_column: int, trials_column: int, target: float,
+        goal: Literal['maximize', 'minimize', 'target'] = 'maximize',
+        criterion: Literal['probability', 'desirability'] = 'probability',
+        lower: float | None = None, upper: float | None = None, weight: float = 1.0,
+        bounds: dict[str, tuple[float, float]] | None = None,
+        categories: dict[str, list[str | int | float]] | None = None,
+        start: dict[str, float] | None = None) -> dict[str, JsonValue]:
+    """优化已声明响应面设计的二元事件概率。范围和起点使用因子的实际单位。列号从零开始。"""
+    constraints = dict(bounds=bounds, categories=categories, start=start)
+    return workspace.analyze(
+        name, 'doe_binary_optimization', [events_column, trials_column],
+        parameters=dict(goal=goal, criterion=criterion, lower=lower, target=target, upper=upper, weight=weight,
+                        constraints=json.dumps(constraints, ensure_ascii=False, allow_nan=False)))
+
+
+@server.tool()
 async def open_project(filename: str) -> list[Dataset]:
     """打开本地 .dexpl 工程并替换当前会话工作区。"""
     return workspace.open_project(filename)

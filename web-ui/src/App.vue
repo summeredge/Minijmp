@@ -19,6 +19,7 @@ const revision = ref(0)
 const gridInstance = ref(0)
 const busy = ref('')
 const error = ref('')
+const notice = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const method = shallowRef<AnalysisOption>()
@@ -30,6 +31,9 @@ const binaryDesignType = ref('')
 const binaryResponses = ref<string[]>([])
 const predictionFactors = ref<PredictionFactor[]>([])
 const predictionSettings = ref<Record<string, string | number>>({})
+const optimizationBounds = ref<Record<string, (string | number | null)[]>>({})
+const optimizationCategories = ref<Record<string, (string | number)[]>>({})
+const optimizationStart = ref<Record<string, string | number>>({})
 const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
   doe_plackett_burman: 'plackett_burman',
@@ -37,9 +41,13 @@ const factorPlotFamilies: Record<string, string> = {
   doe_dsd_selection: 'definitive_screening',
   doe_binary: 'binary',
   doe_binary_prediction: 'binary_prediction',
+  doe_binary_optimization: 'binary_prediction',
 }
-const binaryMethod = computed(() => method.value?.id === 'doe_binary' || method.value?.id === 'doe_binary_prediction')
+const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
+const optimizationLabels: Record<string, string> = {
+  maximize: '最大化', minimize: '最小化', target: '目标值', probability: '概率', desirability: '满意度',
+}
 const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
@@ -135,6 +143,7 @@ async function action(label: string, fn: () => Promise<void>) {
   if (busy.value) return
   busy.value = label
   error.value = ''
+  notice.value = ''
   try {
     await fn()
   } catch (reason) {
@@ -200,6 +209,7 @@ function openAnalysis(which: string) {
   if (!columns.value.length) return
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
   if (!option) return
+  predictionFactors.value = []
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
@@ -219,6 +229,13 @@ function openAnalysis(which: string) {
           columns.value.findIndex(column => column.name === label))
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
+        if (which === 'doe_binary_optimization') {
+          optimizationBounds.value = Object.fromEntries(predictionFactors.value.filter(factor => !factor.levels.length)
+            .map(factor => [factor.id, [factor.low, factor.high]]))
+          optimizationCategories.value = Object.fromEntries(predictionFactors.value.filter(factor => factor.levels.length)
+            .map(factor => [factor.id, [...factor.levels]]))
+          optimizationStart.value = {}
+        }
       } else {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
       }
@@ -234,8 +251,14 @@ function runAnalysis() {
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
   if (choice.id === 'doe_binary_prediction') parameters.value.settings = JSON.stringify(predictionSettings.value)
+  if (choice.id === 'doe_binary_optimization') {
+    parameters.value.constraints = JSON.stringify({
+      bounds: optimizationBounds.value, categories: optimizationCategories.value,
+      start: Object.fromEntries(Object.entries(optimizationStart.value).filter(([, value]) => value !== '')),
+    })
+  }
   dialog.value?.close()
-  void action('正在计算…', async () => {
+  void action(choice.id === 'doe_binary_optimization' ? '正在优化二元响应…' : '正在计算…', async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
       const [x, y] = indices
@@ -255,6 +278,10 @@ function runAnalysis() {
       resultImage.value = ''
     } else {
       const result = await api.analyze(name, choice.id, indices, parameters.value)
+      if (!result) {
+        notice.value = '二元响应优化已取消'
+        return
+      }
       report.value = result
       resultIndex.value = result.result_index
       resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
@@ -266,6 +293,12 @@ function runAnalysis() {
     resultSource.value = name
     panel.value = 'result'
   })
+}
+
+async function cancelOptimization() {
+  if (await (await desktop()).cancel_optimization() && busy.value === '正在优化二元响应…') {
+    busy.value = '正在取消优化…'
+  }
 }
 
 function exportReport(image = false) {
@@ -650,7 +683,8 @@ onMounted(async () => {
     </main>
   </div>
   <footer>
-    <span role="status">{{ busy || (connected ? '就绪' : '正在启动…') }}</span>
+    <span role="status">{{ busy || notice || (connected ? '就绪' : '正在启动…') }}</span>
+    <button v-if="busy === '正在优化二元响应…'" @click="cancelOptimization">取消优化</button>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
@@ -662,7 +696,7 @@ onMounted(async () => {
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
-  <dialog ref="dialog">
+  <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' }">
     <form @submit.prevent="runAnalysis">
       <h2>{{ method?.label }}</h2>
       <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
@@ -690,6 +724,22 @@ onMounted(async () => {
                    :min="factor.low ?? undefined" :max="factor.high ?? undefined" required>
           </label>
         </div>
+        <div v-else-if="method?.id === 'doe_binary_optimization' && field.id === 'constraints'">
+          <template v-for="factor in predictionFactors" :key="factor.id">
+            <label v-if="factor.levels.length">
+              {{ factor.name }} ({{ factor.id }})
+              <select v-model="optimizationCategories[factor.id]" multiple :size="Math.min(5, factor.levels.length)" required>
+                <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
+              </select>
+            </label>
+            <div v-else class="optimization-factor">
+              <strong>{{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}</strong>
+              <label>下限 <input v-model.number="optimizationBounds[factor.id][0]" type="number" step="any" required></label>
+              <label>上限 <input v-model.number="optimizationBounds[factor.id][1]" type="number" step="any" required></label>
+              <label>起点 <input v-model.number="optimizationStart[factor.id]" type="number" step="any" :placeholder="String(factor.default)"></label>
+            </div>
+          </template>
+        </div>
         <label v-else-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
@@ -697,7 +747,7 @@ onMounted(async () => {
           <select v-model="parameters[field.id]">
             <option v-for="choice in field.choices" :key="choice" :value="choice">
               {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice
-                : field.id === 'side' ? predictionSides[choice] ?? choice : choice }}
+                : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
             </option>
           </select>
         </label>

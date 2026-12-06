@@ -45,7 +45,8 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import BINARY, BINARY_PREDICTION, DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL
+    from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, DEFINITIVE_SCREENING,
+                         DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL)
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -70,7 +71,8 @@ def analysis_catalog():
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
-            'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION}
+            'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
+            'doe_binary_optimization': BINARY_OPTIMIZATION}
 
 
 def analysis_options():
@@ -542,11 +544,13 @@ class Workspace:
         return frame.iloc[:, column]
 
     def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
-                remember=False, include_statistics=True, report_limit=None):
+                remember=False, include_statistics=True, report_limit=None, cancel=None):
         options = dict(parameters or {})
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
-        result, blocks = self._analyze(name, method, columns, options)
+        result, blocks = self._analyze(name, method, columns, options, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError('二元响应优化已取消。')
         response = dict(report=[report_data(block, report_limit) for block in blocks])
         if include_statistics:
             serialize = analysis_catalog()[method].get('statistics')
@@ -668,7 +672,7 @@ class Workspace:
             else:
                 raise ValueError('所选结果不支持该文件格式。')
 
-    def _analyze(self, name, method, columns, options):
+    def _analyze(self, name, method, columns, options, *, cancel=None):
         from utilities import number_list, number_2lists
 
         blocks = []
@@ -695,14 +699,16 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
-        if method in ('doe_binary', 'doe_binary_prediction'):
-            from web_doe import analyze_binary, predict_binary
+        if method in ('doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'):
+            from web_doe import analyze_binary, optimize_binary, predict_binary
 
             record = self._unfiltered_record(name)
             metadata = record['meta'].get('doe')
             if metadata is None or len(columns) != 2:
                 raise ValueError('请选择 DOE 工作表及事件数和试验数列。')
             names = [self._series(name, column).name for column in columns]
+            if method == 'doe_binary_optimization':
+                return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',

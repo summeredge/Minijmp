@@ -122,5 +122,10 @@ def test_local_stdio_workflow(tmp_path):
                                     settings={'A': .25, 'B': 0, 'C': 0}, side='upper')
             assert prediction['statistics']['ci_high'] > prediction['statistics']['p_hat']
             assert prediction['statistics']['ci_low'] is None
+            optimized = await call('optimize_doe_binary_response', name='binary',
+                                   events_column=frame.columns.get_loc('响应_Events'),
+                                   trials_column=frame.columns.get_loc('响应_Trials'),
+                                   lower=0., target=.6, bounds={'A': [-.5, .5]})
+            assert optimized['statistics']['candidate_found']
 
     asyncio.run(run())

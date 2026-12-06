@@ -47,6 +47,7 @@ def run(screenshot, large_scatter, large_trend=False):
         paths.append(time_data)
         from doe_bbd import create_bbd
         from doe_core import DesignSpec, FactorSpec
+        import doe_optimize
         from worksheet_io import write_project_file
 
         factors = tuple(FactorSpec(key, key, -1, 1) for key in 'ABC')
@@ -57,6 +58,14 @@ def run(screenshot, large_scatter, large_trend=False):
         binary_project = root / 'binary.dexpl'
         write_project_file(binary_project, {'meta': {}, '响应面': {'table': frame, 'meta': {'doe': metadata}}})
         paths.append(binary_project)
+        optimize_binary_rsm = doe_optimize.optimize_binary_rsm
+
+        def wait_for_cancel(analysis, **kwargs):
+            if kwargs['target'] == .61:
+                assert kwargs['cancel'].wait(10), '未收到 Web 优化取消请求'
+            return optimize_binary_rsm(analysis, **kwargs)
+
+        doe_optimize.optimize_binary_rsm = wait_for_cancel
         started = perf_counter()
         choices = iter(paths)
         start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
@@ -354,6 +363,27 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '事件概率估计')")
                     until("[...document.querySelectorAll('.report-table td')].some(el => el.textContent.includes('单侧上限'))")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元响应优化…').click()")
+                    until("document.querySelectorAll('dialog[open] .optimization-factor').length === 3")
+                    js("const nums = document.querySelectorAll('dialog[open] input[type=number]'); "
+                       "nums[0].value = '0'; nums[0].dispatchEvent(new Event('input')); "
+                       "nums[1].value = '.6'; nums[1].dispatchEvent(new Event('input'));")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '二元响应优化结果')")
+                    until(ready)
+                    js("window.optimizationResults = document.querySelectorAll('aside button.sheet[title*=\" · \"]').length; "
+                       "[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元响应优化…').click()")
+                    until("document.querySelectorAll('dialog[open] .optimization-factor').length === 3")
+                    js("const nums = document.querySelectorAll('dialog[open] input[type=number]'); "
+                       "nums[0].value = '0'; nums[0].dispatchEvent(new Event('input')); "
+                       "nums[1].value = '.61'; nums[1].dispatchEvent(new Event('input'));")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('footer button')?.textContent === '取消优化'")
+                    click('footer button')
+                    until("document.querySelector('footer [role=status]')?.textContent.includes('优化已取消')")
+                    until("window.optimizationResults > 0 && "
+                          "document.querySelectorAll('aside button.sheet[title*=\" · \"]').length === window.optimizationResults")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

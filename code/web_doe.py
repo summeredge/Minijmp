@@ -505,3 +505,49 @@ BINARY_PREDICTION = dict(
                 dict(id='confidence', label='置信水平（0–1）', type='number', default=.95),
                 dict(id='side', label='区间方向', type='select', default='two_sided',
                      choices=['two_sided', 'lower', 'upper'])])
+
+
+def optimize_binary(frame, metadata, columns, options, emit, cancel=None):
+    import json
+
+    from doe_binary_analysis import BINARY_FAMILIES
+    from doe_binary_report import binary_optimization_rows
+    from doe_optimize import optimize_binary_rsm
+    from stat_table import StatTable
+
+    if metadata['design']['design_type'] not in BINARY_FAMILIES['rsm']:
+        raise ValueError('请选择响应面设计工作表。')
+    try:
+        constraints = json.loads(options['constraints'] or '{}')
+    except json.JSONDecodeError as error:
+        raise ValueError('因子约束必须是有效的 JSON 对象。') from error
+    if not isinstance(constraints, dict) or constraints.keys() - {'bounds', 'categories', 'start'}:
+        raise ValueError('因子约束只接受 bounds、categories 和 start。')
+    model = fit_binary(frame, metadata, columns, {'order': None})
+    factors = model['design'].spec.factors
+    categories = constraints.get('categories')
+    if isinstance(categories, dict):
+        for factor in factors:
+            levels = categories.get(factor.factor_id)
+            if factor.level_type == 'numeric' and isinstance(levels, list):
+                numeric = {str(level): level for level in factor.levels}
+                categories[factor.factor_id] = [numeric.get(level, level) if isinstance(level, str) else level
+                                                for level in levels]
+    controls = {key: options[key] for key in ('goal', 'criterion', 'lower', 'target', 'upper', 'weight')}
+    result = optimize_binary_rsm(model, **controls, **constraints, cancel=cancel)
+    emit(StatTable(title='二元响应优化结果', headers=['项目', '值'],
+                   values=binary_optimization_rows(result, factors)))
+    return result
+
+
+BINARY_OPTIMIZATION = dict(
+    label='响应面二元响应优化', columns=BINARY['columns'],
+    parameters=[dict(id='goal', label='目标', type='select', default='maximize',
+                     choices=['maximize', 'minimize', 'target']),
+                dict(id='criterion', label='标准', type='select', default='probability',
+                     choices=['probability', 'desirability']),
+                dict(id='lower', label='概率下限 L', type='number', default=None),
+                dict(id='target', label='目标概率 T', type='number', default=None, required=True),
+                dict(id='upper', label='概率上限 U', type='number', default=None),
+                dict(id='weight', label='权重', type='number', default=1.0),
+                dict(id='constraints', label='因子约束', type='text', default='')])

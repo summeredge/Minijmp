@@ -34,6 +34,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 响应面二元试验可通过 `predict_doe_binary_probability` 计算事件概率及 Wald 区间。打开含响应面设计的工程，指定事件数和试验数列索引，并在 `settings` 中按因子 ID 提供全部实际设置，例如 `{"A": 0.25, "B": 0, "C": 0}`。置信水平使用 0 到 1 之间的比例，`side` 可取 `two_sided`、`lower` 或 `upper`。
 
+`optimize_doe_binary_response` 可在同一设计上优化概率或满意度。传入目标 `maximize`、`minimize` 或 `target` 和目标概率。最大化需要概率下限，最小化需要概率上限，目标值需要上下限。可按因子 ID 设置允许范围、起点或分类水平。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

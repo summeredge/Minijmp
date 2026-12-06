@@ -678,6 +678,28 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
                                       parameters={'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
         assert predicted['statistics'] == wire_result(predict_binary_probability(expected, settings, .9, 'lower'))
         assert predicted['report'][0]['title'] == '事件概率估计'
+        from threading import Event
+        from doe_optimize import optimize_binary_rsm
+
+        constraints = {'bounds': {'A': [-.5, .5]}, 'start': {'A': .25}}
+        for goal, criterion, lower, target, upper in [
+            ('maximize', 'probability', 0., .6, None),
+            ('minimize', 'desirability', None, .3, .8),
+            ('target', 'desirability', .2, .5, .8),
+        ]:
+            parameters = dict(goal=goal, criterion=criterion, lower=lower, target=target, upper=upper)
+            original = optimize_binary_rsm(expected, **parameters, **constraints)
+            result = workspace.analyze(name, 'doe_binary_optimization', [events, trials], remember=True,
+                                       parameters={**parameters, 'constraints': json.dumps(constraints)})
+            assert result['statistics'] == wire_result(original)
+            assert result['report'][0]['title'] == '二元响应优化结果'
+        previous = workspace.result_history()
+        cancel = Event()
+        cancel.set()
+        with pytest.raises(InterruptedError):
+            workspace.analyze(name, 'doe_binary_optimization', [events, trials], remember=True,
+                              parameters={'lower': 0., 'target': .6}, cancel=cancel)
+        assert workspace.result_history() == previous
     else:
         assert actual['png'] is None
 
