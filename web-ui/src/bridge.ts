@@ -109,8 +109,9 @@ export type LayoutSettings = {
   name: string; title: string; width: number; height: number; margin: number
   gap_x: number; gap_y: number; background: string; numbered: boolean; rows: number; columns: number
 }
-export type LayoutState = LayoutSettings & { cells: Record<string, string>; preview: string }
-export type LayoutOptions = { names: string[]; graphs: ResultItem[]; defaults: LayoutSettings }
+export type LayoutState = LayoutSettings & { cells: Record<string, string>; preview: string; bounds: [number, number, number, number][] }
+export type LayoutOptions = { names: string[]; graphs: ResultItem[]; defaults: LayoutSettings
+  page_sizes: Record<string, [number, number]>; grid_sizes: [number, number][] }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -265,6 +266,7 @@ interface DesktopApi {
   configure_layout(name: string | null, settings: LayoutSettings): Promise<string>
   edit_layout_cell(name: string, action: 'add' | 'move' | 'remove', target: number, source?: number): Promise<void>
   remove_layout(name: string): Promise<void>
+  copy_layout(name: string, dpi: number): Promise<void>
   export_layout(name: string, dpi: number, format: 'pdf' | 'png'): Promise<string | null>
   result_history(): Promise<ResultItem[]>
   write_factor_scores(index: number): Promise<NewSheet>

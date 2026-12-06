@@ -1095,6 +1095,8 @@ onMounted(async () => {
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
+            <button v-if="resultImage && resultIndex !== undefined" :disabled="!!busy"
+                    @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
             <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
           </div>
         </div>

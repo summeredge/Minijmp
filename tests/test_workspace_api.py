@@ -1809,6 +1809,12 @@ def test_web_layout_edits_preserve_legacy_project_layouts(tmp_path):
         assert image.height > image.width
         assert image.height <= 1000
     assert state['cells'] == {'0': '单列直方图'}
+    assert len(state['bounds']) == 2
+    assert all(0 <= fraction <= 1 for box in state['bounds'] for fraction in box)
+    from struct import unpack_from
+
+    dib = api.layout_dib(layout, 120)
+    assert unpack_from('<ii', dib, 4) == (round(210 * 120 / 25.4), round(297 * 120 / 25.4))
     project = tmp_path / 'layout.dexpl'
     api.save_project(project)
     reopened = Workspace()

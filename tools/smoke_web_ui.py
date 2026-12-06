@@ -242,6 +242,13 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("document.querySelector('.layout-dialog .layout-preview img')?.naturalWidth > 0")
                     js("[...document.querySelectorAll('.layout-dialog button')].find(el => el.textContent === '放入所选位置').click()")
                     until("[...document.querySelectorAll('.layout-dialog option')].some(el => el.textContent.trim() === '1 · 条形图')")
+                    js("""
+                        const slots = document.querySelectorAll('.layout-dialog .layout-slot');
+                        const dataTransfer = new DataTransfer();
+                        slots[0].dispatchEvent(new DragEvent('dragstart', { dataTransfer, bubbles: true }));
+                        slots[1].dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
+                    """)
+                    until("document.querySelectorAll('.layout-dialog .layout-slot')[1]?.title === '2 · 条形图'")
                     click('.layout-dialog .dialog-actions button')
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '普通最小二乘回归…').click()")
                     js("""const form = document.querySelector('dialog[open]');

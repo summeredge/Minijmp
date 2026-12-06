@@ -517,13 +517,13 @@ class Desktop:
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
     def layout_options(self):
-        from graph_layout import new_layout
+        from graph_layout import GRID_SIZES, PAGE_SIZES, new_layout
 
         defaults = new_layout()
         del defaults['cells']
         with self._lock:
             return dict(names=self._workspace.layout_list(), graphs=self._workspace.layout_graphs(),
-                        defaults=defaults)
+                        defaults=defaults, page_sizes=PAGE_SIZES, grid_sizes=GRID_SIZES)
 
     def layout_state(self, name):
         with self._lock:
@@ -544,6 +544,27 @@ class Desktop:
         with self._lock:
             self._workspace.remove_layout(name)
             self._dirty = True
+
+    def copy_layout(self, name, dpi):
+        from System import Action
+        from graph_layout import copy_dib
+
+        with self._lock:
+            dib = self._workspace.layout_dib(name, dpi)
+        native = self._window.native
+        errors = []
+
+        def copy():
+            try:
+                copy_dib(dib, native.Handle.ToInt64())
+            except OSError as error:
+                errors.append(error)
+
+        native.Invoke(Action(copy))
+        if errors:
+            if getattr(errors[0], 'winerror', None) in (5, 1418):
+                raise ValueError('Windows 剪贴板暂时无法访问。请检查当前会话权限，或稍后重试。') from errors[0]
+            raise errors[0]
 
     def export_layout(self, name, dpi, format):
         suffix = 'pdf' if format == 'pdf' else 'png'

@@ -10,6 +10,7 @@ const active = ref('')
 const cell = ref(0)
 const graph = ref(-1)
 const destination = ref(0)
+const dragSource = ref<number>()
 const dpi = ref(300)
 const format = ref<'png' | 'pdf'>('png')
 const working = ref(false)
@@ -34,7 +35,7 @@ async function select(name: string) {
   active.value = name
   view.value = name ? await (await desktop()).layout_state(name) : undefined
   if (view.value) {
-    const { cells: _cells, preview: _preview, ...configuration } = view.value
+    const { cells: _cells, preview: _preview, bounds: _bounds, ...configuration } = view.value
     settings.value = configuration
   } else if (options.value) {
     settings.value = { ...options.value.defaults }
@@ -42,11 +43,11 @@ async function select(name: string) {
   cell.value = destination.value = 0
 }
 
-function show() {
+function show(result?: number) {
   dialog.value?.showModal()
   void execute(async () => {
     options.value = await (await desktop()).layout_options()
-    graph.value = options.value.graphs.at(-1)?.index ?? -1
+    graph.value = options.value.graphs.find(item => item.index === result)?.index ?? options.value.graphs.at(-1)?.index ?? -1
     await select(options.value.names[0] ?? '')
   })
 }
@@ -62,9 +63,9 @@ function configure() {
   })
 }
 
-function edit(action: 'add' | 'move' | 'remove') {
-  const target = action === 'move' ? destination.value : cell.value
-  const source = action === 'move' ? cell.value : graph.value
+function edit(action: 'add' | 'move' | 'remove',
+              target = action === 'move' ? destination.value : cell.value,
+              source = action === 'move' ? cell.value : graph.value) {
   void execute(async () => {
     const api = await desktop()
     await api.edit_layout_cell(active.value, action, target, source)
@@ -89,6 +90,41 @@ function exportPage() {
   })
 }
 
+function applyPreset(event: Event, kind: 'page' | 'grid') {
+  const field = event.target as HTMLSelectElement
+  if (!options.value || !settings.value || !field.value) return
+  if (kind === 'page') {
+    [settings.value.width, settings.value.height] = options.value.page_sizes[field.value]
+  } else {
+    [settings.value.rows, settings.value.columns] = options.value.grid_sizes[Number(field.value)]
+  }
+  field.value = ''
+}
+
+function copyPage() {
+  void execute(async () => {
+    await (await desktop()).copy_layout(active.value, dpi.value)
+    saved.value = '页面已复制'
+  })
+}
+
+function startDrag(event: DragEvent, index: number) {
+  if (working.value || !view.value?.cells[index]) {
+    event.preventDefault()
+    return
+  }
+  dragSource.value = index
+  event.dataTransfer?.setData('text/plain', String(index))
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function drop(index: number) {
+  if (dragSource.value !== undefined && dragSource.value !== index && !working.value) {
+    edit('move', index, dragSource.value)
+  }
+  dragSource.value = undefined
+}
+
 function label(index: number) {
   return `${index + 1} · ${view.value?.cells[index] ?? '空白'}`
 }
@@ -109,6 +145,18 @@ defineExpose({ show })
         <form @submit.prevent="configure">
           <label>布局名称<input v-model.trim="settings.name" required></label>
           <label>页面标题<input v-model="settings.title"></label>
+          <div class="paired-fields">
+            <label>页面规格<select @change="applyPreset($event, 'page')">
+              <option value="">选择规格</option>
+              <option v-for="(_, name) in options.page_sizes" :key="name" :value="name">{{ name }}</option>
+            </select></label>
+            <label>网格规格<select @change="applyPreset($event, 'grid')">
+              <option value="">选择规格</option>
+              <option v-for="([rows, columns], index) in options.grid_sizes" :key="index" :value="index">
+                {{ rows }} × {{ columns }}
+              </option>
+            </select></label>
+          </div>
           <div class="paired-fields">
             <label>宽度（mm）<input v-model.number="settings.width" type="number" min="1" step="any" required></label>
             <label>高度（mm）<input v-model.number="settings.height" type="number" min="1" step="any" required></label>
@@ -141,11 +189,22 @@ defineExpose({ show })
         </template>
       </section>
       <section v-if="view" class="layout-preview">
-        <img :src="`data:image/png;base64,${view.preview}`" alt="页面预览">
+        <div class="layout-page">
+          <img :src="`data:image/png;base64,${view.preview}`" alt="页面预览">
+          <button v-for="([left, top, width, height], index) in view.bounds" :key="index"
+            class="layout-slot" type="button" :title="label(index)" :aria-pressed="cell === index"
+            :style="{ left: `${left * 100}%`, top: `${top * 100}%`,
+              width: `${width * 100}%`, height: `${height * 100}%` }"
+            :disabled="working" :draggable="!!view.cells[index]"
+            @click="cell = index" @dragstart="startDrag($event, index)" @dragend="dragSource = undefined"
+            @dragover.prevent @drop.prevent="drop(index)"
+          >{{ view.cells[index] ? '' : index + 1 }}</button>
+        </div>
         <div class="paired-fields">
           <label>分辨率（DPI）<input v-model.number="dpi" type="number" min="1"></label>
           <label>格式<select v-model="format"><option value="png">PNG</option><option value="pdf">PDF</option></select></label>
           <button :disabled="working || dpi <= 0" @click="exportPage">导出…</button>
+          <button :disabled="working || dpi <= 0" @click="copyPage">复制整页</button>
         </div>
         <button :disabled="working" @click="remove">删除布局</button>
       </section>
@@ -160,6 +219,10 @@ defineExpose({ show })
 .layout-dialog { width: min(1050px, 95vw); }
 .layout-body { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; }
 .layout-body section { display: grid; align-content: start; gap: 7px; min-width: 0; }
-.layout-preview img { display: block; max-width: 100%; max-height: 54vh; margin: auto; border: 1px solid #c7d3d0; }
+.layout-page { position: relative; justify-self: center; width: fit-content; max-width: 100%; outline: 1px solid #c7d3d0; }
+.layout-page img { display: block; max-width: 100%; max-height: 54vh; }
+.layout-slot { position: absolute; border: 1px dashed #9aadaa; background: transparent; color: #476360; padding: 0; }
+.layout-slot[aria-pressed="true"] { border: 2px solid #087f74; }
+.layout-slot[draggable="true"] { cursor: grab; }
 @media (max-width: 720px) { .layout-body { grid-template-columns: 1fr; } }
 </style>

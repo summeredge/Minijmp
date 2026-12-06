@@ -152,16 +152,23 @@ def export_page(layout, dpi, filename):
             raise ValueError("请选择 PNG 或 PDF 文件。")
 
 
+def page_dib(layout, dpi):
+    with BytesIO() as stream:
+        render_page(layout, dpi)[0].save(stream, format="BMP", dpi=(dpi, dpi))
+        return stream.getvalue()[14:]
+
+
 def copy_page(layout, dpi, hwnd):
+    copy_dib(page_dib(layout, dpi), hwnd)
+
+
+def copy_dib(dib, hwnd):
     """Transfer a DIB to the Windows clipboard; Windows owns the handle on success."""
     import ctypes
     from ctypes import wintypes
 
     if os.name != "nt":
         raise ValueError("图形剪贴板仅在 Windows 上可用。")
-    with BytesIO() as stream:
-        render_page(layout, dpi)[0].save(stream, format="BMP", dpi=(dpi, dpi))
-        dib = stream.getvalue()[14:]
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     user = ctypes.WinDLL("user32", use_last_error=True)
     kernel.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)

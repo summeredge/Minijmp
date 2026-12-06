@@ -1451,12 +1451,14 @@ class Workspace:
 
         layout = self._layout(name)
         dpi = min(96, 25.4 * 1000 / max(layout['width'], layout['height']))
-        page, _ = render_page(layout, dpi)
+        page, boxes = render_page(layout, dpi)
+        bounds = [[x / page.width, y / page.height, (right - x) / page.width, (bottom - y) / page.height]
+                  for x, y, right, bottom in boxes]
         with BytesIO() as stream:
             page.save(stream, 'PNG')
             preview = b64encode(stream.getvalue()).decode('ascii')
         return {**layout, 'cells': {str(index): graph['name'] for index, graph in layout['cells'].items()},
-                'preview': preview}
+                'preview': preview, 'bounds': bounds}
 
     def configure_layout(self, name, settings):
         from graph_layout import geometry, new_layout, resize_grid
@@ -1508,6 +1510,11 @@ class Workspace:
 
     def remove_layout(self, name):
         self._project['meta']['layouts'].remove(self._layout(name))
+
+    def layout_dib(self, name, dpi):
+        from graph_layout import page_dib
+
+        return page_dib(self._layout(name), dpi)
 
     def export_layout(self, name, dpi, filename):
         from graph_layout import export_page
