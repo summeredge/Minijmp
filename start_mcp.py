@@ -53,6 +53,7 @@ class ReportTable(TypedDict):
     headers: list[str]
     rows: list[list[Cell]]
     display: list[list[str]]
+    total_rows: int
 
 
 class Analysis(TypedDict):

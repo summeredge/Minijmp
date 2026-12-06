@@ -182,7 +182,7 @@ class Desktop:
     def analyze(self, name, method, columns, parameters):
         with self._lock:
             result = self._workspace.analyze(name, method, columns, parameters=parameters,
-                                             remember=True, include_statistics=False)
+                                             remember=True, include_statistics=False, report_limit=100)
             self._dirty = True
             return result
 
@@ -192,7 +192,11 @@ class Desktop:
 
     def result_snapshot(self, index):
         with self._lock:
-            return self._workspace.result_snapshot(index)
+            return self._workspace.result_snapshot(index, report_limit=100)
+
+    def result_table_page(self, index, block, offset, limit):
+        with self._lock:
+            return self._workspace.result_table_page(index, block, offset, limit)
 
     def scatter(self, name, x, y):
         from base64 import b64encode

@@ -37,7 +37,8 @@ def run(screenshot, large_scatter):
             xy.to_csv(source, index=False)
             paths.append(source)
         multivariate = root / 'multivariate.csv'
-        multivariate.write_text('A,B,C\n1,5,6\n4,4,2\n2,7,4\n6,1,9\n7,2,1\n3,8,4\n',
+        rows = ('1,5,6\n', '4,4,2\n', '2,7,4\n', '6,1,9\n', '7,2,1\n', '3,8,4\n')
+        multivariate.write_text('A,B,C\n' + ''.join(rows[i % len(rows)] for i in range(205)),
                                 encoding='utf-8')
         paths.append(multivariate)
         started = perf_counter()
@@ -138,6 +139,12 @@ def run(screenshot, large_scatter):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '特征值与贡献率')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    score = "[...document.querySelectorAll('.report-table')].find(el => el.querySelector('caption')?.textContent === '得分')"
+                    assert js(f"({score}).querySelectorAll('tbody tr').length") == 100
+                    js(f"({score}).querySelector('button:last-child').click()")
+                    until(f"({score}).querySelector('[role=status]').textContent.includes('101–200')")
+                    js(f"({score}).querySelector('button:last-child').click()")
+                    until(f"({score}).querySelectorAll('tbody tr').length === 5")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建两水平因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")

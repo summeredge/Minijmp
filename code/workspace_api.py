@@ -66,13 +66,13 @@ def analysis_options():
             for method, options in analysis_catalog().items()]
 
 
-def report_data(block):
+def report_data(block, limit=None):
     from stat_table import StatTable
 
     if isinstance(block, StatTable):
         return dict(kind='table', title=block.title, headers=block.headers,
-                    rows=[[wire_cell(cell) for cell in row] for row in block.values],
-                    display=block.display)
+                    rows=[[wire_cell(cell) for cell in row] for row in block.values[:limit]],
+                    display=block.display[:limit], total_rows=len(block.display))
     return dict(kind='text', text=str(block))
 
 
@@ -397,12 +397,12 @@ class Workspace:
         return frame.iloc[:, column]
 
     def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
-                remember=False, include_statistics=True):
+                remember=False, include_statistics=True, report_limit=None):
         options = dict(parameters or {})
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
         result, blocks = self._analyze(name, method, columns, options)
-        response = dict(report=[report_data(block) for block in blocks])
+        response = dict(report=[report_data(block, report_limit) for block in blocks])
         if include_statistics:
             serialize = analysis_catalog()[method].get('statistics')
             response['statistics'] = wire_result(serialize(result) if serialize else result)
@@ -475,13 +475,25 @@ class Workspace:
             raise ValueError('无效的工程结果。')
         return records[index]
 
-    def result_snapshot(self, index):
-        from project_results import restore_block
-
+    def result_snapshot(self, index, report_limit=None):
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image,
-                    report=[report_data(restore_block(block)[0]) for block in record['blocks']])
+                    report=[
+                        dict(kind='table', title=block['title'], headers=block['headers'],
+                             rows=[[wire_cell(cell) for cell in row] for row in block['values'][:report_limit]],
+                             display=block['display'][:report_limit], total_rows=len(block['display']))
+                        if 'headers' in block else dict(kind='text', text=block['text'])
+                        for block in record['blocks']])
+
+    def result_table_page(self, index, block_index, offset, limit):
+        blocks = self._result(index)['blocks']
+        if not 0 <= block_index < len(blocks) or offset < 0 or not 1 <= limit <= 500:
+            raise ValueError('无效的结果分页参数。')
+        block = blocks[block_index]
+        if 'display' not in block:
+            raise ValueError('该结果不是表格。')
+        return block['display'][offset:offset + limit]
 
     def export_result(self, index, filename):
         from project_results import restore_block

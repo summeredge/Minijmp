@@ -7,6 +7,31 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
+    source = tmp_path / 'series.csv'
+    source.write_text('X\n' + '\n'.join(str((i * 7) % 13) for i in range(205)), encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    options = dict(analysis='correlation', lags=2, chart='无')
+    result = workspace.analyze(name, 'time_series', [0], parameters=options, remember=True,
+                               include_statistics=False, report_limit=100)
+    index = result['result_index']
+    block = next(i for i, item in enumerate(result['report']) if item.get('title') == '分析数据')
+    assert result['report'][block]['total_rows'] == 205
+    assert len(result['report'][block]['display']) == 100
+    path = tmp_path / 'saved.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    full = reopened.result_snapshot(index)['report'][block]['display']
+    assert reopened.result_table_page(index, block, 100, 100) == full[100:200]
+    assert reopened.result_table_page(index, block, 200, 100) == full[200:]
+    actual, expected = tmp_path / 'actual.txt', tmp_path / 'expected.txt'
+    reopened.export_result(index, actual)
+    workspace.export_report(name, 'time_series', [0], expected, parameters=options)
+    assert actual.read_text(encoding='utf-8').rstrip() == expected.read_text(encoding='utf-8').rstrip()
+
+
 @pytest.mark.parametrize('generators', [[], ['D=ABC']])
 def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, generators):
     from doe_analysis import analyze_factorial

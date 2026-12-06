@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
+import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
@@ -490,15 +491,8 @@ onMounted(async () => {
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
-            <div v-else-if="block.kind === 'table'" class="report-table">
-              <table>
-                <caption>{{ block.title }}</caption>
-                <thead><tr><th v-for="(label, i) in block.headers" :key="i">{{ label }}</th></tr></thead>
-                <tbody><tr v-for="(row, r) in block.display" :key="r">
-                  <td v-for="(value, c) in row" :key="c">{{ value }}</td>
-                </tr></tbody>
-              </table>
-            </div>
+            <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}`"
+                         :block="block" :result="resultIndex" :index="idx" @error="error = $event" />
           </template>
         </template>
       </section>

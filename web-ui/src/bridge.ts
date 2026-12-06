@@ -3,7 +3,7 @@ export type Dataset = { name: string; rows: number; columns: number; filtered: b
 export type Column = { name: string; dtype: string }
 export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
 export type Block = { kind: 'text'; text: string } |
-  { kind: 'table'; title: string; headers: string[]; display: string[][] }
+  { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
 export type Analysis = { report: Block[]; result_index: number; png: string | null }
 export type ResultItem = { index: number; title: string; source: string; time: string }
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[] }
@@ -46,6 +46,7 @@ interface DesktopApi {
   save_scatter(name: string, x: number, y: number, png: string): Promise<number>
   result_history(): Promise<ResultItem[]>
   result_snapshot(index: number): Promise<Snapshot>
+  result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>
   choose_pi_config(): Promise<string | null>
