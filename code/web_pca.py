@@ -99,7 +99,8 @@ def exploration_chart(model, frame, options):
     xy = score_coordinates(model, data, options['components'])
     first, second = options['components']
     return dict(points=b64encode(xy.astype('<f8', copy=False).tobytes()).decode('ascii'),
-                count=len(xy), x_label=f'PC{first}', y_label=f'PC{second}')
+                count=len(xy), x_label=f'PC{first}', y_label=f'PC{second}',
+                source_rows=b64encode(data.source.source_row.to_numpy(dtype='<u4').tobytes()).decode('ascii'))
 
 
 def explore(model, frame, options, emit):

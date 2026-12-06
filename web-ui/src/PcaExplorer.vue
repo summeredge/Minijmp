@@ -3,12 +3,13 @@ import { ref, watch } from 'vue'
 import { desktop, type ChartData, type ParameterValue } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
 
-const emit = defineEmits<{ run: [name: string, parameters: Record<string, ParameterValue>] }>()
+const emit = defineEmits<{ run: [name: string, parameters: Record<string, ParameterValue>];
+  locate: [name: string, row: number] }>()
 const dialog = ref<HTMLDialogElement>()
 const scatter = ref<InstanceType<typeof ScatterPlot>>()
 const sheet = ref('')
 const model = ref<{ columns: string[]; n_components: number }>()
-const chart = ref<ChartData>()
+const chart = ref<ChartData & { source_rows: string; source?: string; source_snapshot?: string }>()
 const training = ref(true)
 const missing = ref('error')
 const kind = ref('sample')
@@ -53,6 +54,26 @@ function selectRegion(which: 'A' | 'B') {
 function saveRegion(bounds: number[]) {
   if (bounds[0] < bounds[1] && bounds[2] < bounds[3]) {
     regions.value[group.value] = { bounds, geometry: shape.value }
+  }
+}
+
+async function locateSample() {
+  const current = chart.value
+  if (!current?.source || !current.source_snapshot) return
+  loading.value = true
+  error.value = ''
+  try {
+    const raw = atob(current.source_rows)
+    const offset = (row.value - 1) * 4
+    const number = raw.charCodeAt(offset) + 256 * raw.charCodeAt(offset + 1)
+      + 65536 * raw.charCodeAt(offset + 2) + 16777216 * raw.charCodeAt(offset + 3)
+    const position = await (await desktop()).pca_source_row(current.source, current.source_snapshot, number)
+    emit('locate', current.source, position)
+    dialog.value?.close()
+  } catch (reason) {
+    error.value = (reason as Error).message || String(reason)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -124,6 +145,9 @@ defineExpose({ open })
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" @click="dialog?.close()">关闭</button>
+        <button v-if="kind === 'sample' && chart?.source" type="button"
+                :disabled="loading || row < 1 || row > chart.count"
+                @click="locateSample">定位来源行</button>
         <button class="primary" :disabled="loading || !!error || (kind === 'compare' && (!regions.A || !regions.B))">计算</button>
       </div>
     </form>

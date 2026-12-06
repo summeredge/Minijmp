@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
@@ -28,6 +28,7 @@ const error = ref('')
 const notice = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
+const dataGrid = ref<InstanceType<typeof DataGrid>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
@@ -383,6 +384,16 @@ function openAnalysis(which: string) {
     return
   }
   dialog.value?.showModal()
+}
+
+function locatePcaSource(name: string, row: number) {
+  void action('正在定位来源行…', async () => {
+    const item = datasets.value.find(sheet => sheet.name === name)
+    if (!item) throw new Error('对应工作表已关闭。')
+    await select(item)
+    await nextTick()
+    await dataGrid.value?.locateRow(row - 1)
+  })
 }
 
 function runPcaExploration(name: string, options: Record<string, ParameterValue>) {
@@ -951,7 +962,7 @@ onMounted(async () => {
         <p>暂无工作表</p>
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
-      <DataGrid v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
+      <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
                 :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
@@ -995,7 +1006,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
-  <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" />
+  <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />

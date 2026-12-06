@@ -1201,6 +1201,29 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_pca_locator_uses_complete_case_source_rows():
+    import base64
+    import struct
+
+    import pandas as pd
+
+    frame = pd.DataFrame({'X': [1, None, 3, 4, 6], 'Y': [3, 4, 8, 2, 7]})
+    workspace = Workspace()
+    name, = workspace._add({'PCA source': frame})
+    workspace.analyze(name, 'pca', [0, 1], parameters={'n_components': 2, 'missing': 'drop'})
+    chart = workspace.pca_score_chart(name, True, [1, 2], 'drop')
+    assert chart['source'] == name
+    rows = struct.unpack('<4I', base64.b64decode(chart['source_rows']))
+    assert rows == (1, 3, 4, 5)
+    assert workspace.pca_source_row(name, chart['source_snapshot'], rows[1]) == 3
+    workspace.edit_cell(name, 0, 0, 2)
+    with pytest.raises(ValueError, match='已更改'):
+        workspace.pca_source_row(name, chart['source_snapshot'], rows[1])
+    projection = workspace.pca_score_chart(name, False, [1, 2], 'drop')
+    assert projection['source_snapshot'] != chart['source_snapshot']
+    assert workspace.pca_source_row(name, projection['source_snapshot'], rows[1]) == 3
+
+
 def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
     import pandas as pd
 

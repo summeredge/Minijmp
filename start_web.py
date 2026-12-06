@@ -64,6 +64,10 @@ class Desktop:
         with self._lock:
             return self._workspace.pca_score_chart(name, training, components, missing)
 
+    def pca_source_row(self, name, snapshot, row):
+        with self._lock:
+            return self._workspace.pca_source_row(name, snapshot, row)
+
     def load_pca_model(self):
         with self._lock:
             path = self._file('PCA 模型 (*.json)')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell } from './bridge'
 
@@ -65,6 +65,18 @@ function edit(row: number, col: number) {
   }
 }
 
+const locatedRow = ref<number>()
+
+async function locateRow(row: number) {
+  segment.value = Math.floor(row / SEGMENT)
+  locatedRow.value = row
+  await nextTick()
+  rowVirtual.value.scrollToIndex(row - rowOffset.value, { align: 'center' })
+  scroller.value?.focus({ preventScroll: true })
+}
+
+defineExpose({ locateRow })
+
 function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0
 }
@@ -91,6 +103,7 @@ function changeSegment() {
         </span>
       </div>
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
+           :class="{ located: row.index + rowOffset === locatedRow }"
            :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px' }">
         <span class="index" role="rowheader">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
@@ -105,3 +118,7 @@ function changeSegment() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.grid-row.located, .grid-row.located :deep(.index) { background: #d9efe9; }
+</style>

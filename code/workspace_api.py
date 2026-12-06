@@ -113,6 +113,7 @@ class Workspace:
     def __init__(self):
         self._project = {'meta': {}}
         self._pca_model = None
+        self._pca_source = None
         self._discriminant = None
         self._views = {}
         self._undo = {}
@@ -674,6 +675,7 @@ class Workspace:
             model = decode_pca(encoded)
         self._project = project
         self._pca_model = model
+        self._pca_source = None
         self._discriminant = None
         self._views.clear()
         self._undo.clear()
@@ -689,6 +691,8 @@ class Workspace:
             if record.get('source') == name:
                 record['source'] = None
         del self._project[name]
+        if self._pca_source and self._pca_source[0] == name:
+            self._pca_source = None
         for state in (self._views, self._undo, self._redo):
             state.pop(name, None)
 
@@ -699,6 +703,8 @@ class Workspace:
         if not valid_sheet_name(new_name) or new_name in self._project:
             raise ValueError('请输入唯一且有效的工作表名称。')
         self._project = {new_name if key == name else key: value for key, value in self._project.items()}
+        if self._pca_source and self._pca_source[0] == name:
+            self._pca_source = (new_name, self._pca_source[1])
         metadata = self._project['meta']
         if metadata.get('active') == name:
             metadata['active'] = new_name
@@ -851,11 +857,29 @@ class Workspace:
         return dict(columns=model.columns, n_components=model.n_components)
 
     def pca_score_chart(self, name, training, components, missing):
+        from doe_predict import snapshot_id
         from web_pca import exploration_chart
 
         self.pca_model_options()
-        return exploration_chart(self._pca_model, None if training else self._frame(name),
-                                 dict(components=components, missing=missing))
+        frame = None if training else self._frame(name)
+        result = exploration_chart(self._pca_model, frame, dict(components=components, missing=missing))
+        if training:
+            source = self._pca_source
+        else:
+            source = (name, snapshot_id(frame, {}))
+        if source is not None:
+            result.update(source=source[0], source_snapshot=source[1])
+        return result
+
+    def pca_source_row(self, name, snapshot, row):
+        from doe_predict import snapshot_id
+
+        frame = self._frame(name)
+        if snapshot_id(frame, {}) != snapshot:
+            raise ValueError('对应工作表已更改，请重新建模或投影后定位。')
+        if isinstance(row, bool) or not isinstance(row, Integral) or not 1 <= row <= len(frame):
+            raise ValueError('来源行号无效。')
+        return int(row)
 
     def discriminant_model_options(self):
         if self._discriminant is None:
@@ -868,6 +892,7 @@ class Workspace:
 
         import_limits.check_file(filename)
         self._pca_model = load_pca(filename)
+        self._pca_source = None
         return self.pca_model_options()
 
     def save_pca_model(self, filename):
@@ -958,6 +983,9 @@ class Workspace:
                 name, method, columns, blocks, parameters=options, png=plot)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
         if method == 'pca':
+            from doe_predict import snapshot_id
+
+            self._pca_source = (name, snapshot_id(self._frame(name), {}))
             self._pca_model = result
         if method == 'discriminant_analysis':
             self._discriminant = result['result'].model, result['columns']

@@ -239,6 +239,17 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === 'A/B 变量统计')")
                     until(ready)
 
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'PCA 样本探索…').click()")
+                    until("document.querySelector('dialog[open] .pca-score')?.dataset.ready === 'true'")
+                    js("""
+                        const input = document.querySelector('dialog[open] input[type="number"]');
+                        input.value = '187';
+                        input.dispatchEvent(new Event('input'));
+                        [...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '定位来源行').click();
+                    """)
+                    until("document.querySelector('h1')?.textContent === 'multivariate'")
+                    until("document.querySelector('.grid-row.located')?.getAttribute('aria-rowindex') === '188'")
+                    until(ready)
                     js("[...document.querySelectorAll('aside button')].find(el => el.textContent.trim() === 'multivariate').click()")
                     until("document.querySelector('h1')?.textContent === 'multivariate'")
                     until(ready)
