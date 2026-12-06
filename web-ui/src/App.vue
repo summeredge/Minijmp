@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
@@ -167,6 +167,9 @@ const worksheetReshape = ref<InstanceType<typeof WorksheetReshape>>()
 const worksheetTransform = ref<InstanceType<typeof WorksheetTransform>>()
 const worksheetText = ref<InstanceType<typeof WorksheetText>>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
+const supportDialog = ref<HTMLDialogElement>()
+const supportTitle = ref('')
+const supportText = ref('')
 const analysisGuide = ref<InstanceType<typeof AnalysisGuide>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -310,6 +313,30 @@ function savePcaModel() {
 
 function saveProject() {
   void action('正在保存工程…', async () => { await (await desktop()).save_project() })
+}
+
+function openHelp() {
+  void action('正在打开离线帮助…', async () => (await desktop()).open_help())
+}
+
+function helpShortcut(event: KeyboardEvent) {
+  if (event.key !== 'F1' || !connected.value) return
+  event.preventDefault()
+  openHelp()
+}
+
+function showSupport(title: string, text = '') {
+  supportTitle.value = title
+  supportText.value = text
+  if (!supportDialog.value?.open) supportDialog.value?.showModal()
+}
+
+function readSupport(kind: 'log' | 'license') {
+  void action('正在读取本地文件…', async () => {
+    const api = await desktop()
+    if (kind === 'log') showSupport('错误日志', await api.error_log() || '暂无错误日志。')
+    else showSupport('GNU GPL v3 许可文本', await api.license_text())
+  })
 }
 
 function openAnalysisGuide() {
@@ -1004,7 +1031,9 @@ function lines(block: Block) {
   return block.kind === 'text' ? block.text.trim() : ''
 }
 
+onUnmounted(() => window.removeEventListener('keydown', helpShortcut))
 onMounted(async () => {
+  window.addEventListener('keydown', helpShortcut)
   await action('正在启动…', async () => {
     methods.value = await (await desktop()).analysis_options()
     connected.value = true
@@ -1104,6 +1133,15 @@ onMounted(async () => {
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
       </details>
+      <details>
+        <summary>帮助</summary>
+        <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); openHelp()">帮助文档</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); readSupport('log')">查看错误日志…</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('text')">查看数据框文本…</button>
+          <button @click="closeMenu($event); showSupport('关于 MiniJMP')">关于…</button>
+        </div>
+      </details>
       <button class="menu-button" :disabled="!!busy || !connected" @click="openSettings">设置</button>
     </nav>
   </header>
@@ -1197,6 +1235,22 @@ onMounted(async () => {
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
+  <dialog ref="supportDialog" class="worksheet-tools support-dialog">
+    <form @submit.prevent>
+      <h2>{{ supportTitle }}</h2>
+      <pre v-if="supportText" tabindex="0">{{ supportText }}</pre>
+      <template v-else>
+        <p>MiniJMP Web 开发预览</p>
+        <p>基于 G.Du 的 MiniJMP 二次开发。原项目版权 Copyright (C) G.Du 2024–。</p>
+        <p>DataExplore 0.13 · Copyright (C) Damien Farrell 2014–。</p>
+        <p>本软件以 GNU GPL v3 或更高版本发布，按「现状」提供，无任何明示或默示担保。</p>
+      </template>
+      <div class="dialog-actions">
+        <button v-if="!supportText" :disabled="!!busy" type="button" @click="readSupport('license')">查看许可文本</button>
+        <button type="button" @click="supportDialog?.close()">关闭</button>
+      </div>
+    </form>
+  </dialog>
   <AnalysisGuide ref="analysisGuide" :methods="methods" :column-count="columns.length" :has-sheet="!!selected"
                  @launch="launchGuideDestination" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
@@ -1492,3 +1546,7 @@ onMounted(async () => {
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.support-dialog pre { margin: 0; white-space: pre-wrap; overflow: auto; max-height: 50vh; }
+</style>

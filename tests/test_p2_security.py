@@ -45,11 +45,11 @@ def test_minijmp_config_never_saves_recent_paths(tmp_path, monkeypatch):
 
 def test_minijmp_error_log_redacts_paths_and_rotates(tmp_path, monkeypatch):
     minijmp_pre = _load_minijmp_pre(monkeypatch)
-    from pandastable_local import app as app_module
+    import application_log
     from pandastable_local import core
 
     logger = logging.Logger('minijmp-p2-test')
-    monkeypatch.setattr(app_module.logging, 'getLogger', lambda *args: logger)
+    monkeypatch.setattr(application_log.logging, 'getLogger', lambda *args: logger)
     # start_logging imports the path from core, matching the production call.
     monkeypatch.setattr(core, 'logfile', str(tmp_path / 'error.log'))
 

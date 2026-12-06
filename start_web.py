@@ -1,5 +1,6 @@
 """MiniJMP 离线 WebView2 桌面入口。"""
 import ctypes
+import logging
 import sys
 from pathlib import Path
 from threading import Event, Lock
@@ -7,6 +8,8 @@ from threading import Event, Lock
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'code'))
 
+
+from application_log import application_log_path, configure_error_log
 
 class Desktop:
     def __init__(self, webview):
@@ -461,6 +464,21 @@ class Desktop:
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)
 
+    def open_help(self):
+        from help_link import launch_help
+
+        launch_help()
+
+    def error_log(self):
+        try:
+            return application_log_path().read_text(encoding='utf-8', errors='replace')
+        except FileNotFoundError:
+            return ''
+
+    def license_text(self):
+        folder = Path(sys.executable).parent if getattr(sys, 'frozen', False) else ROOT
+        return (folder / 'LICENSE').read_text(encoding='utf-8')
+
     def analysis_guide(self):
         from analysis_guide_catalog import web_analysis_guide
 
@@ -685,6 +703,19 @@ class Desktop:
 
 
 def main():
+    handler = configure_error_log(application_log_path())
+    try:
+        _run_window()
+    except Exception:
+        logging.getLogger(__name__).exception('MiniJMP Web 启动或运行失败。')
+        raise
+    finally:
+        if handler is not None:
+            logging.getLogger().removeHandler(handler)
+            handler.close()
+
+
+def _run_window():
     import webview
     from webview.platforms import winforms
 

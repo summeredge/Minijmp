@@ -255,6 +255,9 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
+  open_help(): Promise<void>
+  error_log(): Promise<string>
+  license_text(): Promise<string>
   analysis_guide(): Promise<AnalysisGuide>
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>

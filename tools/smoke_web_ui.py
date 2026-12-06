@@ -63,6 +63,12 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
             f'{sample},{rater},{sample % 3},{trial},{sample % 3}\n'
             for sample in range(1, 5) for rater in ('A', 'B') for trial in (1, 2)), encoding='utf-8')
         paths.append(ratings)
+        import help_link
+        import logging
+
+        help_urls = []
+        help_link.webbrowser.open = lambda url, **kwargs: help_urls.append(url) or True
+        start_web.application_log_path = lambda: root / 'error.log'
         optimize_binary_rsm = doe_optimize.optimize_binary_rsm
 
         def wait_for_cancel(analysis, **kwargs):
@@ -1019,6 +1025,18 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=概率图对比]')?.naturalWidth > 0")
                     until("document.querySelector('.results').textContent.includes('Poisson')")
+                    logging.getLogger('minijmp.smoke').warning('诊断测试：password=temporary-test-value')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '查看错误日志…').click()")
+                    until("document.querySelector('dialog[open] pre')?.textContent.includes('诊断测试：password=[redacted]')")
+                    js("document.querySelector('dialog[open]').close()")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '关于…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '关于 MiniJMP'")
+                    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '查看许可文本').click()")
+                    until("document.querySelector('dialog[open] pre')?.textContent.includes('GNU GENERAL PUBLIC LICENSE')")
+                    js("document.querySelector('dialog[open]').close()")
+                    js("window.dispatchEvent(new KeyboardEvent('keydown', {key: 'F1', cancelable: true}))")
+                    until(ready)
+                    assert help_urls and help_urls[-1].endswith('/help/index.html')
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
