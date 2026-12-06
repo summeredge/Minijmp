@@ -598,6 +598,54 @@ class Workspace:
         self._project[target]['meta'] = deepcopy(record['meta'])
         return target
 
+    def calculate_worksheet(self, name, action, *, columns=(), distribution='normal',
+                            parameters=('0', '1'), count=10, seed=None, replace=False,
+                            operation='density', constant=0.0, output_column='概率分布结果',
+                            current_sheet=False):
+        from worksheet_calculation_core import (
+            DISTRIBUTIONS, append_probability_column, distribution_parameters, distribution_values,
+            probability_input, random_values, sample_rows, unstack_columns,
+        )
+
+        if isinstance(seed, str):
+            seed = int(seed)
+        frame = self._frame(name)
+        for column in columns:
+            self._series(name, column)
+        if action == 'unstack':
+            if len(columns) != 2 or columns[0] == columns[1]:
+                raise ValueError('请选择不同的数据列和分组列。')
+            result = unstack_columns(*(frame.iloc[:, column] for column in columns))
+            title = '逆堆叠列'
+        elif action == 'sample':
+            if not columns:
+                raise ValueError('请至少选择一列。')
+            result = sample_rows(frame.iloc[:, list(columns)], count, seed, replace)
+            title = '从列随机抽样'
+        elif action == 'random':
+            params = distribution_parameters(distribution, parameters)
+            label = next(label for label, spec in DISTRIBUTIONS.items() if spec[0] == distribution)
+            result = pd.DataFrame({label: random_values(distribution, params, count, seed)})
+            title = '生成随机数据'
+        elif action == 'probability':
+            output_column = output_column.strip()
+            if not output_column or len(columns) > 1:
+                raise ValueError('请输入结果列名，并选择常数或单个输入列。')
+            params = distribution_parameters(distribution, parameters)
+            source = frame.iloc[:, columns[0]] if columns else constant
+            values = distribution_values(distribution, params, operation, probability_input(source))
+            if current_sheet:
+                record = self._editable_record(name)
+                updated = append_probability_column(record['table'], output_column, values, broadcast=not columns)
+                self._save_cell_edit(name, record, updated)
+                return name
+            result = pd.DataFrame({output_column: values})
+            title = '概率分布'
+        else:
+            raise ValueError('请选择工作表计算方式。')
+        result.attrs.clear()
+        return self._add({title: result})[0]
+
     def subset_dataset(self, name, columns, *, rows=None, conditions=(), match_all=True, exclude=False):
         from pandastable_local.worksheet_selection import subset_row_mask
 

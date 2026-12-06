@@ -2,88 +2,15 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
-from df_combine import _extend
 from pandastable_local.dialogs import apply_dialog_theme
 from worksheet_formulas import column_labels
 
 
-DISTRIBUTIONS = {
-    '正态': ('normal', stats.norm, ('均值', '标准差'), ('0', '1')),
-    '均匀': ('uniform', None, ('下限', '上限'), ('0', '1')),
-    '二项': ('binomial', stats.binom, ('试验次数', '成功概率'), ('10', '0.5')),
-    '泊松': ('poisson', stats.poisson, ('平均发生次数',), ('1',)),
-}
-OPERATIONS = {
-    '概率密度 / 质量（PDF / PMF）': 'density',
-    '累积概率（CDF）': 'cdf',
-    '逆累积概率（逆 CDF）': 'ppf',
-}
-
-
-def unstack_columns(values, groups):
-    if len(values) != len(groups) or not len(values):
-        raise ValueError('数据列和分组列必须具有相同的非零行数。')
-    codes, labels = pd.factorize(groups, sort=False, use_na_sentinel=False)
-    positions = pd.Series(codes).groupby(codes, sort=False).indices
-    height = max(map(len, positions.values()))
-    columns = {}
-    for code, rows in positions.items():
-        label = labels[code]
-        base = '（缺失）' if pd.isna(label) else str(label) or '（空文本）'
-        name = base
-        suffix = 2
-        while name in columns:
-            name = f'{base} ({suffix})'
-            suffix += 1
-        columns[name] = _extend(values.iloc[rows], height)
-    return pd.DataFrame(columns)
-
-
-def sample_rows(data, count, seed=None, replace=False):
-    if count < 1 or data.empty:
-        raise ValueError('样本量必须为正整数，且源列须有数据行。')
-    if not replace and count > len(data):
-        raise ValueError('无放回抽样的样本量不能大于可用行数。')
-    rows = np.random.default_rng(seed).choice(len(data), size=count, replace=replace)
-    return data.iloc[rows].reset_index(drop=True)
-
-
-def distribution_parameters(distribution, fields):
-    label = next(name for name, spec in DISTRIBUTIONS.items() if spec[0] == distribution)
-    spec = DISTRIBUTIONS[label]
-    pars = tuple((int if distribution == 'binomial' and index == 0 else float)(value)
-                 for index, value in enumerate(fields[:len(spec[2])]))
-    if not all(np.isfinite(pars)):
-        raise ValueError('分布参数必须为有限值。')
-    if distribution == 'normal' and pars[1] <= 0:
-        raise ValueError('标准差必须大于 0。')
-    if distribution == 'uniform' and pars[1] <= pars[0]:
-        raise ValueError('上限必须大于下限。')
-    if distribution == 'binomial' and (pars[0] < 0 or not 0 <= pars[1] <= 1):
-        raise ValueError('试验次数须为非负整数，成功概率须在 0 至 1 之间。')
-    if distribution == 'poisson' and pars[0] < 0:
-        raise ValueError('平均发生次数必须非负。')
-    return pars
-
-
-def random_values(distribution, parameters, count, seed=None):
-    if count < 1:
-        raise ValueError('样本量必须为正整数。')
-    rng = np.random.default_rng(seed)
-    return getattr(rng, distribution)(*parameters, size=count)
-
-
-def distribution_values(distribution, parameters, operation, values):
-    rv = next(spec[1] for spec in DISTRIBUTIONS.values() if spec[0] == distribution)
-    values = np.asarray(values, dtype=float)
-    if operation == 'ppf' and np.any((values < 0) | (values > 1)):
-        raise ValueError('逆累积概率输入必须在 0 至 1 之间。')
-    method = ('pdf' if distribution == 'normal' else 'pmf') if operation == 'density' else operation
-    return getattr(rv, method)(values, *parameters)
+from worksheet_calculation_core import (DISTRIBUTIONS, OPERATIONS, distribution_parameters,
+                                        distribution_values, probability_input, random_values,
+                                        sample_rows, unstack_columns)
 
 
 class WorksheetCalculationDialog:
@@ -173,16 +100,8 @@ class WorksheetCalculationDialog:
             if not name:
                 raise ValueError('请输入结果列名。')
             constant = fields['input'] == '常数'
-            if constant:
-                values = [float(fields['constant'])]
-            else:
-                col = self.df.iloc[:, self.columns.index(fields['input'])]
-                if (pd.api.types.is_datetime64_any_dtype(col.dtype) or
-                        pd.api.types.is_timedelta64_dtype(col.dtype) or
-                        pd.api.types.is_complex_dtype(col.dtype)):
-                    raise ValueError('请输入实数列。')
-                values = pd.to_numeric(col, errors='raise').to_numpy(dtype=float, na_value=np.nan)
-            output = distribution_values(distribution, pars, OPERATIONS[fields['operation']], values)
+            source = fields['constant'] if constant else self.df.iloc[:, self.columns.index(fields['input'])]
+            output = distribution_values(distribution, pars, OPERATIONS[fields['operation']], probability_input(source))
             if fields['output'] == '新工作表':
                 return pd.DataFrame({name: output})
             self.table.add_calculation_column(name, output, broadcast=constant)

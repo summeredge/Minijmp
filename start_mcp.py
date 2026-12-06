@@ -396,6 +396,31 @@ async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
     return workspace.inspect_time_column(name, column)
 
 
+class WorksheetCalculationOptions(TypedDict, total=False):
+    columns: list[int]
+    distribution: Literal['normal', 'uniform', 'binomial', 'poisson']
+    parameters: list[str]
+    count: int
+    seed: int | None
+    replace: bool
+    operation: Literal['density', 'cdf', 'ppf']
+    constant: float
+    output_column: str
+    current_sheet: bool
+
+
+@server.tool()
+async def calculate_worksheet(
+    name: str, action: Literal['unstack', 'sample', 'random', 'probability'],
+    options: WorksheetCalculationOptions,
+) -> str:
+    """逆堆叠用 [数据列, 分组列]，抽样用所选列。概率计算用单列或常数。
+    分布参数依次为均值/标准差、下限/上限、试验次数/成功概率或平均发生次数。
+    均匀分布用于随机生成。返回结果工作表名称。
+    """
+    return workspace.calculate_worksheet(name, action, **options)
+
+
 @server.tool()
 async def process_time_dataset(name: str, column: int | None, rule: str = '',
                                aggregation: Literal['mean', 'sum', 'count', 'max', 'min', 'std', 'first', 'last'] = 'mean',

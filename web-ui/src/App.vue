@@ -13,6 +13,7 @@ import ReportTable from './ReportTable.vue'
 import PcaExplorer from './PcaExplorer.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
+import WorksheetCalculation from './WorksheetCalculation.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
@@ -148,6 +149,7 @@ const settings = ref<HTMLDialogElement>()
 const pi = ref<HTMLDialogElement>()
 const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
+const worksheetCalculation = ref<InstanceType<typeof WorksheetCalculation>>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -945,6 +947,10 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
           <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
+          <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); worksheetCalculation?.show('unstack')">逆堆叠列…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetCalculation?.show('sample')">从列随机抽样…</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('random')">生成随机数据…</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('probability')">概率分布…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); showTableAction('filter')">筛选…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); queryDialog?.open(selected!.name)">高级查询…</button>
           <button :disabled="!!busy || (!selected?.filtered && !queryMark)" @click="closeMenu($event); clearFilter()">清除筛选</button>
@@ -1067,6 +1073,8 @@ onMounted(async () => {
     <span v-if="error" class="error" role="alert">{{ error }}</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
+  <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
+                        :columns="columns" @created="showCreated" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"

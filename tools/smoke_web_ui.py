@@ -173,6 +173,7 @@ def run(screenshot, large_scatter, large_trend=False):
                     clipboard_roundtrip(window, js, until, ready)
                     find_replace_roundtrip(js, click, until, ready)
                     advanced_query_roundtrip(js, click, until, ready)
+                    worksheet_probability_roundtrip(js, click, until, ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
@@ -659,6 +660,25 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def worksheet_probability_roundtrip(js, click, until, ready):
+    menu = "[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '概率分布…')"
+    js(f"{menu}.click()")
+    until("document.querySelector('dialog[open] h2')?.textContent === '概率分布'")
+    js("""
+        const selects = document.querySelectorAll('dialog[open] select')
+        selects[2].selectedIndex = 1
+        selects[2].dispatchEvent(new Event('change'))
+        selects[3].selectedIndex = 1
+        selects[3].dispatchEvent(new Event('change'))
+    """)
+    click('dialog[open] .primary')
+    until("[...document.querySelectorAll('.grid-header')].some(el => el.textContent.includes('概率分布结果'))")
+    until("document.querySelector('.grid-row')?.textContent.includes('0.5')")
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+    until("![...document.querySelectorAll('.grid-header')].some(el => el.textContent.includes('概率分布结果'))")
+    until(ready)
 
 
 def advanced_query_roundtrip(js, click, until, ready):

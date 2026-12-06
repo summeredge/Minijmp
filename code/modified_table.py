@@ -186,13 +186,9 @@ class MTable(Table):
     def add_calculation_column(self, name, values, *, broadcast=False):
         if self.filtered:
             raise ValueError('筛选中的工作表请将计算结果写入新工作表。')
-        frame = self.model.df
-        if name in frame.columns:
-            raise ValueError(f'列“{name}”已存在，请输入新的列名。')
-        updated = frame.copy(deep=True)
-        if broadcast and not len(frame):
-            updated = updated.reindex(range(1))
-        updated.insert(len(updated.columns), name, values[0] if broadcast else values)
+        from worksheet_calculation_core import append_probability_column
+
+        updated = append_probability_column(self.model.df, name, values, broadcast=broadcast)
         self.storeCurrent()
         self.model.df = updated
         self.redraw()

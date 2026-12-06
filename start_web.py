@@ -391,6 +391,12 @@ class Desktop:
             self._dirty = True
             return {**output, 'datasets': self._workspace.list_datasets()}
 
+    def calculate_worksheet(self, name, action, options):
+        with self._lock:
+            target = self._workspace.calculate_worksheet(name, action, **options)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
+
     def subset_sheet(self, name, columns, rows, conditions, match_all, exclude):
         with self._lock:
             target = self._workspace.subset_dataset(name, columns, rows=rows, conditions=conditions,

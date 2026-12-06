@@ -1577,3 +1577,33 @@ def test_capability_result_and_plot_share_core(tmp_path):
     assert result['statistics']['indices']['Ppk'] > 1
     assert result['png']
     assert any(block.get('title') == '控制图诊断' for block in result['report'])
+
+
+
+def test_worksheet_calculations_preserve_values_and_undo(tmp_path):
+    from scipy.stats import norm
+    from worksheet_calculation_core import random_values
+
+    source = tmp_path / 'source.csv'
+    source.write_text('X,G\n0,a\n1,b\n2,a\n,a\n', encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    result = api.calculate_worksheet(name, 'unstack', columns=[0, 1])
+    assert api.page(result) == [[0, 1], [2, None], [None, None]]
+    result = api.calculate_worksheet(name, 'sample', columns=[0, 1], count=4, seed=11)
+    assert any(row == [None, 'a'] for row in api.page(result))
+    assert sorted(row[0] for row in api.page(result) if row[0] is not None) == [0, 1, 2]
+    seed = 2**60 + 1
+    result = api.calculate_worksheet(name, 'random', seed=str(seed), count=3)
+    assert [row[0] for row in api.page(result)] == list(random_values('normal', (0, 1), 3, seed))
+    result = api.calculate_worksheet(name, 'probability', constant=0, operation='cdf')
+    assert api.page(result) == [[0.5]]
+    assert api.calculate_worksheet(name, 'probability', columns=[0], operation='cdf', current_sheet=True) == name
+    cells = api.page(name)
+    assert [row[-1] for row in cells[:3]] == pytest.approx(norm.cdf([0, 1, 2]))
+    assert cells[-1][-1] is None
+    with pytest.raises(ValueError, match='已存在'):
+        api.calculate_worksheet(name, 'probability', current_sheet=True)
+    assert api.page(name) == cells
+    api.edit_history(name)
+    assert [column['name'] for column in api.schema(name)] == ['X', 'G']

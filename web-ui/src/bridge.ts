@@ -34,6 +34,20 @@ export type AnalysisOption = { id: string; label: string; columns: string[]; par
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
+export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability'
+export type CalculationOptions = {
+  columns: number[]
+  distribution: 'normal' | 'uniform' | 'binomial' | 'poisson'
+  parameters: string[]
+  count: number
+  seed: string | null
+  replace: boolean
+  operation: 'density' | 'cdf' | 'ppf'
+  constant: number
+  output_column: string
+  current_sheet: boolean
+}
+
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -165,6 +179,7 @@ interface DesktopApi {
                        filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
+  calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
