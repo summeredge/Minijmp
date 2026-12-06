@@ -80,3 +80,22 @@ def test_normality_dialog_reports_actual_alpha(tk_root, monkeypatch):
     finally:
         dialog.main.destroy()
         dispose(app)
+
+
+def test_web_guide_preserves_purposes_and_routes_to_live_analyses():
+    from analysis_guide_catalog import web_analysis_guide
+    from workspace_api import analysis_catalog
+
+    guide = web_analysis_guide()
+    assert list(guide) == list(GUIDE)
+    destinations = set(analysis_catalog()) | {'create_fractional', 'create_ccd'}
+    for purpose, structures in GUIDE.items():
+        assert list(guide[purpose]) == list(structures)
+        for structure, methods in structures.items():
+            options = guide[purpose][structure]
+            assert [option['label'] for option in options] == [label for label, _, _ in methods]
+            for option in options:
+                assert option['reason']
+                assert option['destinations']
+                assert set(option['destinations']) <= destinations
+    assert guide['比较总体均值']['两个独立样本'][0]['destinations'] == ('two_sample_t',)

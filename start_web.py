@@ -461,6 +461,11 @@ class Desktop:
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)
 
+    def analysis_guide(self):
+        from analysis_guide_catalog import web_analysis_guide
+
+        return web_analysis_guide()
+
     def analysis_options(self):
         from workspace_api import analysis_options
 

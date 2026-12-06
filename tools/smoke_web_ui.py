@@ -773,6 +773,34 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until(ready)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'ratings'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '统计分析指南…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '统计分析指南'")
+                    js("""
+                        const purpose = document.querySelector('dialog[open] select');
+                        purpose.value = '比较总体均值';
+                        purpose.dispatchEvent(new Event('change'));
+                    """)
+                    until("document.querySelectorAll('dialog[open] select')[1]?.options.length === 5")
+                    js("""
+                        const structure = document.querySelectorAll('dialog[open] select')[1];
+                        structure.value = '两个独立样本';
+                        structure.dispatchEvent(new Event('change'));
+                    """)
+                    until("[...document.querySelectorAll('dialog[open] button')].some(el => el.textContent.trim() === '双样本 t 检验')")
+                    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '双样本 t 检验').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双样本 t 检验'")
+                    js("document.querySelector('dialog[open]').close()")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '统计分析指南…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '统计分析指南'")
+                    js("""
+                        const purpose = document.querySelector('dialog[open] select');
+                        purpose.value = '筛选及优化试验因素';
+                        purpose.dispatchEvent(new Event('change'));
+                    """)
+                    until("[...document.querySelectorAll('dialog[open] button')].some(el => el.textContent.trim() === '两水平部分因子设计')")
+                    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '两水平部分因子设计').click()")
+                    until("document.querySelector('dialog[open] select')?.value === 'fractional'")
+                    js("document.querySelector('dialog[open]').close()")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '属性一致性分析…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '属性一致性分析'")
                     js("""

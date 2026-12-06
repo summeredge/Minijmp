@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
+import AnalysisGuide from './AnalysisGuide.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
 import ModifyDesignDialog from './ModifyDesignDialog.vue'
@@ -166,6 +167,7 @@ const worksheetReshape = ref<InstanceType<typeof WorksheetReshape>>()
 const worksheetTransform = ref<InstanceType<typeof WorksheetTransform>>()
 const worksheetText = ref<InstanceType<typeof WorksheetText>>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
+const analysisGuide = ref<InstanceType<typeof AnalysisGuide>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
@@ -308,6 +310,18 @@ function savePcaModel() {
 
 function saveProject() {
   void action('正在保存工程…', async () => { await (await desktop()).save_project() })
+}
+
+function openAnalysisGuide() {
+  void action('正在读取分析指南…', async () => {
+    analysisGuide.value?.open(await (await desktop()).analysis_guide())
+  })
+}
+
+function launchGuideDestination(destination: string) {
+  if (destination === 'create_fractional') designDialog.value?.open('fractional')
+  else if (destination === 'create_ccd') designDialog.value?.open('central_composite')
+  else openAnalysis(destination)
 }
 
 function openAnalysis(which: string) {
@@ -1066,6 +1080,7 @@ onMounted(async () => {
       <details>
         <summary>分析</summary>
         <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); openAnalysisGuide()">统计分析指南…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openTaguchiDesign()">创建田口设计…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); mixtureDesignDialog?.open()">创建混料设计…</button>
@@ -1182,6 +1197,8 @@ onMounted(async () => {
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
+  <AnalysisGuide ref="analysisGuide" :methods="methods" :column-count="columns.length" :has-sheet="!!selected"
+                 @launch="launchGuideDestination" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
                 @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign"
                 @create-split="createSplitDesign" />

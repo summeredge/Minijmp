@@ -145,7 +145,8 @@ function submit() {
     family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [])
 }
 
-defineExpose({ open: () => {
+defineExpose({ open: (preset?: string) => {
+  if (preset) family.value = preset
   preview.value = undefined
   previewError.value = ''
   dialog.value?.showModal()

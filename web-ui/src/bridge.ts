@@ -30,6 +30,7 @@ export type MixtureOptions = {
   constraints: string; seed: number; replicates: number
 }
 export type MixturePreview = { rows: number; counts: Record<string, number>; columns: string[]; sample: Cell[][] }
+export type AnalysisGuide = Record<string, Record<string, { label: string; destinations: string[]; reason: string }[]>>
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartGroup = { label: string; points: string; rows: string }
 export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[] }
@@ -254,6 +255,7 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
+  analysis_guide(): Promise<AnalysisGuide>
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>
   cancel_analysis(): Promise<boolean>
