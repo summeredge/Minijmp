@@ -675,6 +675,50 @@ class Workspace:
         result.attrs.clear()
         return self._add({title: result})[0]
 
+    def reshape_dataset(self, name, action, *, rows=(), columns=(), values=(), functions=(),
+                        mapped=False, group_index=False, margins=False, variable='var'):
+        from worksheet_reshape import aggregate, cross_tab, flatten_result, pivot_table, unpivot, value_counts
+
+        frame = self._frame(name)
+        row_labels, column_labels, value_labels = [
+            [self._series(name, index).name for index in indices] for indices in (rows, columns, values)
+        ]
+        if action == 'counts':
+            title = '取值计数'
+            result = value_counts(frame, column_labels)
+            index = True
+        elif action == 'aggregate':
+            title = '分组聚合'
+            result = aggregate(frame, row_labels, value_labels, list(functions),
+                               mapped=mapped, group_index=group_index)
+            index = group_index
+        elif action == 'crosstab':
+            title = '交叉表'
+            if len(value_labels) > 1:
+                raise ValueError('交叉表请选择一个数值列。')
+            result = cross_tab(frame, row_labels, column_labels, next(iter(value_labels), None),
+                               functions, margins)
+            index = True
+        elif action == 'pivot':
+            title = '透视表'
+            if len(row_labels) != 1 or not column_labels:
+                raise ValueError('请选择一个索引列及至少一个透视列。')
+            pivot_values = value_labels[0] if len(value_labels) == 1 else value_labels or None
+            result = pivot_table(frame, row_labels[0], column_labels, pivot_values,
+                                 functions[0] if functions else 'mean')
+            index = True
+        elif action == 'melt':
+            title = '逆透视表'
+            if len(row_labels) != 1:
+                raise ValueError('请选择一个标识列。')
+            result = unpivot(frame, row_labels[0], value_labels or None, variable)
+            index = False
+        else:
+            raise ValueError('请选择工作表重整方式。')
+        updated = flatten_result(result, show_index=index)
+        updated.attrs.clear()
+        return self._add({title: updated})[0]
+
     def subset_dataset(self, name, columns, *, rows=None, conditions=(), match_all=True, exclude=False):
         from pandastable_local.worksheet_selection import subset_row_mask
 

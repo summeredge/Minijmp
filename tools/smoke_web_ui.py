@@ -175,6 +175,19 @@ def run(screenshot, large_scatter, large_trend=False):
                     advanced_query_roundtrip(js, click, until, ready)
                     worksheet_probability_roundtrip(js, click, until, ready)
                     worksheet_sort_roundtrip(js, click, until, first_cell)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '取值计数…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '取值计数'")
+                    js("""
+                        const choices = document.querySelector('dialog[open] select');
+                        choices.options[0].selected = true;
+                        choices.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === '取值计数'")
+                    until("document.querySelector('.grid-row .grid-cell:nth-of-type(3)')?.textContent.trim() === '35'")
+                    click('.sheet[title="multivariate"]')
+                    until("document.querySelector('h1').textContent === 'multivariate'")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '拆分数据列…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '拆分数据列'")
                     click('dialog[open] .primary')

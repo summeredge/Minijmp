@@ -1168,19 +1168,18 @@ class CrosstabDialog(BaseDialog):
         vals = self.valsvar.getSelectedItem()
         funcs = self.funcvar.getSelectedItem()
         margins = self.marginsvar.get()
-        df = self.df
-        rowdata = [df[r] for r in rows]
-        coldata = [df[c] for c in cols]
-        if vals == '':
-            vals=None
-        else:
-            vals=df[vals]
-        if funcs == '':
-            funcs=None
-        elif len(funcs) != len(cols):
-            funcs = [funcs[0] for i in cols]
+        from worksheet_reshape import cross_tab
 
-        self.result = pd.crosstab(rowdata, coldata, values=vals, aggfunc=funcs, margins=margins)
+        if isinstance(vals, list):
+            if len(vals) != 1:
+                messagebox.showerror('交叉表', '请选择一个数值列。', parent=self.main)
+                return
+            vals = vals[0]
+        try:
+            self.result = cross_tab(self.df, rows, cols, vals if vals != '' else None, funcs, margins)
+        except (ValueError, TypeError, KeyError) as exc:
+            messagebox.showerror('交叉表', str(exc), parent=self.main)
+            return
         self.parent.createChildTable(self.result, '', index=True)
         return
 
@@ -1243,17 +1242,13 @@ class AggregateDialog(BaseDialog):
         agg = self.aggvar.getSelectedItem()
         mapfuncs = self.mapcolfuncs.get()
         keepcols = self.keepcols.get()
-        #print (grpcols, agg, funcs)
+        from worksheet_reshape import aggregate
 
-        if mapfuncs == True:
-            aggdict = (dict(zip(agg,funcs)))
-        else:
-            aggdict = {}
-            if len(funcs)==1: funcs=funcs[0]
-            for a in agg:
-                aggdict[a] = funcs
-        #print (aggdict)
-        self.result = self.df.groupby(grpcols, as_index=keepcols, observed=False).agg(aggdict)
+        try:
+            self.result = aggregate(self.df, grpcols, agg, funcs, mapped=mapfuncs, group_index=keepcols)
+        except (ValueError, TypeError, KeyError) as exc:
+            messagebox.showerror('分组聚合', str(exc), parent=self.main)
+            return
         self.parent.createChildTable(self.result, 'aggregated', index=True)
         #self.quit()
         return

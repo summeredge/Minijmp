@@ -14,6 +14,7 @@ import PcaExplorer from './PcaExplorer.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetCalculation from './WorksheetCalculation.vue'
+import WorksheetReshape from './WorksheetReshape.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
@@ -150,6 +151,7 @@ const pi = ref<HTMLDialogElement>()
 const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetCalculation = ref<InstanceType<typeof WorksheetCalculation>>()
+const worksheetReshape = ref<InstanceType<typeof WorksheetReshape>>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
@@ -955,6 +957,11 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_all')">全部列排序…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_selected')">所选列排序…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('convert_headers')">转换列名…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('counts')">取值计数…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('aggregate')">分组聚合…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('crosstab')">交叉表…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('pivot')">透视表…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('melt')">逆透视表…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
@@ -1075,6 +1082,7 @@ onMounted(async () => {
   </footer>
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
                         :columns="columns" @created="showCreated" />
+  <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"

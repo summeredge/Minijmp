@@ -1665,3 +1665,36 @@ def test_multikey_sort_and_convert_headers_preserve_worksheet_relationships(tmp_
     assert [field['name'] for field in api.schema(name)] == ['x group', 'x group_1', 'x marker', 'x twice']
     api.edit_cell(name, 0, 1, '3')
     assert api.page(name)[0] == [2, 3, 'a', 6]
+
+
+def test_worksheet_reshape_persists_group_labels_and_results(tmp_path):
+    source = tmp_path / 'grouped.csv'
+    source.write_text('Team,Shift,X,Y\na,day,2,3\na,day,4,5\na,night,8,7\nb,night,6,9\n',
+                      encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    counts = api.reshape_dataset(name, 'counts', columns=[0])
+    assert api.page(counts) == [['a', 3], ['b', 1]]
+    paired = api.reshape_dataset(name, 'counts', columns=[0, 1])
+    assert api.page(paired) == [['day', 2, 0], ['night', 1, 1]]
+    aggregate = api.reshape_dataset(name, 'aggregate', rows=[0], values=[2, 3],
+                                    functions=['sum', 'max'], mapped=True, group_index=True)
+    assert api.page(aggregate) == [['a', 14, 7], ['b', 6, 9]]
+    multiple = api.reshape_dataset(name, 'aggregate', rows=[0], values=[2], functions=['sum', 'max'])
+    assert [item['name'] for item in api.schema(multiple)] == ['Team', 'X / sum', 'X / max']
+    counts = api.reshape_dataset(name, 'crosstab', rows=[0], columns=[1], margins=True)
+    assert api.page(counts) == [['a', 2, 1, 3], ['b', 0, 1, 1], ['All', 2, 2, 4]]
+    tab = api.reshape_dataset(name, 'crosstab', rows=[0], columns=[1], values=[2],
+                              functions=['mean', 'sum'], margins=True)
+    assert api.page(tab)[0] == ['a', 3, 8, pytest.approx(14 / 3), 6, 8, 14]
+    pivot = api.reshape_dataset(name, 'pivot', rows=[0], columns=[1], values=[2], functions=['sum'])
+    assert api.page(pivot) == [['a', 6, 8], ['b', None, 6]]
+    long = api.reshape_dataset(name, 'melt', rows=[0], values=[2, 3], variable='measurement')
+    assert api.page(long)[:2] == [['a', 'X', 2], ['a', 'X', 4]]
+    assert api.page(long)[-1] == ['b', 'Y', 9]
+
+    path = tmp_path / 'reshape.dexpl'
+    api.save_project(path)
+    restored = Workspace()
+    restored.open_project(path)
+    assert restored.page(pivot) == api.page(pivot)

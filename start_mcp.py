@@ -396,6 +396,30 @@ async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
     return workspace.inspect_time_column(name, column)
 
 
+class WorksheetReshapeOptions(TypedDict, total=False):
+    rows: list[int]
+    columns: list[int]
+    values: list[int]
+    functions: list[Literal['mean', 'median', 'sum', 'size', 'count', 'std', 'first', 'last', 'min', 'max', 'var']]
+    mapped: bool
+    group_index: bool
+    margins: bool
+    variable: str
+
+
+@server.tool()
+async def reshape_dataset(
+    name: str, action: Literal['counts', 'aggregate', 'crosstab', 'pivot', 'melt'],
+    options: WorksheetReshapeOptions,
+) -> str:
+    """创建取值计数、分组聚合、交叉表、透视表或逆透视表。列索引从零开始。
+    counts 用 columns。aggregate 用 rows 分组，并指定 values 和 functions。
+    crosstab 用 rows 和 columns 分组，values 为空时计数。
+    pivot 用单个 rows 作为索引，melt 用单个 rows 作为标识列。
+    返回新工作表名称。"""
+    return workspace.reshape_dataset(name, action, **options)
+
+
 class WorksheetCalculationOptions(TypedDict, total=False):
     columns: list[int]
     distribution: Literal['normal', 'uniform', 'binomial', 'poisson']

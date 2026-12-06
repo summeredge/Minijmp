@@ -55,6 +55,17 @@ export type CalculationOptions = {
   case: 'keep' | 'lower' | 'upper'
 }
 
+export type ReshapeAction = 'counts' | 'aggregate' | 'crosstab' | 'pivot' | 'melt'
+export type ReshapeOptions = {
+  rows: number[]
+  columns: number[]
+  values: number[]
+  functions: string[]
+  mapped: boolean
+  group_index: boolean
+  margins: boolean
+  variable: string
+}
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -186,6 +197,7 @@ interface DesktopApi {
                        filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
+  reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],

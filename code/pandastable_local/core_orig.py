@@ -1857,18 +1857,10 @@ class Table(Canvas):
 
         df = self.model.df
         cols = list(df.columns[self.multiplecollist])
-        if len(cols) < 2:
-            col = cols[0]
-            new = df[col].value_counts()
-            df = pd.DataFrame(new)
-        else:
-            # if more than one col we use the first as an index and pivot
-            df = df.pivot_table(index=cols[0],
-                                columns=cols[1:],
-                                aggfunc='size',
-                                fill_value=0,
-                                observed=False).T
-        self.createChildTable(df, index=True)
+        from worksheet_reshape import value_counts
+
+        if cols:
+            self.createChildTable(value_counts(df, cols), index=True)
         return
 
     def applyStringMethod(self):
@@ -3037,8 +3029,9 @@ class Table(Canvas):
             valuevars = None
         elif len(valuevars) == 1:
             valuevars = valuevars[0]
-        t = pd.melt(df, id_vars=idvars, value_vars=valuevars,
-                    var_name=varname, value_name='value')
+        from worksheet_reshape import unpivot
+
+        t = unpivot(df, idvars, valuevars, varname)
         # print(t)
         self.createChildTable(t, '', index=True)
         return
@@ -3097,13 +3090,9 @@ class Table(Canvas):
         elif len(values) == 1:
             values = values[0]
 
-        p = pd.pivot_table(
-            df,
-            index=index,
-            columns=column,
-            values=values,
-            aggfunc=func,
-            observed=False)
+        from worksheet_reshape import pivot_table
+
+        p = pivot_table(df, index, column, values, func)
         #print (p)
         self.tableChanged()
         if isinstance(p, pd.Series):

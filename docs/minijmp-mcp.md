@@ -52,6 +52,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `calculate_worksheet` 支持逆堆叠（`unstack`）、按列抽样（`sample`）、生成随机数据（`random`）与概率分布（`probability`）。新工作表保留在当前 MCP 会话中。概率值可写入当前工作表的新列。`split_column`、`stack_columns` 与 `promote_headers` 在原表执行拆分列、堆叠列与首行提升。`convert_headers` 批量转换列名。`sort_all` 与 `sort_selected` 用 `keys` 和 `ascending` 设置至多三级排序，`sort_selected` 另用 `columns` 选择要重排的列。
 
+`reshape_dataset` 支持 `counts`、`aggregate`、`crosstab`、`pivot` 和 `melt`。结果存入新工作表，返回名称供分页、导出或分析。行分组和列分组用 `rows`、`columns`，汇总输入用 `values` 和 `functions`。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
