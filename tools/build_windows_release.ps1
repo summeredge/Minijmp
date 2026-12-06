@@ -220,7 +220,7 @@ $hashFile = if ($isPublicPackage) {
 } else {
     Join-Path $distRoot "MiniJMP-$artifactVersion-SHA256SUMS.txt"
 }
-$recordDir = Join-Path $root 'docs\release'
+$recordDir = if ($WebPreview) { $auditDir } else { Join-Path $root 'docs\release' }
 $buildLog = Join-Path $recordDir "pyinstaller-build-$artifactVersion.txt"
 $manifestPath = Join-Path $recordDir "build-inputs-$artifactVersion.txt"
 
@@ -323,6 +323,10 @@ try {
 }
 if ($buildExit -ne 0) {
     throw "PyInstaller failed with exit code $buildExit. See $buildLog"
+}
+if ($WebPreview -and ((git -C $root rev-parse HEAD).Trim() -ne $head -or
+                     (git -C $root branch --show-current).Trim() -ne $branch)) {
+    throw 'The source checkout changed during PyInstaller. Rebuild from the original Web preview branch.'
 }
 Get-Content -LiteralPath $buildLog -Tail 5 | ForEach-Object { Write-Output $_ }
 
@@ -528,7 +532,8 @@ foreach ($file in Get-ChildItem -LiteralPath $releaseDir -File -Recurse) {
 $sourceStage = Join-Path $env:TEMP ('MiniJMP-source-' + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path $sourceStage -Force | Out-Null
-    $staged = & $python $makeZip 'stage-source' $root $sourceStage
+    $sourceArgs = if ($WebPreview) { @('--web-preview') } else { @() }
+    $staged = & $python $makeZip 'stage-source' $root $sourceStage @sourceArgs
     if ($LASTEXITCODE -ne 0) { throw 'Staging corresponding sources failed.' }
     Write-Output $staged
 
@@ -673,6 +678,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Review package finalization failed.' }
 if ($isPublicPackage) {
     $verifyArgs = @($auditDir, '--release', $artifactVersion, '--commit', $head)
     if ($UnreleasedCandidate) { $verifyArgs += '--unreleased-candidate' }
+    if ($WebPreview) { $verifyArgs += '--web-preview' }
     & $python (Join-Path $root 'tools\verify_public_release.py') @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Public candidate verification failed; do not distribute this build.' }
 }

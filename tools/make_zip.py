@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 # Build caches never belong in a release archive, including PIReader obj/bin output.
-SKIP_DIRS = {'__pycache__', '.pytest_cache', '.mypy_cache', '.git', '.venv', 'obj', 'bin',
+SKIP_DIRS = {'__pycache__', '.pytest_cache', '.mypy_cache', '.git', '.venv', 'obj', 'bin', 'node_modules',
              '.agent-memory', '.stage'}
 SKIP_SUFFIXES = {'.pyc', '.pyo'}
 DLP_HEADER = b'%TSD-Header-'
@@ -21,6 +21,7 @@ SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'user_config', 'packaging'
 SOURCE_FILES = ('.gitignore', 'LICENSE', 'README.md', 'CHANGES', 'AGENTS.md', 'CODING_STANDARDS.md',
                 'CONTRIBUTING.md', 'requirements.txt', 'start.py', 'setup_env.bat',
                 'win_start.bat', 'win_start_no_cmd_win.vbs', 'PACKAGING.md')
+WEB_SOURCE_FILES = ('start_web.py', 'start_mcp.py', 'requirements-web.txt', 'requirements-mcp.txt')
 SOURCE_SKIP_SUFFIXES = {'.log', '.tmp', '.bak', '.orig', '.swp'}
 SOURCE_SKIP_NAMES = {'.DS_Store', 'Thumbs.db', 'local_settings.py'}
 SOURCE_SKIP_PATHS = {
@@ -38,6 +39,7 @@ SOURCE_SKIP_PATTERNS = (
     'docs/release/build-inputs-V*.txt',
     'docs/_build/*',
     'PIReader/.vs/*',
+    'web-ui/dist/*',
 )
 
 
@@ -193,6 +195,7 @@ def main(argv=None):
     stage = commands.add_parser('stage-source', help='stage corresponding sources')
     stage.add_argument('root')
     stage.add_argument('destination')
+    stage.add_argument('--web-preview', action='store_true')
 
     args = parser.parse_args(argv)
     try:
@@ -218,7 +221,11 @@ def main(argv=None):
         elif args.command == 'manifest':
             print(f'MANIFESTED={write_manifest(args.path, args.destination)}')
         else:
-            staged = stage_source(args.root, args.destination)
+            if args.web_preview:
+                staged = stage_source(args.root, args.destination, (*SOURCE_DIRS, 'web-ui'),
+                                      (*SOURCE_FILES, *WEB_SOURCE_FILES))
+            else:
+                staged = stage_source(args.root, args.destination)
             print(f'STAGED={len(staged)}')
     except (OSError, ValueError, RuntimeError, KeyError) as error:
         print(f'ERROR: {error}', file=sys.stderr)

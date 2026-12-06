@@ -17,7 +17,7 @@ from make_zip import sha256_file
 import release_metadata
 
 PI_SDK_DLLS = frozenset({'OSIsoft.PISDK.dll', 'OSIsoft.PISDKCommon.dll', 'OSIsoft.PITimeServer.dll'})
-SKIP_PARTS = frozenset({'__pycache__', '.git', '.pytest_cache', '.mypy_cache', '.venv', '.vs'})
+SKIP_PARTS = frozenset({'__pycache__', '.git', '.pytest_cache', '.mypy_cache', '.venv', '.vs', 'node_modules'})
 SKIP_SUFFIXES = ('.pyc', '.pyo', '.log', '.tmp', '.spec', '.pfx', '.p12', '.key', '.pem')
 RUNTIME_FILES = ('MiniJMP.exe', 'LICENSE', 'README.txt', 'THIRD-PARTY-NOTICES.txt',
                  'PI-SDK-NOTICE.txt', 'PIReader/PIReader.exe', 'PIReader/config.txt', 'PIReader/tags.txt')
@@ -32,7 +32,7 @@ SOURCE_FILES = (PI_RECORD, 'start.py', 'LICENSE', 'PACKAGING.md', 'SOURCE-MANIFE
                 'PIReader/tags.example.txt', *(f'PIReader/{name}' for name in PI_SOURCES))
 
 
-def archive_problems(names, root, kind):
+def archive_problems(names, root, kind, *, web_preview=False):
     """Return what disqualifies an archive listing; names use forward slashes."""
     problems = []
     tops = {name.split('/', 1)[0] for name in names}
@@ -40,6 +40,11 @@ def archive_problems(names, root, kind):
         problems.append(f'archive must contain only the folder {root}; found {sorted(tops)}')
     entries = {name.split('/', 1)[1] for name in names if name.startswith(root + '/')}
     required = RUNTIME_FILES if kind == 'runtime' else SOURCE_FILES
+    if web_preview:
+        from make_zip import WEB_SOURCE_FILES
+
+        required += (('WEB-THIRD-PARTY-LICENSES.md', 'ECHARTS-NOTICE.txt') if kind == 'runtime' else
+                     (*WEB_SOURCE_FILES, 'web-ui/package-lock.json', 'web-ui/index.html', 'web-ui/src/App.vue'))
     for name in required:
         if name not in entries:
             problems.append(f'{root}/{name} is missing from the {kind} archive')
@@ -165,7 +170,7 @@ def check_reader_input(root=release_metadata.ROOT):
     return executable_problems(executable, record['version'], reader=True)
 
 
-def executable_problems(executable, expected_file_version, *, reader=False):
+def executable_problems(executable, expected_file_version, *, reader=False, web_preview=False):
     """Return problems with the file version, icon and splash payload of an EXE."""
     import pefile
 
@@ -197,13 +202,19 @@ def executable_problems(executable, expected_file_version, *, reader=False):
     if 14 not in resources:  # RT_GROUP_ICON
         problems.append('EXE has no application icon resource')
     from PyInstaller.archive.readers import CArchiveReader
-    toc = CArchiveReader(str(executable)).toc
+    archive = CArchiveReader(str(executable))
+    toc = archive.toc
     if not any('splash' in str(name).lower() for name in toc):
         problems.append('EXE embeds no startup splash payload')
+    if web_preview:
+        if 'windows_web_entrypoint' not in toc:
+            problems.append('EXE has no Web preview entry point')
+        if 'minijmp_web_assets' not in archive.open_embedded_archive('PYZ.pyz').toc:
+            problems.append('EXE does not embed the offline Web frontend')
     return problems
 
 
-def verify(audit, release=None, commit=None, *, unreleased_candidate=False):
+def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_preview=False):
     """Return (problems, product) for the candidate in the audit directory."""
     audit = Path(audit)
     product, display = release_metadata.release_titles()
@@ -229,7 +240,7 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False):
         broken = handle.testzip()
         if broken:
             problems.append(f'corrupt runtime archive entry: {broken}')
-        problems.extend(archive_problems(handle.namelist(), f'MiniJMP-{release}', 'runtime'))
+        problems.extend(archive_problems(handle.namelist(), f'MiniJMP-{release}', 'runtime', web_preview=web_preview))
         problems.extend(template_problems(handle, f'MiniJMP-{release}', 'runtime'))
         reader_entry = f'MiniJMP-{release}/PIReader/PIReader.exe'
         reader_hash = (hashlib.sha256(handle.read(reader_entry)).hexdigest().upper()
@@ -242,7 +253,7 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False):
         broken = handle.testzip()
         if broken:
             problems.append(f'corrupt source archive entry: {broken}')
-        problems.extend(archive_problems(handle.namelist(), f'MiniJMP-{release}-source', 'source'))
+        problems.extend(archive_problems(handle.namelist(), f'MiniJMP-{release}-source', 'source', web_preview=web_preview))
         problems.extend(template_problems(handle, f'MiniJMP-{release}-source', 'source'))
         source_record = f'MiniJMP-{release}-source/{PI_RECORD}'
         if source_record in handle.namelist():
@@ -267,7 +278,10 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False):
             problems.append('the EXE inside the runtime archive differs from the built EXE')
         expected_file_version = release_metadata.identifiers()['product:fileversion']
         try:
-            problems.extend(executable_problems(executable, expected_file_version))
+            if web_preview:
+                problems.extend(executable_problems(executable, expected_file_version, web_preview=True))
+            else:
+                problems.extend(executable_problems(executable, expected_file_version))
         except Exception as error:  # pefile/PyInstaller refusals are findings, not crashes
             problems.append(f'cannot inspect {executable.name}: {error}')
         build_info = runtime / 'BUILD-INFO.txt'
@@ -375,11 +389,12 @@ def main(argv=None):
     parser.add_argument('--commit', help='expected Git commit of the build')
     parser.add_argument('--unreleased-candidate', action='store_true',
                         help='require the untagged candidate marker in BUILD-INFO and SBOM')
+    parser.add_argument('--web-preview', action='store_true')
     parser.add_argument('--artifact', default='', help='Actions artifact name for the summary')
     parser.add_argument('--summary', type=Path, help='append a Markdown summary to this file')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     problems, product = verify(args.audit, args.release, args.commit,
-                               unreleased_candidate=args.unreleased_candidate)
+                               unreleased_candidate=args.unreleased_candidate, web_preview=args.web_preview)
     for problem in problems:
         print(f'BLOCKED: {problem}')
     if problems:
