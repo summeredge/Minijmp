@@ -808,6 +808,35 @@ def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):
     assert actual['png'].startswith('iVBORw0KGgo')
 
 
+def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
+    from doe_splitplot_analysis import analyze_split_plot
+    from worksheet_io import read_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    factors = [
+        dict(factor_id='A', name='温度', low=0, high=1, randomization_role='hard_to_change'),
+        dict(factor_id='B', name='工艺', levels=['甲', '乙'], level_type='text', randomization_role='easy_to_change'),
+    ]
+    preview = workspace.create_split_plot_design(factors, ['Y'], blocks=3, preview=True)
+    assert (preview['rows'], preview['whole_plots'], preview['whole_df'], preview['subplot_df']) == (12, 6, 2, 4)
+    assert not workspace.list_datasets()
+    name = workspace.create_split_plot_design(factors, ['Y'], blocks=3)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for i, row in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, i, response, str(5 + row[labels.index('设定_A')] + i % 5))
+    project = tmp_path / 'split.dexpl'
+    workspace.save_project(project)
+    record = read_project_file(project)[name]
+    expected = analyze_split_plot(record['table'], record['meta']['doe'], 'Y')
+    result = workspace.analyze(name, 'doe_split_plot', [response], remember=True,
+                               parameters={'main_factor': 'B', 'interaction_factor': 'A'})
+    for key in ('anova', 'error_strata', 'fitted', 'residuals'):
+        assert result['statistics'][key] == wire_result(expected[key])
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])
 def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, family):
     from doe_core import DesignSpec, FactorSpec, restore_design_result

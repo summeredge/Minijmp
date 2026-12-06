@@ -412,6 +412,33 @@ DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动�
                  ]}
 
 
+def analyze_split_plot(frame, metadata, column, options, emit):
+    from doe_residual_plot import show_split_plot_tables
+    from doe_splitplot_analysis import analyze_split_plot as fit
+    from stat_table import StatTable
+
+    result = fit(frame, metadata, response_id(metadata, column))
+    result['plot_factors'] = plot_factors(result, options)
+    emit(result['status'])
+    emit(result['assumption'])
+    show_split_plot_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
+    return result
+
+
+def plot_split_plot_result(result, _):
+    from matplotlib.figure import Figure
+    from doe_residual_plot import plot_split_plot
+
+    figure = Figure(figsize=(10, 7))
+    plot_split_plot(figure, result, *result['plot_factors'])
+    return figure
+
+
+SPLIT_PLOT = dict(label='裂区设计分析', columns=['响应列'], statistics=statistics, plot=plot_split_plot_result,
+                  parameters=[{**MAIN_FACTOR, 'label': '交互图 X 因子'},
+                              {**INTERACTION_FACTOR, 'label': '交互图 Y 因子'}])
+
+
 def fit_binary(frame, metadata, columns, options):
     from doe_binary_analysis import BINARY_FAMILIES, analyze_binary_doe
     design = metadata['design']

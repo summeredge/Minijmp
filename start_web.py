@@ -184,6 +184,16 @@ class Desktop:
         with self._lock:
             return self._workspace.create_rsm_design(family, factors, responses, **options, preview=True)
 
+    def create_split_plot_design(self, factors, responses, seed, blocks):
+        with self._lock:
+            name = self._workspace.create_split_plot_design(factors, responses, seed, blocks)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
+    def preview_split_plot_design(self, factors, responses, seed, blocks):
+        with self._lock:
+            return self._workspace.create_split_plot_design(factors, responses, seed, blocks, preview=True)
+
     def design_analysis_options(self, name, family):
         with self._lock:
             return self._workspace.design_analysis_options(name, family)

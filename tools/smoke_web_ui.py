@@ -436,6 +436,38 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '优化建议')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
                     until("[...document.querySelectorAll('.result-actions button')].some(el => el.textContent.trim() === '导出图形')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const family = document.querySelector('dialog[open] select'); "
+                       "family.value = 'split_plot'; family.dispatchEvent(new Event('change'))")
+                    until("document.querySelectorAll('dialog[open] select')[1]?.querySelector('option[value=\"2\"]') !== null")
+                    js("const count = document.querySelectorAll('dialog[open] select')[1]; "
+                       "count.value = '2'; count.dispatchEvent(new Event('change'))")
+                    until("document.querySelectorAll('dialog[open] select option[value=hard_to_change]').length === 2")
+                    js("const form = document.querySelector('dialog[open]'); "
+                       "const factor = [...form.querySelectorAll('label')].filter(el => el.textContent.startsWith('因子类型'))[1].querySelector('select'); "
+                       "factor.selectedIndex = 1; factor.dispatchEvent(new Event('change')); "
+                       "[...form.querySelectorAll('button')].find(el => el.textContent.trim() === '预览').click()")
+                    until("document.querySelector('dialog[open]')?.textContent.includes('整区误差 df 2')")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1')?.textContent === 'DOE (3)'")
+                    js("""window.splitReady = false;
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const name = 'DOE (3)';
+                          const columns = await api.schema(name);
+                          const response = columns.findIndex(col => col.name === '响应_Y');
+                          for (let row = 0; row < 12; row++) {
+                            await api.edit_cell(name, row, response, String(row % 7 + 4));
+                          }
+                          window.splitReady = true;
+                        })()""")
+                    until("window.splitReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '裂区设计分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '裂区设计分析'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '裂区方差分析')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

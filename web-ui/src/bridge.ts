@@ -32,6 +32,9 @@ export type CategoricalFactor = {
   factor_id: string; name: string; level_type: 'text' | 'numeric'; levels: (string | number)[]; unit?: string
 }
 export type RsmDesignFamily = 'central_composite' | 'box_behnken'
+export type SplitPlotFactor = (ContinuousFactor | CategoricalFactor) & {
+  randomization_role: 'hard_to_change' | 'easy_to_change'
+}
 export type RsmDesignOptions = {
   seed: number; replicates: number; center_points: number | null; blocks: number | null;
   ccd_type: 'CCF' | 'CCC'; fraction: 'full' | 'half' | 'quarter' | 'eighth'; measured: boolean
@@ -40,6 +43,7 @@ export type RsmDesignPreview = {
   rows: number; alpha: number | null; blocks: number | null; points: Record<string, number>
   axial: { factor: string; unit: string | null; levels: (number | string)[] }[]
   columns: string[]; sample: Cell[][]
+  whole_plots?: number; subplots?: number; whole_df?: number; subplot_df?: number
 }
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
@@ -76,6 +80,8 @@ interface DesktopApi {
                     responses: string[], options: RsmDesignOptions): Promise<NewSheet | null>
   preview_rsm_design(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
                      responses: string[], options: RsmDesignOptions): Promise<RsmDesignPreview>
+  create_split_plot_design(factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number): Promise<NewSheet>
+  preview_split_plot_design(factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number): Promise<RsmDesignPreview>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
   }>

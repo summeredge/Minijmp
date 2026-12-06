@@ -10,7 +10,8 @@ import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
-  type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions, type TrendData } from './bridge'
+  type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
+  type SplitPlotFactor, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -50,6 +51,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_continuous_rsm: 'continuous_rsm',
   doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
   doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
+  doe_split_plot: 'split_plot',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -477,6 +479,13 @@ function createRsmDesign(family: RsmDesignFamily, factors: (ContinuousFactor | C
   })
 }
 
+function createSplitDesign(factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number) {
+  void action('正在生成裂区设计…', async () => {
+    const result = await (await desktop()).create_split_plot_design(factors, responses, seed, blocks)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function openFoldover() {
   const name = selected.value!.name
   void action('正在读取试验设计…', async () => {
@@ -751,7 +760,8 @@ onMounted(async () => {
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
-                @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign" />
+                @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign"
+                @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />

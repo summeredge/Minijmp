@@ -2,9 +2,9 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from doe_core import DesignSpec, FactorSpec
+from doe_core import FactorSpec
 from doe_dialog import ccd_number
-from doe_splitplot import create_split_plot
+from doe_splitplot import build_split_plot
 from help_link import open_help
 
 
@@ -198,20 +198,8 @@ class CreateSplitPlot:
                     levels=levels, level_type="text", randomization_role=role))
             else:
                 raise ValueError("因子类型无效")
-        hard_count = sum(factor.randomization_role == "hard_to_change" for factor in factors)
-        easy_count = len(factors) - hard_count
-        categorical = any(factor.factor_type == "categorical" for factor in factors)
-        construction = ("v1" if count == 2 and hard_count == 1 and not categorical
-                        else "v2" if count <= 6 and not categorical else "v3")
         responses = tuple(value.strip() for value in self.responses_var.get().split(","))
-        spec = DesignSpec(
-            "DOE", tuple(factors), responses, seed=int(self.seed_var.get()),
-            design_type="split_plot", block_count=int(self.blocks_var.get()),
-            construction_version=construction, randomization_unit="whole_plot",
-            error_structure="split_plot")
-        if not hard_count or not easy_count:
-            raise ValueError("至少需要一个整区因子和一个子区因子")
-        return create_split_plot(spec)
+        return build_split_plot(factors, responses, int(self.seed_var.get()), int(self.blocks_var.get()))
 
     def _display_preview(self, frame, metadata):
         columns = metadata["column_map"]

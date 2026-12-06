@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { desktop, type CategoricalFactor, type ContinuousFactor, type RsmDesignFamily,
-         type RsmDesignOptions, type RsmDesignPreview } from './bridge'
+         type RsmDesignOptions, type RsmDesignPreview, type SplitPlotFactor } from './bridge'
 
 const emit = defineEmits<{
   create: [factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
@@ -14,13 +14,15 @@ const emit = defineEmits<{
               seed: number, replicates: number, blocks: number, centerPoints: number]
   createRsm: [family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
               responses: string[], options: RsmDesignOptions]
+  createSplit: [factors: SplitPlotFactor[], responses: string[], seed: number, blocks: number]
 }>()
 const dialog = ref<HTMLDialogElement>()
 const factorCount = ref(2)
 const factors = ref(Array.from({ length: 48 }, (_, index) => {
   const id = index < 26 ? String.fromCharCode(65 + index) : `F${index + 1}`
   return { factor_id: id, name: id, low: -1, high: 1, unit: '', levels: '低;高',
-    level_type: 'text' as 'text' | 'numeric', categorical: false }
+    level_type: 'text' as 'text' | 'numeric', categorical: false,
+    role: (index === 0 ? 'hard_to_change' : 'easy_to_change') as SplitPlotFactor['randomization_role'] }
 }))
 const responses = ref('Y')
 const seed = ref(0)
@@ -31,6 +33,8 @@ const blocked = ref(false)
 const generators = ref('')
 const runCount = ref(12)
 const blocks = ref(1)
+const splitBlocks = ref(3)
+const splitSeed = ref(1)
 const screening = computed(() => family.value === 'pb' || family.value === 'dsd')
 const rsm = computed(() => family.value === 'central_composite' || family.value === 'box_behnken')
 const rsmCenters = ref<number | ''>('')
@@ -44,7 +48,7 @@ const previewBusy = ref(false)
 const factorCounts = computed(() => {
   if (family.value === 'box_behnken') return [3, 4, 5, 6, 7, 9, 10]
   const limit = family.value === 'pb' ? runCount.value - 1 : family.value === 'dsd' ? 48
-    : family.value === 'general' || rsm.value ? 10 : 6
+    : family.value === 'general' || rsm.value ? 10 : family.value === 'split_plot' ? 8 : 6
   return Array.from({ length: limit - 1 }, (_, index) => index + 2)
 })
 const rsmBlockChoices = computed(() => {
@@ -80,18 +84,29 @@ function rsmRequest(): [RsmDesignFamily, (ContinuousFactor | CategoricalFactor)[
   }]
 }
 
-async function previewRsm() {
+function splitRequest(): [SplitPlotFactor[], string[], number, number] {
+  const definitions = factors.value.slice(0, factorCount.value).map(factor => {
+    const { factor_id, name, low, high, role } = factor
+    const definition = factor.categorical ? categoricalSpec(factor) : { factor_id, name, low, high }
+    return { ...definition, randomization_role: role }
+  })
+  return [definitions, responses.value.split(/[,，]/).map(text => text.trim()), splitSeed.value, splitBlocks.value]
+}
+
+async function previewDesign() {
   if (!dialog.value?.querySelector('form')?.reportValidity()) return
-  const request = rsmRequest()
-  const signature = JSON.stringify(request)
+  const signature = () => JSON.stringify([family.value, family.value === 'split_plot' ? splitRequest() : rsmRequest()])
+  const requested = signature()
   previewBusy.value = true
   preview.value = undefined
   previewError.value = ''
   try {
-    const result = await (await desktop()).preview_rsm_design(...request)
-    if (signature === JSON.stringify(rsmRequest())) preview.value = result
+    const api = await desktop()
+    const result = family.value === 'split_plot' ? await api.preview_split_plot_design(...splitRequest())
+      : await api.preview_rsm_design(...rsmRequest())
+    if (requested === signature()) preview.value = result
   } catch (reason) {
-    if (signature === JSON.stringify(rsmRequest())) previewError.value = (reason as Error).message
+    if (requested === signature()) previewError.value = (reason as Error).message
   } finally {
     previewBusy.value = false
   }
@@ -108,6 +123,10 @@ function submit() {
   }
   if (rsm.value) {
     emit('createRsm', ...rsmRequest())
+    return
+  }
+  if (family.value === 'split_plot') {
+    emit('createSplit', ...splitRequest())
     return
   }
   if (screening.value) {
@@ -147,6 +166,7 @@ defineExpose({ open: () => {
             <option value="dsd">确定性筛选设计</option>
             <option value="central_composite">中心复合设计</option>
             <option value="box_behnken">Box–Behnken</option>
+            <option value="split_plot">裂区设计</option>
           </select>
         </label>
         <label>因子数
@@ -162,10 +182,10 @@ defineExpose({ open: () => {
       </div>
       <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields">
         <label>{{ screening ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
-        <label v-if="screening || rsm">因子类型
+        <label v-if="screening || rsm || family === 'split_plot'">因子类型
           <select v-model="factor.categorical"><option :value="false">连续</option><option :value="true">分类</option></select>
         </label>
-        <template v-if="family === 'general' || ((screening || rsm) && factor.categorical)">
+        <template v-if="family === 'general' || ((screening || rsm || family === 'split_plot') && factor.categorical)">
           <label>水平类型 <select v-model="factor.level_type"><option value="text">文字</option><option value="numeric">数值</option></select></label>
           <label>水平（分号分隔） <input v-model="factor.levels" required></label>
         </template>
@@ -174,10 +194,17 @@ defineExpose({ open: () => {
           <label>高水平 <input v-model.number="factor.high" type="number" step="any" required></label>
         </template>
         <label v-if="rsm">单位 <input v-model="factor.unit"></label>
+        <label v-if="family === 'split_plot'">角色
+          <select v-model="factor.role"><option value="hard_to_change">整区因子</option><option value="easy_to_change">子区因子</option></select>
+        </label>
       </div>
       <label v-if="family === 'fractional'">生成元（如 D=ABC，多个用分号） <input v-model="generators" required></label>
       <label>响应名称（多个用逗号） <input v-model="responses" required></label>
-      <div class="paired-fields">
+      <div v-if="family === 'split_plot'" class="paired-fields">
+        <label>随机种子 <input v-model.number="splitSeed" type="number" required></label>
+        <label>完整重复区组 <input v-model.number="splitBlocks" type="number" min="2" required></label>
+      </div>
+      <div v-else class="paired-fields">
         <label>随机种子 <input v-model.number="seed" type="number" required></label>
         <label>重复数 <input v-model.number="replicates" type="number" min="1" required></label>
         <label v-if="family !== 'general' && !rsm">{{ family === 'pb' ? '每重复及分类组合中心点数' : family === 'dsd' ? '每重复额外中心点数' : '中心点数' }}
@@ -207,6 +234,9 @@ defineExpose({ open: () => {
       <p v-if="previewError" role="alert">{{ previewError }}</p>
       <div v-if="preview" class="report-table">
         <p>运行数 {{ preview.rows }}{{ preview.alpha === null ? '' : ` · α = ${preview.alpha.toPrecision(8)}` }}{{ preview.blocks ? ` · 区组数 ${preview.blocks}` : '' }}</p>
+        <p v-if="preview.whole_plots !== undefined">
+          整区 {{ preview.whole_plots }} · 每整区 {{ preview.subplots }} 子区 · 整区误差 df {{ preview.whole_df }} · 子区误差 df {{ preview.subplot_df }}
+        </p>
         <p v-for="entry in preview.axial" :key="entry.factor">{{ entry.factor }} {{ entry.levels.join(' / ') }} {{ entry.unit }}</p>
         <table>
           <caption>运行预览（前 {{ preview.sample.length }} 行）</caption>
@@ -221,7 +251,7 @@ defineExpose({ open: () => {
       </label>
       <div class="dialog-actions">
         <button type="button" :disabled="previewBusy" @click="dialog?.close()">取消</button>
-        <button v-if="rsm" type="button" :disabled="previewBusy" @click="previewRsm">{{ previewBusy ? '正在预览…' : '预览' }}</button>
+        <button v-if="rsm || family === 'split_plot'" type="button" :disabled="previewBusy" @click="previewDesign">{{ previewBusy ? '正在预览…' : '预览' }}</button>
         <button class="primary" :disabled="previewBusy">创建</button>
       </div>
     </form>

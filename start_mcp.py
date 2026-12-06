@@ -62,6 +62,14 @@ class ContinuousObjective(TypedDict):
     weight: float
 
 
+class SplitPlotContinuous(ContinuousFactor):
+    randomization_role: Literal['hard_to_change', 'easy_to_change']
+
+
+class SplitPlotCategorical(CategoricalFactor):
+    randomization_role: Literal['hard_to_change', 'easy_to_change']
+
+
 class TimeFilter(TypedDict):
     column: int
     method: Literal['none', 'moving_average', 'first_order_lowpass', 'ewm']
@@ -189,6 +197,20 @@ async def create_rsm_design(
                                          center_points=center_points, blocks=blocks, ccd_type=ccd_type,
                                          fraction=fraction, measured=measured, preview=preview)
     return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
+async def create_split_plot_design(factors: list[SplitPlotContinuous | SplitPlotCategorical],
+                                   responses: list[str], seed: int = 1, blocks: int = 3) -> str:
+    """创建完整平衡两水平裂区设计。每个因子须声明整区或子区角色。blocks 是完整重复区组数。"""
+    return workspace.create_split_plot_design(factors, responses, seed, blocks)
+
+
+@server.tool()
+async def preview_split_plot_design(factors: list[SplitPlotContinuous | SplitPlotCategorical],
+                                    responses: list[str], seed: int = 1, blocks: int = 3) -> dict[str, JsonValue]:
+    """预览完整平衡裂区设计的总运行、区组、两层误差自由度和前 12 行。"""
+    return workspace.create_split_plot_design(factors, responses, seed, blocks, preview=True)
 
 
 @server.tool()

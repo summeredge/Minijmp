@@ -286,3 +286,91 @@ def plot_dsd(figure, result, factor_ids, mode):
         for text in axis.texts:
             text.set_fontproperties(font)
     figure.tight_layout()
+
+
+def plot_split_plot(figure, result, first, second):
+    from matplotlib import font_manager
+    from doe_core import _two_level_code
+
+    design = result['design']
+    factors = design.spec.factors
+    factor_by_id = {factor.factor_id: factor for factor in factors}
+    x_factor = factor_by_id.get(first)
+    y_factor = factor_by_id.get(second)
+    if x_factor is None or y_factor is None or x_factor == y_factor:
+        raise ValueError('请选择两个不同因子查看交互作用。')
+    runs = design.runs
+    y = np.asarray([run.responses[result['response']] for run in runs], dtype=float)
+    coded_x = np.asarray([_two_level_code(x_factor, run.settings[x_factor.factor_id])
+                          for run in runs])
+    coded_y = np.asarray([_two_level_code(y_factor, run.settings[y_factor.factor_id])
+                          for run in runs])
+    from chart_style import font_families
+    font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
+    axes = figure.subplots(2, 3)
+    by_plot = {}
+    for index, run in enumerate(runs):
+        by_plot.setdefault(run.whole_plot_id, index)
+    plot_indices = list(by_plot.values())
+    axes[0, 0].scatter(
+        np.arange(len(plot_indices)),
+        result['whole_plot_residual_contribution'][plot_indices])
+    axes[0, 0].axhline(0, color='black')
+    axes[0, 0].set_title('整区误差贡献')
+    axes[0, 0].set_xlabel('整区')
+    axes[0, 0].set_ylabel('残差贡献')
+    axes[0, 1].scatter(result['fitted'], result['subplot_residual_contribution'])
+    axes[0, 1].axhline(0, color='black')
+    axes[0, 1].set_title('子区误差贡献')
+    axes[0, 1].set_xlabel('固定效应拟合值')
+    axes[0, 1].set_ylabel('残差贡献')
+    x_positions = [-1, 1] if x_factor.levels else [x_factor.low, x_factor.high]
+    y_labels = y_factor.levels or (y_factor.low, y_factor.high)
+    for y_level, label in zip((-1, 1), y_labels):
+        means = [float(y[(coded_x == x_level) & (coded_y == y_level)].mean())
+                 for x_level in (-1, 1)]
+        axes[1, 0].plot(x_positions, means, marker='o',
+                        label=f'{y_factor.name}={label}')
+    if x_factor.levels:
+        axes[1, 0].set_xticks(x_positions, [str(level) for level in x_factor.levels])
+        for label in axes[1, 0].get_xticklabels():
+            label.set_fontproperties(font)
+    axes[1, 0].set_title(f'{x_factor.name} × {y_factor.name} 交互作用')
+    axes[1, 0].set_xlabel(x_factor.name)
+    axes[1, 0].set_ylabel('平均响应')
+    axes[1, 0].legend(prop=font)
+    plot_residuals(
+        [axes[1, 1], axes[1, 2], axes[0, 2]], result)
+    figure.suptitle(f"响应 {result['response']}：整区/子区描述图",
+                        fontproperties=font)
+    for axis in axes.flat:
+        axis.title.set_fontproperties(font)
+        axis.xaxis.label.set_fontproperties(font)
+        axis.yaxis.label.set_fontproperties(font)
+    figure.tight_layout()
+
+
+def show_split_plot_tables(result, show_table):
+    labels = {'block': '区组', 'whole_plot_error': '整区误差',
+              'subplot_error': '子区误差', 'total': '总计'}
+    show_table('裂区方差分析',
+                    ['来源', '系数', '效应', '平方和', '自由度', '均方',
+                     'F', 'p', '误差层', '误差df', '状态'], [
+        [labels.get(row['term'], row['term']), row['coefficient'],
+         row['effect'], row['ss'], row['df'], row['ms'], row['f'], row['p'],
+         labels.get(row['error_stratum'], row['error_stratum']),
+         row.get('error_df'),
+         '可用' if row.get('inference_available') else
+         row.get('inference_reason') or '不检验']
+        for row in result['anova']])
+    design = result['design']
+    show_table('拟合与残差', ['运行ID', '区组', '整区ID', '子区ID',
+                                   '运行序', '响应', '固定效应拟合值',
+                                   '整区误差贡献', '子区误差贡献', '整体残差'], [
+        [run.run_id, run.block, run.whole_plot_id, run.subplot_id,
+         run.run_order, run.responses[result['response']],
+         result['fitted'][index],
+         result['whole_plot_residual_contribution'][index],
+         result['subplot_residual_contribution'][index],
+         result['residuals'][index]]
+        for index, run in enumerate(design.runs)])

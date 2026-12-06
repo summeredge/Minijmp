@@ -38,6 +38,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `create_rsm_design` 支持中心复合与 Box–Behnken 设计。`preview: true` 返回运行数、点类型、前 12 行和超出低高水平的轴点。实际创建时返回新增工作表名称。
 
+`preview_split_plot_design` 和 `create_split_plot_design` 使用带 `randomization_role` 的因子配置。用 `hard_to_change` 指定整区因子，用 `easy_to_change` 指定子区因子。创建后可用 `doe_split_plot` 计算两层误差及方差分析。
+
 `predict_doe_continuous_response` 使用响应列索引与全部因子实际值预测连续响应。返回点预测、均值 CI 和单次观测 PI。将 `confidence` 设为空可只计算点预测。
 
 `optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。

@@ -16,6 +16,21 @@ _APPEND_BATCH_ID = "SPLITPLOT_APPEND_V1"
 _FOLD_BATCH_ID = "SPLITPLOT_FOLD_V1"
 
 
+def build_split_plot(factors, responses, seed, blocks):
+    factors = tuple(factors)
+    count = len(factors)
+    hard = sum(factor.randomization_role == "hard_to_change" for factor in factors)
+    easy = sum(factor.randomization_role == "easy_to_change" for factor in factors)
+    if not hard or not easy or hard + easy != count:
+        raise ValueError("至少需要一个整区因子和一个子区因子")
+    categorical = any(factor.factor_type == "categorical" for factor in factors)
+    construction = ("v1" if count == 2 and hard == 1 and not categorical
+                    else "v2" if count <= 6 and not categorical else "v3")
+    spec = DesignSpec("DOE", factors, tuple(responses), seed=seed, design_type="split_plot", block_count=blocks,
+                      construction_version=construction, randomization_unit="whole_plot", error_structure="split_plot")
+    return create_split_plot(spec)
+
+
 def _layout(spec):
     if not isinstance(spec, DesignSpec) or spec.design_type != "split_plot":
         raise ValueError("需要 split_plot 设计定义")

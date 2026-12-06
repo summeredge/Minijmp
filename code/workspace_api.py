@@ -47,7 +47,7 @@ def analysis_catalog():
     from web_control_charts import ANALYSES as control_charts
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
-                         DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL)
+                         DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -75,7 +75,7 @@ def analysis_catalog():
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
-            'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION}
+            'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT}
 
 
 def analysis_options():
@@ -201,6 +201,23 @@ class Workspace:
             labels = metadata['column_map']
             return wire_result(dict(rows=len(frame), alpha=spec.ccd_alpha, axial=axial, blocks=spec.block_count,
                                     points=frame[labels['point_type']].value_counts().to_dict(),
+                                    columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
+        return self._add_design(frame, metadata)
+
+    def create_split_plot_design(self, factors, responses, seed=1, blocks=3, *, preview=False):
+        from doe_splitplot import build_split_plot
+        from web_doe import screening_factors
+
+        specs = screening_factors(factors)
+        frame, metadata = build_split_plot(specs, responses, seed, blocks)
+        if preview:
+            hard = sum(factor.randomization_role == 'hard_to_change' for factor in specs)
+            whole = 1 << hard
+            subplots = 1 << (len(specs) - hard)
+            return wire_result(dict(rows=len(frame), alpha=None, axial=[], blocks=blocks, points={},
+                                    whole_plots=blocks * whole, subplots=subplots,
+                                    whole_df=(blocks - 1) * (whole - 1),
+                                    subplot_df=whole * (blocks - 1) * (subplots - 1),
                                     columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
         return self._add_design(frame, metadata)
 
@@ -756,9 +773,9 @@ class Workspace:
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
-                      'doe_continuous_rsm_prediction'):
+                      'doe_continuous_rsm_prediction', 'doe_split_plot'):
             from web_doe import (analyze, analyze_continuous_rsm, analyze_definitive_screening, analyze_general,
-                                 analyze_plackett_burman, predict_continuous_rsm)
+                                 analyze_plackett_burman, analyze_split_plot, predict_continuous_rsm)
 
             self._unfiltered_record(name)
             metadata = self._project[name]['meta'].get('doe')
@@ -769,7 +786,8 @@ class Workspace:
                            'doe_definitive_screening': analyze_definitive_screening,
                            'doe_dsd_selection': analyze_definitive_screening,
                            'doe_continuous_rsm': analyze_continuous_rsm,
-                           'doe_continuous_rsm_prediction': predict_continuous_rsm}[method]
+                           'doe_continuous_rsm_prediction': predict_continuous_rsm,
+                           'doe_split_plot': analyze_split_plot}[method]
             return calculation(self._frame(name), metadata, self._series(name, columns[0]).name,
                                parameters, blocks.append), blocks
         if 'run' in spec or 'run_frame' in spec:
