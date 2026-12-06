@@ -9,6 +9,7 @@ import type { TrendData } from './bridge'
 use([LineChart, DatasetComponent, DataZoomComponent, GridComponent, LegendComponent, TitleComponent,
   TooltipComponent, CanvasRenderer])
 const props = defineProps<{ trend: TrendData }>()
+const emit = defineEmits<{ sourceRow: [row: number] }>()
 const container = ref<HTMLDivElement>()
 let chart: EChartsType | undefined
 let observer: ResizeObserver | undefined
@@ -22,6 +23,10 @@ onMounted(() => {
   const bytes = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
   const values = new Float64Array(bytes.buffer)
+  const rawRows = atob(trend.source_rows)
+  const rowBytes = new Uint8Array(rawRows.length)
+  for (let i = 0; i < rawRows.length; i++) rowBytes[i] = rawRows.charCodeAt(i)
+  const sourceRows = new Uint32Array(rowBytes.buffer)
   const dimensions = [
     { name: 'x', type: trend.dated ? 'time' : 'float' },
     ...trend.series.map((_, i) => ({ name: `y${i}`, type: 'float' })),
@@ -49,6 +54,13 @@ onMounted(() => {
       encode: { x: 'x', y: `y${i}` },
     })),
   })
+  if (trend.source_snapshot) {
+    chart.on('click', event => {
+      if (event.componentType !== 'series') return
+      const row = sourceRows[event.dataIndex ?? -1]
+      if (row !== undefined) emit('sourceRow', row)
+    })
+  }
   observer = new ResizeObserver(() => chart?.resize())
   observer.observe(target)
 })

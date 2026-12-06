@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
@@ -27,7 +27,7 @@ import WorksheetTransform from './WorksheetTransform.vue'
 import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
-import { desktop, type Analysis, type Block, type ChartData, type Column,
+import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
@@ -37,6 +37,19 @@ const selected = ref<Dataset>()
 const columns = ref<Column[]>([])
 const revision = ref(0)
 const gridInstance = ref(0)
+const display = shallowRef<DisplaySettings>()
+const zoom = ref(1)
+function readTheme() {
+  try {
+    return window.localStorage.getItem('minijmp-theme') === 'dark'
+  } catch {
+    return false
+  }
+}
+const dark = ref(readTheme())
+watchEffect(() => {
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+})
 const busy = ref('')
 const error = ref('')
 const notice = ref('')
@@ -264,11 +277,39 @@ async function action(label: string, fn: () => Promise<void>) {
 }
 
 async function select(item: Dataset | undefined) {
-  columns.value = item ? await (await desktop()).schema(item.name) : []
+  const api = await desktop()
+  columns.value = item ? await api.schema(item.name) : []
+  display.value = item ? await api.display_settings(item.name) : undefined
   selected.value = item
   queryMark.value = undefined
   gridInstance.value++
   panel.value = 'data'
+}
+
+function setColumnWidth(column: number, width: number) {
+  const name = selected.value?.name
+  if (!name) return
+  const label = columns.value[column]?.name
+  if (!label) return
+  display.value = {
+    ...display.value,
+    column_widths: { ...(display.value?.column_widths ?? {}), [label]: width },
+  }
+  void desktop().then(api => api.set_column_widths(name, { [label]: width }))
+    .catch(reason => { error.value = (reason as Error).message })
+}
+
+function setZoom(value: number) {
+  zoom.value = Math.max(.75, Math.min(2, Math.round(value * 100) / 100))
+}
+
+function toggleTheme() {
+  dark.value = !dark.value
+  try {
+    window.localStorage.setItem('minijmp-theme', dark.value ? 'dark' : 'light')
+  } catch {
+    // The embedded about:blank page may not expose a storage origin.
+  }
 }
 
 async function replace(items: Dataset[], last = false) {
@@ -481,6 +522,13 @@ async function locateSourceRow(name: string, row: number) {
   await select(item)
   await nextTick()
   await dataGrid.value?.locateRow(row - 1)
+}
+
+function locatePlotSource(name: string, snapshot: string, row: number) {
+  void action('正在定位来源行…', async () => {
+    const verified = await (await desktop()).plot_source_row(name, snapshot, row)
+    await locateSourceRow(name, verified)
+  })
 }
 
 function locatePcaSource(name: string, row: number) {
@@ -1062,6 +1110,15 @@ function exportData(format: string) {
   void action('正在导出工作表…', async () => { await (await desktop()).export_dataset(name, format) })
 }
 
+function copyTable() {
+  const name = selected.value?.name
+  if (!name) return
+  void action('正在复制整表…', async () => {
+    await (await desktop()).copy_table(name)
+    notice.value = '整表已复制到剪贴板'
+  })
+}
+
 function lines(block: Block) {
   return block.kind === 'text' ? block.text.trim() : ''
 }
@@ -1112,6 +1169,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected" @click="closeMenu($event); timeProcessingDialog?.open()">时间序列预处理…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); newSheet()">新建工作表</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); newSheet(true)">复制工作表</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); copyTable()">复制整表</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
           <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
@@ -1150,6 +1208,15 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(true)">重做</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); showTableAction('rename')">重命名…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); removeSheet()">删除…</button>
+        </div>
+      </details>
+      <details>
+        <summary>视图</summary>
+        <div class="menu">
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom + .1)">放大</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom - .1)">缩小</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(1)">实际大小</button>
+          <button @click="closeMenu($event); toggleTheme()">{{ dark ? '浅色主题' : '深色主题' }}</button>
         </div>
       </details>
       <details>
@@ -1238,7 +1305,10 @@ onMounted(async () => {
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
-                :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace" />
+                :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
+                :widths="display?.column_widths" :zoom="zoom"
+                @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
+                @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
@@ -1258,8 +1328,10 @@ onMounted(async () => {
             <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult">删除结果</button>
           </div>
         </div>
-        <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter" />
-        <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend" />
+        <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter"
+                     @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
+        <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"
+                   @source-row="row => trend?.source && trend.source_snapshot && locatePlotSource(trend.source, trend.source_snapshot, row)" />
         <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle">
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">

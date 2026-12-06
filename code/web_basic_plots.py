@@ -244,6 +244,7 @@ ANALYSES['box_hue'] = dict(ANALYSES['box_grouped'], label='按颜色分组的箱
 
 def _trend(frame, columns, parameters, emit):
     import json
+    import numpy as np
     import pandas as pd
     from time_series import axis_assignments, default_time_column, prepare_time_series
 
@@ -276,10 +277,16 @@ def _trend(frame, columns, parameters, emit):
     ylabels = {axis: str(label_map[str(axis)]) for axis in set(assignments.values())
                if str(axis) in label_map}
     prepared = prepare_time_series(frame, columns, time_column)
+    if time_column is None:
+        source_rows = np.arange(1, len(frame) + 1, dtype='<u4')
+    else:
+        from time_series import time_values
+
+        source_rows = np.argsort(time_values(frame[time_column]).to_numpy(), kind='stable') + 1
     gaps = {str(column): int(pd.isna(values).sum()) for column, values in prepared[1].items()}
     emit(f'观测数：{len(prepared[0])}；曲线缺口：{sum(gaps.values())}。')
     return dict(frame=frame, columns=columns, time_column=time_column, assignments=assignments,
-                ylabels=ylabels, prepared=prepared, gaps=gaps, **options)
+                ylabels=ylabels, prepared=prepared, gaps=gaps, source_rows=source_rows, **options)
 
 
 def _trend_plot(result, _options):
@@ -319,6 +326,7 @@ def trend_chart_data(result):
     for i, column in enumerate(columns, start=1):
         points[:, i] = pd.Series(readings[column], copy=False).to_numpy(dtype=float, na_value=np.nan)
     return dict(data=b64encode(points.tobytes()).decode('ascii'), count=len(x), dated=dated,
+                source_rows=b64encode(result['source_rows'].astype('<u4', copy=False).tobytes()).decode('ascii'),
                 title=result['title'], xlabel=result['xlabel'] or
                 (str(result['time_column']) if dated else '样本序号'),
                 legend=result['legend'], grid=result['grid'],

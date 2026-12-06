@@ -43,9 +43,12 @@ export type MixturePreview = { rows: number; counts: Record<string, number>; col
 export type AnalysisGuide = Record<string, Record<string, { label: string; destinations: string[]; reason: string }[]>>
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartGroup = { label: string; points: string; rows: string }
-export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[] }
+export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[]
+  source_rows?: string; source?: string; source_snapshot?: string }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
-  legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
+  legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[]
+  source_rows: string; source?: string; source_snapshot?: string }
+export type DisplaySettings = { column_widths: Record<string, number> }
 export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
   | 'sort_all' | 'sort_selected' | 'convert_headers'
 export type CalculationOptions = {
@@ -221,12 +224,15 @@ interface DesktopApi {
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
+  display_settings(name: string): Promise<DisplaySettings>
+  set_column_widths(name: string, widths: Record<string, number>): Promise<DisplaySettings>
   query_sheet(name: string, expression: string, conditions: QueryCondition[], showOnly: boolean): Promise<QueryResult>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
   find_cells(name: string, query: string, caseSensitive: boolean, offset: number, limit: number): Promise<CellMatchPage>
   replace_cells(name: string, query: string, replacement: string, caseSensitive: boolean): Promise<number>
   copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  copy_table(name: string): Promise<void>
   paste_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   paste_with_header(name: string, column: number): Promise<Dataset[]>
   delete_cells_up(name: string, row: number, column: number, height: number, width: number,
@@ -322,6 +328,7 @@ interface DesktopApi {
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>
   cancel_analysis(): Promise<boolean>
   scatter(name: string, x: number, y: number): Promise<ChartData>
+  plot_source_row(name: string, snapshot: string, row: number): Promise<number>
   save_scatter(name: string, x: number, y: number, png: string): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>

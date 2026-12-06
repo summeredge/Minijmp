@@ -3,14 +3,17 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell, type GridOperation } from './bridge'
 
-const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean; queryMark?: { bits: Uint8Array; color: string } }>()
+const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
+  queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
+  resize: [column: number, width: number]
 }>()
-const ROW = 27
+const zoomFactor = computed(() => props.zoom ?? 1)
+const ROW = computed(() => Math.round(27 * zoomFactor.value))
 const COL = 148
-const INDEX = 68
+const INDEX = computed(() => Math.round(68 * zoomFactor.value))
 const SEGMENT = 250_000
 const scroller = ref<HTMLElement | null>(null)
 const segment = ref(0)
@@ -18,12 +21,12 @@ const segmentCount = computed(() => Math.ceil(props.dataset.rows / SEGMENT))
 const rowOffset = computed(() => segment.value * SEGMENT)
 const rowCount = computed(() => Math.min(props.dataset.rows - rowOffset.value, SEGMENT))
 const rowVirtual = useVirtualizer(computed(() => ({
-  count: rowCount.value, getScrollElement: () => scroller.value, estimateSize: () => ROW,
-  overscan: 10, paddingStart: ROW,
+  count: rowCount.value, getScrollElement: () => scroller.value, estimateSize: () => ROW.value,
+  overscan: 10, paddingStart: ROW.value,
 })))
 const colVirtual = useVirtualizer(computed(() => ({
-  count: props.columns.length, getScrollElement: () => scroller.value, estimateSize: () => COL,
-  overscan: 2, horizontal: true, paddingStart: INDEX,
+  count: props.columns.length, getScrollElement: () => scroller.value,
+  estimateSize: index => columnWidth(index), overscan: 2, horizontal: true, paddingStart: INDEX.value,
 })))
 const visibleRows = computed(() => rowVirtual.value.getVirtualItems())
 const visibleCols = computed(() => colVirtual.value.getVirtualItems())
@@ -41,6 +44,12 @@ const range = computed(() => {
   return [row + rowOffset.value, rows, col, cols].join(':')
 })
 const page = shallowRef<{ row: number; col: number; cells: Cell[][] }>()
+const renderWidths = ref<Record<number, number>>({})
+
+function columnWidth(index: number) {
+  return renderWidths.value[index]
+    ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? COL) * zoomFactor.value)
+}
 
 watch([range, () => props.revision], ([key], _, onCleanup) => {
   if (!key) return
@@ -175,6 +184,36 @@ function queryColor(row: number) {
 function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0
 }
+
+const resizing = ref<{ column: number; startX: number; startWidth: number }>()
+
+function startResize(event: PointerEvent, column: number) {
+  if (event.button !== 0) return
+  event.preventDefault()
+  resizing.value = { column, startX: event.clientX, startWidth: columnWidth(column) / zoomFactor.value }
+  window.addEventListener('pointermove', resizeColumn)
+  window.addEventListener('pointerup', finishResize, { once: true })
+}
+
+function resizeColumn(event: PointerEvent) {
+  const state = resizing.value
+  if (!state) return
+  renderWidths.value = {
+    ...renderWidths.value,
+    [state.column]: Math.max(60, Math.min(10000,
+      Math.round((state.startWidth + (event.clientX - state.startX) / zoomFactor.value) * zoomFactor.value))),
+  }
+}
+
+function finishResize() {
+  const state = resizing.value
+  resizing.value = undefined
+  window.removeEventListener('pointermove', resizeColumn)
+  if (state) emit('resize', state.column, Math.round(columnWidth(state.column) / zoomFactor.value))
+}
+
+watch(() => [props.widths, props.zoom, props.columns], () => colVirtual.value.measure(), { deep: true })
+watch(() => props.widths, () => { renderWidths.value = {} }, { deep: true })
 </script>
 
 <template>
@@ -192,9 +231,10 @@ function changeSegment() {
       <div class="grid-header" role="row">
         <span class="index" role="columnheader">行</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
+              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
               :title="columns[col.index].name + ' · ' + columns[col.index].dtype">
           {{ columns[col.index].name }}
+          <span class="resize" aria-hidden="true" @pointerdown.stop="startResize($event, col.index)"></span>
         </span>
       </div>
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
@@ -202,7 +242,7 @@ function changeSegment() {
            :class="{ queried: !!queryColor(row.index + rowOffset), located: row.index + rowOffset === locatedRow }">
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
+              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
               @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
@@ -218,6 +258,8 @@ function changeSegment() {
 
 <style scoped>
 .grid-row.queried, .grid-row.queried :deep(.index) { background: var(--query-row-color); }
-.grid-cell.selected { background: #d9efe9; }
-.grid-row.located, .grid-row.located :deep(.index) { background: #d9efe9; }
+.grid-cell.selected { background: var(--selected-cell); }
+.grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }
+.grid-header .grid-cell { overflow: visible; }
+.resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
 </style>

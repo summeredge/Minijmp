@@ -23,13 +23,15 @@ onMounted(() => {
   chart.on('finished', () => container.value?.setAttribute('data-ready', 'true'))
   const { points: encoded, count, x_label, y_label, groups } = props.data
   const sourceRows = groups?.map(group => new Uint32Array(decode(group.rows)))
+  const singlePoints = groups ? undefined : new Float64Array(decode(encoded ?? ''))
+  const singleRows = !groups && props.data.source_rows ? new Uint32Array(decode(props.data.source_rows)) : undefined
   const series = groups
     ? groups.map(group => ({
         type: 'scatter', name: group.label, dimensions: ['X', 'Y'], data: new Float64Array(decode(group.points)),
         symbolSize: count >= 5000 ? 4 : 8, itemStyle: { opacity: 0.72 },
       }))
     : [{
-        type: 'scatter', dimensions: ['X', 'Y'], data: new Float64Array(decode(encoded ?? '')),
+        type: 'scatter', dimensions: ['X', 'Y'], data: singlePoints,
         large: !props.selectable && count >= 5000, progressive: 25_000, symbolSize: count >= 5000 ? 3 : 7,
         itemStyle: { color: '#087f74', opacity: 0.64 },
       }]
@@ -51,6 +53,33 @@ onMounted(() => {
       const row = sourceRows?.[event.seriesIndex ?? 0]?.[event.dataIndex]
       if (row !== undefined) emit('sourceRow', row)
       else if (props.selectable) emit('point', event.dataIndex)
+    })
+  }
+  if (!groups && !props.selectable && singlePoints && singleRows) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    for (let i = 0; i < singlePoints.length; i += 2) {
+      minX = Math.min(minX, singlePoints[i]); maxX = Math.max(maxX, singlePoints[i])
+      minY = Math.min(minY, singlePoints[i + 1]); maxY = Math.max(maxY, singlePoints[i + 1])
+    }
+    chart.getZr().on('click', raw => {
+      const event = raw as typeof raw & { offsetX?: number; offsetY?: number; zrX?: number; zrY?: number }
+      const pixelX = event.offsetX ?? event.zrX
+      const pixelY = event.offsetY ?? event.zrY
+      if (pixelX === undefined || pixelY === undefined || !chart) return
+      const [x, y] = chart.convertFromPixel({ gridIndex: 0 }, [pixelX, pixelY]) as number[]
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      let nearest = -1, distance = Infinity
+      for (let i = 0; i < singleRows.length; i++) {
+        const dx = (singlePoints[i * 2] - x) / Math.max(maxX - minX, 1e-12)
+        const dy = (singlePoints[i * 2 + 1] - y) / Math.max(maxY - minY, 1e-12)
+        const candidate = dx * dx + dy * dy
+        if (candidate < distance) { distance = candidate; nearest = i }
+      }
+      if (nearest < 0) return
+      const pixel = chart.convertToPixel({ gridIndex: 0 },
+        [singlePoints[nearest * 2], singlePoints[nearest * 2 + 1]]) as number[]
+      const pixelDistance = Math.hypot(pixel[0] - pixelX, pixel[1] - pixelY)
+      if (pixelDistance <= 12) emit('sourceRow', singleRows[nearest])
     })
   }
   if (props.selectable) {

@@ -34,6 +34,49 @@ def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
     assert points[0, 0] == points[1, 0] == pd.Timestamp('2026-03-01 00:01').value / 1e6
     assert np.isnan(points[0, 1]) and points[1:, 1].tolist() == [3, 1, 4]
     assert points[:, 2].tolist() == [2, 5, 8, 7]
+    import struct
+    assert struct.unpack('<4I', b64decode(live['source_rows'])) == (2, 3, 1, 4)
+    assert live['source'] == name
+    assert workspace.plot_source_row(name, live['source_snapshot'], 3) == 3
+    workspace.edit_cell(name, 0, 1, 9)
+    with pytest.raises(ValueError, match='已更改'):
+        workspace.plot_source_row(name, live['source_snapshot'], 3)
+
+
+def test_workspace_plot_source_rows_and_whole_table_copy(tmp_path):
+    import struct
+    from base64 import b64decode
+
+    source = tmp_path / 'plot.csv'
+    source.write_text('X,Y\n1,4\n,5\n3,bad\n7,10\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    chart = workspace.scatter_data(name, 0, 1)
+    assert chart['x'] == [1., 7.] and chart['y'] == [4., 10.]
+    assert struct.unpack('<2I', b64decode(chart['source_rows'])) == (1, 4)
+    assert workspace.plot_source_row(name, chart['source_snapshot'], 4) == 4
+    copied = workspace.copy_table(name)
+    assert copied.startswith('\tX\tY\n0\t1.0\t4\n')
+    assert copied.endswith('\n2\t3.0\tbad\n3\t7.0\t10\n')
+
+
+def test_workspace_column_widths_persist_in_project(tmp_path):
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Display': pd.DataFrame({'A': [1], 'B': [2]})})
+    assert workspace.display_settings(name) == {'column_widths': {}}
+    assert workspace.set_column_widths(name, {'A': 210}) == {'column_widths': {'A': 210}}
+    with pytest.raises(ValueError, match='不存在'):
+        workspace.set_column_widths(name, {'Missing': 100})
+    with pytest.raises(ValueError, match='列宽'):
+        workspace.set_column_widths(name, {'B': 0})
+    project = tmp_path / 'display.dexpl'
+    workspace.save_project(project)
+    assert Workspace().open_project(project) == [{'name': name, 'rows': 1, 'columns': 2, 'filtered': False}]
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.display_settings(name) == {'column_widths': {'A': 210}}
 
 
 def test_workspace_time_processing_inspection_preview_and_write(tmp_path):

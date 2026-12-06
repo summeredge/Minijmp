@@ -136,6 +136,29 @@ class Workspace:
         return [dict(name=str(label), dtype=str(dtype))
                 for label, dtype in zip(frame.columns, frame.dtypes)]
 
+    def display_settings(self, name):
+        frame = self._frame(name)
+        widths = self._project[name]['meta'].get('columnwidths', {})
+        return dict(column_widths={str(label): widths[str(label)] for label in frame.columns
+                                   if str(label) in widths})
+
+    def set_column_widths(self, name, widths):
+        frame = self._frame(name)
+        if not isinstance(widths, dict):
+            raise ValueError('列宽设置必须为列名与宽度的映射。')
+        labels = {str(label) for label in frame.columns}
+        if set(widths) - labels:
+            raise ValueError('列宽设置包含当前工作表不存在的列。')
+        for width in widths.values():
+            if (isinstance(width, bool) or not isinstance(width, Real)
+                    or not math.isfinite(width) or not 1 <= width <= 10000):
+                raise ValueError('列宽必须介于 1 和 10000 之间。')
+        meta = self._project[name]['meta']
+        meta['minijmp'] = 1
+        stored = meta.setdefault('columnwidths', {})
+        stored.update({column: int(width) for column, width in widths.items()})
+        return self.display_settings(name)
+
     def page(self, name, offset=0, limit=100, column_offset=0, column_limit=40):
         if min(offset, column_offset) < 0 or not (1 <= limit <= 500 and 1 <= column_limit <= 100):
             raise ValueError('分页参数超出范围')
@@ -1163,6 +1186,12 @@ class Workspace:
         return protected_frame(frame.iloc[row:row + height, column:column + width]).to_csv(
             index=False, header=False, sep='\t', na_rep='', lineterminator='\n')
 
+    def copy_table(self, name):
+        from pandastable_local.util import protected_frame
+
+        return protected_frame(self._frame(name)).to_csv(
+            index=True, header=True, sep='\t', na_rep='', lineterminator='\n')
+
     @staticmethod
     def _check_cell_range(frame, row, column, height, width):
         if (not all(isinstance(value, Integral) and not isinstance(value, bool)
@@ -2127,18 +2156,44 @@ class Workspace:
             raise ValueError('请指定 .txt 或 .xlsx 文件')
 
     def scatter_data(self, name, x_column, y_column):
-        from utilities import number_2lists
+        from doe_predict import snapshot_id
 
+        frame = self._frame(name)
         x_series = self._series(name, x_column)
         y_series = self._series(name, y_column)
-        x, y = number_2lists(x_series, y_series)
-        return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y)
+        x, y, rows = [], [], []
+        for row, (x_value, y_value) in enumerate(zip(x_series, y_series), start=1):
+            try:
+                x_number, y_number = float(x_value), float(y_value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(x_number) and math.isfinite(y_number):
+                x.append(x_number)
+                y.append(y_number)
+                rows.append(row)
+        return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y,
+                    source_rows=b64encode(np.asarray(rows, dtype='<u4').tobytes()).decode('ascii'),
+                    source=name, source_snapshot=snapshot_id(frame, {}))
 
     def time_trend_data(self, name, columns, options):
+        from doe_predict import snapshot_id
         from web_basic_plots import trend_chart_data
 
+        frame = self._frame(name)
         result, _ = self._analyze(name, 'time_trend', columns, options)
-        return trend_chart_data(result)
+        chart = trend_chart_data(result)
+        chart.update(source=name, source_snapshot=snapshot_id(frame, {}))
+        return chart
+
+    def plot_source_row(self, name, snapshot, row):
+        from doe_predict import snapshot_id
+
+        frame = self._frame(name)
+        if snapshot_id(frame, {}) != snapshot:
+            raise ValueError('来源工作表已更改或筛选视图已变化，请重新绘图。')
+        if isinstance(row, bool) or not isinstance(row, Integral) or not 1 <= row <= len(frame):
+            raise ValueError('来源行号无效。')
+        return int(row)
 
     def save_plot_snapshot(self, name, method, columns, options, encoded):
         from project_results import png_image

@@ -139,6 +139,16 @@ class Desktop:
         with self._lock:
             return self._workspace.schema(name)
 
+    def display_settings(self, name):
+        with self._lock:
+            return self._workspace.display_settings(name)
+
+    def set_column_widths(self, name, widths):
+        with self._lock:
+            result = self._workspace.set_column_widths(name, widths)
+            self._dirty = True
+            return result
+
     def query_sheet(self, name, expression, conditions, show_only):
         with self._lock:
             result = self._workspace.query_dataset(name, expression, conditions, show_only=show_only)
@@ -188,6 +198,11 @@ class Desktop:
     def copy_cells(self, name, row, column, height, width):
         with self._lock:
             text = self._workspace.copy_cells(name, row, column, height, width)
+        self._clipboard(text)
+
+    def copy_table(self, name):
+        with self._lock:
+            text = self._workspace.copy_table(name)
         self._clipboard(text)
 
     def paste_cells(self, name, row, column, height, width):
@@ -701,6 +716,10 @@ class Desktop:
             # IEEE 754 little-endian preserves each point without decimal encoding.
             points = np.column_stack((data.pop('x'), data.pop('y'))).astype('<f8', copy=False)
             return {**data, 'points': b64encode(points.tobytes()).decode('ascii'), 'count': len(points)}
+
+    def plot_source_row(self, name, snapshot, row):
+        with self._lock:
+            return self._workspace.plot_source_row(name, snapshot, row)
 
     def save_scatter(self, name, x, y, png):
         with self._lock:
