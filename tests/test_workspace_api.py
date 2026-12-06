@@ -1962,3 +1962,17 @@ def test_equivalence_workspace_preserves_direction_and_row_pairing(kind):
     assert result['png'].startswith('iVBOR')
     assert [block['title'] for block in result['report'] if block['kind'] == 'table'] == [
         '等效性单侧检验', '等效性区间及结论']
+
+
+def test_confidence_intervals_keep_legacy_one_and_two_sided_bounds():
+    import pandas as pd
+    from utilities import mean_std_CIs
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    name, = workspace._add({'测量': pd.DataFrame({'响应': [1., 2., None, 5., 9.]})})
+    result = workspace.analyze(name, 'confidence_intervals', [0], parameters={'alpha': .1})
+    assert result['statistics'] == wire_result(mean_std_CIs([1., 2., 5., 9.], alpha=.1))
+    table, = [block for block in result['report'] if block['kind'] == 'table']
+    assert table['title'] == '置信区间'
+    assert table['headers'][-2:] == ['单侧置信下限', '单侧置信上限']

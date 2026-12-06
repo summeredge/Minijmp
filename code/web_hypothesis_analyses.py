@@ -129,6 +129,17 @@ def _one_way_anova(
     return result
 
 
+def _confidence_intervals(series, parameters, emit):
+    from utilities import mean_std_CIs, number_list
+
+    column, = series
+    values = number_list(column, col_name=_column_name(column, "数据"), print_out=True, print_port=emit)
+    if len(values) < 2:
+        raise ValueError("置信区间至少需要两个有效观测。")
+    alpha = _alpha(parameters)
+    return mean_std_CIs(values, alpha=alpha, print_out=True, print_port=emit)
+
+
 def _run_equivalence(series, options, emit, *, kind):
     from equivalence_report import emit_equivalence
     from t_test import equivalence_tost
@@ -159,6 +170,14 @@ def _plot_equivalence(result, options, *, kind):
 
 
 ANALYSES = {
+    "confidence_intervals": {
+        "label": "置信区间",
+        "columns": ["数据列"],
+        "parameters": [
+            {"id": "alpha", "label": "显著性水平（α）", "type": "number", "default": 0.05},
+        ],
+        "run": _confidence_intervals,
+    },
     "paired_t": {
         "label": "配对 t 检验",
         "columns": ["样本 1", "样本 2"],
