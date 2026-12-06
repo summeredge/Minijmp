@@ -690,6 +690,14 @@ def clipboard_roundtrip(window, js, until, ready):
         js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
         until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '1'")
         until(ready)
+        native.Invoke(Action(lambda: Clipboard.SetText('替换列\tB\n77\t88')))
+        js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '粘贴（含表头）').click()")
+        until("document.querySelector('.grid-header .grid-cell')?.textContent.trim() === '替换列'")
+        until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '77'")
+        js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+        until("document.querySelector('.grid-header .grid-cell')?.textContent.trim() === 'A'")
+        until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '1'")
+        until(ready)
     finally:
         def restore():
             if original[0] is None:

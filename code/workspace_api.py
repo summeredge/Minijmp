@@ -822,18 +822,66 @@ class Workspace:
             from doe_core import restore_design_result
 
             restore_design_result(updated, design)
-        if formulas:
-            from worksheet_formulas import evaluate, signature
+        self._save_cell_edit(name, record, updated)
 
+    def _save_cell_edit(self, name, record, updated, mapping=None):
+        from worksheet_formulas import evaluate, signature
+
+        meta = record['meta']
+        if meta.get('formulas'):
+            original = meta['formulas']
             meta = deepcopy(meta)
             formulas = meta['formulas']
+            if mapping:
+                for item in formulas.values():
+                    item['sources'] = {token: mapping.get(source, source) for token, source in item['sources'].items()}
             if meta.get('formula_auto', True):
                 updated = evaluate(formulas, updated)
-            elif signature(formulas, frame) != signature(formulas, updated):
+            elif signature(original, record['table']) != signature(formulas, updated):
                 for item in formulas.values():
                     item['stale'] = True
             self._store_formulas(meta, formulas)
         self._replace_frame(name, record, updated, meta)
+
+    def paste_with_header(self, name, column, text):
+        from pandastable_local.csv_import import read_records
+        from worksheet_editing import clipboard_header_frame, paste_header_frame
+
+        record = self._editable_record(name)
+        frame = record['table']
+        if isinstance(column, bool) or not isinstance(column, Integral) or not 0 <= column <= frame.shape[1]:
+            raise ValueError('粘贴目标列超出工作表范围。')
+        text = text.lstrip('\ufeff')
+        rows = read_records(text, '\t' if '\t' in text else ',')
+        if len(rows) < 2:
+            raise ValueError('剪贴板内容没有数据行。')
+        data = clipboard_header_frame(rows)
+        formulas = record['meta'].get('formulas', {})
+        if any(label in formulas for label in frame.columns[column:column + data.shape[1]]):
+            raise ValueError('请通过编辑列公式修改公式列。')
+        updated = paste_header_frame(frame, data, column)
+        import_limits.check_frames({**self._frames(), name: updated})
+        self._save_cell_edit(name, record, updated, dict(zip(frame.columns, updated.columns)))
+
+    def delete_cells_up(self, name, row, column, height, width, *, whole_columns=False):
+        from pandastable_local.data_orig import _commit_cell_updates
+        from worksheet_editing import prepare_delete_up
+
+        record = self._editable_record(name)
+        frame = record['table']
+        self._check_cell_range(frame, row, column, height, width)
+        labels = frame.columns[column:column + width]
+        if any(label in record['meta'].get('formulas', {}) for label in labels):
+            raise ValueError('请通过编辑列公式修改公式列。')
+        if whole_columns:
+            if row != 0 or height != len(frame):
+                raise ValueError('请从列标题选择整列。')
+            updated = frame.iloc[:, [i for i in range(frame.shape[1]) if not column <= i < column + width]]
+        else:
+            updated = frame.copy(deep=False)
+            prepared = prepare_delete_up(frame, range(row, row + height), range(column, column + width))
+            _commit_cell_updates(updated, prepared)
+        self._save_cell_edit(name, record, updated)
 
     @staticmethod
     def _store_formulas(meta, formulas):

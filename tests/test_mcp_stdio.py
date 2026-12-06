@@ -275,4 +275,9 @@ def test_local_stdio_workflow(tmp_path):
             edited = await call('dataset_page', name='cluster-input', limit=2)
             assert [row[:2] for row in edited['result']] == [[21, 22], [23, 24]]
 
+            await call('paste_with_header', name='cluster-input', column=0, text='XX\tY\n30\t31\n40\t41')
+            await call('delete_cells_up', name='cluster-input', row=0, column=0, height=1, width=1)
+            edited = await call('dataset_page', name='cluster-input', limit=2)
+            assert [row[:2] for row in edited['result']] == [[40, 31], [None, 41]]
+
     asyncio.run(run())

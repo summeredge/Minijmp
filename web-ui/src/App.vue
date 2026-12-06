@@ -14,7 +14,7 @@ import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type MixtureComponent, type MixtureOptions,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type GridOperation, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
 
@@ -593,10 +593,19 @@ function showTableAction(kind: typeof tableAction.value) {
   tableDialog.value?.showModal()
 }
 
-function gridRangeAction(operation: 'copy' | 'paste' | 'clear' | 'cut', row: number, column: number, height: number, width: number) {
+function gridRangeAction(operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean) {
   const name = selected.value!.name
   void action('正在处理单元格选区…', async () => {
     const api = await desktop()
+    if (operation === 'header') {
+      await updateDataset(await api.paste_with_header(name, column), name)
+      return
+    }
+    if (operation === 'up') {
+      const items = await api.delete_cells_up(name, row, column, height, width, wholeColumns)
+      if (items) await updateDataset(items, name)
+      return
+    }
     if (operation === 'copy' || operation === 'cut') await api.copy_cells(name, row, column, height, width)
     if (operation === 'clear' || operation === 'cut') await api.clear_cells(name, row, column, height, width)
     if (operation === 'paste') await api.paste_cells(name, row, column, height, width)
@@ -792,8 +801,14 @@ function editHistory(redo: boolean) {
   void action(redo ? '正在重做…' : '正在撤销…', async () => {
     const api = await desktop()
     if (await api.edit_history(name, redo)) {
-      columns.value = await api.schema(name)
-      revision.value++
+      const items = await api.datasets()
+      const updated = items.find(item => item.name === name)
+      if (updated?.rows !== selected.value?.rows || updated?.columns !== selected.value?.columns) {
+        await updateDataset(items, name)
+      } else {
+        columns.value = await api.schema(name)
+        revision.value++
+      }
     }
   })
 }
@@ -902,6 +917,11 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected?.filtered" @click="closeMenu($event); clearFilter()">清除筛选</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('sort')">排序…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('paste')">粘贴（不含表头）</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('header')">粘贴（含表头）</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('up')">删除所选并上移…</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('clear')">清除所选</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(false)">撤销</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(true)">重做</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); showTableAction('rename')">重命名…</button>

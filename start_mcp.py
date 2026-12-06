@@ -340,6 +340,20 @@ async def modify_doe_design(
 
 
 @server.tool()
+async def paste_with_header(name: str, column: int, text: str) -> bool:
+    """将含表头的 CSV 或 TSV 从指定零基列覆盖或扩展到工作表，作为一次可撤销修改。"""
+    workspace.paste_with_header(name, column, text)
+    return True
+
+
+@server.tool()
+async def delete_cells_up(name: str, row: int, column: int, height: int, width: int) -> bool:
+    """删除指定矩形内的值并将同列下方单元格上移，行列从零开始。"""
+    workspace.delete_cells_up(name, row, column, height, width)
+    return True
+
+
+@server.tool()
 async def edit_cells(name: str, row: int, column: int, values: list[list[float | int | bool | str | None]]) -> bool:
     """以零基行列为起点，原子写入二维矩形数据，整次编辑可撤销。"""
     workspace.edit_cells(name, row, column, values)

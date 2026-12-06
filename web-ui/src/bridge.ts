@@ -1,3 +1,4 @@
+export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
@@ -100,6 +101,9 @@ interface DesktopApi {
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
   copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   paste_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  paste_with_header(name: string, column: number): Promise<Dataset[]>
+  delete_cells_up(name: string, row: number, column: number, height: number, width: number,
+                  wholeColumns: boolean): Promise<Dataset[] | null>
   clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   edit_history(name: string, redo: boolean): Promise<boolean>

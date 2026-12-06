@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { desktop, type Column, type Dataset, type Cell } from './bridge'
+import { desktop, type Column, type Dataset, type Cell, type GridOperation } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean }>()
 const emit = defineEmits<{
   error: [message: string]; edit: [row: number, column: number, value: string]
-  rangeAction: [operation: 'copy' | 'paste' | 'clear' | 'cut', row: number, column: number, height: number, width: number]
+  rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
 }>()
 const ROW = 27
 const COL = 148
@@ -71,6 +71,7 @@ function edit(row: number, col: number) {
 type Position = { row: number; column: number }
 const anchor = ref<Position>()
 const endpoint = ref<Position>()
+const wholeColumns = ref(false)
 const selection = computed(() => {
   const a = anchor.value, b = endpoint.value
   if (!a || !b) return undefined
@@ -88,6 +89,7 @@ function selected(row: number, column: number) {
 
 function startSelection(event: PointerEvent, row: number, column: number) {
   if (event.button !== 0) return
+  wholeColumns.value = false
   const cell = { row, column }
   if (!event.shiftKey || !anchor.value) anchor.value = cell
   endpoint.value = cell
@@ -95,11 +97,12 @@ function startSelection(event: PointerEvent, row: number, column: number) {
 }
 
 function extendSelection(event: PointerEvent, row: number, column: number) {
-  if (event.buttons === 1 && anchor.value) endpoint.value = { row, column }
+  if (event.buttons === 1 && anchor.value && !wholeColumns.value) endpoint.value = { row, column }
 }
 
 function selectRow(event: PointerEvent, row: number) {
   if (event.button !== 0 || !props.columns.length) return
+  wholeColumns.value = false
   if (!event.shiftKey || !anchor.value) anchor.value = { row, column: 0 }
   else anchor.value = { row: anchor.value.row, column: 0 }
   endpoint.value = { row, column: props.columns.length - 1 }
@@ -108,26 +111,36 @@ function selectRow(event: PointerEvent, row: number) {
 
 function selectColumn(event: PointerEvent, column: number) {
   if (event.button !== 0 || !props.dataset.rows) return
+  wholeColumns.value = true
   if (!event.shiftKey || !anchor.value) anchor.value = { row: 0, column }
   else anchor.value = { row: 0, column: anchor.value.column }
   endpoint.value = { row: props.dataset.rows - 1, column }
   scroller.value?.focus({ preventScroll: true })
 }
 
-function handleKey(event: KeyboardEvent) {
+function runRange(op: GridOperation) {
   const box = selection.value
-  if (!box || props.busy) return
-  const key = event.key.toLowerCase()
-  const operations = { c: 'copy', v: 'paste', x: 'cut' } as const
-  const op = (event.ctrlKey || event.metaKey)
-    ? operations[key as keyof typeof operations] : key === 'delete' ? 'clear' : undefined
-  if (!op) return
-  event.preventDefault()
+  if (props.busy) return
   if (props.dataset.filtered && op !== 'copy') {
     emit('error', '请先关闭筛选，再修改选区。')
     return
   }
-  emit('rangeAction', op, box.row, box.column, box.height, box.width)
+  if (!box && op !== 'header') {
+    emit('error', '请先选择单元格范围。')
+    return
+  }
+  emit('rangeAction', op, box?.row ?? 0, box?.column ?? 0, box?.height ?? 1, box?.width ?? 1,
+    wholeColumns.value)
+}
+
+function handleKey(event: KeyboardEvent) {
+  const key = event.key.toLowerCase()
+  const operations = { c: 'copy', v: 'paste', x: 'cut' } as const
+  const op = (event.ctrlKey || event.metaKey)
+    ? operations[key as keyof typeof operations] : key === 'delete' ? 'clear' : undefined
+  if (!op || !selection.value) return
+  event.preventDefault()
+  runRange(op)
 }
 
 const locatedRow = ref<number>()
@@ -140,7 +153,7 @@ async function locateRow(row: number) {
   scroller.value?.focus({ preventScroll: true })
 }
 
-defineExpose({ locateRow })
+defineExpose({ locateRow, runRange })
 
 function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0

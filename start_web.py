@@ -155,6 +155,24 @@ class Desktop:
             self._workspace.paste_cells(name, row, column, height, width, text)
             self._dirty = True
 
+    def paste_with_header(self, name, column):
+        text = self._clipboard()
+        if text is None:
+            raise ValueError('剪贴板不含文本数据。')
+        with self._lock:
+            self._workspace.paste_with_header(name, column, text)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def delete_cells_up(self, name, row, column, height, width, whole_columns=False):
+        message = '删除所选列？' if whole_columns else '删除选区并将下方单元格上移？'
+        if not self._window.create_confirmation_dialog('删除所选', message):
+            return None
+        with self._lock:
+            self._workspace.delete_cells_up(name, row, column, height, width, whole_columns=whole_columns)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
     def clear_cells(self, name, row, column, height, width):
         with self._lock:
             self._workspace.clear_cells(name, row, column, height, width)

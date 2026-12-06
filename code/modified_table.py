@@ -15,7 +15,8 @@ from pandastable_local.dialogs import MultipleValDialog, applyStyle, filedialog
 ############## Own Module ###############
 #  from modified_header import MColumnHeader as ColumnHeader
 #  from modified_header import RowHeader
-from df_combine import df_combine, _infer
+from df_combine import df_combine
+from worksheet_editing import clipboard_header_frame, paste_header_frame, prepare_delete_up
 from utilities import grouping_by_labels, verifyNewColName, filter_voids, is_void
 from dialog import findRepDialog
 from worksheet_formulas import (CalculatorDialog, FormulaError, cycle_message,
@@ -907,20 +908,7 @@ class MTable(Table):
             ins_x = min(self.multiplecollist)
         except BaseException:
             ins_x = 0
-        def parse_cell(value):
-            if value == '':
-                return np.nan
-            if csv_import.NUMBER.fullmatch(value):
-                if '.' not in value and 'e' not in value.lower():
-                    return int(value)
-                if csv_import._safe_number(value):
-                    return float(value)
-            return value
-
-        # Build column by column; one row-wise constructor would float up large ints.
-        df = pd.concat([_infer([parse_cell(value) for value in column])
-                        for column in zip(*rows[1:])], axis=1)
-        df.columns = rows[0]
+        df = clipboard_header_frame(rows)
         old_width = len(self.model.df.columns)
         target_cols = [col for col in range(ins_x, ins_x + len(df.columns))
                        if col < old_width]
@@ -929,28 +917,9 @@ class MTable(Table):
             return
 
         self.storeCurrent()
-        new_df = df_combine(
-            self.model.df, df,
-            ins_y=0,  # min(self.multiplerowlist),
-            ins_x=ins_x)
-        # Rows below the pasted block must not keep values from the replaced columns.
-        stale_rows = range(len(df), len(self.model.df))
-        if stale_rows and target_cols:
-            new_df = new_df.copy()
-            _commit_cell_updates(new_df, _prepare_cell_updates(new_df, {
-                col: (stale_rows, [np.nan] * len(stale_rows)) for col in target_cols}))
+        new_df = paste_header_frame(self.model.df, df, ins_x)
         col_names = new_df.columns.tolist()
-        df2_cols = df.columns.tolist()
-        # Replaced columns release their names, so a pasted header can reuse one.
-        released = set(range(ins_x, min(ins_x + len(df2_cols), old_width)))
-        for x in range(len(df2_cols)):
-            xx = ins_x + x
-            name = col_names[xx] if df2_cols[x] == '' else df2_cols[x]
-            col_names[xx] = verifyNewColName(name, [
-                other for i, other in enumerate(col_names) if i not in released])
-            released.discard(xx)
         self.formula_columns_renamed(dict(zip(self.model.df.columns, col_names)))
-        new_df.columns = col_names
         model = TableModel(new_df)
         self.updateModel(model)
         self.redraw()
@@ -1423,15 +1392,8 @@ class MTable(Table):
         rows = list(self.multiplerowlist)
         cols = list(self.multiplecollist)
         df = self.model.df
-        deleted = set(rows)
-        keep = [row for row in range(len(df)) if row not in deleted]
-        updates = {}
-        for col in cols:
-            values = [df.iat[row, col] for row in keep]
-            values.extend([pd.NA] * len(rows))
-            updates[col] = (range(len(df)), values)
         try:
-            prepared = _prepare_cell_updates(df, updates)
+            prepared = prepare_delete_up(df, rows, cols)
         except ValueError as error:
             messagebox.showwarning('无法上移', str(error), parent=self.parentframe)
             return

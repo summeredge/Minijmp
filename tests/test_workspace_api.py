@@ -1201,6 +1201,29 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_header_paste_and_delete_up_follow_formula_sources():
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Grid': pd.DataFrame({'A': [1, 2, 3, 4], 'B': [10, 20, 30, 40]})})
+    workspace.define_formula(name, 0, 'Double', 'C1 * 2', True)
+    workspace.paste_with_header(name, 0, 'X\tB\n100\t1\n200\t2')
+    data = workspace._frame(name)
+    assert data.columns.tolist() == ['X', 'B', 'Double']
+    assert data['Double'].dropna().tolist() == [200, 400]
+    assert data[['X', 'B']].iloc[2:].isna().all().all()
+    with pytest.raises(ValueError, match='公式列'):
+        workspace.paste_with_header(name, 2, 'Y\n9')
+    workspace.delete_cells_up(name, 0, 0, 1, 1)
+    assert workspace._frame(name)['Double'].dropna().tolist() == [400]
+    assert workspace.edit_history(name)
+    assert workspace._frame(name)['Double'].dropna().tolist() == [200, 400]
+    workspace.delete_cells_up(name, 0, 1, 4, 1, whole_columns=True)
+    assert workspace._frame(name).columns.tolist() == ['X', 'Double']
+    assert workspace.edit_history(name)
+    assert workspace._frame(name).columns.tolist() == ['X', 'B', 'Double']
+
+
 def test_workspace_rectangular_clipboard_is_typed_and_atomic():
     import pandas as pd
 
