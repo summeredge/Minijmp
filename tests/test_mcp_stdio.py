@@ -285,4 +285,9 @@ def test_local_stdio_workflow(tmp_path):
             changed = await call('replace_cells', name='cluster-input', query='40', replacement='42')
             assert changed['result'] == 1
 
+            query = await call('query_dataset', name='cluster-input', expression='XX >= 42',
+                               conditions=[[1, '=', '31', '', 'AND']])
+            assert query['count'] == 1
+            assert (await call('dataset_page', name='cluster-input', limit=2))['result'][0][:2] == [42, 31]
+
     asyncio.run(run())

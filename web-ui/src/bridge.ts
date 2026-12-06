@@ -80,6 +80,8 @@ export type RsmDesignPreview = {
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
   methods: { id: string; label: string; defaults: Record<string, string | number> }[] }
+export type QueryCondition = [number, string, string, string, 'AND' | 'OR' | 'NOT']
+export type QueryResult = { count: number; first?: number | null; row_mask?: string; datasets: Dataset[] }
 export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
@@ -98,6 +100,7 @@ interface DesktopApi {
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
+  query_sheet(name: string, expression: string, conditions: QueryCondition[], showOnly: boolean): Promise<QueryResult>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
   find_cells(name: string, query: string, caseSensitive: boolean, offset: number, limit: number): Promise<CellMatchPage>

@@ -21,8 +21,6 @@
 
 from __future__ import absolute_import, division, print_function
 import sys,os,types
-import ast
-import tokenize
 import platform
 import re
 import queue
@@ -51,7 +49,7 @@ import numpy as np
 import pandas as pd
 from .data import TableModel
 from . import util, images
-from .worksheet_selection import _SUBSET_COMPARE, split_worksheet_groups, subset_row_mask
+from .worksheet_selection import _SUBSET_COMPARE, query_expression_mask, split_worksheet_groups, subset_row_mask
 
 def setGeometry(win, width=None):
     """Set window geometry to center of screen"""
@@ -1888,19 +1886,7 @@ class QueryDialog(Frame):
         #string query first
         if s!='':
             try:
-                from pandas.core.computation.parsing import tokenize_string
-                tree = ast.parse(tokenize.untokenize(tokenize_string(s)), mode='eval')
-                allowed = (ast.Expression, ast.Name, ast.Load, ast.Constant,
-                           ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-                           ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv,
-                           ast.Mod, ast.Pow, ast.BitAnd, ast.BitOr, ast.BitXor,
-                           ast.Invert, ast.UAdd, ast.USub, ast.Not, ast.And, ast.Or,
-                           ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
-                if any(not isinstance(node, allowed) for node in ast.walk(tree)):
-                    raise ValueError('仅支持列比较、算术运算和布尔筛选。')
-                mask = df.eval(s, engine='python')
-                if not isinstance(mask, pd.Series) or not pd.api.types.is_bool_dtype(mask):
-                    raise ValueError('筛选表达式必须返回布尔列。')
+                mask = query_expression_mask(df, s)
             except Exception as error:
                 messagebox.showerror('筛选表达式错误', str(error), parent=self)
                 return

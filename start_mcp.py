@@ -340,6 +340,16 @@ async def modify_doe_design(
 
 
 @server.tool()
+async def query_dataset(
+    name: str, expression: str = '',
+    conditions: list[tuple[int, str, str, str, Literal['AND', 'OR', 'NOT']]] | None = None,
+    show_only: bool = True,
+) -> dict[str, JsonValue]:
+    """对原始工作表应用布尔表达式与有序条件。条件为零基列、运算、值、上界、连接方式。"""
+    return workspace.query_dataset(name, expression, conditions or (), show_only=show_only)
+
+
+@server.tool()
 async def find_cells(name: str, query: str, case_sensitive: bool = False,
                      offset: int = 0, limit: int = 100) -> dict[str, JsonValue]:
     """查找整格匹配，返回可见视图中从零开始的行列位置。默认不区分大小写。"""

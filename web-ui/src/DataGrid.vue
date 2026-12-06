@@ -3,7 +3,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell, type GridOperation } from './bridge'
 
-const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean }>()
+const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean; queryMark?: { bits: Uint8Array; color: string } }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
@@ -167,6 +167,11 @@ async function locateCell(row: number, column: number) {
 
 defineExpose({ locateRow, locateCell, runRange })
 
+function queryColor(row: number) {
+  const mark = props.queryMark
+  return mark && (mark.bits[row >> 3] & (1 << (row & 7))) ? mark.color : undefined
+}
+
 function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0
 }
@@ -193,8 +198,8 @@ function changeSegment() {
         </span>
       </div>
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
-           :class="{ located: row.index + rowOffset === locatedRow }"
-           :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px' }">
+           :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px', '--query-row-color': queryColor(row.index + rowOffset) }"
+           :class="{ queried: !!queryColor(row.index + rowOffset), located: row.index + rowOffset === locatedRow }">
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
@@ -212,6 +217,7 @@ function changeSegment() {
 </template>
 
 <style scoped>
+.grid-row.queried, .grid-row.queried :deep(.index) { background: var(--query-row-color); }
 .grid-cell.selected { background: #d9efe9; }
 .grid-row.located, .grid-row.located :deep(.index) { background: #d9efe9; }
 </style>

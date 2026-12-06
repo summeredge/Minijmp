@@ -172,6 +172,7 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('h1').textContent === 'multivariate'")
                     clipboard_roundtrip(window, js, until, ready)
                     find_replace_roundtrip(js, click, until, ready)
+                    advanced_query_roundtrip(js, click, until, ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
@@ -658,6 +659,40 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def advanced_query_roundtrip(js, click, until, ready):
+    menu = "[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '高级查询…')"
+    js(f"{menu}.click()")
+    until("document.querySelector('dialog[open] h2')?.textContent === '高级查询'")
+    js("""
+        const input = document.querySelector('dialog[open] input');
+        input.value = 'A >= 4';
+        input.dispatchEvent(new Event('input'));
+        [...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '添加条件').click();
+    """)
+    until("!!document.querySelector('dialog[open] .query-condition')")
+    js("""
+        const condition = document.querySelector('.query-condition');
+        const operator = condition.querySelectorAll('select')[2];
+        operator.value = '<';
+        operator.dispatchEvent(new Event('change'));
+        const value = condition.querySelector('input');
+        value.value = '7';
+        value.dispatchEvent(new Event('input'));
+    """)
+    click('dialog[open] .primary')
+    until("document.querySelector('footer .shape')?.textContent.includes('68 行')")
+    until("document.querySelector('footer [role=status]')?.innerText === '匹配 68 行'")
+    js(f"{menu}.click()")
+    click('dialog[open] input[type="checkbox"]')
+    click('dialog[open] .primary')
+    until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
+    until("document.querySelector('.grid-row.queried')?.getAttribute('aria-rowindex') === '3'")
+    until("document.querySelector('footer [role=status]')?.innerText === '匹配 68 行'")
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '清除筛选').click()")
+    until("!document.querySelector('.grid-row.queried')")
+    until(ready)
 
 
 def find_replace_roundtrip(js, click, until, ready):

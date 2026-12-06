@@ -731,6 +731,25 @@ class Workspace:
             mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
         self._views[name] = original.loc[mask]
 
+    def query_dataset(self, name, expression='', conditions=(), *, show_only=True):
+        from pandastable_local.worksheet_selection import worksheet_query_mask
+
+        self._frame(name)
+        frame = self._project[name]['table']
+        mask = worksheet_query_mask(frame, expression, conditions)
+        if mask is None:
+            self._views.pop(name, None)
+            return dict(count=len(frame))
+        matches = mask.to_numpy(dtype=bool)
+        count = int(matches.sum())
+        if show_only:
+            self._views[name] = frame.loc[matches]
+            return dict(count=count)
+        self._views.pop(name, None)
+        first = int(matches.argmax()) if count else None
+        packed = np.packbits(matches, bitorder='little')
+        return dict(count=count, first=first, row_mask=b64encode(packed.tobytes()).decode('ascii'))
+
     def _unfiltered_record(self, name):
         self._frame(name)
         if name in self._views:
@@ -1035,8 +1054,11 @@ class Workspace:
         self._pca_model.save(filename)
 
     def export_dataset(self, name, filename):
-        if Path(filename).suffix.lower() not in {'.csv', '.xlsx'}:
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {'.csv', '.xlsx'}:
             raise ValueError('请指定 .csv 或 .xlsx 文件')
+        if suffix == '.xlsx' and name in self._views:
+            raise ValueError('请先关闭筛选，再导出 Excel。')
         with atomic_output(filename) as temporary:
             save_frame(self._frame(name), temporary)
 

@@ -1201,6 +1201,32 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_advanced_query_preserves_order_and_export_contract(tmp_path):
+    import base64
+
+    import pandas as pd
+
+    frame = pd.DataFrame({'x value': [1, 2, 3, 4], 'Class': ['AA', 'ab', 'BC', None]})
+    workspace = Workspace()
+    name, = workspace._add({'Query': frame})
+    conditions = [(1, '开头是', 'a', '', 'OR'), (0, '=', '4', '', 'NOT')]
+    result = workspace.query_dataset(name, '`x value` >= 3', conditions)
+    assert result['count'] == 2
+    assert workspace._frame(name)['x value'].tolist() == [2, 3]
+    with pytest.raises(ValueError, match='布尔'):
+        workspace.query_dataset(name, '`x value` + 1')
+    assert workspace._frame(name)['x value'].tolist() == [2, 3]
+    file = tmp_path / 'filtered.csv'
+    workspace.export_dataset(name, file)
+    assert pd.read_csv(file)['x value'].tolist() == [2, 3]
+    with pytest.raises(ValueError, match='关闭筛选'):
+        workspace.export_dataset(name, tmp_path / 'filtered.xlsx')
+    marked = workspace.query_dataset(name, '`x value` >= 3', conditions, show_only=False)
+    assert marked['first'] == 1
+    assert base64.b64decode(marked['row_mask']) == bytes([0b0110])
+    assert workspace._frame(name).equals(frame)
+
+
 def test_workspace_find_replace_exact_page_order_and_atomic_types():
     import pandas as pd
 

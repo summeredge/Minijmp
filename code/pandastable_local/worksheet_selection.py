@@ -23,7 +23,9 @@ import operator
 import re
 from decimal import Decimal, InvalidOperation
 
+import ast
 import csv
+import tokenize
 import io
 
 import numpy as np
@@ -177,3 +179,62 @@ def parse_clipboard(text, expected_shape=None):
     if not rows or not rows[0] or any(len(row) != len(rows[0]) for row in rows):
         raise ValueError('剪贴板内容不是规则的二维表格。')
     return [[np.nan if value == '' else value for value in row] for row in rows]
+
+
+def query_expression_mask(df, s):
+    """Evaluate only column comparisons, arithmetic and boolean expressions."""
+    from pandas.core.computation.parsing import tokenize_string
+    tree = ast.parse(tokenize.untokenize(tokenize_string(s)), mode='eval')
+    allowed = (ast.Expression, ast.Name, ast.Load, ast.Constant,
+               ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
+               ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv,
+               ast.Mod, ast.Pow, ast.BitAnd, ast.BitOr, ast.BitXor,
+               ast.Invert, ast.UAdd, ast.USub, ast.Not, ast.And, ast.Or,
+               ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+    if any(not isinstance(node, allowed) for node in ast.walk(tree)):
+        raise ValueError('仅支持列比较、算术运算和布尔筛选。')
+    mask = df.eval(s, engine='python')
+    if not isinstance(mask, pd.Series) or not pd.api.types.is_bool_dtype(mask):
+        raise ValueError('筛选表达式必须返回布尔列。')
+    return mask.fillna(False)
+
+
+def worksheet_query_mask(frame, expression, conditions):
+    """Combine an expression and ordered UI conditions against the original frame."""
+    mask = query_expression_mask(frame, expression) if expression.strip() else None
+    for column, operation, value, upper, join in conditions:
+        if not 0 <= column < frame.shape[1] or join not in ('AND', 'OR', 'NOT'):
+            raise ValueError('筛选列或连接方式无效。')
+        series = frame.iloc[:, column]
+        if operation in (*_SUBSET_COMPARE, '区间', '为空', '非空'):
+            matched = _subset_condition(series, operation, value, upper)
+        else:
+            text = series.astype('string')
+            if operation in ('包含文本', '不含文本', '匹配正则', '不匹配正则'):
+                matched = text.str.contains(value, regex=operation.endswith('正则'), na=False)
+                if operation.startswith('不'):
+                    matched = ~matched & series.notna()
+            elif operation == '开头是':
+                matched = text.str.startswith(value, na=False)
+            elif operation == '结尾是':
+                matched = text.str.endswith(value, na=False)
+            elif operation == '长度大于':
+                matched = text.str.len().gt(int(value))
+            elif operation == '数字字符':
+                matched = text.str.isnumeric()
+            elif operation == '小写':
+                matched = text.str.islower()
+            elif operation == '大写':
+                matched = text.str.isupper()
+            else:
+                raise ValueError('未知筛选运算。')
+        matched = matched.fillna(False)
+        if mask is None:
+            mask = ~matched if join == 'NOT' else matched
+        elif join == 'AND':
+            mask = mask & matched
+        elif join == 'OR':
+            mask = mask | matched
+        else:
+            mask = mask ^ matched
+    return mask

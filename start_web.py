@@ -121,6 +121,12 @@ class Desktop:
         with self._lock:
             return self._workspace.schema(name)
 
+    def query_sheet(self, name, expression, conditions, show_only):
+        with self._lock:
+            result = self._workspace.query_dataset(name, expression, conditions, show_only=show_only)
+            result['datasets'] = self._workspace.list_datasets()
+            return result
+
     def filter_sheet(self, name, column, text, operator='包含文本', upper=''):
         with self._lock:
             self._workspace.filter_dataset(name, column, text, operator, upper)

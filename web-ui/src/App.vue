@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
+import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
@@ -15,7 +16,7 @@ import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type GridOperation, type MixtureComponent, type MixtureOptions,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
 
@@ -30,6 +31,9 @@ const notice = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
+const queryDialog = ref<InstanceType<typeof QueryDialog>>()
+const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
+watch(revision, () => { queryMark.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
@@ -221,6 +225,7 @@ async function action(label: string, fn: () => Promise<void>) {
 async function select(item: Dataset | undefined) {
   columns.value = item ? await (await desktop()).schema(item.name) : []
   selected.value = item
+  queryMark.value = undefined
   gridInstance.value++
   panel.value = 'data'
 }
@@ -800,6 +805,21 @@ function applyTableAction() {
   })
 }
 
+function applyWorksheetQuery(result: QueryResult, color: string) {
+  const name = selected.value!.name
+  void action('正在显示查询结果…', async () => {
+    await updateDataset(result.datasets, name)
+    if (result.row_mask) {
+      queryMark.value = { bits: Uint8Array.from(atob(result.row_mask), character => character.charCodeAt(0)), color }
+      if (result.first !== null && result.first !== undefined) {
+        await nextTick()
+        await dataGrid.value?.locateRow(result.first)
+      }
+    }
+    notice.value = `匹配 ${result.count.toLocaleString()} 行`
+  })
+}
+
 function clearFilter() {
   const name = selected.value!.name
   void action('正在清除筛选…', async () => {
@@ -926,7 +946,8 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
           <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); showTableAction('filter')">筛选…</button>
-          <button :disabled="!!busy || !selected?.filtered" @click="closeMenu($event); clearFilter()">清除筛选</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); queryDialog?.open(selected!.name)">高级查询…</button>
+          <button :disabled="!!busy || (!selected?.filtered && !queryMark)" @click="closeMenu($event); clearFilter()">清除筛选</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('sort')">排序…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
@@ -1010,7 +1031,7 @@ onMounted(async () => {
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
-                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace" />
+                :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
@@ -1053,6 +1074,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <QueryDialog ref="queryDialog" :columns="columns" @apply="applyWorksheetQuery" />
   <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace"
                      @locate="(row, column) => dataGrid?.locateCell(row, column)" />
   <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
