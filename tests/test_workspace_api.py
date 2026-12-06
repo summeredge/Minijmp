@@ -7,6 +7,20 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize(('method', 'columns', 'count'), [
+    ('dotplot', [0, 1, 2], 5), ('scatter_matrix', [0, 1, 2], 4),
+    ('contour', [0, 1, 2], 4), ('scatter3d', [0, 1, 2], 4), ('surface', [0, 1, 2], 4),
+])
+def test_workspace_matrix_and_spatial_plots(tmp_path, method, columns, count):
+    source = tmp_path / 'spatial.csv'
+    source.write_text('X,Y,Z\n0,0,1\n0,1,2\n1,0,3\n1,1,4\n,2,5\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, method, columns, remember=True)
+    assert result['statistics']['valid_count'] == count
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize(('method', 'columns', 'parameters', 'count'), [
     ('bar', [0, 1], {'labels': 'label', 'horizontal': True}, 3),
     ('area', [0, 1], {}, 3),
