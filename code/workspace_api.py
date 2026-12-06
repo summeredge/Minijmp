@@ -1241,6 +1241,37 @@ class Workspace:
         self.pca_model_options()
         self._pca_model.save(filename)
 
+    def worksheet_info(self, name):
+        from worksheet_text import table_info
+
+        return table_info(self._frame(name))
+
+    def _text_frame(self, name, cells):
+        frame = self._frame(name)
+        if cells is None:
+            return frame
+        row, column, height, width = cells
+        self._check_cell_range(frame, row, column, height, width)
+        return frame.iloc[row:row + height, column:column + width]
+
+    def worksheet_text(self, name, *, cells=None, **options):
+        from worksheet_text import format_table_text
+
+        frame = self._text_frame(name, cells)
+        preview = frame.iloc[:200, :40]
+        return dict(text=format_table_text(preview, **options), rows=len(frame), columns=frame.shape[1],
+                    preview_rows=len(preview), preview_columns=preview.shape[1])
+
+    def export_worksheet_text(self, name, filename, *, cells=None, **options):
+        from worksheet_text import format_table_text
+
+        frame = self._text_frame(name, cells)
+        path = Path(filename)
+        if path.suffix.lower() != '.txt':
+            raise ValueError('请选择 TXT 输出文件。')
+        path.write_text(format_table_text(frame, **options), encoding='utf-8')
+        return str(path)
+
     def export_dataset(self, name, filename):
         suffix = Path(filename).suffix.lower()
         if suffix not in {'.csv', '.xlsx'}:

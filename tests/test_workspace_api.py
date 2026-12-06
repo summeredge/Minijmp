@@ -1749,3 +1749,19 @@ def test_worksheet_transforms_use_ranges_and_legacy_window_defaults(tmp_path):
     api.define_formula(name, 0, 'Linked', 'C1 * 2', True)
     with pytest.raises(ValueError, match='公式列'):
         api.transform_worksheet(name, 'cells', 'log')
+
+
+def test_worksheet_text_preview_and_full_export(tmp_path):
+    source = tmp_path / 'text.csv'
+    source.write_text('Code,Amount\n' + '\n'.join(f'测试{i},{i}' for i in range(205)), encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    assert 'memory usage:' in api.worksheet_info(name)
+    result = api.worksheet_text(name, header=False, index=False)
+    assert (result['rows'], result['preview_rows']) == (205, 200)
+    assert '测试199' in result['text'] and '测试204' not in result['text']
+    output = tmp_path / 'text.txt'
+    api.export_worksheet_text(name, output, header=False, index=False)
+    assert '测试204' in output.read_text(encoding='utf-8')
+    selection = api.worksheet_text(name, cells=(204, 1, 1, 1), header=False, index=False)
+    assert selection['text'].strip() == '204'

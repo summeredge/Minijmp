@@ -3237,17 +3237,14 @@ class Table(Canvas):
     def showInfo(self):
         """Show dataframe info"""
 
-        df = self.model.df
-        import io
-        buf = io.StringIO()
-        df.info(verbose=True, buf=buf, memory_usage=True)
+        from worksheet_text import table_info
         from .dialogs import SimpleEditor
         w = Toplevel(self.parentframe)
         w.grab_set()
         w.transient(self)
         ed = SimpleEditor(w, height=25)
         ed.pack(in_=w, fill=BOTH, expand=Y)
-        ed.text.insert(END, buf.getvalue())
+        ed.text.insert(END, table_info(self.model.df))
         return
 
     def get_memory(self, ):
@@ -3276,14 +3273,11 @@ class Table(Canvas):
         max_cols = d.results[5]
         selected = d.results[6]
 
-        if max_cols == 0:
-            max_cols = None
-        if selected:
-            df = self.getSelectedDataFrame()
-        else:
-            df = self.model.df
-        s = df.to_string(justify=justify, header=header, index=index,
-                         sparsify=sparsify, na_rep=na_rep, max_cols=max_cols)
+        from worksheet_text import format_table_text
+
+        df = self.getSelectedDataFrame() if selected else self.model.df
+        s = format_table_text(df, justify=justify, header=header, index=index,
+                              sparsify=sparsify, na_rep=na_rep, max_cols=max_cols)
         #from tkinter.scrolledtext import ScrolledText
         from .dialogs import SimpleEditor
         w = Toplevel(self.parentframe)

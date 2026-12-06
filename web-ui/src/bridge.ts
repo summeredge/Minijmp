@@ -88,6 +88,22 @@ export type TransformOptions = {
   window_type: string
   operation: 'rolling window' | 'expanding' | 'shift'
 }
+export type WorksheetTextOptions = {
+  cells: [number, number, number, number] | null
+  justify: 'left' | 'right'
+  header: boolean
+  index: boolean
+  sparsify: boolean
+  na_rep: string
+  max_cols: number
+}
+export type WorksheetTextPreview = {
+  text: string
+  rows: number
+  columns: number
+  preview_rows: number
+  preview_columns: number
+}
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -219,6 +235,9 @@ interface DesktopApi {
                        filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
+  worksheet_info(name: string): Promise<string>
+  worksheet_text(name: string, options: WorksheetTextOptions): Promise<WorksheetTextPreview>
+  export_worksheet_text(name: string, options: WorksheetTextOptions): Promise<string | null>
   transform_worksheet(name: string, action: TransformAction, method: string, options: TransformOptions): Promise<NewSheet>
   reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>

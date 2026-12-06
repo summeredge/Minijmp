@@ -32,6 +32,9 @@ def test_local_stdio_workflow(tmp_path):
             await call('import_dataset', filename=str(source),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
+            text = await call('worksheet_text', name='demo',
+                              options={'cells': [0, 1, 1, 1], 'index': False, 'header': False})
+            assert text['text'].strip() == '3'
             calculated = await call('calculate_worksheet', name='demo', action='probability',
                                     options={'operation': 'cdf', 'constant': 0})
             assert await call('dataset_page', name=calculated['result']) == {'result': [[0.5]]}

@@ -108,6 +108,21 @@ class Desktop:
                 raise ValueError('请先选择数据文件')
             return self._workspace.preview_csv(self._pending_import, options)
 
+    def worksheet_info(self, name):
+        with self._lock:
+            return self._workspace.worksheet_info(name)
+
+    def worksheet_text(self, name, options):
+        with self._lock:
+            return self._workspace.worksheet_text(name, **options)
+
+    def export_worksheet_text(self, name, options):
+        path = self._file('文本文件 (*.txt)', save_as='工作表.txt')
+        if not path:
+            return None
+        with self._lock:
+            return self._workspace.export_worksheet_text(name, path, **options)
+
     def export_dataset(self, name, format):
         if format not in {'csv', 'xlsx'}:
             raise ValueError('无效的导出格式')

@@ -402,6 +402,42 @@ async def edit_history(name: str, redo: bool = False) -> bool:
     return workspace.edit_history(name, redo=redo)
 
 
+class WorksheetTextOptions(TypedDict, total=False):
+    cells: tuple[int, int, int, int] | None
+    justify: Literal['left', 'right']
+    header: bool
+    index: bool
+    sparsify: bool
+    na_rep: str
+    max_cols: int
+
+
+class WorksheetTextPreview(TypedDict):
+    text: str
+    rows: int
+    columns: int
+    preview_rows: int
+    preview_columns: int
+
+
+@server.tool()
+async def worksheet_info(name: str) -> str:
+    """查看工作表的索引、数据类型、非空计数及内存用量。"""
+    return workspace.worksheet_info(name)
+
+
+@server.tool()
+async def worksheet_text(name: str, options: WorksheetTextOptions) -> WorksheetTextPreview:
+    """预览格式化文本，上限 200 行、40 列。cells 可选，格式为零起始行列及行列数。"""
+    return workspace.worksheet_text(name, **options)
+
+
+@server.tool()
+async def export_worksheet_text(name: str, filename: str, options: WorksheetTextOptions) -> str:
+    """将工作表或所选矩形完整格式化并保存到本机 TXT 文件。"""
+    return workspace.export_worksheet_text(name, filename, **options)
+
+
 class WorksheetTransformOptions(TypedDict, total=False):
     columns: list[int]
     cells: tuple[int, int, int, int] | None

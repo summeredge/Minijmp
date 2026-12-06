@@ -68,7 +68,9 @@ def run(screenshot, large_scatter, large_trend=False):
         doe_optimize.optimize_binary_rsm = wait_for_cancel
         started = perf_counter()
         choices = iter(paths)
-        start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
+        text_output = root / 'worksheet-text.txt'
+        start_web.Desktop._file = lambda *args, **kwargs: str(
+            text_output if kwargs.get('save_as') == '工作表.txt' else next(choices))
         start_web.Desktop._can_discard = lambda self: True
 
         def start(**kwargs):
@@ -175,6 +177,15 @@ def run(screenshot, large_scatter, large_trend=False):
                     advanced_query_roundtrip(js, click, until, ready)
                     worksheet_probability_roundtrip(js, click, until, ready)
                     worksheet_sort_roundtrip(js, click, until, first_cell)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '表格信息…').click()")
+                    until("document.querySelector('dialog[open] pre')?.textContent.includes('memory usage:')")
+                    click('dialog[open] button')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '表格转换为文本…').click()")
+                    until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('200')")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('dialog[open] [role=status]')].some(el => el.textContent.includes('worksheet-text.txt'))")
+                    assert len(text_output.read_text(encoding='utf-8').splitlines()) == 206
+                    click('dialog[open] .dialog-actions button:first-child')
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim().startsWith('滚动窗口、扩展窗口')).click()")
                     until("document.querySelector('dialog[open] h2')?.textContent.startsWith('滚动窗口')")
                     click('dialog[open] .primary')
