@@ -805,6 +805,41 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '统计容差区间（非参数方法）')")
+                    for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
+                        menu_label = json.dumps(label + '…', ensure_ascii=False)
+                        js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")
+                        until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
+                        js("""
+                            const dialog = document.querySelector('dialog[open]');
+                            const second = dialog.querySelectorAll('select')[1];
+                            if (second && [...second.options].some(option => option.textContent === 'Rating')) {
+                                second.value = '2';
+                                second.dispatchEvent(new Event('change'));
+                            }
+                            const fields = [...dialog.querySelectorAll('label')];
+                            for (const [name, value] of [['等效下限', '-5'], ['等效上限', '5']]) {
+                                const input = fields.find(el => el.textContent.trim() === name)?.querySelector('input');
+                                if (input) {
+                                    input.value = value;
+                                    input.dispatchEvent(new Event('input'));
+                                }
+                            }
+                            const direction = fields.find(el => el.textContent.trim().startsWith('差值方向'))?.querySelector('select');
+                            if (direction) {
+                                direction.value = '第一列减第二列';
+                                direction.dispatchEvent(new Event('change'));
+                            }
+                            const residuals = fields.find(el => el.textContent.trim() === '逐观测残差表')?.querySelector('input');
+                            residuals?.click();
+                        """)
+                        click('dialog[open] .primary')
+                        until(f"document.querySelector('.result-image')?.alt === {json.dumps(label)} && document.querySelector('.result-image').naturalWidth > 0")
+                        if label == '正交回归':
+                            until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '逐观测诊断')")
+                        elif '等效性' in label:
+                            until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '等效性区间及结论')")
+                            if label != '单样本等效性检验':
+                                until("document.querySelector('.results').textContent.includes('Sample − Rating')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
