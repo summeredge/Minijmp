@@ -1,15 +1,14 @@
 from tkinter import ttk
 import tkinter as tk
 from tkinter import TOP, LEFT, X, BOTH
-from numpy import nan
 from pandas import DataFrame as DF
 ###################################
 #  from pandastable_local.dialogs import addListBox
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from utilities import number_list, stack_df_num_cols, is_void, group_df_to_list, hash_combined, is_number
+from utilities import number_list, stack_df_num_cols, is_void, group_df_to_list, hash_combined
 from one_way_ANOVA import one_way_anova, JMP_ANOVA_t_test
-from two_way_anova import two_way_anova
+from two_way_anova import two_way_anova, two_way_observations
 from sb_misc import interval_plot
 from sbplot_dialog import SBDialog
 
@@ -53,17 +52,9 @@ class Anova2WayDialog(Dialogs):
         return
 
     def apply(self):
-        def f(A, Y):
-            return [_ for _, __ in zip(A, Y) if not __]
-        A = list(self.df[self.xvar.get()])
-        B = list(self.df[self.yvar.get()])
-        Y = list(self.df[self.zvar.get()])
-        V = []
-        for a, b, y in zip(A, B, Y):
-            V.append(
-                nan in [a, b, y] or (not is_number(y)))
-        two_way_anova([float(_) for _ in f(Y, V)],
-                      factor_listA=f(A, V), factor_listB=f(B, V),
+        first, second, response = two_way_observations(
+            self.df[self.xvar.get()], self.df[self.yvar.get()], self.df[self.zvar.get()])
+        two_way_anova(response, factor_listA=first, factor_listB=second,
                       print_out=True, print_port=self.app.print, interaction=self.inter.get(),
                       name_a=self.xvar.get(), name_b=self.yvar.get())
         self.remember_columns()

@@ -3,9 +3,9 @@ from scipy.stats import f as f_stat
 import statistics as stat
 import statsmodels.api as sm
 from statsmodels.formula.api import ols
-from pandas import DataFrame as DF
+from pandas import DataFrame as DF, isna
 ######## Own Modules ##########
-from utilities import group_by2factors, gen_table, format_stat, prediction_statistics
+from utilities import group_by2factors, gen_table, format_stat, prediction_statistics, is_number
 
 
 def SSA_SSB(data, *, return_model=False):
@@ -59,6 +59,18 @@ def SSA_SSB_simple(data, *, return_model=False):
             anova_table.sum_sq.iloc[2],  # SSB
             full_model.ssr)
     return (*sums, full_model) if return_model else sums
+
+
+def two_way_observations(factor_a, factor_b, response):
+    """保留因子齐全且响应可转为有限数值的观测行。"""
+    a, b, values = [], [], []
+    for first, second, value in zip(factor_a, factor_b, response):
+        if isna(first) or isna(second) or not is_number(value):
+            continue
+        a.append(first)
+        b.append(second)
+        values.append(float(value))
+    return a, b, values
 
 
 def two_way_anova(data, factor_listA=None, print_port=print, interaction=True,

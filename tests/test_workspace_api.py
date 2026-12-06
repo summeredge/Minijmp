@@ -1976,3 +1976,25 @@ def test_confidence_intervals_keep_legacy_one_and_two_sided_bounds():
     table, = [block for block in result['report'] if block['kind'] == 'table']
     assert table['title'] == '置信区间'
     assert table['headers'][-2:] == ['单侧置信下限', '单侧置信上限']
+
+
+@pytest.mark.parametrize('interaction', [True, False])
+def test_two_way_anova_keeps_type_three_model_and_matching_rows(interaction):
+    import pandas as pd
+    from two_way_anova import two_way_anova
+    from workspace_api import wire_result
+
+    a = ['低'] * 4 + ['高'] * 4
+    b = ['甲', '甲', '乙', '乙'] * 2
+    y = [1., 2., 3., 4., 2., 4., 5., 8.]
+    frame = pd.DataFrame({'温度': a + ['低', None], '批次': b + ['甲', '甲'],
+                          '响应': [*map(str, y), 'bad', '9']})
+    workspace = Workspace()
+    name, = workspace._add({'试验': frame})
+    result = workspace.analyze(name, 'two_way_anova', [0, 1, 2],
+                               parameters={'interaction': interaction})
+    assert result['statistics'] == wire_result(
+        two_way_anova(y, factor_listA=a, factor_listB=b, interaction=interaction))
+    table = next(block for block in result['report'] if block.get('title') == '方差分析表')
+    assert table['rows'][0][0] == '温度'
+    assert any(row[0] == '温度*批次' for row in table['rows']) == interaction

@@ -805,6 +805,22 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '统计容差区间（非参数方法）')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '置信区间…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '置信区间'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '置信区间')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '双因子方差分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双因子方差分析'")
+                    js("""
+                        const selects = document.querySelectorAll('dialog[open] select');
+                        for (const [index, column] of [1, 3, 0].entries()) {
+                            selects[index].value = String(column);
+                            selects[index].dispatchEvent(new Event('change'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '方差分析表')")
+                    until("document.querySelector('.results').textContent.includes('Rater*Trial')")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

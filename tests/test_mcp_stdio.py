@@ -50,6 +50,11 @@ def test_local_stdio_workflow(tmp_path):
             assert await call('dataset_page', name=counts['result'], limit=1) == {'result': [[4, 1]]}
             result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])
             assert result['statistics']['slope'] == pytest.approx(2.1)
+            interval = await call('analyze', name='demo', method='confidence_intervals', columns=[0],
+                                  parameters={'alpha': .1})
+            lo, hi = interval['statistics']['mean 2side']
+            assert (lo + hi) / 2 == pytest.approx(2.5)
+            assert any(block.get('title') == '置信区间' for block in interval['report'])
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

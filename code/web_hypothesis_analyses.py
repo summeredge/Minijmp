@@ -129,6 +129,18 @@ def _one_way_anova(
     return result
 
 
+def _two_way_anova(series, parameters, emit):
+    from two_way_anova import two_way_anova, two_way_observations
+
+    factor_a, factor_b, responses = series
+    first, second, values = two_way_observations(factor_a, factor_b, responses)
+    if len(set(first)) < 2 or len(set(second)) < 2:
+        raise ValueError("双因子方差分析要求每个因子至少有两个有效水平。")
+    return two_way_anova(values, factor_listA=first, factor_listB=second,
+                         name_a=_column_name(factor_a, "因子 A"), name_b=_column_name(factor_b, "因子 B"),
+                         interaction=parameters["interaction"], print_out=True, print_port=emit)
+
+
 def _confidence_intervals(series, parameters, emit):
     from utilities import mean_std_CIs, number_list
 
@@ -204,6 +216,14 @@ ANALYSES = {
             {"id": "alpha", "label": "显著性水平", "type": "number", "default": 0.05},
         ],
         "run": _normality,
+    },
+    "two_way_anova": {
+        "label": "双因子方差分析",
+        "columns": ["因子 A", "因子 B", "响应变量"],
+        "parameters": [
+            {"id": "interaction", "label": "包含交互作用", "type": "boolean", "default": True},
+        ],
+        "run": _two_way_anova,
     },
     "one_way_anova": {
         "label": "单因子方差分析",
