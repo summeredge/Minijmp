@@ -198,6 +198,12 @@ class Desktop:
         with self._lock:
             return self._workspace.result_table_page(index, block, offset, limit)
 
+    def result_table_to_dataset(self, index, block):
+        with self._lock:
+            name = self._workspace.result_table_to_dataset(index, block)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def scatter(self, name, x, y):
         from base64 import b64encode
         import numpy as np

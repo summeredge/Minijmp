@@ -213,6 +213,10 @@ def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
     full = reopened.result_snapshot(index)['report'][block]['display']
     assert reopened.result_table_page(index, block, 100, 100) == full[100:200]
     assert reopened.result_table_page(index, block, 200, 100) == full[200:]
+    dataset = reopened.result_table_to_dataset(index, block)
+    raw = reopened.result_snapshot(index)['report'][block]['rows']
+    assert reopened.page(dataset, 0, 205) == raw
+    assert reopened.result_table_to_dataset(index, block) != dataset
     actual, expected = tmp_path / 'actual.txt', tmp_path / 'expected.txt'
     reopened.export_result(index, actual)
     workspace.export_report(name, 'time_series', [0], expected, parameters=options)

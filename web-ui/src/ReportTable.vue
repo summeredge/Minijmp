@@ -2,8 +2,8 @@
 import { ref, shallowRef } from 'vue'
 import { desktop, type Block } from './bridge'
 
-const props = defineProps<{ block: Extract<Block, { kind: 'table' }>; result?: number; index: number }>()
-const emit = defineEmits<{ error: [message: string] }>()
+const props = defineProps<{ block: Extract<Block, { kind: 'table' }>; result?: number; index: number; busy: boolean }>()
+const emit = defineEmits<{ error: [message: string]; create: [result: number, index: number] }>()
 const offset = ref(0)
 const length = props.block.display.length
 const rows = shallowRef(props.block.display)
@@ -26,6 +26,9 @@ async function move(target: number) {
 
 <template>
   <div class="report-table">
+    <div v-if="result !== undefined" class="result-actions">
+      <button :disabled="busy" @click="emit('create', result, index)">另存为工作表</button>
+    </div>
     <table>
       <caption>{{ block.title }}</caption>
       <thead><tr><th v-for="(label, i) in block.headers" :key="i">{{ label }}</th></tr></thead>

@@ -141,10 +141,13 @@ def run(screenshot, large_scatter):
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
                     score = "[...document.querySelectorAll('.report-table')].find(el => el.querySelector('caption')?.textContent === '得分')"
                     assert js(f"({score}).querySelectorAll('tbody tr').length") == 100
-                    js(f"({score}).querySelector('button:last-child').click()")
+                    js(f"({score}).querySelector('.result-actions:last-child button:last-child').click()")
                     until(f"({score}).querySelector('[role=status]').textContent.includes('101–200')")
-                    js(f"({score}).querySelector('button:last-child').click()")
+                    js(f"({score}).querySelector('.result-actions:last-child button:last-child').click()")
                     until(f"({score}).querySelectorAll('tbody tr').length === 5")
+                    js(f"({score}).querySelector('button').click()")
+                    until("document.querySelector('h1').textContent === '得分'")
+                    until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建两水平因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")

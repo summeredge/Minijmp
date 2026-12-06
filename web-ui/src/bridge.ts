@@ -47,6 +47,7 @@ interface DesktopApi {
   result_history(): Promise<ResultItem[]>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
+  result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>
   choose_pi_config(): Promise<string | null>

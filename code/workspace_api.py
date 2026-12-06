@@ -488,14 +488,29 @@ class Workspace:
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
 
-    def result_table_page(self, index, block_index, offset, limit):
+    def _result_table(self, index, block_index):
         blocks = self._result(index)['blocks']
-        if not 0 <= block_index < len(blocks) or offset < 0 or not 1 <= limit <= 500:
-            raise ValueError('无效的结果分页参数。')
+        if not 0 <= block_index < len(blocks):
+            raise ValueError('无效的结果表格位置。')
         block = blocks[block_index]
         if 'display' not in block:
             raise ValueError('该结果不是表格。')
-        return block['display'][offset:offset + limit]
+        return block
+
+    def result_table_page(self, index, block_index, offset, limit):
+        if offset < 0 or not 1 <= limit <= 500:
+            raise ValueError('无效的结果分页参数。')
+        return self._result_table(index, block_index)['display'][offset:offset + limit]
+
+    def result_table_to_dataset(self, index, block_index):
+        block = self._result_table(index, block_index)
+        values = pd.DataFrame(block['values'], columns=block['headers'], dtype=object)
+        # 混有缺失值的整数列可能被推断成浮点列，保留大整数的原始精度。
+        for column in range(values.shape[1]):
+            data = values.iloc[:, column]
+            if not any(isinstance(cell, Integral) and abs(cell) >= 2**53 for cell in data):
+                values.isetitem(column, data.infer_objects())
+        return self._add({block['title'] or '分析结果': values})[0]
 
     def export_result(self, index, filename):
         from project_results import restore_block

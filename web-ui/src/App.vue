@@ -255,6 +255,13 @@ function showCreated(result: NewSheet) {
   void action('正在加载工作表…', () => updateDataset(result.datasets, result.name))
 }
 
+function resultToSheet(result: number, index: number) {
+  void action('正在写入工作表…', async () => {
+    const created = await (await desktop()).result_table_to_dataset(result, index)
+    await updateDataset(created.datasets, created.name)
+  })
+}
+
 function createDesign(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
                       centerPoints: number, generators: string[]) {
   void action('正在生成试验…', async () => {
@@ -492,7 +499,8 @@ onMounted(async () => {
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
             <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}`"
-                         :block="block" :result="resultIndex" :index="idx" @error="error = $event" />
+                         :block="block" :result="resultIndex" :index="idx" :busy="!!busy"
+                         @error="error = $event" @create="resultToSheet" />
           </template>
         </template>
       </section>
