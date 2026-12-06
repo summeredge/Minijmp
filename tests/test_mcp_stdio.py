@@ -113,6 +113,9 @@ def test_local_stdio_workflow(tmp_path):
             assert custom_preview['result']['rank'] == 3
             custom_created = await call('define_custom_design', **custom_options)
             assert custom_created['result'] == f"{power_design['result']} 自定义"
+            evaluation = await call('analyze', name=custom_created['result'],
+                                    method='doe_evaluate_design', columns=[])
+            assert evaluation['statistics']['metrics']['rank'] == 4
             doe_power = await call('analyze', name=power_design['result'], method='doe_power', columns=[],
                                    parameters={'main_factor': 'B', 'mode': '目标功效', 'target_power': .8})
             assert doe_power['statistics']['power'] >= .8

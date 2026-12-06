@@ -94,6 +94,18 @@ def matrix_sha256(design):
     return hashlib.sha256(encoded).hexdigest()
 
 
+def design_evaluation(design):
+    from doe_optimal import evaluate
+
+    spec = design.spec
+    summary = {'design_id': spec.design_id, 'design_type': spec.design_type, 'runs': len(design.runs)}
+    if spec.design_type not in ('custom_factorial', 'custom_rsm'):
+        return {**summary, 'metrics': None, 'note': '当前设计族不提供最优性准则评价。'}
+    matrix, model = design_matrix(design)
+    return {**summary, 'metrics': evaluate(matrix.tolist()), 'terms': list(model.terms),
+            'note': '仅可与相同模型项和运行数的设计直接比较。'}
+
+
 def define_custom(frame, *, design_type, factors, responses, column_map,
                   design_id=None, seed=None, model_terms=(), block_count=None,
                   require_estimable=True):

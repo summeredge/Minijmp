@@ -5,9 +5,9 @@ from tkinter import messagebox, ttk
 
 from doe_augment import augment, improve_fixed_size
 from doe_core import DesignSpec, FactorSpec, _run_id_key as _run_key, restore_design_result
-from doe_custom import design_matrix, validate_custom
+from doe_custom import design_evaluation, validate_custom
 from doe_modify import modify_summary, renumber, replicate, reorder, rerandomize
-from doe_optimal import evaluate, select, select_distance
+from doe_optimal import select, select_distance
 from doe_optimal_design import optimal_from_candidates
 from help_link import open_help
 
@@ -463,23 +463,21 @@ class EvaluateDesignDialog:
         self._show()
 
     def _show(self):
-        lines = [f"设计：{self.design.spec.design_id}",
-                 f"类型：{self.design.spec.design_type}",
-                 f"运行数：{len(self.design.runs)}"]
-        if self.design.spec.design_type in ('custom_factorial', 'custom_rsm'):
-            matrix, model = design_matrix(self.design)
-            summary = evaluate(matrix.tolist())
+        evaluation = design_evaluation(self.design)
+        lines = [f"设计：{evaluation['design_id']}",
+                 f"类型：{evaluation['design_type']}",
+                 f"运行数：{evaluation['runs']}"]
+        summary = evaluation['metrics']
+        if summary is not None:
             lines.extend([
-                f"模型项：{'; '.join(model.terms)}",
+                f"模型项：{'; '.join(evaluation['terms'])}",
                 f"参数数：{summary['p']}",
                 f"矩阵秩：{summary['rank']}",
                 f"条件数：{summary['condition']}",
                 f"logdet(X'X)：{summary['logdet']}",
                 f"det(X'X)：{summary['det_xtx']}",
-                f"最小平方间距：{summary['min_squared_distance']}",
-                '仅可与相同模型项和运行数的设计直接比较。'])
-        else:
-            lines.append('当前设计族不提供最优性准则评价。')
+                f"最小平方间距：{summary['min_squared_distance']}"])
+        lines.append(evaluation['note'])
         self.text.delete('1.0', 'end')
         self.text.insert('1.0', '\n'.join(lines))
 

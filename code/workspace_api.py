@@ -50,7 +50,7 @@ def analysis_catalog():
                              TAGUCHI_NOISE_MODEL, TAGUCHI_PREDICTION, TAGUCHI_STATIC)
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
-                         CUSTOM_FACTORIAL, CUSTOM_SCREENING, DSD_SELECTION, GENERAL,
+                         CUSTOM_FACTORIAL, CUSTOM_SCREENING, DESIGN_EVALUATION, DSD_SELECTION, GENERAL,
                          PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
     from web_doe import POWER
     from web_describe import ANALYSES as descriptive
@@ -84,7 +84,7 @@ def analysis_catalog():
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
-            'doe_power': POWER,
+            'doe_power': POWER, 'doe_evaluate_design': DESIGN_EVALUATION,
             'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
             'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL,
             'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION,
@@ -1959,13 +1959,15 @@ class Workspace:
                 raise ValueError('请选择田口设计工作表和一个响应列。')
             return analyze_taguchi(record['table'], metadata, self._series(name, columns[0]).name,
                                    parameters, blocks.append, method), blocks
-        if method == 'doe_power':
-            from web_doe import analyze_power
+        if method in ('doe_power', 'doe_evaluate_design'):
+            from web_doe import analyze_power, evaluate_design
 
             record = self._unfiltered_record(name)
             metadata = record['meta'].get('doe')
             if metadata is None or columns:
                 raise ValueError('请选择具有设计元数据的 DOE 工作表。')
+            if method == 'doe_evaluate_design':
+                return evaluate_design(record['table'], metadata, blocks.append), blocks
             return analyze_power(record['table'], metadata, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',

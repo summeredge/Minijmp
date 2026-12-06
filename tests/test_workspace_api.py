@@ -2431,3 +2431,10 @@ def test_define_custom_design_preview_and_project_round_trip(tmp_path, kind):
     chart = tmp_path / "custom.png"
     reopened.export_analysis_chart(target, method, [response], chart, parameters=parameters)
     assert chart.read_bytes().startswith(b"\x89PNG")
+    evaluation = reopened.analyze(target, "doe_evaluate_design", [])
+    assert evaluation["statistics"]["runs"] == len(expected)
+    if kind == "custom_factorial":
+        assert evaluation["statistics"]["metrics"]["rank"] == 3
+        assert evaluation["statistics"]["metrics"]["det_xtx"] == pytest.approx(4)
+    else:
+        assert evaluation["statistics"]["metrics"] is None

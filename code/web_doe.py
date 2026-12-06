@@ -868,6 +868,28 @@ POWER = dict(label='试验设计功效与样本量', columns=[], parameters=[
 ])
 
 
+def evaluate_design(frame, metadata, emit):
+    from doe_core import restore_design_result
+    from doe_custom import design_evaluation
+    from stat_table import StatTable
+
+    result = design_evaluation(restore_design_result(frame, metadata))
+    rows = [['设计', result['design_id']], ['类型', result['design_type']], ['运行数', result['runs']]]
+    metrics = result['metrics']
+    if metrics is not None:
+        rows.append(['模型项', '；'.join(result['terms'])])
+        labels = [('参数数', 'p'), ('矩阵秩', 'rank'), ('条件数', 'condition'),
+                  ("logdet(X'X)", 'logdet'), ("det(X'X)", 'det_xtx'),
+                  ('最小平方间距', 'min_squared_distance')]
+        rows.extend([label, metrics[key]] for label, key in labels)
+    rows.append(['说明', result['note']])
+    emit(StatTable(title='设计评价', headers=['项目', '值'], values=rows))
+    return result
+
+
+DESIGN_EVALUATION = dict(label='评价试验设计', columns=[], parameters=[])
+
+
 def analyze_power(frame, metadata, options, emit):
     from doe_core import restore_design_result
     from doe_power import calculate_power, power_design_matrix
