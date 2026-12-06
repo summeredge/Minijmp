@@ -129,6 +129,47 @@ def _one_way_anova(
     return result
 
 
+def _single_sample(series, options, emit, *, kind):
+    from chi_sq import var_1sample
+    from t_test import t_test_1sample, z_test_1sample
+    from utilities import number_list
+
+    alpha = _alpha(options)
+    summary_keys = {
+        "t": ("sample_n", "sample_mean", "sample_std"),
+        "z": ("sample_n", "sample_mean"),
+        "std": ("sample_n", "sample_std"),
+    }[kind]
+    summary = {key: options[key] for key in summary_keys}
+    minimum = 1 if kind == "z" else 2
+    data = None
+    if None not in summary.values():
+        n = summary["sample_n"]
+        if n < minimum or n != int(n):
+            raise ValueError(f"样本量必须是大于或等于 {minimum} 的整数。")
+        summary["sample_n"] = int(n)
+        std = summary.get("sample_std")
+        if std is not None and (std < 0 or (kind == "t" and std == 0)):
+            raise ValueError("样本标准差无效。")
+    else:
+        summary = {}
+        if not series:
+            raise ValueError("请选择样本列或填写完整的汇总数据。")
+        column, = series
+        data = number_list(column, col_name=_column_name(column, "数据"), print_out=True, print_port=emit)
+        if len(data) < minimum or (kind == "t" and min(data) == max(data)):
+            raise ValueError("有效样本量不足，或样本标准差为零。")
+    kwargs = dict(alpha=alpha, print_out=True, print_port=emit, **summary)
+    s0 = options.get("s0")
+    if s0 is not None and s0 <= 0:
+        raise ValueError("总体标准差必须大于零。")
+    if kind == "z":
+        return z_test_1sample(data, options["target"], s0, **kwargs)
+    if kind == "std":
+        return var_1sample(data, s0=s0, **kwargs)
+    return t_test_1sample(data, options["target"], **kwargs)
+
+
 def _two_way_anova(series, parameters, emit):
     from two_way_anova import two_way_anova, two_way_observations
 
@@ -235,6 +276,22 @@ ANALYSES = {
         "run": _one_way_anova,
     },
 }
+
+
+_SAMPLE_N = dict(id="sample_n", label="汇总样本量", type="number", default=None)
+_SAMPLE_MEAN = dict(id="sample_mean", label="汇总样本均值", type="number", default=None)
+_SAMPLE_STD = dict(id="sample_std", label="汇总样本标准差", type="number", default=None)
+_TARGET = dict(id="target", label="假设均值", type="number", default=0)
+_ALPHA = dict(id="alpha", label="显著性水平（α）", type="number", default=.05)
+for method, kind, label, fields in (
+    ("t_test", "t", "单样本 t 检验", [_TARGET, _SAMPLE_MEAN, _SAMPLE_STD]),
+    ("z_test", "z", "单样本 Z 检验", [
+        _TARGET, dict(id="s0", label="已知总体标准差", type="number", default=None, required=True), _SAMPLE_MEAN]),
+    ("single_std_test", "std", "单样本标准差检验", [
+        dict(id="s0", label="假设总体标准差", type="number", default=None, required=True), _SAMPLE_STD]),
+):
+    ANALYSES[method] = dict(label=label, columns=["数据列"], optional_columns=1,
+                            parameters=[*fields, _SAMPLE_N, _ALPHA], run=partial(_single_sample, kind=kind))
 
 
 for kind, label in EQUIVALENCE_TITLES.items():

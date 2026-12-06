@@ -821,6 +821,24 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '方差分析表')")
                     until("document.querySelector('.results').textContent.includes('Rater*Trial')")
+                    for label, fields in (
+                        ('单样本 Z 检验', {'已知总体标准差': '5', '汇总样本均值': '2', '汇总样本量': '25'}),
+                        ('单样本标准差检验', {'假设总体标准差': '4', '汇总样本标准差': '5', '汇总样本量': '25'}),
+                    ):
+                        menu_label = json.dumps(label + '…', ensure_ascii=False)
+                        js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")
+                        until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
+                        js(f"""
+                            const fields = [...document.querySelectorAll('dialog[open] label')];
+                            for (const [name, value] of Object.entries({json.dumps(fields, ensure_ascii=False)})) {{
+                                const input = fields.find(el => el.textContent.trim() === name).querySelector('input');
+                                input.value = value;
+                                input.dispatchEvent(new Event('input'));
+                            }}
+                        """)
+                        click('dialog[open] .primary')
+                        until(f"document.querySelector('.result-heading h2')?.textContent === {json.dumps(label)}")
+                        until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '检验结果')")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

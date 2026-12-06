@@ -64,10 +64,6 @@ def analysis_catalog():
     from web_time_series import ANALYSES as time_series
 
     builtins = {
-        't_test': {'label': '单样本 t 检验', 'columns': ['数据列'], 'parameters': [
-            {'id': 'target', 'label': '假设均值', 'type': 'number', 'default': 0.0},
-            {'id': 'alpha', 'label': '显著性水平', 'type': 'number', 'default': 0.05},
-        ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
     charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots, **stat_plots}.items()
@@ -1747,7 +1743,7 @@ class Workspace:
         return str(filename)
 
     def _analyze(self, name, method, columns, options, *, cancel=None):
-        from utilities import number_list, number_2lists
+        from utilities import number_2lists
 
         blocks = []
         spec = analysis_catalog().get(method)
@@ -1882,20 +1878,7 @@ class Workspace:
             if len(x) < 3 or len(set(x)) < 2:
                 raise ValueError('线性回归需要至少三对观测和两个不同的自变量值')
             return linear_fit(x, y, print_port=blocks.append), blocks
-        if len(columns) != 1:
-            raise ValueError('此分析需要一个数据列')
-        series = self._series(name, columns[0])
-        if method == 't_test':
-            from t_test import t_test_1sample
-
-            values = number_list(series)
-            if len(values) < 2:
-                raise ValueError('至少需要两个数值观测值')
-            result = t_test_1sample(values, parameters['target'], alpha=parameters['alpha'],
-                                    print_out=True, print_port=blocks.append)
-        else:
-            raise ValueError('线性回归需要两个数据列。')
-        return result, blocks
+        raise ValueError('线性回归需要两个数据列。')
 
     def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05, parameters=None):
         options = dict(parameters or {})

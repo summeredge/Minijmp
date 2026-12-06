@@ -55,6 +55,13 @@ def test_local_stdio_workflow(tmp_path):
             lo, hi = interval['statistics']['mean 2side']
             assert (lo + hi) / 2 == pytest.approx(2.5)
             assert any(block.get('title') == '置信区间' for block in interval['report'])
+            z_test = await call('analyze', name='demo', method='z_test', columns=[],
+                                parameters={'sample_n': 25, 'sample_mean': 2, 'target': 1, 's0': 5})
+            assert z_test['statistics']['z'] == pytest.approx(1)
+            std_test = await call('analyze', name='demo', method='single_std_test', columns=[],
+                                  parameters={'sample_n': 25, 'sample_std': 5, 's0': 4})
+            assert std_test['statistics']['df'] == 24
+            assert std_test['statistics']['Bonett p'] is None
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

@@ -313,7 +313,8 @@ function openAnalysis(which: string) {
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
-  analysisColumns.value = fixed.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
+  analysisColumns.value = fixed.map((_, i) => i < required || option.id === 't_test'
+    ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
   if (which === 'discriminant_prediction') {

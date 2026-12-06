@@ -1998,3 +1998,36 @@ def test_two_way_anova_keeps_type_three_model_and_matching_rows(interaction):
     table = next(block for block in result['report'] if block.get('title') == '方差分析表')
     assert table['rows'][0][0] == '温度'
     assert any(row[0] == '温度*批次' for row in table['rows']) == interaction
+
+
+@pytest.mark.parametrize('kind', ['t_test', 'z_test', 'single_std_test'])
+@pytest.mark.parametrize('summarized', [False, True])
+def test_single_sample_adapters_match_old_calculations(kind, summarized):
+    import pandas as pd
+    from chi_sq import var_1sample
+    from t_test import t_test_1sample, z_test_1sample
+    from workspace_api import wire_result
+
+    x = [1., 4., 7., 8., 11.]
+    workspace = Workspace()
+    name, = workspace._add({'样本': pd.DataFrame({'值': [*x, None]})})
+    summary = {'sample_n': 20}
+    if kind != 'single_std_test':
+        summary['sample_mean'] = 8.
+    if kind != 'z_test':
+        summary['sample_std'] = 2.
+    if not summarized:
+        summary = {}
+    parameters = dict(alpha=.1, **summary)
+    if kind == 't_test':
+        expected = t_test_1sample(x, 3, **parameters)
+        parameters['target'] = 3
+    elif kind == 'z_test':
+        expected = z_test_1sample(x, 3, 4, print_out=False, **parameters)
+        parameters.update(target=3, s0=4)
+    else:
+        expected = var_1sample(None if summarized else x, s0=4, **parameters)
+        parameters['s0'] = 4
+    result = workspace.analyze(name, kind, [] if summarized else [0], parameters=parameters)
+    assert result['statistics'] == wire_result(expected)
+    assert any(block.get('title') == '检验结果' for block in result['report'])
