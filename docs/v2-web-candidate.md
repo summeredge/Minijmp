@@ -13,7 +13,7 @@ WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已可�
 | MCP | `tests/test_mcp_stdio.py` 启动官方 SDK 客户端和真实 stdio 子进程 | 通过 |
 | WebView2 | `tools/smoke_web_ui.py` 执行导入、工作表、分析、DOE 和导出流程 | 通过；系统剪贴板单独测试 |
 | 前端构建 | `npm --prefix web-ui run build`，Vue 类型检查和 Vite 单文件离线构建 | 通过 |
-| Windows 包 | `WebPreview-e3bafa0` 的归档校验、CRC、哈希、清单、Web 窗口启动、CSV 导入和描述统计 | 通过 |
+| Windows 包 | `WebPreview-e3bafa0` 的归档校验、CRC、哈希、清单、Web 窗口启动、CSV 导入、描述统计及 `--tk` 旧入口启动 | 通过 |
 | 企业部署 | Defender、TsdEncrypt/DLP、普通用户权限和真实 PI Server | 待目标办公电脑验证 |
 
 ## 回归基线
@@ -39,7 +39,7 @@ WebView2 冒烟以跳过系统剪贴板的方式完成。最新默认流程窗�
 - `MiniJMP-WebPreview-e3bafa0-Source.zip`，18,358,512 字节，SHA-256 `B2D3B5926F7774089CF2F4B3493792519BC72EB472F404959F1A261203DD5795`。
 - SBOM、SHA-256 清单、运行文件清单及构建日志。
 
-包对应提交 `e3bafa0a030626624781d77e0f85476b505980c8`。归档含 2,280 个运行文件，校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。包内 EXE 已实际启动并完成 103 × 14 CSV 导入和描述统计。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
+包对应提交 `e3bafa0a030626624781d77e0f85476b505980c8`。归档含 2,280 个运行文件，校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。包内 EXE 已实际启动并完成 103 × 14 CSV 导入和描述统计；独立执行 `MiniJMP.exe --tk` 后约 6 秒仍保持响应，并显示“未命名项目 — 工作表1 - Minijmp”。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
 
 运行包须完整解压到不超过 80 个字符的本地路径。短路径解压实测可约 3 秒进入工作区；约 109 个字符的临时路径会显示安装路径过长提示，这是现有入口保护。
 
