@@ -7,6 +7,34 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize('chart', ['p', 'np', 'c', 'u'])
+def test_attribute_spc_workspace_matches_legacy_reports(tmp_path, chart):
+    from control_chart import cu_plot, p_np_plot
+    from matplotlib.figure import Figure
+    from stat_table import StatTable
+    from workspace_api import wire_result
+
+    source = tmp_path / 'control.csv'
+    source.write_text('count,size,label\n0,10,甲\n1,11,乙\n2,12,丙\n8,13,丁\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    variable_size = chart in ('p', 'u')
+    options = {'size': 10} if chart == 'np' else {}
+    result = workspace.analyze(name, f'spc_{chart}', [0, 1, 2] if variable_size else [0, 2],
+                               parameters=options, remember=True)
+    blocks = []
+    counts = [0, 1, 2, 8]
+    sizes = [10, 11, 12, 13] if variable_size else [options.get('size', 1)] * 4
+    common = dict(n=sizes, ax=Figure().add_subplot(), xLabels=['甲', '乙', '丙', '丁'],
+                  detect_rules=True, print_out=True, print_port=blocks.append)
+    events = (p_np_plot(p=[x / n for x, n in zip(counts, sizes)], NP=chart == 'np', **common)
+              if chart in ('p', 'np') else cu_plot(c=counts, C=chart == 'c', **common))
+    expected = [dict(title=block.title, headers=block.headers, rows=block.values)
+                for block in blocks if isinstance(block, StatTable)]
+    assert result['statistics'] == wire_result(dict(tables=expected, events=events))
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 def test_gage_reports_and_charts_share_core(tmp_path):
     from GRR import gage_linearity, type1_gage
     from workspace_api import wire_result

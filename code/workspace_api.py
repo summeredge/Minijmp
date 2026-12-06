@@ -42,6 +42,7 @@ def wire_result(value):
 
 def analysis_catalog():
     from web_capability_analyses import ANALYSES as capability
+    from web_control_charts import ANALYSES as control_charts
     from web_doe import TWO_LEVEL
     from web_hypothesis_analyses import ANALYSES as inference
     from web_pca import PCA
@@ -58,7 +59,7 @@ def analysis_catalog():
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
     return {**builtins, **inference, **ranks, **quality, **capability, **time_series,
-            'pca': PCA, 'doe_two_level': TWO_LEVEL}
+            **control_charts, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
 def analysis_options():
