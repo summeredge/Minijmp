@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef } from 'vue'
+import { desktop, type LayoutOptions, type LayoutSettings, type LayoutState } from './bridge'
+
+const dialog = ref<HTMLDialogElement>()
+const options = shallowRef<LayoutOptions>()
+const view = shallowRef<LayoutState>()
+const settings = ref<LayoutSettings>()
+const active = ref('')
+const cell = ref(0)
+const graph = ref(-1)
+const destination = ref(0)
+const dpi = ref(300)
+const format = ref<'png' | 'pdf'>('png')
+const working = ref(false)
+const error = ref('')
+const saved = ref('')
+const positions = computed(() => view.value ? view.value.rows * view.value.columns : 0)
+
+async function execute(operation: () => Promise<void>) {
+  working.value = true
+  error.value = ''
+  saved.value = ''
+  try {
+    await operation()
+  } catch (reason) {
+    error.value = (reason as Error).message
+  } finally {
+    working.value = false
+  }
+}
+
+async function select(name: string) {
+  active.value = name
+  view.value = name ? await (await desktop()).layout_state(name) : undefined
+  if (view.value) {
+    const { cells: _cells, preview: _preview, ...configuration } = view.value
+    settings.value = configuration
+  } else if (options.value) {
+    settings.value = { ...options.value.defaults }
+  }
+  cell.value = destination.value = 0
+}
+
+function show() {
+  dialog.value?.showModal()
+  void execute(async () => {
+    options.value = await (await desktop()).layout_options()
+    graph.value = options.value.graphs.at(-1)?.index ?? -1
+    await select(options.value.names[0] ?? '')
+  })
+}
+
+function configure() {
+  if (!settings.value) return
+  const updated = { ...settings.value }
+  void execute(async () => {
+    const api = await desktop()
+    const name = await api.configure_layout(active.value || null, updated)
+    options.value = await api.layout_options()
+    await select(name)
+  })
+}
+
+function edit(action: 'add' | 'move' | 'remove') {
+  const target = action === 'move' ? destination.value : cell.value
+  const source = action === 'move' ? cell.value : graph.value
+  void execute(async () => {
+    const api = await desktop()
+    await api.edit_layout_cell(active.value, action, target, source)
+    view.value = await api.layout_state(active.value)
+    cell.value = target
+  })
+}
+
+function remove() {
+  if (!window.confirm(`删除布局“${active.value}”？`)) return
+  void execute(async () => {
+    const api = await desktop()
+    await api.remove_layout(active.value)
+    options.value = await api.layout_options()
+    await select(options.value.names[0] ?? '')
+  })
+}
+
+function exportPage() {
+  void execute(async () => {
+    saved.value = await (await desktop()).export_layout(active.value, dpi.value, format.value) ?? ''
+  })
+}
+
+function label(index: number) {
+  return `${index + 1} · ${view.value?.cells[index] ?? '空白'}`
+}
+
+defineExpose({ show })
+</script>
+
+<template>
+  <dialog ref="dialog" class="layout-dialog" @cancel="working && $event.preventDefault()">
+    <h2>多图布局</h2>
+    <div v-if="settings && options" class="layout-body">
+      <section>
+        <label>布局<select :value="active" :disabled="working"
+          @change="execute(() => select(($event.target as HTMLSelectElement).value))">
+          <option value="">新建布局</option>
+          <option v-for="name in options.names" :key="name">{{ name }}</option>
+        </select></label>
+        <form @submit.prevent="configure">
+          <label>布局名称<input v-model.trim="settings.name" required></label>
+          <label>页面标题<input v-model="settings.title"></label>
+          <div class="paired-fields">
+            <label>宽度（mm）<input v-model.number="settings.width" type="number" min="1" step="any" required></label>
+            <label>高度（mm）<input v-model.number="settings.height" type="number" min="1" step="any" required></label>
+            <label>行数<input v-model.number="settings.rows" type="number" min="1" required></label>
+            <label>列数<input v-model.number="settings.columns" type="number" min="1" required></label>
+            <label>页边距（mm）<input v-model.number="settings.margin" type="number" min="0" step="any" required></label>
+            <label>水平间距（mm）<input v-model.number="settings.gap_x" type="number" min="0" step="any" required></label>
+            <label>垂直间距（mm）<input v-model.number="settings.gap_y" type="number" min="0" step="any" required></label>
+            <label>背景颜色<input v-model.trim="settings.background" required></label>
+          </div>
+          <label class="checkbox"><input v-model="settings.numbered" type="checkbox">添加图序号</label>
+          <button :disabled="working">{{ active ? '应用页面设置' : '创建布局' }}</button>
+        </form>
+        <template v-if="view">
+          <label>编辑位置<select v-model.number="cell">
+            <option v-for="position in positions" :key="position" :value="position - 1">{{ label(position - 1) }}</option>
+          </select></label>
+          <label>工程图形<select v-model.number="graph">
+            <option :value="-1">选择图形</option>
+            <option v-for="item in options.graphs" :key="item.index" :value="item.index">{{ item.title }} · {{ item.source }}</option>
+          </select></label>
+          <button :disabled="working || graph < 0 || !!view.cells[cell]" @click="edit('add')">放入所选位置</button>
+          <div class="paired-fields">
+            <label>移到<select v-model.number="destination">
+              <option v-for="position in positions" :key="position" :value="position - 1">{{ label(position - 1) }}</option>
+            </select></label>
+            <button :disabled="working || !view.cells[cell] || cell === destination" @click="edit('move')">移动</button>
+            <button :disabled="working || !view.cells[cell]" @click="edit('remove')">移除图形</button>
+          </div>
+        </template>
+      </section>
+      <section v-if="view" class="layout-preview">
+        <img :src="`data:image/png;base64,${view.preview}`" alt="页面预览">
+        <div class="paired-fields">
+          <label>分辨率（DPI）<input v-model.number="dpi" type="number" min="1"></label>
+          <label>格式<select v-model="format"><option value="png">PNG</option><option value="pdf">PDF</option></select></label>
+          <button :disabled="working || dpi <= 0" @click="exportPage">导出…</button>
+        </div>
+        <button :disabled="working" @click="remove">删除布局</button>
+      </section>
+    </div>
+    <p v-if="saved" role="status">{{ saved }}</p>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <div class="dialog-actions"><button :disabled="working" @click="dialog?.close()">关闭</button></div>
+  </dialog>
+</template>
+
+<style scoped>
+.layout-dialog { width: min(1050px, 95vw); }
+.layout-body { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; }
+.layout-body section { display: grid; align-content: start; gap: 7px; min-width: 0; }
+.layout-preview img { display: block; max-width: 100%; max-height: 54vh; margin: auto; border: 1px solid #c7d3d0; }
+@media (max-width: 720px) { .layout-body { grid-template-columns: 1fr; } }
+</style>

@@ -10,6 +10,7 @@ import MixtureModificationDialog from './MixtureModificationDialog.vue'
 import MixtureDesignDialog from './MixtureDesignDialog.vue'
 import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
+import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
@@ -39,6 +40,7 @@ const queryDialog = ref<InstanceType<typeof QueryDialog>>()
 const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
 watch(revision, () => { queryMark.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
+const graphLayouts = ref<InstanceType<typeof GraphLayouts>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
@@ -1026,6 +1028,7 @@ onMounted(async () => {
       <details>
         <summary>图形</summary>
         <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); graphLayouts?.show()">多图布局…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
           <button v-for="option in plotMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
@@ -1135,6 +1138,7 @@ onMounted(async () => {
     <ScatterPlot v-if="clusterChart" :data="clusterChart" @source-row="locateClusterSource" />
     <div class="dialog-actions"><button @click="clusterDialog?.close()">关闭</button></div>
   </dialog>
+  <GraphLayouts ref="graphLayouts" />
   <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />

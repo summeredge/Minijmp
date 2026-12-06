@@ -1433,6 +1433,88 @@ class Workspace:
         history.append(record)
         return len(history) - 1
 
+    def layout_list(self):
+        return [item['name'] for item in self._project['meta'].get('layouts', [])]
+
+    def _layout(self, name):
+        for item in self._project['meta'].get('layouts', []):
+            if item['name'] == name:
+                return item
+        raise ValueError('找不到多图布局。')
+
+    def layout_graphs(self):
+        return [item for item in self.result_history() if 'png' in self._result(item['index'])]
+
+    def layout_state(self, name):
+        from io import BytesIO
+        from graph_layout import render_page
+
+        layout = self._layout(name)
+        dpi = min(96, 25.4 * 1000 / max(layout['width'], layout['height']))
+        page, _ = render_page(layout, dpi)
+        with BytesIO() as stream:
+            page.save(stream, 'PNG')
+            preview = b64encode(stream.getvalue()).decode('ascii')
+        return {**layout, 'cells': {str(index): graph['name'] for index, graph in layout['cells'].items()},
+                'preview': preview}
+
+    def configure_layout(self, name, settings):
+        from graph_layout import geometry, new_layout, resize_grid
+
+        original = new_layout() if name is None else self._layout(name)
+        editable = set(original) - {'cells'}
+        if not set(settings).issubset(editable):
+            raise ValueError('多图布局设置无效。')
+        updated = {**original, **settings}
+        geometry(updated)
+        updated['name'] = updated['name'].strip()
+        if not updated['name'] or (updated['name'] != name and updated['name'] in self.layout_list()):
+            raise ValueError('请输入唯一的布局名称。')
+        if (original['rows'], original['columns']) != (updated['rows'], updated['columns']):
+            position_source = dict(updated, columns=original['columns'], rows=original['rows'])
+            updated = resize_grid(position_source, updated['rows'], updated['columns'])
+        layouts = self._project['meta'].setdefault('layouts', [])
+        if name is None:
+            layouts.append(updated)
+        else:
+            layouts[layouts.index(original)] = updated
+        return updated['name']
+
+    def edit_layout_cell(self, name, action, target, source=None):
+        from graph_layout import move_graph
+
+        layout = self._layout(name)
+        cells = layout['cells']
+        if type(target) is not int or not 0 <= target < layout['rows'] * layout['columns']:
+            raise ValueError('无效的布局位置。')
+        if action == 'add':
+            if target in cells:
+                raise ValueError('该位置已有图形，请先移除或移动。')
+            if type(source) is not int:
+                raise ValueError('请选择工程图形。')
+            record = self._result(source)
+            if 'png' not in record:
+                raise ValueError('该结果没有图形快照。')
+            cells[target] = dict(name=record.get('saved_name') or record['title'],
+                                 source=record['source_label'], analysis=record['title'], png=record['png'])
+        elif action == 'move':
+            if source not in cells:
+                raise ValueError('请选择有图形的来源位置。')
+            move_graph(cells, source, target)
+        elif action == 'remove':
+            cells.pop(target, None)
+        else:
+            raise ValueError('请选择布局编辑操作。')
+
+    def remove_layout(self, name):
+        self._project['meta']['layouts'].remove(self._layout(name))
+
+    def export_layout(self, name, dpi, filename):
+        from graph_layout import export_page
+
+        export_page(self._layout(name), dpi, filename)
+        return str(filename)
+
     def result_history(self):
         return [dict(index=index, title=record['title'], source=record['source_label'],
                      time=record['time'])

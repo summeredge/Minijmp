@@ -231,6 +231,18 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '多图布局…').click()")
+                    until("!!document.querySelector('.layout-dialog[open] input')")
+                    js("""
+                        const name = document.querySelector('.layout-dialog input');
+                        name.value = '验收布局';
+                        name.dispatchEvent(new Event('input'));
+                    """)
+                    click('.layout-dialog form button')
+                    until("document.querySelector('.layout-dialog .layout-preview img')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('.layout-dialog button')].find(el => el.textContent === '放入所选位置').click()")
+                    until("[...document.querySelectorAll('.layout-dialog option')].some(el => el.textContent.trim() === '1 · 条形图')")
+                    click('.layout-dialog .dialog-actions button')
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '普通最小二乘回归…').click()")
                     js("""const form = document.querySelector('dialog[open]');
                         const response = form.querySelector('select');

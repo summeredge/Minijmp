@@ -516,6 +516,43 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def layout_options(self):
+        from graph_layout import new_layout
+
+        defaults = new_layout()
+        del defaults['cells']
+        with self._lock:
+            return dict(names=self._workspace.layout_list(), graphs=self._workspace.layout_graphs(),
+                        defaults=defaults)
+
+    def layout_state(self, name):
+        with self._lock:
+            return self._workspace.layout_state(name)
+
+    def configure_layout(self, name, settings):
+        with self._lock:
+            target = self._workspace.configure_layout(name, settings)
+            self._dirty = True
+            return target
+
+    def edit_layout_cell(self, name, action, target, source=None):
+        with self._lock:
+            self._workspace.edit_layout_cell(name, action, target, source)
+            self._dirty = True
+
+    def remove_layout(self, name):
+        with self._lock:
+            self._workspace.remove_layout(name)
+            self._dirty = True
+
+    def export_layout(self, name, dpi, format):
+        suffix = 'pdf' if format == 'pdf' else 'png'
+        path = self._file(f'页面 (*.{suffix})', save_as=f'{name}.{suffix}')
+        if not path:
+            return None
+        with self._lock:
+            return self._workspace.export_layout(name, dpi, path)
+
     def result_history(self):
         with self._lock:
             return self._workspace.result_history()

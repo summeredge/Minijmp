@@ -1783,3 +1783,43 @@ def test_worksheet_text_preview_and_full_export(tmp_path):
     assert '测试204' in output.read_text(encoding='utf-8')
     selection = api.worksheet_text(name, cells=(204, 1, 1, 1), header=False, index=False)
     assert selection['text'].strip() == '204'
+
+
+def test_web_layout_edits_preserve_legacy_project_layouts(tmp_path):
+    from base64 import b64decode
+    from io import BytesIO
+
+    import pandas as pd
+    from PIL import Image
+
+    api = Workspace()
+    name, = api._add({'来源': pd.DataFrame({'X': [1, 2, 3, 4], 'Y': [3, 5, 7, 9]})})
+    result = api.analyze(name, 'histogram', [0], remember=True)['result_index']
+    assert api.layout_graphs()[0]['index'] == result
+    layout = api.configure_layout(None, dict(name='报表', title='趋势与分布', numbered=True))
+    api.edit_layout_cell(layout, 'add', 3, result)
+    with pytest.raises(ValueError, match='无法保留'):
+        api.configure_layout(layout, dict(columns=1))
+    with pytest.raises(ValueError, match='已有图形'):
+        api.edit_layout_cell(layout, 'add', 3, result)
+    api.edit_layout_cell(layout, 'move', 0, 3)
+    layout = api.configure_layout(layout, dict(name='对照页', columns=1, width=210, height=297))
+    state = api.layout_state(layout)
+    with Image.open(BytesIO(b64decode(state['preview']))) as image:
+        assert image.height > image.width
+        assert image.height <= 1000
+    assert state['cells'] == {'0': '单列直方图'}
+    project = tmp_path / 'layout.dexpl'
+    api.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.layout_list() == ['对照页']
+    assert reopened.layout_state(layout) == state
+    for suffix, signature in [('png', b'\x89PNG'), ('pdf', b'%PDF')]:
+        destination = tmp_path / f'layout.{suffix}'
+        reopened.export_layout(layout, 120, destination)
+        assert destination.read_bytes().startswith(signature)
+    reopened.edit_layout_cell(layout, 'remove', 0)
+    assert reopened.layout_state(layout)['cells'] == {}
+    reopened.remove_layout(layout)
+    assert reopened.layout_list() == []

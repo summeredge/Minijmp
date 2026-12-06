@@ -105,6 +105,12 @@ export type WorksheetTextPreview = {
   preview_rows: number
   preview_columns: number
 }
+export type LayoutSettings = {
+  name: string; title: string; width: number; height: number; margin: number
+  gap_x: number; gap_y: number; background: string; numbered: boolean; rows: number; columns: number
+}
+export type LayoutState = LayoutSettings & { cells: Record<string, string>; preview: string }
+export type LayoutOptions = { names: string[]; graphs: ResultItem[]; defaults: LayoutSettings }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -254,6 +260,12 @@ interface DesktopApi {
   save_scatter(name: string, x: number, y: number, png: string): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
+  layout_options(): Promise<LayoutOptions>
+  layout_state(name: string): Promise<LayoutState>
+  configure_layout(name: string | null, settings: LayoutSettings): Promise<string>
+  edit_layout_cell(name: string, action: 'add' | 'move' | 'remove', target: number, source?: number): Promise<void>
+  remove_layout(name: string): Promise<void>
+  export_layout(name: string, dpi: number, format: 'pdf' | 'png'): Promise<string | null>
   result_history(): Promise<ResultItem[]>
   write_factor_scores(index: number): Promise<NewSheet>
   export_mca_result(index: number): Promise<boolean>
