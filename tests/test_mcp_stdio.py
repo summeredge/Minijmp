@@ -18,7 +18,7 @@ def test_local_stdio_workflow(tmp_path):
         async with Client(params) as client:
             tools = await client.list_tools()
             assert {'analyze', 'list_analyses', 'import_dataset', 'new_dataset', 'subset_dataset',
-                    'split_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
+                    'split_dataset', 'merge_datasets', 'export_scatter'} <= {tool.name for tool in tools.tools}
 
             async def call(tool, **arguments):
                 result = await client.call_tool(tool, arguments)
@@ -41,6 +41,9 @@ def test_local_stdio_workflow(tmp_path):
             assert await call('dataset_page', name=subset['result']) == {'result': [[3, 8], [4, 9]]}
             split = await call('split_dataset', name='demo', columns=[0])
             assert len(split['result']) == 4
+            merged = await call('merge_datasets', left='demo', right=split['result'][0], left_columns=[0],
+                                right_columns=[0], keys=([0], [0]), how='inner')
+            assert await call('dataset_page', name=merged['result'], limit=1) == {'result': [[1, 1]]}
             assert (await call('worksheet_quality', name='demo'))['result'] == []
             assert await call('clean_dataset', name='demo', options={'drop_duplicate_rows': True},
                               preview=True) == {'rows': 4, 'columns': 2}

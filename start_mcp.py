@@ -687,6 +687,16 @@ async def split_dataset(name: str, columns: list[int]) -> list[str]:
     return workspace.split_dataset(name, columns)
 
 
+@server.tool()
+async def merge_datasets(left: str, right: str, left_columns: list[int], right_columns: list[int],
+                         keys: tuple[list[int], list[int]] | None = None,
+                         how: Literal['inner', 'outer', 'left', 'right'] = 'outer') -> str:
+    """按输出列合并两张工作表。keys 是两侧等长的零起始匹配键；省略时按行并列。
+    返回新工作表名称。"""
+    name, _ = workspace.merge_datasets(left, right, left_columns, right_columns, keys=keys, how=how)
+    return name
+
+
 class DuplicateRows(TypedDict):
     name: str | None
     count: int
