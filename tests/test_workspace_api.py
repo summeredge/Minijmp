@@ -7,6 +7,20 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize(('layout', 'columns', 'expected_count', 'groups'), [
+    ('grouped', [0, 2], 4, ['A', 'B']), ('wide', [0, 1], 9, ['X', 'Y']),
+    ('xy', [0, 1, 2], 4, ['A', 'B']),
+])
+def test_grouped_histogram_layouts(tmp_path, layout, columns, expected_count, groups):
+    source = tmp_path / 'hist.csv'
+    source.write_text('X,Y,G\n1,2,A\n2,4,A\n,2,A\n4,1,B\n6,7,B\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, f'histogram_{layout}', columns, parameters={'bins': 4}, remember=True)
+    assert result['statistics'] == {'valid_count': expected_count, 'groups': groups}
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 def test_distribution_comparison_and_histogram_use_existing_fits(tmp_path):
     from dist_fit import compare_dist
     from scipy.stats import probplot
