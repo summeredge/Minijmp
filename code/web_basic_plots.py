@@ -240,3 +240,76 @@ for kind, label in [('box', '箱线图'), ('count', '计数图')]:
 ANALYSES['box_hue'] = dict(ANALYSES['box_grouped'], label='按颜色分组的箱线图',
                           columns=['数据列', '子分组列'], optional_columns=0,
                           run=partial(_categorical, kind='box', wide=False, hue_only=True))
+
+
+def _trend(frame, columns, parameters, emit):
+    import json
+    import pandas as pd
+    from time_series import axis_assignments, default_time_column, prepare_time_series
+
+    options = dict(parameters)
+    time_column = options.pop('time_column') or None
+    if options.pop('sample_order'):
+        time_column = None
+    elif time_column is not None:
+        matches = [column for column in frame.columns if str(column) == time_column]
+        if len(matches) != 1:
+            raise ValueError('请选择唯一的时间列名称。')
+        time_column = matches[0]
+    elif frame.columns.is_unique:
+        time_column = default_time_column(frame)
+
+    def mapping(key):
+        text = options.pop(key)
+        try:
+            data = json.loads(text) if text else {}
+        except ValueError as exc:
+            raise ValueError('坐标轴设置须为 JSON 对象。') from exc
+        if not isinstance(data, dict):
+            raise ValueError('坐标轴设置须为 JSON 对象。')
+        return data
+
+    applied = mapping('assignments')
+    assignments = axis_assignments(columns, {column: applied[str(column)] for column in columns
+                                             if str(column) in applied}, options['mode'])
+    label_map = mapping('ylabels')
+    ylabels = {axis: str(label_map[str(axis)]) for axis in set(assignments.values())
+               if str(axis) in label_map}
+    prepared = prepare_time_series(frame, columns, time_column)
+    gaps = {str(column): int(pd.isna(values).sum()) for column, values in prepared[1].items()}
+    emit(f'观测数：{len(prepared[0])}；曲线缺口：{sum(gaps.values())}。')
+    return dict(frame=frame, columns=columns, time_column=time_column, assignments=assignments,
+                ylabels=ylabels, prepared=prepared, gaps=gaps, **options)
+
+
+def _trend_plot(result, _options):
+    from matplotlib.figure import Figure
+    from time_series import time_series_plot
+
+    figure = Figure(figsize=(10, 6), layout='constrained')
+    time_series_plot(figure, result['frame'], result['columns'], result['time_column'],
+                     result['assignments'], result['mode'], result['title'], result['xlabel'],
+                     result['ylabels'], result['legend'], result['grid'], prepared=result['prepared'])
+    return figure
+
+
+def _trend_statistics(result):
+    x, readings = result['prepared']
+    return dict(x=x.tolist() if result['time_column'] is None else [str(value) for value in x],
+                readings=readings, gaps=result['gaps'], axes=result['assignments'])
+
+
+ANALYSES['time_trend'] = dict(
+    label='时间序列图', columns=['Y 数值列'], multiple_columns=True,
+    run_frame=_trend, statistics=_trend_statistics, plot=_trend_plot, parameters=[
+        dict(id='time_column', label='时间列名称（留空自动识别）', type='text', default=None),
+        dict(id='sample_order', label='使用样本序号', type='boolean', default=False),
+        dict(id='mode', label='纵轴模式', type='select', default='单 Y 轴',
+             choices=['单 Y 轴', '双 Y 轴', '多 Y 轴']),
+        dict(id='assignments', label='列名与纵轴编号（JSON）', type='text', default=None),
+        dict(id='ylabels', label='纵轴编号与标题（JSON）', type='text', default=None),
+        dict(id='title', label='图形标题', type='text', default=''),
+        dict(id='xlabel', label='横轴名称', type='text', default=''),
+        dict(id='legend', label='图例', type='boolean', default=True),
+        dict(id='grid', label='网格线', type='boolean', default=True),
+    ])

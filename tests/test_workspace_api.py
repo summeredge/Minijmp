@@ -7,6 +7,23 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
+    source = tmp_path / 'raw.csv'
+    source.write_text('时间,A,B\n2026-03-01 00:02:00,1,8\n2026-03-01 00:01:00,故障,2\n'
+                      '2026-03-01 00:01:00,3,5\n2026-03-01 00:03:00,4,7\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, 'time_trend', [1, 2], remember=True,
+                               parameters={'time_column': '时间', 'mode': '双 Y 轴', 'assignments': '{"B":2}'})
+    assert result['statistics']['readings'] == {'A': [None, 3., 1., 4.], 'B': [2, 5, 8, 7]}
+    assert result['statistics']['gaps'] == {'A': 1, 'B': 0}
+    assert result['statistics']['axes'] == {'A': 1, 'B': 2}
+    assert result['png'].startswith('iVBORw0KGgo')
+    sample = workspace.analyze(name, 'time_trend', [2], parameters={'sample_order': True})
+    assert sample['statistics']['x'] == [1, 2, 3, 4]
+    assert sample['statistics']['readings']['B'] == [8, 2, 5, 7]
+
+
 def test_workspace_time_processing_inspection_preview_and_write(tmp_path):
     import pandas as pd
     from industrial_time import ProcessConfig, VariableConfig, process_data
