@@ -1,0 +1,143 @@
+"""MiniJMP 的本地 stdio MCP 入口。"""
+from pathlib import Path
+import sys
+from typing import Literal
+
+from mcp.server.mcpserver import MCPServer
+from typing_extensions import TypedDict
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'code'))
+from pi_reader import INTERVAL_OPTIONS
+from workspace_api import Workspace
+
+server = MCPServer('MiniJMP', instructions='本地 MiniJMP 工作区。列索引从零开始，文件名使用本机绝对路径。')
+workspace = Workspace()
+
+Cell = bool | int | float | str | None
+Method = Literal['describe', 't_test', 'linear_fit']
+
+
+class Dataset(TypedDict):
+    name: str
+    rows: int
+    columns: int
+
+
+class Column(TypedDict):
+    name: str
+    dtype: str
+
+
+class CsvOptions(TypedDict):
+    encoding: str
+    delimiter: str
+    header: bool
+
+
+class ReportText(TypedDict):
+    kind: Literal['text']
+    text: str
+
+
+class ReportTable(TypedDict):
+    kind: Literal['table']
+    title: str
+    headers: list[str]
+    rows: list[list[Cell]]
+    display: list[list[str]]
+
+
+class Analysis(TypedDict):
+    statistics: dict[str, Cell | list[Cell]]
+    report: list[ReportText | ReportTable]
+
+
+@server.tool()
+async def import_dataset(filename: str, csv_options: CsvOptions | None = None) -> list[str]:
+    """导入本地 CSV、TSV、TXT 或 Excel。返回新增的工作表名称。CSV 格式有歧义时提供编码、分隔符和是否有表头。"""
+    return workspace.import_file(filename, csv_options=csv_options)
+
+
+@server.tool()
+async def list_datasets() -> list[Dataset]:
+    """列出会话内的工作表和行列数。"""
+    return workspace.list_datasets()
+
+
+@server.tool()
+async def dataset_schema(name: str) -> list[Column]:
+    """按原始列顺序返回列名和 pandas 数据类型。"""
+    return workspace.schema(name)
+
+
+@server.tool()
+async def dataset_page(name: str, offset: int = 0, limit: int = 100,
+                       column_offset: int = 0, column_limit: int = 40) -> list[list[Cell]]:
+    """读取指定区间，起点从零计数。每次最多 500 行和 100 列。超出安全整数范围的整数为字符串。"""
+    return workspace.page(name, offset, limit, column_offset, column_limit)
+
+
+@server.tool()
+async def remove_dataset(name: str) -> str:
+    """从本次会话移除工作表及其统计结果。源文件不受影响。"""
+    workspace.remove_dataset(name)
+    return name
+
+
+@server.tool()
+async def open_project(filename: str) -> list[Dataset]:
+    """打开本地 .dexpl 工程并替换当前会话工作区。"""
+    return workspace.open_project(filename)
+
+
+@server.tool()
+async def save_project(filename: str) -> str:
+    """将当前工作区保存到本地 .dexpl 工程。"""
+    workspace.save_project(filename)
+    return filename
+
+
+@server.tool()
+async def export_dataset(name: str, filename: str) -> str:
+    """将工作表导出为本地 CSV 或 XLSX。"""
+    workspace.export_dataset(name, filename)
+    return filename
+
+
+@server.tool()
+async def analyze(name: str, method: Method, columns: list[int],
+                  target: float = 0.0, alpha: float = 0.05) -> Analysis:
+    """运行描述统计、单样本 t 检验或一元线性回归。回归列顺序为 X、Y，t 检验使用 target 和 alpha。"""
+    return workspace.analyze(name, method, columns, target=target, alpha=alpha)
+
+
+@server.tool()
+async def export_report(name: str, method: Method, columns: list[int], filename: str,
+                        target: float = 0.0, alpha: float = 0.05) -> str:
+    """导出完整 TXT 分析报告，或将单表报告导出为 XLSX。参数与 analyze 一致。"""
+    workspace.export_report(name, method, columns, filename, target=target, alpha=alpha)
+    return filename
+
+
+@server.tool()
+async def export_scatter(name: str, x_column: int, y_column: int, filename: str) -> str:
+    """对两列有效数值绘制散点图，保存为本地 PNG 或 PDF。"""
+    workspace.export_scatter(name, x_column, y_column, filename)
+    return filename
+
+
+@server.tool()
+async def search_pi(mask: str, config_path: str | None = None) -> dict[str, object]:
+    """使用本机 PIReader 搜索标签。省略配置路径时沿用当前用户的设置。"""
+    return workspace.search_pi(mask, config_path)
+
+
+@server.tool(description='导入 PI 历史插值数据。时间参数接受 PIReader 支持的表达式。'
+             f'采样间隔可选 {", ".join(INTERVAL_OPTIONS)}。')
+async def import_pi(tags: list[str], start: str, end: str, interval: str = '1m',
+                    config_path: str | None = None) -> list[str]:
+    return workspace.import_pi(tags, start, end, interval, config_path)
+
+
+if __name__ == '__main__':
+    server.run(transport='stdio')

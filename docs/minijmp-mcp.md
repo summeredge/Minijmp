@@ -1,0 +1,33 @@
+# MiniJMP 本地 MCP
+
+在开发机器使用项目的 Python 3.11 环境，从项目根目录安装项目依赖和 `requirements-mcp.txt` 中的官方 SDK。
+
+```powershell
+$python = (Resolve-Path '.venv/Scripts/python.exe').Path
+uv pip install --python $python -r requirements-mcp.txt
+& $python start_mcp.py
+```
+
+客户端可按以下 JSON 配置启动进程。若换了安装位置，请更新两个绝对路径。
+
+```json
+{
+  "mcpServers": {
+    "minijmp": {
+      "command": "C:\\Users\\shaoy\\Documents\\Minijmp\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\Users\\shaoy\\Documents\\Minijmp\\start_mcp.py"]
+    }
+  }
+}
+```
+
+一个 stdio 进程持有一个独立工作区。桌面和 MCP 可以通过保存后的 `.dexpl` 文件交换数据。打开工程会替换 MCP 内存中的当前工作区。工作区数据可以保存在本机文件，进程退出时内存状态即结束。
+
+1. 用 `import_dataset` 或 `open_project` 准备工作表。
+2. 用 `list_datasets`、`dataset_schema`、`dataset_page` 确定名称、列索引和数据。
+3. 用 `analyze` 运行描述统计、单样本 t 检验或一元线性回归。列索引从零开始。回归参数依次为 X 列和 Y 列。
+4. 用 `export_report` 导出完整 TXT 或单表 XLSX，用 `export_scatter` 导出 PNG 或 PDF，用 `save_project` 保存工程。
+
+`search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
+
+SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

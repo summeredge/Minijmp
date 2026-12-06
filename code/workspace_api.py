@@ -107,6 +107,15 @@ class Workspace:
         self._project = read_project_file(filename)
         return self.list_datasets()
 
+    def remove_dataset(self, name):
+        self._frame(name)
+        metadata = self._project['meta']
+        if metadata.get('active') == name:
+            metadata.pop('active')
+        if 'results' in metadata:
+            metadata['results'] = [record for record in metadata['results'] if record.get('source') != name]
+        del self._project[name]
+
     def save_project(self, filename):
         write_project_file(filename, self._project)
 
@@ -178,5 +187,37 @@ class Workspace:
 
     def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05):
         _, blocks = self._analyze(name, method, columns, target=target, alpha=alpha)
+        suffix = Path(filename).suffix.lower()
+        if suffix == '.txt':
+            with atomic_output(filename) as temporary:
+                Path(temporary).write_text('\n'.join(map(str, blocks)), encoding='utf-8')
+        elif suffix == '.xlsx':
+            from stat_table import StatTable, export_excel
+
+            tables = [block for block in blocks if isinstance(block, StatTable)]
+            if len(tables) != 1:
+                raise ValueError('此报告含多个表格，请使用 TXT 导出完整报告')
+            export_excel(tables[0], filename)
+        else:
+            raise ValueError('请指定 .txt 或 .xlsx 文件')
+
+    def scatter_data(self, name, x_column, y_column):
+        from utilities import number_2lists
+
+        x_series = self._series(name, x_column)
+        y_series = self._series(name, y_column)
+        x, y = number_2lists(x_series, y_series)
+        return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y)
+
+    def export_scatter(self, name, x_column, y_column, filename):
+        from matplotlib.figure import Figure
+
+        if Path(filename).suffix.lower() not in {'.png', '.pdf'}:
+            raise ValueError('请指定 .png 或 .pdf 文件')
+        data = self.scatter_data(name, x_column, y_column)
+        figure = Figure()
+        axes = figure.subplots()
+        axes.scatter(data['x'], data['y'], s=8, edgecolors='none')
+        axes.set(xlabel=data['x_label'], ylabel=data['y_label'])
         with atomic_output(filename) as temporary:
-            Path(temporary).write_text('\n'.join(map(str, blocks)), encoding='utf-8')
+            figure.savefig(temporary, bbox_inches='tight')

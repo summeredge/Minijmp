@@ -1,0 +1,40 @@
+import asyncio
+from pathlib import Path
+import sys
+
+import pytest
+
+
+def test_local_stdio_workflow(tmp_path):
+    pytest.importorskip('mcp.server.mcpserver')
+    from mcp.client import Client
+    from mcp.client.stdio import StdioServerParameters
+
+    async def run():
+        entry = Path(__file__).resolve().parents[1] / 'start_mcp.py'
+        params = StdioServerParameters(command=sys.executable, args=[str(entry)])
+        source = tmp_path / 'demo.csv'
+        source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')
+        async with Client(params) as client:
+            tools = await client.list_tools()
+            assert len(tools.tools) == 13
+
+            async def call(tool, **arguments):
+                result = await client.call_tool(tool, arguments)
+                assert not result.is_error, result
+                assert result.structured_content is not None
+                return result.structured_content
+
+            await call('import_dataset', filename=str(source),
+                       csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
+            result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])
+            assert result['statistics']['slope'] == pytest.approx(2.1)
+            scatter = tmp_path / 'scatter.png'
+            await call('export_scatter', name='demo', x_column=0, y_column=1, filename=str(scatter))
+            assert scatter.read_bytes().startswith(b'\x89PNG')
+            report = tmp_path / 'report.txt'
+            await call('export_report', name='demo', method='describe', columns=[0], filename=str(report))
+            assert '2.500' in report.read_text(encoding='utf-8')
+
+    asyncio.run(run())
