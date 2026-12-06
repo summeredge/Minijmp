@@ -45,6 +45,7 @@ def analysis_catalog():
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
     from web_doe import TWO_LEVEL
+    from web_describe import ANALYSES as descriptive
     from web_hypothesis_analyses import ANALYSES as inference
     from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
@@ -53,14 +54,13 @@ def analysis_catalog():
     from web_time_series import ANALYSES as time_series
 
     builtins = {
-        'describe': {'label': '描述性统计', 'columns': ['数据列'], 'parameters': []},
         't_test': {'label': '单样本 t 检验', 'columns': ['数据列'], 'parameters': [
             {'id': 'target', 'label': '假设均值', 'type': 'number', 'default': 0.0},
             {'id': 'alpha', 'label': '显著性水平', 'type': 'number', 'default': 0.05},
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**builtins, **inference, **ranks, **quality, **capability, **time_series,
+    return {**descriptive, **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, 'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
@@ -527,7 +527,6 @@ class Workspace:
                 raise ValueError('所选结果不支持该文件格式。')
 
     def _analyze(self, name, method, columns, options):
-        from describe import describe_column, print_descriptive
         from utilities import number_list, number_2lists
 
         blocks = []
@@ -590,12 +589,7 @@ class Workspace:
         if len(columns) != 1:
             raise ValueError('此分析需要一个数据列')
         series = self._series(name, columns[0])
-        if method == 'describe':
-            result, missing = describe_column(series)
-            label = str(series.name)
-            print_descriptive({label: result}, print_port=blocks.append,
-                              missing={label: missing})
-        elif method == 't_test':
+        if method == 't_test':
             from t_test import t_test_1sample
 
             values = number_list(series)

@@ -81,16 +81,18 @@ def test_text_contract_order_copy_save_clear(csv_app, tmp_path):
 
 @pytest.mark.parametrize('kind', ['Excel', 'PNG'])
 def test_cancel_error_menu(viewer, monkeypatch, tmp_path, kind):
+    import stat_table_view
+
     table = next(x for x in reports() if isinstance(x, StatTable))
     viewer.add_table(table)
     block = viewer.table_blocks[0]
     assert [block.menu.entrycget(i,'label') for i in range(2)] == ['导出 Excel','导出 PNG']
     save=Mock(return_value='')
-    monkeypatch.setattr(stat_table.filedialog,'asksaveasfilename',save)
+    monkeypatch.setattr(stat_table_view.filedialog,'asksaveasfilename',save)
     exporter=Mock(side_effect=OSError('拒绝写入'))
-    monkeypatch.setattr(stat_table,'export_excel' if kind == 'Excel' else 'export_png',exporter)
+    monkeypatch.setattr(stat_table_view,'export_excel' if kind == 'Excel' else 'export_png',exporter)
     error=Mock()
-    monkeypatch.setattr(stat_table.messagebox,'showerror',error)
+    monkeypatch.setattr(stat_table_view.messagebox,'showerror',error)
     block.export(kind)
     exporter.assert_not_called()
     save.return_value=str(tmp_path/'结果.xlsx')

@@ -7,6 +7,25 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_descriptive_workspace_custom_percentiles_and_column_selection(tmp_path):
+    from describe import describe
+    from workspace_api import wire_result
+
+    source = tmp_path / 'summary.csv'
+    source.write_text('X,Y\n1,4\n2,8\n,6\n5,3\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    single = workspace.analyze(name, 'describe', [0], parameters={'percentiles': '91, 17, 111'})
+    assert single['statistics'] == wire_result(describe([1., 2., 5.], percentiles=[91., 17.]))
+    quantiles = next(block for block in single['report'] if block.get('title') == '百分位数')
+    assert [row[0] for row in quantiles['rows']] == ['91.00%', '17.00%']
+    multiple = workspace.analyze(name, 'describe_multiple', [0, 1], parameters={'Mean': False})
+    report = next(block for block in multiple['report'] if block.get('title') == '描述性统计')
+    assert report['headers'][:3] == ['变量', 'N', 'N*']
+    assert '均值' not in report['headers']
+    assert multiple['statistics']['missing'] == {'X': 1, 'Y': 0}
+
+
 def test_fixed_effects_workspace_preserves_main_effects_interactions_and_type_iii(tmp_path):
     import pandas as pd
     from advanced_regression import fit_regression

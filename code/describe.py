@@ -18,6 +18,14 @@ STAT_LABELS = {
 }
 CORE_STATS = ['N', 'Mean', 'SE of Mean', 'Standard Deviation', 'Minimum',
               'First Quartile', 'Median', 'Third Quartile', 'Maximum']
+DEFAULT_PERCENTILES = (100, 99.5, 97.5, 90, 75, 50, 25, 10, 2.5, 0.5, 0)
+
+
+def parse_percentiles(text):
+    try:
+        return [value for value in map(float, text.split(',')) if 0 <= value <= 100]
+    except ValueError:
+        return list(DEFAULT_PERCENTILES)
 
 
 def print_descriptive(results, print_port=print, missing=None, selected=None):
@@ -65,9 +73,7 @@ def print_percentiles(percentiles, values, print_port=print):
                          [['%.2f%%' % pct, value] for pct, value in zip(percentiles, values)]))
 
 
-def describe(data, print_port=print,
-             print_out=False, percentiles=[100, 99.5, 97.5, 90, 75, 50,
-                                           25, 10, 2.5, 0.5, 0]):
+def describe(data, print_port=print, print_out=False, percentiles=DEFAULT_PERCENTILES):
     input_count = len(data) if hasattr(data, '__len__') else None
     data = [float(i) for i in data if is_number(i)]
     N = len(data)
@@ -142,12 +148,12 @@ def describe(data, print_port=print,
     return result
 
 
-def describe_column(series):
+def describe_column(series, *, percentiles=DEFAULT_PERCENTILES):
     """计算工作表列的统计量及排除的观测数。"""
     from utilities import number_list
 
     values = number_list(series)
-    result = describe(values)
+    result = describe(values, percentiles=percentiles)
     if result is None:
         raise ValueError('至少需要两个数值观测值：' + str(series.name))
     return result, len(series) - len(values)

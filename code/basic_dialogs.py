@@ -7,7 +7,7 @@ from math import isfinite
 from chart_style import style_axes
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from describe import describe, describe_column, print_descriptive, print_percentiles
+from describe import describe, describe_column, parse_percentiles, print_descriptive, print_percentiles
 from utilities import norm_test, number_list, mean_std_CIs
 from dist_fit import compare_dist
 
@@ -149,11 +149,7 @@ class DescribeDialog(Dialogs):
         if len(x) < 2:
             self.error('至少需要两个数值观测值。')
             return
-        pct = self.pct.get()
-        try:
-            pct = [float(i) for i in pct.split(",") if 0 <= float(i) <= 100]
-        except BaseException:
-            pct = [100, 99.5, 97.5, 90, 75, 50, 25, 10, 2.5, 0.5, 0]
+        pct = parse_percentiles(self.pct.get())
         result = describe(x, print_out=False, percentiles=pct)
         col = self.xvar.get()
         print_descriptive({col: result}, print_port=self.app.print,
