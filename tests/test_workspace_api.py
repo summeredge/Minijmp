@@ -1201,6 +1201,34 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_find_replace_exact_page_order_and_atomic_types():
+    import pandas as pd
+
+    workspace = Workspace()
+    frame = pd.DataFrame({'A': ['foo', 'FOO', 'foobar', ' FOO'], 'B': ['FOO', 'foo', 'bar', 'foo'],
+                          'N': [5, 6, 7, 8], 'Text': ['5', '6', 'x', 'y']})
+    name, = workspace._add({'Search': frame})
+    first = workspace.find_cells(name, 'foo', limit=2)
+    second = workspace.find_cells(name, 'foo', offset=2, limit=2)
+    assert first['total'] == second['total'] == 5
+    assert [(cell['row'], cell['column']) for cell in first['matches']] == [(0, 0), (0, 1)]
+    assert [(cell['row'], cell['column']) for cell in second['matches']] == [(1, 0), (1, 1)]
+    assert workspace.find_cells(name, 'foo', offset=6)['matches'] == []
+    assert workspace.find_cells(name, 'foo', case_sensitive=True)['total'] == 3
+    assert workspace.find_cells(name, ' ')['total'] == 0
+    with pytest.raises(ValueError, match='整数'):
+        workspace.replace_cells(name, '5', 'text')
+    assert workspace._frame(name).equals(frame)
+    assert workspace.replace_cells(name, 'foo', 'new') == 5
+    assert workspace._frame(name)['A'].tolist() == ['new', 'new', 'foobar', ' FOO']
+    assert workspace.edit_history(name)
+    assert workspace._frame(name).equals(frame)
+    workspace.filter_dataset(name, 0, 'FOO', '=')
+    assert workspace.find_cells(name, 'FOO')['total'] == 2
+    with pytest.raises(ValueError, match='筛选'):
+        workspace.replace_cells(name, 'FOO', 'new')
+
+
 def test_workspace_header_paste_and_delete_up_follow_formula_sources():
     import pandas as pd
 

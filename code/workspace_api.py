@@ -792,15 +792,64 @@ class Workspace:
             raise ValueError('请提供规则的二维单元格数据。')
         self._apply_cell_updates(name, row, column, len(values), len(values[0]), values)
 
-    def _apply_cell_updates(self, name, row, column, height, width, values):
-        from pandastable_local.data_orig import _commit_cell_updates, _prepare_cell_updates
+    def find_cells(self, name, query, *, case_sensitive=False, offset=0, limit=100):
+        from worksheet_editing import exact_cell_matches
+
+        if (not all(isinstance(value, Integral) and not isinstance(value, bool) for value in (offset, limit))
+                or offset < 0 or not 1 <= limit <= 1000):
+            raise ValueError('查找结果的起点或页大小无效。')
+        frame = self._frame(name)
+        if not query.replace(' ', ''):
+            return dict(total=0, matches=[])
+        page = []
+        total = 0
+        # Scan in row blocks, keeping the string conversion bounded for wide sheets.
+        block_rows = max(1, 65_536 // max(1, frame.shape[1]))
+        for start in range(0, len(frame), block_rows):
+            block = frame.iloc[start:start + block_rows]
+            rows, columns = np.nonzero(exact_cell_matches(block, query, case_sensitive).to_numpy())
+            lo = max(0, offset - total)
+            hi = min(len(rows), offset + limit - total)
+            if hi > lo:
+                page.extend(dict(row=int(row) + start, column=int(column),
+                                 value=wire_cell(block.iat[row, column]))
+                            for row, column in zip(rows[lo:hi], columns[lo:hi]))
+            total += len(rows)
+        return dict(total=total, matches=page)
+
+    def replace_cells(self, name, query, replacement, *, case_sensitive=False):
+        from worksheet_editing import exact_cell_matches
 
         record = self._unfiltered_record(name)
         frame = record['table']
-        self._check_cell_range(frame, row, column, height, width)
+        if not query.replace(' ', ''):
+            return 0
+        updates = {}
+        for column in range(frame.shape[1]):
+            mask = exact_cell_matches(frame.iloc[:, column:column + 1], query, case_sensitive)
+            positions = np.flatnonzero(mask.iloc[:, 0].to_numpy())
+            if len(positions):
+                updates[column] = (positions, replacement)
+        if updates:
+            self._apply_column_updates(name, record, updates)
+        return sum(len(rows) for rows, _ in updates.values())
+
+    def _apply_cell_updates(self, name, row, column, height, width, values):
+        record = self._unfiltered_record(name)
+        self._check_cell_range(record['table'], row, column, height, width)
+        rows = range(row, row + height)
+        self._apply_column_updates(name, record, {
+            column + offset: (rows, [line[offset] for line in values] if values is not None else None)
+            for offset in range(width)
+        })
+
+    def _apply_column_updates(self, name, record, updates):
+        from pandastable_local.data_orig import _commit_cell_updates, _prepare_cell_updates
+
+        frame = record['table']
         meta = record['meta']
         formulas = meta.get('formulas', {})
-        labels = frame.columns[column:column + width]
+        labels = frame.columns[list(updates)]
         design = meta.get('doe')
         if design:
             mapping = design['column_map']
@@ -811,11 +860,7 @@ class Workspace:
                 raise ValueError('试验设计工作表只允许修改响应列和允许编辑的实测水平列。')
         if any(label in formulas for label in labels):
             raise ValueError('请通过编辑列公式修改公式列。')
-        rows = range(row, row + height)
-        prepared = _prepare_cell_updates(frame, {
-            column + offset: (rows, [line[offset] for line in values] if values is not None else None)
-            for offset in range(width)
-        })
+        prepared = _prepare_cell_updates(frame, updates)
         updated = frame.copy(deep=False)
         _commit_cell_updates(updated, prepared)
         if design:

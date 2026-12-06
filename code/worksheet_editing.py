@@ -62,3 +62,14 @@ def prepare_delete_up(df, rows, cols):
         values.extend([pd.NA] * len(rows))
         updates[col] = (range(len(df)), values)
     return _prepare_cell_updates(df, updates)
+
+
+def exact_cell_matches(frame, query, case_sensitive):
+    """Match the full displayed value with the original worksheet search semantics."""
+    if not query.replace(' ', ''):
+        return pd.DataFrame(False, index=frame.index, columns=frame.columns)
+    values = frame.astype(object).astype(str)
+    if not case_sensitive:
+        values = values.astype(object).apply(lambda column: column.str.upper())
+        query = query.upper()
+    return values.eq(query).fillna(False).astype(bool)

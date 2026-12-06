@@ -171,6 +171,7 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
                     clipboard_roundtrip(window, js, until, ready)
+                    find_replace_roundtrip(js, click, until, ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '条形图…').click()")
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=条形图]')?.naturalWidth > 0")
@@ -657,6 +658,36 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def find_replace_roundtrip(js, click, until, ready):
+    js("""
+        document.querySelector('.grid-scroller').dispatchEvent(
+          new KeyboardEvent('keydown', {bubbles:true, key:'f', ctrlKey:true}));
+    """)
+    until("document.querySelector('dialog[open] h2')?.textContent === '查找与替换'")
+    js("""
+        const input = document.querySelector('dialog[open] input');
+        input.value = '1';
+        input.dispatchEvent(new Event('input'));
+    """)
+    click('dialog[open] .primary')
+    until("!!document.querySelector('dialog[open] .match-list tbody button')")
+    click('dialog[open] .match-list tbody button')
+    until("document.querySelector('.grid-row.located .grid-cell.selected')?.textContent.trim() === '1'")
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '查找与替换…').click()")
+    js("""
+        const input = document.querySelectorAll('dialog[open] input')[1];
+        input.value = '17';
+        input.dispatchEvent(new Event('input'));
+        [...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '全部替换').click();
+    """)
+    until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('已替换')")
+    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '关闭').click()")
+    until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '17'")
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+    until("document.querySelector('.grid-row .grid-cell')?.textContent.trim() === '1'")
+    until(ready)
 
 
 def clipboard_roundtrip(window, js, until, ready):

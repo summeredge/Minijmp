@@ -5,7 +5,7 @@ import { desktop, type Column, type Dataset, type Cell, type GridOperation } fro
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean }>()
 const emit = defineEmits<{
-  error: [message: string]; edit: [row: number, column: number, value: string]
+  find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
 }>()
 const ROW = 27
@@ -135,6 +135,11 @@ function runRange(op: GridOperation) {
 
 function handleKey(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
+  if ((event.ctrlKey || event.metaKey) && key === 'f') {
+    event.preventDefault()
+    emit('find')
+    return
+  }
   const operations = { c: 'copy', v: 'paste', x: 'cut' } as const
   const op = (event.ctrlKey || event.metaKey)
     ? operations[key as keyof typeof operations] : key === 'delete' ? 'clear' : undefined
@@ -153,7 +158,14 @@ async function locateRow(row: number) {
   scroller.value?.focus({ preventScroll: true })
 }
 
-defineExpose({ locateRow, runRange })
+async function locateCell(row: number, column: number) {
+  anchor.value = endpoint.value = { row, column }
+  wholeColumns.value = false
+  await locateRow(row)
+  colVirtual.value.scrollToIndex(column, { align: 'center' })
+}
+
+defineExpose({ locateRow, locateCell, runRange })
 
 function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0

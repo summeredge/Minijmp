@@ -142,6 +142,17 @@ class Desktop:
         self._window.native.Invoke(Action(access))
         return result[0] if result else None
 
+    def find_cells(self, name, query, case_sensitive, offset, limit):
+        with self._lock:
+            return self._workspace.find_cells(name, query, case_sensitive=case_sensitive, offset=offset, limit=limit)
+
+    def replace_cells(self, name, query, replacement, case_sensitive):
+        with self._lock:
+            count = self._workspace.replace_cells(name, query, replacement, case_sensitive=case_sensitive)
+            if count:
+                self._dirty = True
+            return count
+
     def copy_cells(self, name, row, column, height, width):
         with self._lock:
             text = self._workspace.copy_cells(name, row, column, height, width)

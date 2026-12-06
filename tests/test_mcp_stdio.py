@@ -280,4 +280,9 @@ def test_local_stdio_workflow(tmp_path):
             edited = await call('dataset_page', name='cluster-input', limit=2)
             assert [row[:2] for row in edited['result']] == [[40, 31], [None, 41]]
 
+            hits = await call('find_cells', name='cluster-input', query='40')
+            assert hits['matches'] == [{'row': 0, 'column': 0, 'value': 40}]
+            changed = await call('replace_cells', name='cluster-input', query='40', replacement='42')
+            assert changed['result'] == 1
+
     asyncio.run(run())

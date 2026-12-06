@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import FindReplaceDialog from './FindReplaceDialog.vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
@@ -28,6 +29,7 @@ const error = ref('')
 const notice = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
+const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
@@ -593,6 +595,16 @@ function showTableAction(kind: typeof tableAction.value) {
   tableDialog.value?.showModal()
 }
 
+function openFindReplace() {
+  if (selected.value) findReplace.value?.open(selected.value.name, selected.value.filtered)
+}
+
+async function refreshAfterReplace() {
+  if (!selected.value) return
+  columns.value = await (await desktop()).schema(selected.value.name)
+  revision.value++
+}
+
 function gridRangeAction(operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean) {
   const name = selected.value!.name
   void action('正在处理单元格选区…', async () => {
@@ -917,6 +929,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !selected?.filtered" @click="closeMenu($event); clearFilter()">清除筛选</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('sort')">排序…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
+          <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
           <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('paste')">粘贴（不含表头）</button>
           <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('header')">粘贴（含表头）</button>
@@ -997,7 +1010,7 @@ onMounted(async () => {
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
-                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" />
+                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
@@ -1040,6 +1053,8 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace"
+                     @locate="(row, column) => dataGrid?.locateCell(row, column)" />
   <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />

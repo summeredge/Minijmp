@@ -340,6 +340,19 @@ async def modify_doe_design(
 
 
 @server.tool()
+async def find_cells(name: str, query: str, case_sensitive: bool = False,
+                     offset: int = 0, limit: int = 100) -> dict[str, JsonValue]:
+    """查找整格匹配，返回可见视图中从零开始的行列位置。默认不区分大小写。"""
+    return workspace.find_cells(name, query, case_sensitive=case_sensitive, offset=offset, limit=limit)
+
+
+@server.tool()
+async def replace_cells(name: str, query: str, replacement: str, case_sensitive: bool = False) -> int:
+    """按整格匹配批量替换，返回修改数量；类型校验失败时保持工作表原样。"""
+    return workspace.replace_cells(name, query, replacement, case_sensitive=case_sensitive)
+
+
+@server.tool()
 async def paste_with_header(name: str, column: int, text: str) -> bool:
     """将含表头的 CSV 或 TSV 从指定零基列覆盖或扩展到工作表，作为一次可撤销修改。"""
     workspace.paste_with_header(name, column, text)

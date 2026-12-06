@@ -1,3 +1,4 @@
+export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
 export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
@@ -99,6 +100,8 @@ interface DesktopApi {
   schema(name: string): Promise<Column[]>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
+  find_cells(name: string, query: string, caseSensitive: boolean, offset: number, limit: number): Promise<CellMatchPage>
+  replace_cells(name: string, query: string, replacement: string, caseSensitive: boolean): Promise<number>
   copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   paste_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   paste_with_header(name: string, column: number): Promise<Dataset[]>

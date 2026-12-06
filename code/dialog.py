@@ -21,6 +21,9 @@ from help_link import open_help
 from pandastable_local.data_orig import _prepare_cell_updates, _commit_cell_updates
 
 
+from worksheet_editing import exact_cell_matches
+
+
 class findRepDialog(FindReplaceDialog):
 
     def find(self):
@@ -28,20 +31,12 @@ class findRepDialog(FindReplaceDialog):
         coordinate in a list."""
 
         table = self.table
-        df = table.model.df
-        df = df.astype('object').astype('str')
-        s = self.searchvar.get()
-        case = self.casevar.get()
+        query = self.searchvar.get()
         self.search_changed = False
         self.clear()
-        if s == '':
+        if not query:
             return
-        s = s if case else s.upper()
-        # Build a boolean mask rather than assigning booleans into string columns.
-        found = (df if case else df.astype(object).apply(lambda col: col.str.upper())).eq(s)
-        found = found.fillna(False).astype(bool)
-        if not s.replace(' ', ''):
-            found[:] = False
+        found = exact_cell_matches(table.model.df, query, self.casevar.get())
 
         table.highlighted = found
         rows, cols = np.nonzero(found.to_numpy())
