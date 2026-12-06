@@ -425,7 +425,9 @@ class QualityToolsDialog:
         scrollbar = ttk.Scrollbar(editor, command=self.causes.yview)
         scrollbar.grid(row=0, column=1, sticky='ns')
         self.causes.configure(yscrollcommand=scrollbar.set)
-        for label in ['人（Personnel）', '机（Machines）', '料（Materials）', '法（Methods）', '测（Measurements）', '环（Environment）']:
+        from quality_tools import CAUSE_CATEGORIES
+
+        for label in CAUSE_CATEGORIES:
             self.causes.insert('', 'end', text=label, open=True)
         self.node_text = tk.StringVar(self.main)
         self.causes.bind('<<TreeviewSelect>>', lambda event: self.node_text.set(self.causes.item(self.causes.selection()[0], 'text')) if self.causes.selection() else None)

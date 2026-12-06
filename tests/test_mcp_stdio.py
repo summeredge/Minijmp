@@ -50,6 +50,8 @@ def test_local_stdio_workflow(tmp_path):
             assert await call('dataset_page', name=counts['result'], limit=1) == {'result': [[4, 1]]}
             result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])
             assert result['statistics']['slope'] == pytest.approx(2.1)
+            chart = await call('analyze', name='demo', method='run_chart', columns=[0])
+            assert chart['statistics']['center'] == pytest.approx(2.5)
             capability = await call('analyze', name='demo', method='poisson_capability',
                                     columns=[0], parameters={'fixed': 10})
             assert capability['statistics']['summary']['估计值']['0'] == pytest.approx(.25)

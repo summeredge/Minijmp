@@ -29,11 +29,13 @@ def plot_quality(result, figure=None, title='', xlabel='', ylabel='', reference=
             if not valid.any():
                 ax.text(.5, .5, '不适用：单试次', transform=ax.transAxes, ha='center')
     if result['kind'] == 'multi_vari':
+        from quality_tools import multi_vari_plot_warning
+
         factors, levels = result['factors'], result['levels']
         table, observations = result['tables']['组合统计'], result['observations']
+        if warning := multi_vari_plot_warning(levels):
+            raise ValueError(warning)
         panels = list(product(*levels[2:]))
-        if len(panels) > 36 or len(levels[0]) > 100:
-            raise ValueError('图形超过 36 面板或 X 轴 100 水平，请筛选水平后重绘；结果表仍可导出。')
         columns = min(3, len(panels))
         rows = (len(panels)+columns-1)//columns
         figure.set_size_inches(max(10, columns*5), max(6, rows*3.5))

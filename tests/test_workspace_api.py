@@ -1858,3 +1858,33 @@ def test_export_project_graphs_and_sheet_reports_preserve_result_scope(tmp_path)
     reopened = Workspace()
     reopened.open_project(project)
     assert reopened.result_history() == api.result_history()
+
+
+def test_quality_tool_adapters_match_original_results():
+    import pandas as pd
+    from quality_tools import multi_vari, run_chart
+    from workspace_api import wire_result
+
+    source = pd.DataFrame({'测量': [1, 2, 4, 5, 3, 4, 7, 9],
+                           '批': ['A', 'A', 'B', 'B', 'C', 'C', 'D', 'D'],
+                           '设备': ['甲', '乙', '甲', '乙', '甲', '乙', '甲', '乙']})
+    api = Workspace()
+    name, = api._add({'质量': source})
+    options = dict(statistic='median', alpha=.025)
+    expected = run_chart(source, '测量', subgroup='批', **options)
+    actual = api.analyze(name, 'run_chart', [0, 1], parameters=options, remember=True)
+    assert actual['statistics'] == wire_result(expected)
+    assert actual['png'].startswith('iVBOR')
+
+    expected = multi_vari(source, '测量', ['批', '设备'])
+    actual = api.analyze(name, 'multi_vari', [0, 1, 2], parameters={'raw': False}, remember=True)
+    assert actual['statistics']['tables'] == wire_result(expected['tables'])
+    assert actual['png'].startswith('iVBOR')
+
+    causes = api.analyze(name, 'cause_effect', [1, 2], parameters={
+        'problem': '变差偏大', 'causes': '设备,磨损,轴承\n方法,操作差异'}, remember=True)
+    assert causes['statistics']['problem'] == '变差偏大'
+    table = next(block for block in causes['report'] if block.get('title') == '原因结构')
+    assert table['rows'][:2] == [['设备', '磨损', '轴承'], ['方法', '操作差异', '']]
+    assert ['A', '甲', ''] in table['rows']
+    assert causes['png'].startswith('iVBOR')

@@ -1332,6 +1332,10 @@ onMounted(async () => {
             {{ control }} × {{ noise }}
           </label>
         </fieldset>
+        <label v-else-if="method?.id === 'cause_effect' && field.id === 'causes'">{{ field.label }}
+          <textarea :value="String(parameters[field.id] ?? '')" rows="5"
+                    @input="parameters[field.id] = ($event.target as HTMLTextAreaElement).value"></textarea>
+        </label>
         <label v-else-if="field.type === 'text'">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"
                  :required="field.required ?? (field.default !== null && field.default !== '')">

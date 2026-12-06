@@ -8,7 +8,7 @@ import pandas as pd
 def _run_pareto(series: list[pd.Series], parameters: dict, emit: Callable, *, grouped=False) -> dict:
     names = (['类别', '分组', '频数'] if grouped else ['类别', '频数'])[:len(series)]
     data = pd.concat([column.rename(name) for column, name in zip(series, names)], axis=1)
-    from quality_tools import pareto_chart, quality_stat_table
+    from quality_tools import pareto_chart
 
     result = pareto_chart(
         data,
@@ -20,11 +20,7 @@ def _run_pareto(series: list[pd.Series], parameters: dict, emit: Callable, *, gr
     )
 
     emit('帕累托图（来源工作表快照）')
-    for warning in result['warnings']:
-        emit(warning)
-    for title, frame in result['tables'].items():
-        emit(quality_stat_table(title, frame))
-    return result
+    return _emit_quality(result, emit)
 
 
 class Type1GageResult(dict):
@@ -139,11 +135,101 @@ def _plot_grr(result, _parameters):
     return figure
 
 
+def _emit_quality(result, emit):
+    from quality_tools import quality_stat_table
+
+    for warning in result['warnings']:
+        emit(warning)
+    for title, frame in result['tables'].items():
+        emit(quality_stat_table(title, frame))
+    return result
+
+
+def _run_chart(frame, columns, options, emit):
+    from quality_tools import run_chart
+
+    measurement, *subgroup = columns
+    result = run_chart(frame, measurement, subgroup=subgroup[0] if subgroup else None,
+                       size=1 if subgroup else options['size'], statistic=options['statistic'],
+                       alpha=options['alpha'])
+    return _emit_quality(result, emit)
+
+
+def _multi_vari(frame, columns, _options, emit):
+    from quality_tools import multi_vari, multi_vari_plot_warning
+
+    response, *factors = columns
+    result = multi_vari(frame, response, factors)
+    if warning := multi_vari_plot_warning(result['levels']):
+        result['warnings'].append(warning)
+    return _emit_quality(result, emit)
+
+
+def _cause_effect(series, options, emit):
+    import csv
+    from io import StringIO
+    from quality_tools import CAUSE_CATEGORIES, cause_effect
+
+    if len(series) == 1:
+        raise ValueError('从工作表导入时请选择类别和原因列。')
+    keys = ['类别', '原因', '子原因']
+    rows = []
+    if options['causes'].strip():
+        for row in csv.reader(StringIO(options['causes']), strict=True):
+            if not row or not any(value.strip() for value in row):
+                continue
+            if len(row) > 3:
+                raise ValueError('每行须包含类别，以及可选的原因和子原因。')
+            rows.append(row + [''] * (3 - len(row)))
+    else:
+        rows = [[category, '', ''] for category in CAUSE_CATEGORIES]
+    data = pd.DataFrame(rows, columns=keys)
+    if series:
+        imported = pd.concat([item.rename(key) for item, key in zip(series, keys)], axis=1)
+        data = pd.concat([data, imported.reindex(columns=keys)], ignore_index=True)
+    return _emit_quality(cause_effect(data, options['problem']), emit)
+
+
+def _plot_quality(result, options):
+    from quality_tools import multi_vari_plot_warning
+    from quality_tools_plots import plot_quality
+
+    if result['kind'] == 'multi_vari' and multi_vari_plot_warning(result['levels']):
+        return None
+    return plot_quality(result, **{key: options[key] for key in ('title', 'xlabel', 'ylabel', 'raw', 'legend')
+                                  if key in options})
+
+
+_QUALITY_LABELS = [
+    dict(id='title', label='图形标题', type='text', default=''),
+    dict(id='xlabel', label='横轴标签', type='text', default=''),
+    dict(id='ylabel', label='纵轴标签', type='text', default=''),
+]
+
+
 _GRR_COLUMNS = ['测量列', '部件列', '操作员列']
 _HISTORICAL_STD = dict(id='hist_std', label='历史标准差', type='number', default=None)
 
 
 ANALYSES = {
+    'run_chart': dict(label='运行图', columns=['测量列（原顺序）', '子组 ID 列'], optional_columns=1,
+                      run_frame=_run_chart, plot=_plot_quality, parameters=[
+                          dict(id='size', label='固定子组大小', type='number', default=1),
+                          dict(id='statistic', label='子组统计量', type='select', default='mean',
+                               choices=['mean', 'median']),
+                          dict(id='alpha', label='显著性水平（α）', type='number', default=.05),
+                          *_QUALITY_LABELS]),
+    'multi_vari': dict(label='多变异图', columns=['连续响应 Y', '因子 1', '因子 2', '因子 3', '因子 4'],
+                       optional_columns=3, run_frame=_multi_vari, plot=_plot_quality,
+                       statistics=lambda result: {key: value for key, value in result.items() if key != 'observations'},
+                       parameters=[
+                           dict(id='raw', label='显示原始观测', type='boolean', default=True),
+                           dict(id='legend', label='显示图例', type='boolean', default=True), *_QUALITY_LABELS]),
+    'cause_effect': dict(label='因果图', columns=['类别列', '原因列', '子原因列'], optional_columns=3,
+                         run=_cause_effect, plot=_plot_quality, parameters=[
+                             dict(id='problem', label='问题或结果', type='text', default=None, required=True),
+                             dict(id='causes', label='原因（每行：类别,原因,子原因）', type='text', default=''),
+                             _QUALITY_LABELS[0]]),
     'pareto': {
         'label': '帕累托图',
         'columns': ['缺陷类别列', '频数列'],

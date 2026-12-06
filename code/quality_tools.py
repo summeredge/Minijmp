@@ -124,6 +124,10 @@ def _numeric(series):
     return values
 
 
+CAUSE_CATEGORIES = ('人（Personnel）', '机（Machines）', '料（Materials）', '法（Methods）',
+                    '测（Measurements）', '环（Environment）')
+
+
 def cause_effect(data, problem):
     if not str(problem).strip():
         raise ValueError('请输入问题或结果（鱼头）。')
@@ -135,6 +139,12 @@ def cause_effect(data, problem):
     frame = frame.drop_duplicates().reset_index(drop=True)
     return {'kind': 'cause_effect', 'problem': str(problem).strip(), 'tables': {'原因结构': frame},
             'warnings': ['因果图用于组织假设，不构成因果证明。']}
+
+
+def multi_vari_plot_warning(levels):
+    if math.prod(map(len, levels[2:])) > 36 or len(levels[0]) > 100:
+        return '图形超过 36 面板或 X 轴 100 水平，请筛选水平后重绘；结果表仍可导出。'
+    return None
 
 
 def multi_vari(data, response, factors):
