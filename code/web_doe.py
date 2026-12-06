@@ -788,3 +788,47 @@ CONTINUOUS_RSM_OPTIMIZATION = dict(
                 dict(id='constraints', label='因子约束', type='text', default=''),
                 dict(id='plot_response', label='等高线响应', type='text', default=''),
                 {**MAIN_FACTOR, 'label': '等高线 X 因子'}, {**INTERACTION_FACTOR, 'label': '等高线 Y 因子'}])
+
+
+POWER = dict(label='试验设计功效与样本量', columns=[], parameters=[
+    dict(id='main_factor', label='目标因子', type='text', default=''),
+    dict(id='alpha', label='显著性水平（α）', type='number', default=.05),
+    dict(id='delta', label='效应 δ（高－低）', type='number', default=1),
+    dict(id='sigma', label='误差标准差 σ', type='number', default=1),
+    dict(id='mode', label='计算方式', type='select', default='固定重复次数', choices=['固定重复次数', '目标功效']),
+    dict(id='repeats', label='固定重复次数', type='number', default=2),
+    dict(id='target_power', label='目标功效', type='number', default=.8),
+])
+
+
+def analyze_power(frame, metadata, options, emit):
+    from doe_core import restore_design_result
+    from doe_power import calculate_power, power_design_matrix
+    from stat_table import StatTable
+
+    design = restore_design_result(frame, metadata)
+    points, factors = power_design_matrix(frame, metadata, design)
+    factor = options['main_factor'] or factors[0]
+    if options['mode'] == '固定重复次数':
+        repeats = options['repeats']
+        if int(repeats) != repeats:
+            raise ValueError('固定重复次数必须为整数。')
+        solve = {'fixed_replicates': int(repeats)}
+    else:
+        solve = {'target_power': options['target_power']}
+    delta, sigma, alpha = (options[key] for key in ('delta', 'sigma', 'alpha'))
+    result = calculate_power(points, factors, factor, delta, sigma, alpha, **solve)
+    df = result['df']
+    emit(StatTable(
+        title='试验设计功效与样本量',
+        headers=['目标因子', '设计点', '重复次数', '总运行数', '功效', '模型自由度', '检验自由度', '误差自由度'],
+        values=[(factor, len(points), result['replicates'], result['total_runs'], result['power'],
+                 df['model'], df['test'], df['error'])],
+        number_formats=['General', '0', '0', '0', '0.00%', '0', '0', '0'],
+    ))
+    emit(f"方法：{result['method']}。")
+    emit(f'效应假设：δ（高－低）={delta:g}；主效应系数 β=δ/2={delta / 2:g}。')
+    emit(f'噪声假设：误差标准差 σ={sigma:g}；显著性水平 α={alpha:g}。')
+    for assumption in result['assumptions']:
+        emit(assumption)
+    return result

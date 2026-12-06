@@ -80,6 +80,12 @@ def test_local_stdio_workflow(tmp_path):
                                parameters={'method': '双样本 t', 'effect': .5, 'target': .8})
             assert power['statistics']['n'] == 64
             assert power['statistics']['power'] >= .8
+            power_design = await call('create_two_level_design', factors=[
+                dict(factor_id=key, name=key, low=-1, high=1) for key in 'AB'], responses=['Y'])
+            doe_power = await call('analyze', name=power_design['result'], method='doe_power', columns=[],
+                                   parameters={'main_factor': 'B', 'mode': '目标功效', 'target_power': .8})
+            assert doe_power['statistics']['power'] >= .8
+            assert doe_power['statistics']['total_runs'] == 4 * doe_power['statistics']['replicates']
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

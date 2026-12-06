@@ -74,6 +74,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
   doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
   doe_split_plot: 'split_plot',
+  doe_power: 'power',
   doe_taguchi_static: 'taguchi',
   doe_taguchi_dynamic: 'taguchi',
   doe_taguchi_noise: 'taguchi',
@@ -101,6 +102,10 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_power') {
+    if (field.id === 'repeats') return parameters.value.mode === '固定重复次数'
+    if (field.id === 'target_power') return parameters.value.mode === '目标功效'
+  }
   if (method.value?.id === 'correspondence' && field.id === 'row_label') {
     return parameters.value.input === 'frequencies'
   }
@@ -333,6 +338,11 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
+      if (family === 'power') {
+        parameters.value.main_factor = designFactors.value[0]?.id ?? ''
+        dialog.value?.showModal()
+        return
+      }
       if (family === 'mixture' || family === 'mixture_optimization' || family === 'mixture_plot') {
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))

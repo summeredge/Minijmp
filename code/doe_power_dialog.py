@@ -5,65 +5,9 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from doe_core import restore_design_result
-from doe_power import calculate_power
+from doe_power import calculate_power, power_design_matrix
 from help_link import open_help
 from sheet_context import SheetApp
-
-
-_SUPPORTED_DESIGNS = {
-    "two_level_full", "two_level_fractional", "plackett_burman",
-    "general_full_factorial",
-}
-
-
-def _power_design_matrix(frame, metadata, design):
-    spec = design.spec
-    if spec.design_type not in _SUPPORTED_DESIGNS:
-        raise ValueError("仅支持两水平全因子、正规部分因子、PB 和两水平一般全因子设计。")
-    if spec.design_type == "two_level_full":
-        from doe_factorial import validate_factorial_design
-        validate_factorial_design(frame, metadata)
-    elif spec.design_type == "two_level_fractional":
-        from doe_fractional import validate_fractional_design
-        validate_fractional_design(frame, metadata)
-    elif spec.design_type == "plackett_burman":
-        from doe_pb import validate_pb
-        validate_pb(design)
-    else:
-        from doe_general_factorial import validate_general_factorial
-        validate_general_factorial(frame, metadata)
-    if (spec.block_count is not None or spec.center_point_count not in (None, 0)
-            or spec.randomization_unit != "run" or spec.error_structure != "fixed"
-            or any(run.block is not None or run.point_type != "factorial"
-                   for run in design.runs)):
-        raise ValueError("功效分析不支持区组、中心点或裂区设计。")
-
-    replicates = {run.replicate for run in design.runs}
-    if None in replicates or not replicates:
-        raise ValueError("设计快照必须保留完整重复编号")
-    base_replicate = min(replicates)
-    factors = spec.factors
-    names = tuple(factor.factor_id for factor in factors)
-    rows = []
-    for run in design.runs:
-        if run.replicate != base_replicate:
-            continue
-        row = []
-        for factor in factors:
-            value = run.settings[factor.factor_id]
-            if factor.factor_type == "categorical":
-                if len(factor.levels) != 2:
-                    raise ValueError("仅支持所有因子均为两水平的设计。")
-                coded = (-1.0 if value == factor.levels[0] else
-                         1.0 if value == factor.levels[1] else None)
-            else:
-                coded = factor.to_coded(value)
-                coded = -1.0 if coded == -1 else 1.0 if coded == 1 else None
-            if coded is None:
-                raise ValueError("设计快照包含非两水平的因子设定。")
-            row.append(coded)
-        rows.append(tuple(row))
-    return rows, names
 
 
 class DOEPowerDialog:
@@ -78,7 +22,7 @@ class DOEPowerDialog:
                 raise ValueError("当前工作表没有有效的 DOE 元数据。")
             frame = self.app._full_frame(self.source).copy(deep=True)
             design = restore_design_result(frame, metadata)
-            _power_design_matrix(frame, metadata, design)
+            power_design_matrix(frame, metadata, design)
         except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as error:
             messagebox.showerror("DOE 功效分析", str(error), parent=app.main)
             return
@@ -246,7 +190,7 @@ class DOEPowerDialog:
             if metadata != self.metadata_snapshot:
                 raise ValueError("DOE 元数据已变化，请关闭并重新打开功效窗口。")
             design = restore_design_result(frame, metadata)
-            design_points, factor_names = _power_design_matrix(frame, metadata, design)
+            design_points, factor_names = power_design_matrix(frame, metadata, design)
 
             kwargs = ({"fixed_replicates": int(self.repeats.get())}
                       if self.mode.get() == "fixed" else

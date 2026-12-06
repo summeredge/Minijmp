@@ -51,6 +51,7 @@ def analysis_catalog():
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
                          DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
+    from web_doe import POWER
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -81,6 +82,7 @@ def analysis_catalog():
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
+            'doe_power': POWER,
             'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
             'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL,
             'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION,
@@ -428,6 +430,15 @@ class Workspace:
         return dict(name=name)
 
     def design_analysis_options(self, name, family):
+        if family == 'power':
+            from doe_core import restore_design_result
+            from doe_power import POWER_DESIGNS, power_design_matrix
+
+            result = self._design_options(name, POWER_DESIGNS)
+            record = self._unfiltered_record(name)
+            frame, metadata = record['table'], record['meta']['doe']
+            power_design_matrix(frame, metadata, restore_design_result(frame, metadata))
+            return result
         if family in ('mixture', 'mixture_optimization', 'mixture_plot'):
             from doe_mixture import restore_mixture_model
 
@@ -1832,6 +1843,14 @@ class Workspace:
                 raise ValueError('请选择田口设计工作表和一个响应列。')
             return analyze_taguchi(record['table'], metadata, self._series(name, columns[0]).name,
                                    parameters, blocks.append, method), blocks
+        if method == 'doe_power':
+            from web_doe import analyze_power
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta'].get('doe')
+            if metadata is None or columns:
+                raise ValueError('请选择具有设计元数据的 DOE 工作表。')
+            return analyze_power(record['table'], metadata, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
                       'doe_continuous_rsm_prediction', 'doe_split_plot'):

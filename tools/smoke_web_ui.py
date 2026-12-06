@@ -420,6 +420,20 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                           window.doeReady = true;
                         })()""")
                     until("window.doeReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '试验设计功效与样本量…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '试验设计功效与样本量'")
+                    js("""
+                        const fields = [...document.querySelectorAll('dialog[open] label')];
+                        const factor = fields.find(el => el.textContent.trim().startsWith('目标因子')).querySelector('select');
+                        factor.value = 'B';
+                        factor.dispatchEvent(new Event('change'));
+                        const mode = fields.find(el => el.textContent.trim().startsWith('计算方式')).querySelector('select');
+                        mode.value = '目标功效';
+                        mode.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '试验设计功效与样本量')")
+                    until("document.querySelector('.report-table tbody tr td').textContent.trim() === 'B'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '两水平因子试验分析…').click()")
                     js("const select = document.querySelector('dialog[open] select'); "
                        "select.selectedIndex = [...select.options].findIndex(option => option.textContent === '响应_Y'); "

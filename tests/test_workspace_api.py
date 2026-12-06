@@ -2151,3 +2151,29 @@ def test_basic_power_workspace_preserves_results_and_curve(label, method, option
     assert result['statistics'] == wire_result(basic_power(method, **options))
     assert result['png'].startswith('iVBOR')
     assert any(block.get('title') == '基础功效与样本量' for block in result['report'])
+
+
+@pytest.mark.parametrize('solve', [{'fixed_replicates': 3}, {'target_power': .8}])
+def test_doe_power_uses_the_base_design_without_response_data(solve):
+    from itertools import product
+    from doe_power import calculate_power
+    from workspace_api import wire_result
+
+    api = Workspace()
+    factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in 'ABC']
+    name = api.create_two_level_design(factors, ['Y'], seed=9, replicates=2)
+    assert [factor['id'] for factor in api.design_analysis_options(name, 'power')['factors']] == list('ABC')
+    options = dict(main_factor='B', delta=1.4, sigma=1.2)
+    if 'fixed_replicates' in solve:
+        options['repeats'] = solve['fixed_replicates']
+    else:
+        options.update(mode='目标功效', target_power=solve['target_power'])
+    result = api.analyze(name, 'doe_power', [], parameters=options, remember=True)
+    expected = calculate_power(list(product([-1., 1.], repeat=3)), list('ABC'), 'B', 1.4, 1.2, .05, **solve)
+    assert result['statistics']['power'] == pytest.approx(expected['power'])
+    assert result['statistics']['df'] == wire_result(expected['df'])
+    assert result['statistics']['total_runs'] == expected['total_runs']
+    assert any(block.get('title') == '试验设计功效与样本量' for block in result['report'])
+    unsupported = api.create_two_level_design(factors, ['Y'], seed=9, center_points=1)
+    with pytest.raises(ValueError, match='中心点'):
+        api.analyze(unsupported, 'doe_power', [])

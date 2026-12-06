@@ -10,6 +10,62 @@ from scipy.stats import f, ncf
 _MAX_TOTAL_RUNS = 10_000
 
 
+POWER_DESIGNS = {
+    "two_level_full", "two_level_fractional", "plackett_burman",
+    "general_full_factorial",
+}
+
+
+def power_design_matrix(frame, metadata, design):
+    spec = design.spec
+    if spec.design_type not in POWER_DESIGNS:
+        raise ValueError("仅支持两水平全因子、正规部分因子、PB 和两水平一般全因子设计。")
+    if spec.design_type == "two_level_full":
+        from doe_factorial import validate_factorial_design
+        validate_factorial_design(frame, metadata)
+    elif spec.design_type == "two_level_fractional":
+        from doe_fractional import validate_fractional_design
+        validate_fractional_design(frame, metadata)
+    elif spec.design_type == "plackett_burman":
+        from doe_pb import validate_pb
+        validate_pb(design)
+    else:
+        from doe_general_factorial import validate_general_factorial
+        validate_general_factorial(frame, metadata)
+    if (spec.block_count is not None or spec.center_point_count not in (None, 0)
+            or spec.randomization_unit != "run" or spec.error_structure != "fixed"
+            or any(run.block is not None or run.point_type != "factorial"
+                   for run in design.runs)):
+        raise ValueError("功效分析不支持区组、中心点或裂区设计。")
+
+    replicates = {run.replicate for run in design.runs}
+    if None in replicates or not replicates:
+        raise ValueError("设计快照必须保留完整重复编号")
+    base_replicate = min(replicates)
+    factors = spec.factors
+    names = tuple(factor.factor_id for factor in factors)
+    rows = []
+    for run in design.runs:
+        if run.replicate != base_replicate:
+            continue
+        row = []
+        for factor in factors:
+            value = run.settings[factor.factor_id]
+            if factor.factor_type == "categorical":
+                if len(factor.levels) != 2:
+                    raise ValueError("仅支持所有因子均为两水平的设计。")
+                coded = (-1.0 if value == factor.levels[0] else
+                         1.0 if value == factor.levels[1] else None)
+            else:
+                coded = factor.to_coded(value)
+                coded = -1.0 if coded == -1 else 1.0 if coded == 1 else None
+            if coded is None:
+                raise ValueError("设计快照包含非两水平的因子设定。")
+            row.append(coded)
+        rows.append(tuple(row))
+    return rows, names
+
+
 def calculate_power(
     design_points,
     factor_names,
