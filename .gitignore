@@ -183,3 +183,4 @@ PIReader/OSIsoft.PITimeServer.dll
 
 # Local agent memory and execution logs (never publish)
 .agent-memory/
+/web-ui/node_modules/

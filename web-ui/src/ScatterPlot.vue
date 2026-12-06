@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { init, use, type EChartsType } from 'echarts/core'
+import { ScatterChart } from 'echarts/charts'
+import { GridComponent, DataZoomComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { ChartData } from './bridge'
+
+use([ScatterChart, GridComponent, DataZoomComponent, TooltipComponent, CanvasRenderer])
+const props = defineProps<{ data: ChartData }>()
+const container = ref<HTMLDivElement | null>(null)
+let chart: EChartsType | null = null
+let observer: ResizeObserver | null = null
+onMounted(() => {
+  chart = init(container.value!)
+  const { x, y, x_label, y_label } = props.data
+  const points = new Float64Array(x.length * 2)
+  for (let i = 0; i < x.length; i++) {
+    points[i * 2] = x[i]
+    points[i * 2 + 1] = y[i]
+  }
+  chart.setOption({
+    animation: false,
+    textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
+    grid: { left: 72, right: 38, top: 24, bottom: 90 },
+    xAxis: { type: 'value', name: x_label, nameLocation: 'middle', nameGap: 29, scale: true },
+    yAxis: { type: 'value', name: y_label, nameLocation: 'middle', nameGap: 51, scale: true },
+    tooltip: { trigger: 'item', renderMode: 'richText' },
+    dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 20 }],
+    series: [{
+      type: 'scatter', dimensions: ['X', 'Y'], data: points, large: x.length >= 5000,
+      symbolSize: x.length >= 5000 ? 3 : 7, itemStyle: { color: '#087f74', opacity: 0.64 },
+    }],
+  })
+  observer = new ResizeObserver(() => chart?.resize())
+  observer.observe(container.value!)
+})
+onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
+</script>
+
+<template>
+  <div ref="container" class="scatter" role="img" :aria-label="`${data.y_label} 对 ${data.x_label} 散点图`"></div>
+</template>

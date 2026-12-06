@@ -40,3 +40,15 @@ Web 对照使用相同数据和操作，单列 WebView2 子进程内存和集成
 `Workspace` 管理独立工作区，复用 Tk 的 CSV 分块读取、Excel 精度恢复、工程读写和 PIReader 路径设置。描述统计、单样本 t 检验及一元线性回归保留原计算和报告生成。工作区分页及报告返回可序列化数据，浏览器无法精确表示的整数以字符串传输。工程源文件中的报告、元数据与图布局由同一读写层保留。
 
 Tk 多变量描述统计使用共享列清洗及计算入口。新增测试覆盖无 Tk 导入、分页、报告和工程往返。其他统计族还需逐个提取原对话框的参数与工作表语义。
+
+## Phase 3 · 本地 MCP
+
+使用官方 Python SDK 2.3.0，通过 stdio 启动独立工作区。完成工具发现、CSV 导入、分页、回归、散点图及报告导出的子进程验证。PI 工具复用同一 PIReader 调用。连接真实 PI Server 待现场验证。见 [客户端配置](minijmp-mcp.md)。
+
+## Phase 4 · Web 桌面入口
+
+安装 `requirements-web.txt`，运行 `npm --prefix web-ui ci` 和 `npm --prefix web-ui run build`，再用项目解释器执行 `start_web.py`。Tk 仍由 `start.py` 启动。Vue、TanStack Virtual 与 ECharts 产物内联在 HTML 中，pywebview 通过 WebView2 载入该字符串并注入桥，运行时无 HTTP 服务。
+
+WebView2 158 下使用 100k × 20 的合成 CSV 通过 `tools/smoke_web_ui.py`，覆盖分页滚动、描述性统计、散点图、文本报告、工程保存重开及窗口缩小。文件选择在自动化中由固定本地路径替代。复核了 WebView2 的实际数据表截图，760 × 480 窗口通过页面溢出和状态栏边界检查。
+
+前端采用 Vue 3（MIT）、TanStack Virtual（MIT）和 ECharts（Apache-2.0），用 Vite 与单文件插件构建。采用 pywebview 6.2.1（BSD-3-Clause）。Vite 构建生成依赖许可证清单。
