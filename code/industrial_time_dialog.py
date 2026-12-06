@@ -7,14 +7,14 @@ import pandas as pd
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
-from industrial_filter import DEFAULT_PARAMS, METHOD_LABELS, METHODS, NONE, finite_numeric
+from industrial_filter import DEFAULT_PARAMS, METHOD_LABELS, METHODS, NONE
 from industrial_time import (
     AGGREGATIONS, PRESET_RULES, ProcessConfig, VariableConfig, detect_time_column,
     inspect_quality, inspect_time, numeric_like_frame, process_data, timestamps,
 )
 from pandastable_local import import_limits, util
 from pandastable_local.dialogs import apply_dialog_theme
-from time_series import time_series_plot
+from industrial_time_plot import preview_processed_time
 from worksheet_formulas import column_labels
 
 
@@ -240,17 +240,7 @@ class IndustrialTimeDialog(tk.Toplevel):
         if result is None:
             return
         column = self.variable_columns[int(selected[0])]
-        columns = {"滤波前": column}
-        if column in result.pairs:
-            raw, filtered = result.pairs[column]
-            columns = {"滤波前": raw, "滤波后": filtered}
-        values = {
-            label: finite_numeric(result.frame[name]).to_numpy(dtype=float, na_value=float("nan"))
-            for label, name in columns.items()
-        }
-        time = result.frame.iloc[:, 0]
-        time_series_plot(self.figure, result.frame, list(values), time_column=time.name,
-                         title=str(column), ylabels={1: str(column)}, prepared=(time.to_numpy(), values))
+        preview_processed_time(self.figure, result, column)
         self.canvas.draw()
         self.tabs.select(self.trend)
 

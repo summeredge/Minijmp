@@ -43,5 +43,15 @@ def test_local_stdio_workflow(tmp_path):
             report = tmp_path / 'report.txt'
             await call('export_report', name='demo', method='describe', columns=[0], filename=str(report))
             assert '2.500' in report.read_text(encoding='utf-8')
+            samples = tmp_path / 'samples.csv'
+            samples.write_text('time,value\n2026-03-01 00:00:00,2\n2026-03-01 00:01:00,4\n', encoding='utf-8')
+            await call('import_dataset', filename=str(samples),
+                       csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            inspection = await call('inspect_time_column', name='samples', column=0)
+            assert inspection['numeric_columns'] == [1]
+            transformed = await call('process_time_dataset', name='samples', column=0, rule='2min',
+                                     filters=[{'column': 1, 'method': 'moving_average', 'parameters': {'window': 2}}])
+            result = await call('dataset_page', name=transformed['name'], limit=1)
+            assert result['result'][0][1:] == [3, 3]
 
     asyncio.run(run())

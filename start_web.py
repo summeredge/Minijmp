@@ -143,6 +143,24 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def time_processing_options(self, name):
+        with self._lock:
+            return self._workspace.time_processing_options(name)
+
+    def inspect_time_column(self, name, column):
+        with self._lock:
+            return self._workspace.inspect_time_column(name, column)
+
+    def preview_time_processing(self, name, column, rule, aggregation, filters, variable=None):
+        with self._lock:
+            return self._workspace.preview_time_processing(name, column, rule, aggregation, filters, variable)
+
+    def process_time_dataset(self, name, column, rule, aggregation, filters):
+        with self._lock:
+            output = self._workspace.process_time_dataset(name, column, rule, aggregation, filters)
+            self._dirty = True
+            return {**output, 'datasets': self._workspace.list_datasets()}
+
     def subset_sheet(self, name, columns, rows, conditions, match_all, exclude):
         with self._lock:
             target = self._workspace.subset_dataset(name, columns, rows=rows, conditions=conditions,

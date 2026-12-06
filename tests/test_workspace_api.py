@@ -7,6 +7,35 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_workspace_time_processing_inspection_preview_and_write(tmp_path):
+    import pandas as pd
+    from industrial_time import ProcessConfig, VariableConfig, process_data
+    from workspace_api import wire_cell
+
+    source = tmp_path / 'process.csv'
+    frame = pd.DataFrame({'时间': [f'2026-03-01 00:0{i}:00' for i in range(8)],
+                          'X': [1, 4, 2, 5, 6, 3, 7, 8],
+                          '状态': ['运行'] * 6 + ['停机'] * 2})
+    frame.to_csv(source, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    assert workspace.time_processing_options(name)['time_column'] == 0
+    inspection = workspace.inspect_time_column(name, 0)
+    assert inspection['numeric_columns'] == [1]
+    assert any('典型采样周期' in message for message in inspection['messages'])
+    filters = [{'column': 1, 'method': 'moving_average', 'parameters': {'window': 2}}]
+    preview = workspace.preview_time_processing(name, 0, '2min', 'last', filters, variable=1)
+    assert preview['png'].startswith('iVBORw0KGgo')
+    assert len(workspace.list_datasets()) == 1
+    output = workspace.process_time_dataset(name, 0, '2min', 'last', filters)
+    expected = process_data(frame, '时间', ProcessConfig('2min',
+                            {'X': VariableConfig(True, 'moving_average', {'window': 2})}, 'last'))
+    assert preview['messages'] == output['messages'] == expected.messages
+    assert workspace.page(output['name']) == [[wire_cell(cell) for cell in row]
+                                               for row in expected.frame.itertuples(index=False, name=None)]
+    assert workspace.page(name)[-1][1:] == [8, '停机']
+
+
 @pytest.mark.parametrize('kind', ['ecdf', 'individual', 'interval', 'marginal', 'bubble', 'probability', 'stem'])
 def test_workspace_stat_plot_menu(tmp_path, kind):
     from stat_plot_data import mean_interval

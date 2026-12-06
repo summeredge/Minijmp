@@ -5,7 +5,7 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import JsonValue
-from typing_extensions import TypedDict
+from typing_extensions import NotRequired, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'code'))
 from pi_reader import INTERVAL_OPTIONS
@@ -40,6 +40,22 @@ class ContinuousFactor(TypedDict):
     name: str
     low: float
     high: float
+
+
+class TimeFilter(TypedDict):
+    column: int
+    method: Literal['none', 'moving_average', 'first_order_lowpass', 'ewm']
+    parameters: NotRequired[dict[str, str | float]]
+
+
+class TimeProcessingOutput(TypedDict):
+    name: str
+    messages: list[str]
+
+
+class TimeInspection(TypedDict):
+    messages: list[str]
+    numeric_columns: list[int]
 
 
 class ReportText(TypedDict):
@@ -119,6 +135,20 @@ async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
     """修改指定工作表单元格，行列均从零开始。试验设计表仅允许修改响应列。"""
     workspace.edit_cell(name, row, column, value)
     return True
+
+
+@server.tool()
+async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
+    """检查时间顺序、采样间隔和缺口。传入零基时间列索引，或以 null 使用工作表索引。"""
+    return workspace.inspect_time_column(name, column)
+
+
+@server.tool()
+async def process_time_dataset(name: str, column: int | None, rule: str = '',
+                               aggregation: Literal['mean', 'sum', 'count', 'max', 'min', 'std', 'first', 'last'] = 'mean',
+                               filters: list[TimeFilter] | None = None) -> TimeProcessingOutput:
+    """把重采样或滤波结果写入新工作表。空规则跳过重采样。滤波参数为 window、tau 或 alpha，按方法使用。"""
+    return workspace.process_time_dataset(name, column, rule, aggregation, filters or ())
 
 
 @server.tool()

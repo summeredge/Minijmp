@@ -138,3 +138,4 @@ dialog h2 { font-size: 16px; }
 input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9bcb8; border-radius: 4px; color: inherit; background: var(--paper); padding: 3px 7px; }
 textarea { resize: vertical; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.time-summary { white-space: pre-wrap; max-height: 160px; overflow: auto; }

@@ -5,6 +5,7 @@ import DesignDialog from './DesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
+import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type NewSheet, type ResultItem } from './bridge'
 
@@ -41,6 +42,7 @@ const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
+const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
@@ -414,6 +416,7 @@ onMounted(async () => {
       <details>
         <summary>工作表</summary>
         <div class="menu">
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); timeProcessingDialog?.open()">时间序列预处理…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); newSheet()">新建工作表</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); newSheet(true)">复制工作表</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
@@ -524,6 +527,8 @@ onMounted(async () => {
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" />
+  <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
+                        :dataset="selected" :columns="columns" @created="showCreated" />
 
   <dialog ref="dialog">
     <form @submit.prevent="runAnalysis">

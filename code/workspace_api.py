@@ -142,6 +142,68 @@ class Workspace:
         self._project[name]['meta']['doe'] = metadata
         return name
 
+    def time_processing_options(self, name):
+        from industrial_filter import DEFAULT_PARAMS, METHOD_LABELS, METHODS
+        from industrial_time import AGGREGATIONS, PRESET_RULES, detect_time_column
+
+        frame = self._frame(name)
+        candidate = detect_time_column(frame)
+        return dict(time_column=None if candidate is None or not frame.columns.is_unique
+                    else int(frame.columns.get_loc(candidate)),
+                    rules=list(PRESET_RULES), aggregations=list(AGGREGATIONS),
+                    methods=[dict(id=method, label=METHOD_LABELS[method], defaults=DEFAULT_PARAMS[method])
+                             for method in METHODS])
+
+    def inspect_time_column(self, name, column):
+        from industrial_time import inspect_time, numeric_like_frame, timestamps
+
+        frame = self._frame(name)
+        label = self._series(name, column).name if column is not None else None
+        index = timestamps(frame, label)
+        numeric = numeric_like_frame(frame.loc[index.notna()].drop(columns=[] if label is None else [label]))
+        return dict(messages=inspect_time(index),
+                    numeric_columns=[int(frame.columns.get_loc(item)) for item in numeric.columns])
+
+    def _process_time(self, name, column, rule, aggregation, filters):
+        from industrial_filter import DEFAULT_PARAMS
+        from industrial_time import AGGREGATIONS, ProcessConfig, VariableConfig, process_data
+
+        if aggregation not in AGGREGATIONS:
+            raise ValueError('未知重采样聚合方式。')
+        time_column = self._series(name, column).name if column is not None else None
+        variables = {}
+        for item in filters:
+            method = item['method']
+            label = self._series(name, item['column']).name
+            params = item.get('parameters', {})
+            if method not in DEFAULT_PARAMS or params.keys() - DEFAULT_PARAMS[method].keys():
+                raise ValueError('未知的滤波方法或参数。')
+            if label == time_column or label in variables:
+                raise ValueError('请为各测量列分别指定一个滤波方法。')
+            variables[label] = VariableConfig(True, method, params)
+        return process_data(self._frame(name), time_column, ProcessConfig(rule, variables, aggregation))
+
+    def preview_time_processing(self, name, column, rule, aggregation, filters, variable=None):
+        result = self._process_time(name, column, rule, aggregation, filters)
+        image = None
+        if variable is not None:
+            from industrial_time_plot import preview_processed_time
+            from matplotlib.figure import Figure
+            from project_results import figure_png
+
+            label = self._series(name, variable).name
+            if label not in result.frame and label not in result.pairs:
+                raise ValueError('所选变量未进入处理结果。')
+            figure = Figure(figsize=(10, 5), layout='constrained')
+            preview_processed_time(figure, result, label)
+            image = b64encode(figure_png(figure)).decode('ascii')
+        return dict(messages=result.messages, png=image)
+
+    def process_time_dataset(self, name, column, rule='', aggregation='mean', filters=()):
+        result = self._process_time(name, column, rule, aggregation, filters)
+        output, = self._add({name[:67] + ' 时序': result.frame})
+        return dict(name=output, messages=result.messages)
+
     def duplicate_dataset(self, name):
         self._frame(name)
         record = self._project[name]

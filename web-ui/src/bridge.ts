@@ -13,6 +13,9 @@ export type AnalysisOption = { id: string; label: string; columns: string[]; par
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
+export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
+export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
+  methods: { id: string; label: string; defaults: Record<string, string | number> }[] }
 export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
@@ -34,6 +37,12 @@ interface DesktopApi {
   new_sheet(copyFrom?: string): Promise<NewSheet>
   create_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
                           centerPoints: number, generators: string[]): Promise<NewSheet>
+  time_processing_options(name: string): Promise<TimeOptions>
+  inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
+  preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,
+                          filters: TimeFilter[], variable?: number): Promise<{ messages: string[]; png: string | null }>
+  process_time_dataset(name: string, column: number | null, rule: string, aggregation: string,
+                       filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>

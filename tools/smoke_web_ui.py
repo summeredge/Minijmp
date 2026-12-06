@@ -41,6 +41,10 @@ def run(screenshot, large_scatter):
         multivariate.write_text('A,B,C\n' + ''.join(rows[i % len(rows)] for i in range(205)),
                                 encoding='utf-8')
         paths.append(multivariate)
+        time_data = root / 'time-processing.csv'
+        time_data.write_text('时间,X\n' + ''.join(f'2026-03-01 00:0{i}:00,{i + 1}\n' for i in range(8)),
+                             encoding='utf-8')
+        paths.append(time_data)
         started = perf_counter()
         choices = iter(paths)
         start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
@@ -191,6 +195,16 @@ def run(screenshot, large_scatter):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '方差分析')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    click('.toolbar button:first-child')
+                    until("document.querySelector('h1').textContent === 'time-processing'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")
+                    until("document.querySelector('dialog[open] .time-summary')?.textContent.includes('有效时间戳 8')")
+                    js("const input = document.querySelector('dialog[open] input[list]'); "
+                       "input.value='2min'; input.dispatchEvent(new Event('input')); "
+                       "[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '添加滤波').click()")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'time-processing 时序'")
+                    until("document.querySelector('footer .shape')?.textContent.includes('4 行 · 3 列')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
