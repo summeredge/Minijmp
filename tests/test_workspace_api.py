@@ -5,6 +5,27 @@ import sys
 from workspace_api import Workspace
 
 
+def test_workspace_pca_uses_original_model_and_report(tmp_path):
+    import pandas as pd
+
+    from pca_analysis import fit_pca
+    from workspace_api import analysis_options, wire_result
+
+    frame = pd.DataFrame({'A': [1, 4, 2, 6, 7, 3], 'B': [5, 4, 7, 1, 2, 8], 'C': [6, 2, 4, 9, 1, 4]})
+    source = tmp_path / 'pca.csv'
+    frame.to_csv(source, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    selected = ['C', 'A', 'B']
+    options = dict(n_components=2, chart='score')
+    result = workspace.analyze(name, 'pca', [2, 0, 1], parameters=options, remember=True)
+    expected = fit_pca(frame, selected, n_components=2)
+    assert result['statistics']['tables'] == wire_result(expected.tables | expected.training.tables)
+    assert any(block.get('title') == '特征值与贡献率' for block in result['report'])
+    assert result['png'].startswith('iVBORw0KGgo')
+    json.dumps(analysis_options())
+
+
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
     import pandas as pd
 

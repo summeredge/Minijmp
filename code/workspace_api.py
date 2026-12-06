@@ -43,6 +43,7 @@ def wire_result(value):
 def analysis_catalog():
     from web_capability_analyses import ANALYSES as capability
     from web_hypothesis_analyses import ANALYSES as inference
+    from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
     from web_rank_analyses import ANALYSES as ranks
     from web_time_series import ANALYSES as time_series
@@ -55,11 +56,11 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**builtins, **inference, **ranks, **quality, **capability, **time_series}
+    return {**builtins, **inference, **ranks, **quality, **capability, **time_series, 'pca': PCA}
 
 
 def analysis_options():
-    return [dict(id=method, **{key: value for key, value in options.items() if key not in {'run', 'plot'}})
+    return [dict(id=method, **{key: value for key, value in options.items() if not callable(value)})
             for method, options in analysis_catalog().items()]
 
 
@@ -383,7 +384,8 @@ class Workspace:
         result, blocks = self._analyze(name, method, columns, options)
         response = dict(report=[report_data(block) for block in blocks])
         if include_statistics:
-            response['statistics'] = wire_result(result)
+            serialize = analysis_catalog()[method].get('statistics')
+            response['statistics'] = wire_result(serialize(result) if serialize else result)
         if remember:
             plot = self._plot_result(method, result, options)
             response['result_index'] = self._record_result(
@@ -497,7 +499,7 @@ class Workspace:
         if 'run' in spec:
             maximum = len(spec['columns'])
             minimum = maximum - spec.get('optional_columns', 0)
-            if not minimum <= len(columns) <= maximum:
+            if len(columns) < minimum or (len(columns) > maximum and not spec.get('multiple_columns')):
                 raise ValueError('请选择所需的工作表列。')
             return spec['run']([self._series(name, column) for column in columns], parameters, blocks.append), blocks
         if method == 'linear_fit' and len(columns) == 2:

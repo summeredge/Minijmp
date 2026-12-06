@@ -59,7 +59,8 @@ const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || resultImage.value))
 const validColumns = computed(() => {
   const chosen = analysisColumns.value.filter(index => index >= 0)
-  return new Set(chosen).size === chosen.length
+  const minimum = (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
+  return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
 
 watch(csvOptions, (options, _, onCleanup) => {
@@ -502,7 +503,12 @@ onMounted(async () => {
   <dialog ref="dialog">
     <form @submit.prevent="runAnalysis">
       <h2>{{ method?.label }}</h2>
-      <label v-for="(role, index) in method?.columns" :key="role">{{ role }}
+      <label v-if="method?.multiple_columns">{{ method.columns[0] }}
+        <select v-model="analysisColumns" multiple size="8">
+          <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
+        </select>
+      </label>
+      <label v-else v-for="(role, index) in method?.columns" :key="role">{{ role }}
         <select v-model="analysisColumns[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>

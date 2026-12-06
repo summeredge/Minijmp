@@ -36,6 +36,10 @@ def run(screenshot, large_scatter):
             source = root / 'large-scatter.csv'
             xy.to_csv(source, index=False)
             paths.append(source)
+        multivariate = root / 'multivariate.csv'
+        multivariate.write_text('A,B,C\n1,5,6\n4,4,2\n2,7,4\n6,1,9\n7,2,1\n3,8,4\n',
+                                encoding='utf-8')
+        paths.append(multivariate)
         started = perf_counter()
         choices = iter(paths)
         start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
@@ -125,6 +129,15 @@ def run(screenshot, large_scatter):
                     until("innerWidth > 1000")
                     if screenshot:
                         capture(window, screenshot)
+                    click('.toolbar button:first-child')
+                    until("document.querySelector('h1').textContent === 'multivariate'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '主成分分析…').click()")
+                    js("const list = document.querySelector('dialog[open] select[multiple]'); "
+                       "for (const item of list.options) item.selected = true; "
+                       "list.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '特征值与贡献率')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
