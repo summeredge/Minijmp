@@ -70,5 +70,17 @@ def test_local_stdio_workflow(tmp_path):
                        columns=[response], filename=str(effects),
                        parameters={'main_factor': 'B', 'interaction_plot': False})
             assert effects.read_bytes().startswith(b'%PDF')
+            pb_design = await call('create_plackett_burman_design', factors=[
+                dict(factor_id='F1', name='温度', low=100, high=200),
+                dict(factor_id='F2', name='工艺', level_type='text', levels=['甲', '乙']),
+            ], responses=['Y'], center_points=1)
+            pb_name = pb_design['result']
+            pb_columns = await call('dataset_schema', name=pb_name)
+            pb_response = next(i for i, column in enumerate(pb_columns['result']) if column['name'] == '响应_Y')
+            for row in range(14):
+                await call('edit_cell', name=pb_name, row=row, column=pb_response, value=str(row + 1))
+            pb_result = await call('analyze', name=pb_name, method='doe_plackett_burman', columns=[pb_response])
+            assert pb_result['statistics']['n'] == 14
+            assert pb_result['statistics']['curvature'] is not None
 
     asyncio.run(run())

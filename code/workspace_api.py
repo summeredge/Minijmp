@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import GENERAL, TWO_LEVEL
+    from web_doe import GENERAL, PLACKETT_BURMAN, TWO_LEVEL
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -68,7 +68,7 @@ def analysis_catalog():
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
-            'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL}
+            'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN}
 
 
 def analysis_options():
@@ -150,11 +150,18 @@ class Workspace:
         self._project[name]['meta']['doe'] = metadata
         return name
 
-    def general_factorial_options(self, name):
+    def create_plackett_burman_design(self, factors, responses, run_count=12, seed=0, replicates=1,
+                                     center_points=0, block_replicates=False):
+        from web_doe import create_plackett_burman
+
+        return self._add_design(*create_plackett_burman(
+            factors, responses, run_count, seed, replicates, center_points, block_replicates))
+
+    def design_analysis_options(self, name, family):
         record = self._unfiltered_record(name)
         metadata = record['meta'].get('doe')
-        if metadata is None or metadata['design']['design_type'] != 'general_full_factorial':
-            raise ValueError('请选择一般全因子试验工作表。')
+        if metadata is None or metadata['design']['design_type'] != family:
+            raise ValueError('请选择与分析类型匹配的试验工作表。')
         return {
             'factors': [{'id': factor['factor_id'], 'name': factor['name']}
                         for factor in metadata['design']['factors']],
@@ -640,14 +647,15 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
-        if method in ('doe_two_level', 'doe_general_factorial'):
-            from web_doe import analyze, analyze_general
+        if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman'):
+            from web_doe import analyze, analyze_general, analyze_plackett_burman
 
             self._unfiltered_record(name)
             metadata = self._project[name]['meta'].get('doe')
             if metadata is None or len(columns) != 1:
                 raise ValueError('请选择设计工作表和一个响应列。')
-            calculation = analyze_general if method == 'doe_general_factorial' else analyze
+            calculation = {'doe_two_level': analyze, 'doe_general_factorial': analyze_general,
+                           'doe_plackett_burman': analyze_plackett_burman}[method]
             return calculation(self._frame(name), metadata, self._series(name, columns[0]).name,
                                parameters, blocks.append), blocks
         if 'run' in spec or 'run_frame' in spec:

@@ -20,10 +20,7 @@ def analyze(frame, metadata, column, options, emit):
     from stat_table import StatTable
 
     family = metadata['design']['design_type']
-    response = next((key for key, label in metadata['column_map']['responses'].items()
-                     if label == column), None)
-    if response is None:
-        raise ValueError('请选择设计定义中的响应列。')
+    response = response_id(metadata, column)
     order = options['order']
     if int(order) != order:
         raise ValueError('最高交互阶数必须是整数。')
@@ -72,24 +69,12 @@ def analyze_general(frame, metadata, column, options, emit):
 
     if metadata['design']['design_type'] != 'general_full_factorial':
         raise ValueError('请选择一般全因子试验工作表。')
-    response = next((key for key, label in metadata['column_map']['responses'].items()
-                     if label == column), None)
-    if response is None:
-        raise ValueError('请选择设计定义中的响应列。')
+    response = response_id(metadata, column)
     order = options['order']
     if int(order) != order:
         raise ValueError('最高交互阶数必须是整数。')
     result = analyze_general_factorial(frame, metadata, response, int(order), options['ss_type'])
-    factor_ids = [factor.factor_id for factor in result['design'].spec.factors]
-    first = options['main_factor'].strip() or factor_ids[0]
-    second = None
-    if options['interaction_plot']:
-        second = options['interaction_factor'].strip() or next(factor for factor in factor_ids if factor != first)
-    if first not in factor_ids:
-        raise ValueError('请选择主效应因子。')
-    if second is not None and (second not in factor_ids or second == first):
-        raise ValueError('交互图需要选择两个不同的因子。')
-    result['plot_factors'] = [first, second]
+    result['plot_factors'] = plot_factors(result, options, options['interaction_plot'])
     emit(result['status'])
     emit(result['assumption'])
     emit(result['ss_method'])
@@ -115,6 +100,85 @@ def analyze_general(frame, metadata, column, options, emit):
     return result
 
 
+def response_id(metadata, column):
+    for key, label in metadata['column_map']['responses'].items():
+        if label == column:
+            return key
+    raise ValueError('请选择设计定义中的响应列。')
+
+
+def plot_factors(result, options, interaction=True):
+    factor_ids = [factor.factor_id for factor in result['design'].spec.factors]
+    first = options['main_factor'].strip() or factor_ids[0]
+    if first not in factor_ids:
+        raise ValueError('请选择主效应因子。')
+    second = None
+    if interaction:
+        second = options['interaction_factor'].strip() or next(factor for factor in factor_ids if factor != first)
+        if second not in factor_ids or second == first:
+            raise ValueError('交互图需要选择两个不同的因子。')
+    return [first, second]
+
+
+def create_plackett_burman(factors, responses, run_count, seed, replicates, center_points, block_replicates):
+    from doe_core import DesignSpec, FactorSpec
+    from doe_pb import create_pb, pb_matrix_identity
+
+    specs = tuple(FactorSpec(low=None, high=None, factor_type='categorical', **factor)
+                  if 'levels' in factor else FactorSpec(**factor) for factor in factors)
+    spec = DesignSpec('DOE', specs, tuple(responses), seed=seed,
+                      design_type='plackett_burman', screening_matrix=pb_matrix_identity(run_count))
+    return create_pb(spec, run_count, replicates, center_points=center_points, block_replicates=block_replicates)
+
+
+def analyze_plackett_burman(frame, metadata, column, options, emit):
+    from doe_screening_analysis import analyze_pb
+    from stat_table import StatTable
+
+    response = response_id(metadata, column)
+    result = analyze_pb(frame, metadata, response)
+    result['plot_factors'] = plot_factors(result, options)
+    emit(result['status'])
+    emit(result['assumption'])
+    inference = result['inference']
+    emit(StatTable(title='系数与效应', headers=['项', '系数', '效应', 'SE', 't', 'p'],
+                   values=[[name, result['coefficients'][i], result['effects'][i],
+                            *[inference[key][i] if inference else None for key in ('se', 't', 'p')]]
+                           for i, name in enumerate(result['names'])]))
+    emit(StatTable(title='模型', headers=['运行数', '项数', '秩', '残差自由度', 'SSE'],
+                   values=[[result[key] for key in ('n', 'p', 'rank', 'df', 'sse')]]))
+    curvature = result['curvature'] or {}
+    emit(StatTable(title='纯误差与曲率', headers=['纯误差自由度', '纯误差平方和', '中心点偏差', 'F（残差）', 'p'],
+                   values=[[result['pure_error_df'], result['pure_error_sse'],
+                            curvature.get('difference'), curvature.get('f'), curvature.get('p')]]))
+    if result['lenth']:
+        emit(StatTable(title='Lenth PSE', headers=['PSE', '参考线', '自由度'],
+                       values=[[result['lenth'][key] for key in ('pse', 'margin', 'df')]]))
+    if inference and result['rank'] > 1:
+        emit(StatTable(title='方差分析', headers=['来源', '平方和', '自由度', '均方', 'F', 'p'],
+                       values=[['模型', result['ssr'], result['rank'] - 1, result['ssr'] / (result['rank'] - 1),
+                                inference['f'], inference['model_p']],
+                               ['残差', result['sse'], result['df'], inference['mse'], None, None],
+                               ['总计', result['sst'], result['n'] - 1, None, None, None]]))
+    emit(StatTable(title='混杂投影', headers=['线性项', '二阶项', '投影系数'],
+                   values=[[item[key] for key in ('main', 'interaction', 'projection')]
+                           for item in result['projections']]))
+    alias = result['alias_matrix']
+    if alias['rows'] and alias['columns']:
+        emit(StatTable(title='别名矩阵', headers=['模型项', *alias['columns']],
+                       values=[[name, *row] for name, row in zip(alias['rows'], alias['values'])]))
+    if result['alias_relations']:
+        emit(StatTable(title='混杂关系', headers=['模型项', '候选项', '系数', '状态'],
+                       values=[[item.get('main', item.get('model_term')), item.get('interaction', item.get('effect')),
+                                item.get('coefficient', item.get('projection')),
+                                '可估计' if item.get('estimable', True) else '不可唯一估计']
+                               for item in result['alias_relations']]))
+    emit(StatTable(title='拟合与残差', headers=['运行ID', '响应', '拟合值', '残差'],
+                   values=[[run.run_id, run.responses[response], result['fitted'][i], result['residuals'][i]]
+                           for i, run in enumerate(result['design'].runs)]))
+    return result
+
+
 def statistics(result):
     return {key: value for key, value in result.items() if key not in {'design', 'observed_runs'}}
 
@@ -134,6 +198,8 @@ TWO_LEVEL = dict(label='两水平因子试验分析', columns=['响应列'], sta
                      dict(id='order', label='最高交互阶数', type='number', default=2),
                      dict(id='ss_type', label='平方和类型', type='select', default='I', choices=['I', 'III']),
                  ])
+
+
 def plot_general(result, _):
     from matplotlib.figure import Figure
 
@@ -144,8 +210,30 @@ def plot_general(result, _):
     return figure
 
 
+MAIN_FACTOR = dict(id='main_factor', label='主效应因子 ID', type='text', default='')
+INTERACTION_FACTOR = dict(id='interaction_factor', label='交互因子 ID', type='text', default='')
+
 GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析', 'plot': plot_general,
            'parameters': [*TWO_LEVEL['parameters'],
-                          dict(id='main_factor', label='主效应因子 ID', type='text', default=''),
+                          MAIN_FACTOR,
                           dict(id='interaction_plot', label='绘制交互作用图', type='boolean', default=True),
-                          dict(id='interaction_factor', label='交互因子 ID', type='text', default='')]}
+                          INTERACTION_FACTOR]}
+
+
+def plot_plackett_burman(result, options):
+    from matplotlib.figure import Figure
+
+    from doe_residual_plot import plot_alias_heatmap, plot_factorial
+
+    mode = options.get('effect_plot', 'Pareto')
+    if mode == '别名热图':
+        return plot_alias_heatmap(result['alias_matrix'])
+    figure = Figure(figsize=(10, 8))
+    plot_factorial(figure, result, *result['plot_factors'], mode)
+    return figure
+
+
+PLACKETT_BURMAN = {**TWO_LEVEL, 'label': 'Plackett–Burman 设计分析', 'plot': plot_plackett_burman,
+                   'parameters': [MAIN_FACTOR, INTERACTION_FACTOR,
+                                  dict(id='effect_plot', label='效应图类型', type='select',
+                                       default='Pareto', choices=['Pareto', '正态', '半正态', '别名热图'])]}

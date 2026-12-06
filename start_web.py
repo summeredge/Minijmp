@@ -150,9 +150,17 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
-    def general_factorial_options(self, name):
+    def create_plackett_burman_design(self, factors, responses, run_count, seed, replicates, center_points,
+                                     block_replicates):
         with self._lock:
-            return self._workspace.general_factorial_options(name)
+            name = self._workspace.create_plackett_burman_design(
+                factors, responses, run_count, seed, replicates, center_points, block_replicates)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
+    def design_analysis_options(self, name, family):
+        with self._lock:
+            return self._workspace.design_analysis_options(name, family)
 
     def time_processing_options(self, name):
         with self._lock:

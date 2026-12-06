@@ -146,6 +146,16 @@ async def create_general_factorial_design(factors: list[CategoricalFactor], resp
 
 
 @server.tool()
+async def create_plackett_burman_design(factors: list[ContinuousFactor | CategoricalFactor],
+                                       responses: list[str], run_count: int = 12, seed: int = 0,
+                                       replicates: int = 1, center_points: int = 0,
+                                       block_replicates: bool = False) -> str:
+    """生成 PB 筛选设计。分类因子须有两个水平，中心点数按每个重复及分类水平组合指定。"""
+    return workspace.create_plackett_burman_design(
+        factors, responses, run_count, seed, replicates, center_points, block_replicates)
+
+
+@server.tool()
 async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
     """修改指定工作表单元格，行列均从零开始。试验设计表仅允许修改响应列。"""
     workspace.edit_cell(name, row, column, value)

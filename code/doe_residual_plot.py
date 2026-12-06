@@ -89,3 +89,157 @@ def plot_general_factorial(figure, result, first_id, second_id):
         for label in (*axis.get_xticklabels(), *axis.get_yticklabels()):
             label.set_fontproperties(font)
     figure.tight_layout()
+
+
+def plot_screening_effects(axis, result, mode, *, dsd=False):
+    from scipy import stats
+    inf = result['inference']
+    lenth = result.get('lenth')
+    if dsd and inf is None:
+        axis.text(.5, .5, '标准化效应不可用', ha='center')
+        return
+    values = [(name, float(inf['t'][i]) if inf else float(effect))
+              for i, (name, effect) in enumerate(zip(result['names'], result['effects']))
+              if (dsd and i in result['effect_indices'] and inf is not None and np.isfinite(inf['t'][i])) or
+                 (not dsd and effect is not None)]
+    if not values:
+        axis.text(.5, .5, '没有可绘制的效应', ha='center')
+        return
+    margin = (float(stats.t.ppf(.975, result['df'])) if inf else
+              lenth['margin'] if lenth else None)
+    scale = '标准化效应' if inf else '效应'
+    if mode == 'Pareto':
+        values.sort(key=lambda item: abs(item[1]))
+        axis.barh([item[0] for item in values], [abs(item[1]) for item in values])
+        if len(values) > 20:
+            axis.tick_params(axis='y', labelsize=max(4, 220 / len(values)))
+        if margin is not None:
+            axis.axvline(margin, color='red', linestyle='--')
+        axis.set_title(f'{scale} Pareto 图')
+    elif mode in ('正态', '半正态'):
+        data = sorted(abs(value) if mode == '半正态' else value for _, value in values)
+        probabilities = (np.arange(len(data)) + .5) / len(data)
+        scores = stats.norm.ppf((1 + probabilities) / 2 if mode == '半正态' else probabilities)
+        axis.scatter(data, scores)
+        reference_scale = 1 if inf else lenth['pse'] if lenth else None
+        if reference_scale:
+            limits = [min(data), max(data)]
+            axis.plot(limits, np.asarray(limits) / reference_scale, color='black', linewidth=1)
+        if margin is not None:
+            axis.axvline(margin, color='red', linestyle='--')
+            if mode == '正态':
+                axis.axvline(-margin, color='red', linestyle='--')
+        axis.set_title(f'{scale}{mode}图')
+        axis.set_ylabel('正态分位数')
+    else:
+        raise ValueError('请选择有效的效应图类型。')
+
+
+def plot_factorial(figure, r, first_id, second_id, effect_mode):
+    from matplotlib.font_manager import FontProperties
+
+    from chart_style import font_families
+
+    factors = r['design'].spec.factors
+    family = r['design'].spec.design_type
+    pb = family == 'plackett_burman'
+    fractional = family == 'two_level_fractional'
+    ids = [factor.factor_id for factor in factors]
+    first_index, second_index = ids.index(first_id), ids.index(second_id)
+    font = FontProperties(family=font_families('Microsoft YaHei'))
+    axes = figure.subplots(2, 3)
+    factorial = np.array([run.point_type == 'factorial' and
+                          run.responses[r['response']] is not None
+                          for run in r['design'].runs])
+    coded = r['coded'][factorial]
+    y = np.array([run.responses[r['response']] for run in r['design'].runs],
+                 dtype=float)[factorial]
+    for i, factor in enumerate(factors):
+        if pb and len(factors) > 10 and i not in (first_index, second_index):
+            continue
+        means = [y[coded[:, i] == v].mean() for v in (-1, 1)]
+        label = (factor.factor_id + f' ({factor.levels[0]} / {factor.levels[1]})'
+                 if factor.factor_type == 'categorical' else factor.factor_id)
+        axes[0, 0].plot([-1, 1], means, marker='o', label=label)
+    axes[0, 0].set_title(
+        '主效应条件均值（按别名组解释）' if fractional else
+        '所选因子的主效应图' if pb and len(factors) > 10 else '主效应图')
+    axes[0, 0].legend(prop=font)
+    for v in (-1, 1):
+        means = [y[(coded[:, first_index] == x) &
+                   (coded[:, second_index] == v)].mean() for x in (-1, 1)]
+        axes[0, 1].plot([-1, 1], means, marker='o',
+                        label=f'{second_id}={v}')
+    axes[0, 1].set_title(
+        f'{first_id} × {second_id} 交互图（描述性；可能混杂）'
+        if fractional or pb else f'{first_id} × {second_id} 交互图')
+    axes[0, 1].legend(prop=font)
+    if pb:
+        plot_screening_effects(axes[1, 0], r, effect_mode)
+        effects = None
+    elif fractional:
+        effect_by_name = dict(zip(r['names'], r['effects']))
+        effects = [(group['label'], abs(effect_by_name[group['representative']]))
+                   for group in r['alias_groups']
+                   if group['representative'] in effect_by_name and
+                   effect_by_name[group['representative']] is not None]
+    else:
+        effects = [(name, abs(effect))
+                   for name, effect in zip(r['names'], r['effects'])
+                   if effect is not None]
+    if effects is not None:
+        effects.sort(key=lambda item: item[1])
+        axes[1, 0].barh([x[0] for x in effects], [x[1] for x in effects])
+        axes[1, 0].set_title('可估计别名组效应绝对值 Pareto 图'
+                             if fractional else '效应绝对值 Pareto 图')
+    plot_residuals(
+        [axes[1, 1], axes[1, 2], axes[0, 2]], r)
+    figure.suptitle(f"响应 {r['response']}：上次分析快照，数据修改后请重新分析",
+                        fontproperties=font)
+    for axis in axes.flat:
+        axis.title.set_fontproperties(font)
+        axis.xaxis.label.set_fontproperties(font)
+        axis.yaxis.label.set_fontproperties(font)
+        for label in axis.texts:
+            label.set_fontproperties(font)
+    figure.tight_layout()
+
+
+def plot_alias_heatmap(alias):
+    rows, columns, values = alias['rows'], alias['columns'], alias['values']
+    if not rows or not columns:
+        return None
+    matrix = np.asarray([
+        [np.nan if value is None else float(value) for value in row]
+        for row in values], dtype=float)
+    finite = np.isfinite(matrix)
+    visible = np.any((np.abs(matrix) > 1e-12) | ~finite, axis=0)
+    indices = np.flatnonzero(visible)
+    if not len(indices):
+        return
+    limited = len(indices) > 64
+    if limited:
+        score = np.nanmax(np.where(finite, np.abs(matrix), 0.0), axis=0)
+        indices = np.sort(indices[np.argsort(score[indices])[-64:]])
+    shown = matrix[:, indices]
+    from matplotlib.figure import Figure
+    from chart_style import style_axes
+
+    figure = Figure(figsize=(max(8, min(18, 4 + .22 * len(indices))),
+                             max(4, min(12, 2 + .18 * len(rows)))))
+    axes = figure.add_subplot(111)
+    image = np.ma.masked_invalid(shown)
+    bound = max(float(np.nanmax(np.abs(shown))) if np.isfinite(shown).any() else 0, 1e-12)
+    from matplotlib import colormaps
+    cmap = colormaps['coolwarm'].with_extremes(bad='#d9d9d9')
+    heatmap = axes.imshow(image, aspect='auto', cmap=cmap, vmin=-bound, vmax=bound)
+    axes.set_xticks(range(len(indices)), [columns[index] for index in indices],
+                    rotation=90, fontsize=7)
+    axes.set_yticks(range(len(rows)), rows, fontsize=8)
+    axes.set_title('灰色表示混杂系数不可唯一估计' +
+                   ('；显示绝对值最大的 64 项' if limited else ''))
+    colorbar = figure.colorbar(heatmap, ax=axes, label='混杂系数')
+    style_axes(axes)
+    style_axes(colorbar.ax)
+    figure.tight_layout()
+    return figure

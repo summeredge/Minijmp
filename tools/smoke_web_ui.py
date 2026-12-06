@@ -231,6 +231,29 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '边际均值')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = 'pb'; select.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'DOE (3)'")
+                    js("""window.pbReady = false;
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const name = 'DOE (3)';
+                          const columns = await api.schema(name);
+                          const idx = columns.findIndex(col => col.name === '响应_Y');
+                          const shape = (await api.datasets()).find(sheet => sheet.name === name);
+                          for (let row = 0; row < shape.rows; row++) {
+                            await api.edit_cell(name, row, idx, String(row % 7 + 4));
+                          }
+                          window.pbReady = true;
+                        })()""")
+                    until("window.pbReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'Plackett–Burman 设计分析…').click()")
+                    until("document.querySelector('dialog[open] select')?.selectedOptions[0]?.textContent === '响应_Y'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '纯误差与曲率')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")

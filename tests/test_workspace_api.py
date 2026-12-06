@@ -542,7 +542,7 @@ def test_workspace_general_factorial_matches_core_after_project_reopen(tmp_path,
     expected = analyze_general_factorial(record['table'], record['meta']['doe'], 'Y', ss_type=ss_type)
     reopened = Workspace()
     reopened.open_project(path)
-    options = reopened.general_factorial_options(name)
+    options = reopened.design_analysis_options(name, 'general_full_factorial')
     assert options['factors'] == [{'id': 'A', 'name': '温度'}, {'id': 'B', 'name': '工艺'}]
     assert options['responses'] == ['响应_Y']
     actual = reopened.analyze(name, 'doe_general_factorial', [response],
@@ -554,6 +554,40 @@ def test_workspace_general_factorial_matches_core_after_project_reopen(tmp_path,
     with pytest.raises(ValueError, match='两个不同的因子'):
         reopened.analyze(name, 'doe_general_factorial', [response],
                          parameters={'main_factor': 'B', 'interaction_factor': 'B'})
+
+
+def test_workspace_plackett_burman_matches_core_after_project_reopen(tmp_path):
+    from doe_screening_analysis import analyze_pb
+    from worksheet_io import read_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    name = workspace.create_plackett_burman_design([
+        dict(factor_id='F1', name='温度', low=100, high=200),
+        dict(factor_id='F2', name='工艺', level_type='text', levels=['甲', '乙']),
+        dict(factor_id='F3', name='速度', low=1, high=2),
+    ], ['Y'], seed=9, replicates=2, center_points=1, block_replicates=True)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for i, row in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, i, response, str(i % 7 + row[labels.index('设定_F1')] / 10))
+    assert sum(row[labels.index('点类型')] == 'pseudo_center' for row in workspace.page(name)) == 4
+    path = tmp_path / 'pb.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    expected = analyze_pb(record['table'], record['meta']['doe'], 'Y')
+    reopened = Workspace()
+    reopened.open_project(path)
+    actual = reopened.analyze(name, 'doe_plackett_burman', [response], remember=True,
+                              parameters={'effect_plot': '半正态', 'main_factor': 'F2', 'interaction_factor': 'F3'})
+    for key in ('coefficients', 'residuals', 'alias_matrix', 'curvature'):
+        assert actual['statistics'][key] == wire_result(expected[key])
+    assert actual['statistics']['plot_factors'] == ['F2', 'F3']
+    assert actual['png'].startswith('iVBORw0KGgo')
+    heatmap = tmp_path / 'alias.png'
+    reopened.export_analysis_chart(name, 'doe_plackett_burman', [response], heatmap,
+                                   parameters={'effect_plot': '别名热图'})
+    assert heatmap.read_bytes().startswith(b'\x89PNG')
 
 
 def test_workspace_pca_uses_original_model_and_report(tmp_path):
