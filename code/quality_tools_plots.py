@@ -125,3 +125,17 @@ def plot_quality(result, figure=None, title='', xlabel='', ylabel='', reference=
         style_axes(ax)
     figure.set_layout_engine('tight')
     return figure
+
+
+def plot_six_sigma_yields(rows, figure):
+    from chart_style import style_axes
+
+    axis = figure.add_subplot()
+    positions = range(len(rows))
+    axis.bar(positions, [row[3] for row in rows], label='FPY')
+    axis.plot(positions, [row[4] for row in rows], 'o-', label='累计通过率')
+    axis.set_xticks(list(positions), [row[0] for row in rows], rotation=30, ha='right')
+    axis.set_ylim(0, 1.05)
+    axis.legend()
+    style_axes(axis)
+    figure.set_layout_engine('tight')

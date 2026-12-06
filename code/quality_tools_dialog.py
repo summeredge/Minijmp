@@ -28,7 +28,9 @@ class SixSigmaDialog:
         multi = ttk.Frame(self.tabs, padding=8)
         self.tabs.add(single, text='单工序指标')
         self.tabs.add(multi, text='多工序良率')
-        self.labels = ('检查单位数', '缺陷数', '缺陷机会总数', '不合格单位数')
+        from quality_tools import SIX_SIGMA_LABELS
+
+        self.labels = SIX_SIGMA_LABELS
         ttk.Label(single, text='指标输入').grid(row=0, column=0, sticky='w')
         ttk.Label(single, text='汇总数').grid(row=0, column=1)
         ttk.Label(single, text='或工作表列（求和）').grid(row=0, column=2)
@@ -86,7 +88,7 @@ class SixSigmaDialog:
             messagebox.showerror(self.main.title(), str(exc), parent=self.main)
 
     def single_report(self):
-        from quality_tools import six_sigma_metrics
+        from quality_tools import emit_six_sigma_metrics, six_sigma_metrics
         values, selected = self.totals_and_sources()
         shift = self.shift.get()
         rows = six_sigma_metrics(*values, shift=shift)
@@ -94,51 +96,20 @@ class SixSigmaDialog:
         title = '六西格玛质量指标'
 
         def output():
-            self.app.print(StatTable(title='输入计数', headers=['口径', '总数'],
-                                     values=list(inputs.items()), number_formats=['0', '0'],
-                                     display=[[label, '—' if value is None else str(value)]
-                                              for label, value in inputs.items()]))
-            self.app.print(StatTable(title=title, headers=['指标', '结果', '公式或不可计算原因'],
-                                     values=rows, number_formats=['0', '0.######E+00', '0'],
-                                     display=[[name, '不可计算' if value is None else
-                                               format(value, '.8g').replace('inf', '∞'), note]
-                                              for name, value, note in rows]))
+            emit_six_sigma_metrics(inputs, rows, self.app.print)
 
         self.app.run_analysis(title, selected, {**inputs, '1.5σ 偏移': shift}, output)
 
     def multi_report(self):
-        from chart_style import style_axes
-        from quality_tools import six_sigma_yields
-        stages = []
-        for line in self.stages.get('1.0', 'end').splitlines():
-            if not line.strip():
-                continue
-            fields = [field.strip() for field in line.split(',')]
-            if len(fields) == 2:
-                stages.append((fields[0], None, None, fields[1]))
-            elif len(fields) == 3:
-                stages.append((*fields, None))
-            else:
-                raise ValueError('每行须包含工序名及两项计数，或工序名及 FPY。')
-        rows = six_sigma_yields(stages)
+        from quality_tools import emit_six_sigma_yields, parse_six_sigma_stages
+        from quality_tools_plots import plot_six_sigma_yields
+        rows = parse_six_sigma_stages(self.stages.get('1.0', 'end'))
         title = '多工序一次通过率'
 
         def output():
-            self.app.print(StatTable(title=title,
-                                     headers=['工序', '首次投入', '首次合格', 'FPY', '累计通过率'],
-                                     values=rows, number_formats=['0', '0', '0', '0.00%', '0.00%']))
-            self.app.print(f'RTY（各工序 FPY 的乘积）= {rows[-1][-1]:.6%}')
-            self.app.print('首次合格排除返工。工序顺序和统计对象一致，且各 FPY 以走到该工序的首次投入为基数时，RTY 表示全流程首次通过率。')
+            emit_six_sigma_yields(rows, self.app.print)
             viewer = self.app.showPlotViewer()
-            axis = viewer.fig.add_subplot()
-            positions = range(len(rows))
-            axis.bar(positions, [row[3] for row in rows], label='FPY')
-            axis.plot(positions, [row[4] for row in rows], 'o-', label='累计通过率')
-            axis.set_xticks(list(positions), [row[0] for row in rows], rotation=30, ha='right')
-            axis.set_ylim(0, 1.05)
-            axis.legend()
-            style_axes(axis)
-            viewer.fig.set_layout_engine('tight')
+            plot_six_sigma_yields(rows, viewer.fig)
             viewer.canvas.draw()
 
         self.app.run_analysis(title, [], {'工序数': len(rows)}, output)

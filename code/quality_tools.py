@@ -315,3 +315,45 @@ def pareto_chart(data, category, frequency=None, group=None, threshold=95, max_c
             title += '*'
         tables[title] = table
     return {'kind': 'pareto', 'tables': tables, 'warnings': [], 'grouped': bool(group)}
+
+
+SIX_SIGMA_LABELS = ('检查单位数', '缺陷数', '缺陷机会总数', '不合格单位数')
+
+
+def parse_six_sigma_stages(text):
+    stages = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = [field.strip() for field in line.split(',')]
+        if len(fields) == 2:
+            stages.append((fields[0], None, None, fields[1]))
+        elif len(fields) == 3:
+            stages.append((*fields, None))
+        else:
+            raise ValueError('每行须包含工序名及两项计数，或工序名及 FPY。')
+    return six_sigma_yields(stages)
+
+
+def emit_six_sigma_metrics(inputs, rows, emit):
+    from stat_table import StatTable
+
+    emit(StatTable(title='输入计数', headers=['口径', '总数'],
+                             values=list(inputs.items()), number_formats=['0', '0'],
+                             display=[[label, '—' if value is None else str(value)]
+                                      for label, value in inputs.items()]))
+    emit(StatTable(title='六西格玛质量指标', headers=['指标', '结果', '公式或不可计算原因'],
+                             values=rows, number_formats=['0', '0.######E+00', '0'],
+                             display=[[name, '不可计算' if value is None else
+                                       format(value, '.8g').replace('inf', '∞'), note]
+                                      for name, value, note in rows]))
+
+
+def emit_six_sigma_yields(rows, emit):
+    from stat_table import StatTable
+
+    emit(StatTable(title='多工序一次通过率',
+                             headers=['工序', '首次投入', '首次合格', 'FPY', '累计通过率'],
+                             values=rows, number_formats=['0', '0', '0', '0.00%', '0.00%']))
+    emit(f'RTY（各工序 FPY 的乘积）= {rows[-1][-1]:.6%}')
+    emit('首次合格排除返工。工序顺序和统计对象一致，且各 FPY 以走到该工序的首次投入为基数时，RTY 表示全流程首次通过率。')

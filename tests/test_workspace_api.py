@@ -1888,3 +1888,24 @@ def test_quality_tool_adapters_match_original_results():
     assert table['rows'][:2] == [['设备', '磨损', '轴承'], ['方法', '操作差异', '']]
     assert ['A', '甲', ''] in table['rows']
     assert causes['png'].startswith('iVBOR')
+
+
+def test_six_sigma_and_tolerance_adapters():
+    import pandas as pd
+    from quality_tools import six_sigma_metrics
+    from ti import ti_nonparametric, ti_norm
+    from workspace_api import wire_result
+
+    api = Workspace()
+    name, = api._add({'质量': pd.DataFrame({'计数': [45, 55], '样本': [1, 2]})})
+    result = api.analyze(name, 'six_sigma_metrics', [], parameters={
+        'count_0_column': 0, 'total_1': '8', 'total_2': '9007199254740993', 'total_3': '4', 'shift': True})
+    assert result['statistics']['metrics'] == wire_result(six_sigma_metrics(100, 8, 9007199254740993, 4, shift=True))
+    result = api.analyze(name, 'six_sigma_yields', [], parameters={'stages': 'A,20,19\nB,0.8'}, remember=True)
+    assert result['statistics']['rty'] == 0.76
+    assert result['png'].startswith('iVBOR')
+    result = api.analyze(name, 'tolerance_interval', [], parameters={
+        'sample_n': 50, 'sample_mean': 12, 'sample_std': 2})
+    assert result['statistics'] == wire_result(ti_norm(sample_n=50, sample_mean=12, sample_std=2))
+    result = api.analyze(name, 'tolerance_interval', [1], parameters={'method': '非参数', 'coverage': .5})
+    assert result['statistics'] == wire_result(ti_nonparametric([1, 2], P=.5))

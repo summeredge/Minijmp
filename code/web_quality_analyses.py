@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 import pandas as pd
+from quality_tools import SIX_SIGMA_LABELS
 
 
 def _run_pareto(series: list[pd.Series], parameters: dict, emit: Callable, *, grouped=False) -> dict:
@@ -242,7 +243,94 @@ _GRR_COLUMNS = ['测量列', '部件列', '操作员列']
 _HISTORICAL_STD = dict(id='hist_std', label='历史标准差', type='number', default=None)
 
 
+
+def _six_sigma_metrics(frame, _columns, options, emit):
+    from quality_tools import _quality_count, emit_six_sigma_metrics, six_sigma_metrics
+
+    inputs = {}
+    for index, label in enumerate(SIX_SIGMA_LABELS):
+        value = options[f'total_{index}'].strip() or None
+        column = options[f'count_{index}_column']
+        if column is not None:
+            if value is not None:
+                raise ValueError(f'{label}请选择汇总数或工作表列。')
+            if column != int(column) or not 0 <= column < frame.shape[1]:
+                raise ValueError(f'请选择有效的{label}列。')
+            series = frame.iloc[:, int(column)]
+            if series.empty:
+                raise ValueError('所选工作表列为空。')
+            value = sum(_quality_count(cell, label) for cell in series)
+        elif value is not None:
+            value = _quality_count(value, label)
+        inputs[label] = value
+    if all(value is None for value in inputs.values()):
+        raise ValueError('请至少输入一项计数。')
+    rows = six_sigma_metrics(*inputs.values(), shift=options['shift'])
+    emit_six_sigma_metrics(inputs, rows, emit)
+    return {'inputs': inputs, 'metrics': rows, 'shift': options['shift']}
+
+
+def _six_sigma_yields(_series, options, emit):
+    from quality_tools import emit_six_sigma_yields, parse_six_sigma_stages
+
+    rows = parse_six_sigma_stages(options['stages'])
+    emit_six_sigma_yields(rows, emit)
+    return {'stages': rows, 'rty': rows[-1][-1]}
+
+
+def _plot_six_sigma_yields(result, _options):
+    from matplotlib.figure import Figure
+    from quality_tools_plots import plot_six_sigma_yields
+
+    figure = Figure(figsize=(9, 5))
+    plot_six_sigma_yields(result['stages'], figure)
+    return figure
+
+
+def _tolerance_interval(series, options, emit):
+    from ti import ti_nonparametric, ti_norm
+    from utilities import number_list
+
+    data = number_list(series[0]) if series else None
+    alpha, coverage = options['alpha'], options['coverage']
+    if options['method'] == '非参数':
+        if series:
+            emit(f'分析变量：{series[0].name}。')
+        return ti_nonparametric(data, alpha=alpha, P=coverage, print_out=True, print_port=emit)
+    alpha = alpha if 0 < alpha <= .5 else .05
+    coverage = coverage if 0 < coverage <= 1 else .9
+    mean, std, n = (options[key] for key in ('sample_mean', 'sample_std', 'sample_n'))
+    emit(f"分析变量：{series[0].name if None in (mean, std, n) and series else '汇总数据（未指定变量名）'}。")
+    result = ti_norm(data, alpha=alpha, P=coverage, sample_mean=mean, sample_std=std,
+                     sample_n=n, print_out=True, print_port=emit)
+    if result is None:
+        raise ValueError('请选择有效样本列，或填写样本量、均值及标准差。')
+    return result
+
+
 ANALYSES = {
+    'six_sigma_metrics': dict(label='六西格玛质量指标（单工序）', columns=[], run_frame=_six_sigma_metrics,
+                              parameters=[
+                                  field for index, label in enumerate(SIX_SIGMA_LABELS)
+                                  for field in (
+                                      dict(id=f'total_{index}', label=f'{label}汇总数', type='text', default=''),
+                                      dict(id=f'count_{index}_column', label=f'{label}列（求和）',
+                                           type='number', default=None),
+                                  )
+                              ] + [dict(id='shift', label='Sigma Level 附加 1.5σ 偏移',
+                                        type='boolean', default=False)]),
+    'six_sigma_yields': dict(label='六西格玛质量指标（多工序）', columns=[], run=_six_sigma_yields,
+                             plot=_plot_six_sigma_yields, parameters=[
+                                 dict(id='stages', label='每行：工序名,投入数,合格数 或 工序名,FPY',
+                                      type='text', default=None, required=True)]),
+    'tolerance_interval': dict(label='统计容差区间', columns=['样本值'], optional_columns=1,
+                               run=_tolerance_interval, parameters=[
+                                   dict(id='method', label='方法', type='select', default='正态', choices=['正态', '非参数']),
+                                   dict(id='sample_n', label='汇总样本量（仅正态）', type='number', default=None),
+                                   dict(id='sample_std', label='汇总标准差（仅正态）', type='number', default=None),
+                                   dict(id='sample_mean', label='汇总均值（仅正态）', type='number', default=None),
+                                   dict(id='coverage', label='总体覆盖比例', type='number', default=.9),
+                                   dict(id='alpha', label='显著性水平（α）', type='number', default=.05)]),
     'attribute_agreement': dict(label='属性一致性分析', columns=['样本编号列', '评价员列', '评价结果列'],
                                 run_frame=_attribute_agreement, plot=_plot_quality, parameters=[
                                     dict(id='trial_column', label='试次列（可空）', type='number', default=None),
