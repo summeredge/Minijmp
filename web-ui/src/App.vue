@@ -34,6 +34,11 @@ const predictionSettings = ref<Record<string, string | number>>({})
 const optimizationBounds = ref<Record<string, (string | number | null)[]>>({})
 const optimizationCategories = ref<Record<string, (string | number)[]>>({})
 const optimizationStart = ref<Record<string, string | number>>({})
+type ResponseObjective = {
+  enabled: boolean; mode: string; low: number | ''; high: number | ''; target: number | ''
+  power_low: number; power_high: number; weight: number
+}
+const responseObjectives = ref<Record<string, ResponseObjective>>({})
 const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
   doe_plackett_burman: 'plackett_burman',
@@ -44,6 +49,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_binary_optimization: 'binary_prediction',
   doe_continuous_rsm: 'continuous_rsm',
   doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
+  doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -128,6 +134,9 @@ const hasResults = computed(() => Boolean(report.value || scatter.value || trend
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value, ...analysisMultiple.value].filter(index => index >= 0))
 const validColumns = computed(() => {
+  if (method.value?.id === 'doe_continuous_rsm_optimization') {
+    return Object.values(responseObjectives.value).some(objective => objective.enabled)
+  }
   const chosen = selectedAnalysisColumns.value
   const minimum = (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
@@ -220,6 +229,7 @@ function openAnalysis(which: string) {
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
   if (!option) return
   predictionFactors.value = []
+  responseObjectives.value = {}
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
@@ -248,9 +258,16 @@ function openAnalysis(which: string) {
         }
       } else {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
-        if (family === 'continuous_rsm' || family === 'continuous_rsm_prediction') {
+        if (['continuous_rsm', 'continuous_rsm_prediction', 'continuous_rsm_optimization'].includes(family)) {
           predictionFactors.value = options.prediction_factors ?? []
           predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
+        }
+        if (family === 'continuous_rsm_optimization') {
+          optimizationBounds.value = Object.fromEntries(predictionFactors.value.filter(factor => !factor.levels.length)
+            .map(factor => [factor.id, [factor.low, factor.high]]))
+          responseObjectives.value = Object.fromEntries(options.responses.map((label, index) => [label, {
+            enabled: index === 0, mode: 'maximize', low: '', high: '', target: '', power_low: 1, power_high: 1, weight: 1,
+          }]))
         }
       }
       dialog.value?.showModal()
@@ -272,6 +289,20 @@ function runAnalysis() {
     parameters.value.constraints = JSON.stringify({
       bounds: optimizationBounds.value, categories: optimizationCategories.value,
       start: Object.fromEntries(Object.entries(optimizationStart.value).filter(([, value]) => value !== '')),
+    })
+  }
+  if (choice.id === 'doe_continuous_rsm_optimization') {
+    parameters.value.objectives = JSON.stringify(Object.fromEntries(
+      Object.entries(responseObjectives.value).filter(([, objective]) => objective.enabled).map(([name, objective]) => [
+        name, { mode: objective.mode, low: objective.low, high: objective.high,
+          target: objective.mode === 'target' ? objective.target : null,
+          power_low: objective.mode === 'minimize' ? objective.power_high : objective.power_low,
+          power_high: objective.mode === 'maximize' ? objective.power_low : objective.power_high, weight: objective.weight },
+      ])))
+    parameters.value.constraints = JSON.stringify({
+      bounds: optimizationBounds.value,
+      categories: Object.fromEntries(predictionFactors.value.filter(factor => factor.levels.length)
+        .map(factor => [factor.id, predictionSettings.value[factor.id]])),
     })
   }
   dialog.value?.close()
@@ -721,7 +752,7 @@ onMounted(async () => {
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
-  <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' }">
+  <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization' }">
     <form @submit.prevent="runAnalysis">
       <h2>{{ method?.label }}</h2>
       <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
@@ -759,11 +790,33 @@ onMounted(async () => {
             <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any" required>
           </label>
         </div>
-        <div v-else-if="method?.id === 'doe_binary_optimization' && field.id === 'constraints'">
+        <div v-else-if="method?.id === 'doe_continuous_rsm_optimization' && field.id === 'objectives'">
+          <div v-for="(objective, name) in responseObjectives" :key="name" class="optimization-factor">
+            <label class="objective-enable checkbox"><input v-model="objective.enabled" type="checkbox">{{ name }}</label>
+            <template v-if="objective.enabled">
+              <label>目标
+                <select v-model="objective.mode">
+                  <option value="maximize">最大化</option><option value="minimize">最小化</option><option value="target">目标值</option>
+                </select>
+              </label>
+              <label>低阈值 <input v-model.number="objective.low" type="number" step="any" required></label>
+              <label>高阈值 <input v-model.number="objective.high" type="number" step="any" required></label>
+              <label v-if="objective.mode === 'target'">目标值 <input v-model.number="objective.target" type="number" step="any" required></label>
+              <label v-if="objective.mode !== 'minimize'">低侧指数 <input v-model.number="objective.power_low" type="number" step="any" required></label>
+              <label v-if="objective.mode !== 'maximize'">高侧指数 <input v-model.number="objective.power_high" type="number" step="any" required></label>
+              <label>权重 <input v-model.number="objective.weight" type="number" step="any" required></label>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="(method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization')
+                        && field.id === 'constraints'">
           <template v-for="factor in predictionFactors" :key="factor.id">
             <label v-if="factor.levels.length">
               {{ factor.name }} ({{ factor.id }})
-              <select v-model="optimizationCategories[factor.id]" multiple :size="Math.min(5, factor.levels.length)" required>
+              <select v-if="method?.id === 'doe_continuous_rsm_optimization'" v-model="predictionSettings[factor.id]">
+                <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
+              </select>
+              <select v-else v-model="optimizationCategories[factor.id]" multiple :size="Math.min(5, factor.levels.length)" required>
                 <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
               </select>
             </label>
@@ -771,7 +824,7 @@ onMounted(async () => {
               <strong>{{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}</strong>
               <label>下限 <input v-model.number="optimizationBounds[factor.id][0]" type="number" step="any" required></label>
               <label>上限 <input v-model.number="optimizationBounds[factor.id][1]" type="number" step="any" required></label>
-              <label>起点 <input v-model.number="optimizationStart[factor.id]" type="number" step="any" :placeholder="String(factor.default)"></label>
+              <label v-if="method?.id === 'doe_binary_optimization'">起点 <input v-model.number="optimizationStart[factor.id]" type="number" step="any" :placeholder="String(factor.default)"></label>
             </div>
           </template>
         </div>

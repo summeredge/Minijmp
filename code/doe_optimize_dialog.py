@@ -44,11 +44,6 @@ def _shown(value):
     return str(value) if not isinstance(value, float) else repr(value)
 
 
-def _actual_for_code(factor, coded):
-    actual = float(factor.from_coded(coded))
-    if not math.isfinite(actual) or abs(float(factor.to_coded(actual)) - coded) > 1e-8:
-        raise ValueError(f'{factor.name} 的编码与实际水平不能按 DOE 精度往返。')
-    return actual
 
 
 class OptimizeRSM:
@@ -296,36 +291,14 @@ class OptimizeRSM:
         self._invalidate('边界已更改，请重新优化。')
 
     def _read_bounds(self):
-        result, actual = {}, {}
+        from doe_optimize import actual_rsm_bounds
+
+        actual = {}
         for factor in self.factors:
             lower, upper, _ = self.bound_entries[factor.factor_id]
-            low, high = _actual(lower.get(), f'{factor.factor_id} 实际下限'), _actual(
-                upper.get(), f'{factor.factor_id} 实际上限')
-            if low > high:
-                raise ValueError(f'{factor.name} 的实际下限不能大于上限。')
-            coded_low, coded_high = factor.to_coded(low), factor.to_coded(high)
-            low_exact, high_exact = Fraction(coded_low), Fraction(coded_high)
-            lo, hi = float(coded_low), float(coded_high)
-            if low == high:
-                if _actual_for_code(factor, lo) != float(low):
-                    raise ValueError(f'{factor.name} 的固定水平不能由编码值精确往返。')
-                hi = lo
-            else:
-                if Fraction.from_float(lo) < low_exact:
-                    lo = float(np.nextafter(lo, math.inf))
-                if Fraction.from_float(hi) > high_exact:
-                    hi = float(np.nextafter(hi, -math.inf))
-                if lo >= hi or hi - lo <= 8 * math.ulp(max(1.0, abs(lo), abs(hi))):
-                    raise ValueError(f'{factor.name} 的优化区间小于编码可分辨范围。')
-                if _actual_for_code(factor, lo) < float(low):
-                    raise ValueError(f'{factor.name} 的实际下限无法安全转换为编码值。')
-                if _actual_for_code(factor, hi) > float(high):
-                    raise ValueError(f'{factor.name} 的实际上限无法安全转换为编码值。')
-            if not math.isfinite(lo) or not math.isfinite(hi) or lo > hi:
-                raise ValueError(f'{factor.name} 的编码范围不可表示。')
-            result[factor.factor_id] = (lo, hi)
-            actual[factor.factor_id] = (low, high)
-        return result, actual
+            actual[factor.factor_id] = (_actual(lower.get(), f'{factor.factor_id} 实际下限'),
+                                        _actual(upper.get(), f'{factor.factor_id} 实际上限'))
+        return actual_rsm_bounds(self.factors, actual)
 
     def _read_objective(self, name):
         value = self.response_settings[name]

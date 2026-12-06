@@ -45,8 +45,9 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM, CONTINUOUS_RSM_PREDICTION,
-                         DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL)
+    from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
+                         CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
+                         DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL)
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -73,7 +74,8 @@ def analysis_catalog():
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
-            'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION}
+            'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
+            'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION}
 
 
 def analysis_options():
@@ -203,11 +205,14 @@ class Workspace:
         return self._add_design(frame, metadata)
 
     def design_analysis_options(self, name, family):
-        if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction'):
+        if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction',
+                      'continuous_rsm_optimization'):
             from doe_binary_analysis import BINARY_FAMILIES
 
             allowed = (BINARY_FAMILIES['rsm'] if family != 'binary'
                        else tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
+            if family == 'continuous_rsm_optimization':
+                allowed = allowed - {'custom_rsm'}
             result = self._design_options(name, allowed)
             if family in ('binary', 'binary_prediction') and len(result['responses']) < 2:
                 raise ValueError('请在创建设计时声明事件数和试验数两个响应列。')
@@ -729,6 +734,14 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
+        if method == 'doe_continuous_rsm_optimization':
+            from web_doe import optimize_continuous_rsm
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta'].get('doe')
+            if metadata is None:
+                raise ValueError('请选择响应面设计工作表。')
+            return optimize_continuous_rsm(record['table'], metadata, parameters, blocks.append), blocks
         if method in ('doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'):
             from web_doe import analyze_binary, optimize_binary, predict_binary
 

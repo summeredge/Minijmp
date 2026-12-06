@@ -768,6 +768,17 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     no_interval = workspace.analyze(name, 'doe_continuous_rsm_prediction', [response],
                                     parameters={**parameters, 'show_intervals': False})
     assert 'intervals' not in no_interval['statistics']
+    from doe_optimize import actual_rsm_bounds, optimize_rsm
+
+    objective = dict(mode='maximize', low=0, high=20, target=None, power_low=1, power_high=1, weight=1)
+    bounds = {'A': [.25, 1.75]}
+    coded, _ = actual_rsm_bounds(spec.factors, bounds)
+    optimized = workspace.analyze(
+        name, 'doe_continuous_rsm_optimization', [], remember=True,
+        parameters=dict(objectives=json.dumps({'响应_Y': objective}), constraints=json.dumps({'bounds': bounds})))
+    original = optimize_rsm(record['table'], record['meta']['doe'], {'Y': objective}, coded)
+    assert optimized['statistics'] == wire_result(original)
+    assert any(block.get('title') == '优化建议' for block in optimized['report'])
 
 
 def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):

@@ -2,7 +2,7 @@
 from collections.abc import Mapping
 from itertools import product
 import math
-from numbers import Real
+from numbers import Integral, Real
 
 import numpy as np
 from scipy.optimize import minimize
@@ -1038,3 +1038,53 @@ def optimize_binary_rsm(analysis, *, goal, criterion, lower=None, target=None,
         "model_snapshot": analysis["model_snapshot"],
         "note": "结果来自当前拟合模型预测，不是实际设备已验证的操作最优值。",
     }
+
+
+def actual_rsm_bounds(factors, bounds):
+    from fractions import Fraction
+
+    bounds = {} if bounds is None else bounds
+    if not isinstance(bounds, Mapping) or set(bounds) - {factor.factor_id for factor in factors}:
+        raise ValueError('实际范围只能包含设计中的连续因子。')
+    result, actual = {}, {}
+    for factor in factors:
+        pair = bounds.get(factor.factor_id, (factor.low, factor.high))
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError(f'{factor.factor_id} 的实际范围需要上下限。')
+        low, high = pair
+        for value in pair:
+            _finite(value, factor.factor_id)
+            if isinstance(value, Integral) and int(float(value)) != value:
+                raise ValueError(f'{factor.factor_id} 的水平必须可安全表示为有限数值。')
+        if low > high:
+            raise ValueError(f'{factor.name} 的实际下限不能大于上限。')
+        coded_low, coded_high = factor.to_coded(low), factor.to_coded(high)
+        low_exact, high_exact = Fraction(coded_low), Fraction(coded_high)
+        lo, hi = float(coded_low), float(coded_high)
+        if low == high:
+            if checked_actual_rsm_level(factor, lo) != float(low):
+                raise ValueError(f'{factor.name} 的固定水平不能由编码值精确往返。')
+            hi = lo
+        else:
+            if Fraction.from_float(lo) < low_exact:
+                lo = float(np.nextafter(lo, math.inf))
+            if Fraction.from_float(hi) > high_exact:
+                hi = float(np.nextafter(hi, -math.inf))
+            if lo >= hi or hi - lo <= 8 * math.ulp(max(1.0, abs(lo), abs(hi))):
+                raise ValueError(f'{factor.name} 的优化区间小于编码可分辨范围。')
+            if checked_actual_rsm_level(factor, lo) < float(low):
+                raise ValueError(f'{factor.name} 的实际下限无法安全转换为编码值。')
+            if checked_actual_rsm_level(factor, hi) > float(high):
+                raise ValueError(f'{factor.name} 的实际上限无法安全转换为编码值。')
+        if not math.isfinite(lo) or not math.isfinite(hi) or lo > hi:
+            raise ValueError(f'{factor.name} 的编码范围不可表示。')
+        result[factor.factor_id] = (lo, hi)
+        actual[factor.factor_id] = (low, high)
+    return result, actual
+
+
+def checked_actual_rsm_level(factor, coded):
+    actual = float(factor.from_coded(coded))
+    if not math.isfinite(actual) or abs(float(factor.to_coded(actual)) - coded) > 1e-8:
+        raise ValueError(f'{factor.name} 的编码与实际水平不能按 DOE 精度往返。')
+    return actual

@@ -662,3 +662,67 @@ CONTINUOUS_RSM_PREDICTION = dict(
     parameters=[*CONTINUOUS_RSM['parameters'][:2], BINARY_PREDICTION['parameters'][0],
                 dict(id='show_intervals', label='计算 CI 和 PI', type='boolean', default=True),
                 *BINARY_PREDICTION['parameters'][1:]])
+
+
+def optimize_continuous_rsm(frame, metadata, options, emit):
+    import json
+    from fractions import Fraction
+
+    from doe_core import DesignSpec
+    from doe_optimize import actual_rsm_bounds, optimize_rsm
+    from stat_table import StatTable
+
+    spec = DesignSpec.from_dict(metadata['design'])
+    if spec.design_type not in RSM_FAMILIES[:2]:
+        raise ValueError('请选择中心复合或 Box–Behnken 设计工作表。')
+    try:
+        raw = json.loads(options['objectives'])
+        constraints = json.loads(options['constraints'] or '{}')
+    except json.JSONDecodeError as error:
+        raise ValueError('优化目标和因子约束必须是有效的 JSON 对象。') from error
+    if not isinstance(raw, dict) or not isinstance(constraints, dict) or constraints.keys() - {'bounds', 'categories'}:
+        raise ValueError('优化约束只接受 bounds 和 categories。')
+    objectives = {response_id(metadata, label): objective for label, objective in raw.items()}
+    continuous = [factor for factor in spec.factors if factor.factor_type == 'continuous']
+    bounds, actual = actual_rsm_bounds(continuous, constraints.get('bounds'))
+    categories = constraints.get('categories')
+    if isinstance(categories, dict):
+        for factor in spec.factors:
+            level = categories.get(factor.factor_id)
+            if factor.level_type == 'numeric' and isinstance(level, str):
+                categories[factor.factor_id] = next((value for value in factor.levels if str(value) == level), level)
+    result = optimize_rsm(frame, metadata, objectives, bounds, categories)
+    best = result['best']
+    emit(result['reason'] or '搜索完成。可安排确认试验验证模型预测。')
+    emit(StatTable(title='优化摘要', headers=['项目', '值'],
+                   values=[['状态', result['status']], ['方法', result['method']], ['来源快照', result['snapshot_id']],
+                           ['参考区组', result['block']], ['起点数', result['solver_starts']],
+                           ['函数评价数', result['solver_evaluations']],
+                           ['未收敛起点', len(result['solver_failures'])]]))
+    if best is not None and result['status'] != 'solver_failure':
+        if any(not Fraction(low) <= Fraction(best['factor_levels'][factor]) <= Fraction(high)
+               for factor, (low, high) in actual.items()):
+            raise ValueError('优化候选超出实际因子边界。')
+        emit(StatTable(title='优化建议', headers=['因子', '编码', '实际设置', '实际下限', '实际上限', '单位'],
+                       values=[[factor.name, best['coded'][factor.factor_id], best['factor_levels'][factor.factor_id],
+                                *actual[factor.factor_id], factor.unit] for factor in continuous] +
+                              [[factor.name, None, result['categories'][factor.factor_id], None, None, factor.unit]
+                               for factor in spec.factors if factor.factor_type == 'categorical']))
+        emit(StatTable(title='响应预测', headers=['响应', '预测', '目标', '低阈值', '高阈值', '单响应期望度', '综合期望度'],
+                       values=[[name, best['predictions'][name], config['target'], config['low'], config['high'],
+                                best['desirabilities'][name], best['composite_desirability']]
+                               for name, config in objectives.items()]))
+    emit(StatTable(title='搜索候选', headers=['序号', '候选来源', '可行', '目标函数值', 'D', '编码点', '状态'],
+                   values=[[index, candidate['candidate_type'], '是' if candidate['feasible'] else '否',
+                            candidate['objective_value'], candidate['composite_desirability'],
+                            ', '.join(f'{key}={value:g}' for key, value in candidate['coded'].items()),
+                            candidate['status']] for index, candidate in enumerate(result['candidates'], 1)]))
+    for limitation in result['limitations']:
+        emit(limitation)
+    return result
+
+
+CONTINUOUS_RSM_OPTIMIZATION = dict(
+    label='连续响应面优化', columns=[],
+    parameters=[dict(id='objectives', label='响应目标', type='text', default=''),
+                dict(id='constraints', label='因子约束', type='text', default='')])

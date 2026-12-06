@@ -425,6 +425,15 @@ def run(screenshot, large_scatter, large_trend=False):
                        "side.value = 'lower'; side.dispatchEvent(new Event('change'))")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table td')].some(el => el.textContent === '单次观测 PI 下限')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '连续响应面优化…').click()")
+                    until("document.querySelector('dialog[open] .objective-enable input')?.checked")
+                    js("const group = document.querySelector('dialog[open] .objective-enable').parentElement; "
+                       "const [low, high] = group.querySelectorAll('input[type=number]'); "
+                       "low.value = '0'; low.dispatchEvent(new Event('input')); "
+                       "high.value = '20'; high.dispatchEvent(new Event('input'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '优化建议')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

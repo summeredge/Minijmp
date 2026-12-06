@@ -136,6 +136,7 @@ dialog .checkbox { display: flex; align-items: center; }
 .paired-fields input { flex: 1 1 90px; width: 0; }
 .optimization-factor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
 .optimization-factor strong { grid-column: 1 / -1; }
+.objective-enable { grid-column: 1 / -1; }
 dialog form { gap: 10px; }
 dialog h2 { font-size: 16px; }
 input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9bcb8; border-radius: 4px; color: inherit; background: var(--paper); padding: 3px 7px; }

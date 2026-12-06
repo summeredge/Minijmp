@@ -40,6 +40,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `predict_doe_continuous_response` 使用响应列索引与全部因子实际值预测连续响应。返回点预测、均值 CI 和单次观测 PI。将 `confidence` 设为空可只计算点预测。
 
+`optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

@@ -52,6 +52,16 @@ class CategoricalFactor(TypedDict):
     unit: NotRequired[str]
 
 
+class ContinuousObjective(TypedDict):
+    mode: Literal['maximize', 'minimize', 'target']
+    low: float
+    high: float
+    target: float | None
+    power_low: float
+    power_high: float
+    weight: float
+
+
 class TimeFilter(TypedDict):
     column: int
     method: Literal['none', 'moving_average', 'first_order_lowpass', 'ewm']
@@ -245,6 +255,19 @@ async def predict_doe_continuous_response(
                         use_blocks=include_blocks, omit_terms=';'.join(omit_terms or ()),
                         show_intervals=confidence is not None, confidence=confidence if confidence is not None else .95,
                         side=side))
+
+
+@server.tool()
+async def optimize_doe_continuous_response(
+        name: str, objectives: dict[str, ContinuousObjective],
+        bounds: dict[str, tuple[float, float]] | None = None,
+        categories: dict[str, str | int | float] | None = None) -> dict[str, JsonValue]:
+    """在中心复合或 Box–Behnken 设计上优化一个或多个响应。目标以响应列名为键，范围使用因子的实际单位。"""
+    return workspace.analyze(
+        name, 'doe_continuous_rsm_optimization', [],
+        parameters=dict(objectives=json.dumps(objectives, ensure_ascii=False, allow_nan=False),
+                        constraints=json.dumps(dict(bounds=bounds, categories=categories),
+                                               ensure_ascii=False, allow_nan=False)))
 
 
 @server.tool()
