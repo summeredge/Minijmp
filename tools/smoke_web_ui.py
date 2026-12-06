@@ -249,6 +249,7 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                        "expression.value = 'C1 * 2'; expression.dispatchEvent(new Event('input'));")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === '公式列')")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '列公式…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '列公式'")
                     js("const select = document.querySelector('dialog[open] select'); "
