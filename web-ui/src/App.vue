@@ -1,45 +1,80 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
 import ScatterPlot from './ScatterPlot.vue'
+import WorksheetTools from './WorksheetTools.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type CsvOptions, type Dataset, type Method } from './bridge'
+  type Cell, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type NewSheet, type ResultItem } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
 const columns = ref<Column[]>([])
 const revision = ref(0)
+const gridInstance = ref(0)
 const busy = ref('')
 const error = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
-const method = ref<Method | 'scatter'>('describe')
-const x = ref(0)
-const y = ref(1)
-const target = ref(0)
-const alpha = ref(.05)
+const method = shallowRef<AnalysisOption>()
+const analysisColumns = ref<number[]>([])
+const parameters = ref<Record<string, ParameterValue>>({})
+const methods = shallowRef<AnalysisOption[]>([])
+const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Analysis>()
+const report = shallowRef<Pick<Analysis, 'report'>>()
 const scatter = shallowRef<ChartData>()
+const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
+const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
 const resultTitle = ref('')
 const resultSource = ref('')
-const reportRequest = shallowRef<{ name: string; method: Method; columns: number[]; target: number; alpha: number }>()
+const results = ref<ResultItem[]>([])
+const resultIndex = ref<number>()
+const resultImage = ref('')
 const settings = ref<HTMLDialogElement>()
 const pi = ref<HTMLDialogElement>()
 const csv = ref<HTMLDialogElement>()
+const tableDialog = ref<HTMLDialogElement>()
+const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
+const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
+const tableColumn = ref(0)
+const tableRow = ref(0)
+const tableText = ref('')
+const formulaColumn = ref('')
+const formulaLink = ref(true)
+const ascending = ref(true)
 const csvOptions = ref<CsvOptions>({ delimiter: ',', encoding: 'utf-8-sig', header: true })
+const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
+const csvError = ref('')
 const configPath = ref('')
 const tags = ref('')
 const start = ref('*-1h')
 const end = ref('*')
 const interval = ref('1m')
+const tagMask = ref('')
+const foundTags = ref<string[]>([])
+const tagStatus = ref('')
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value))
-const twoColumns = computed(() => method.value === 'linear_fit' || method.value === 'scatter')
-const methods = [
-  ['describe', '描述性统计'], ['t_test', '单样本 t 检验'],
-  ['linear_fit', '一元线性回归'], ['scatter', '散点图'],
-] as const
+const validColumns = computed(() => {
+  const chosen = analysisColumns.value.filter(index => index >= 0)
+  return new Set(chosen).size === chosen.length
+})
+
+watch(csvOptions, (options, _, onCleanup) => {
+  csvPreview.value = undefined
+  csvError.value = ''
+  if (!csv.value?.open) return
+  let current = true
+  const refresh = window.setTimeout(async () => {
+    try {
+      const preview = await (await desktop()).csv_preview({ ...options, header: options.header ?? false })
+      if (current) csvPreview.value = preview
+    } catch (reason) {
+      if (current) csvError.value = (reason as Error).message
+    }
+  }, 40)
+  onCleanup(() => { current = false; clearTimeout(refresh) })
+}, { deep: true })
 
 async function action(label: string, fn: () => Promise<void>) {
   if (busy.value) return
@@ -57,7 +92,7 @@ async function action(label: string, fn: () => Promise<void>) {
 async function select(item: Dataset | undefined) {
   columns.value = item ? await (await desktop()).schema(item.name) : []
   selected.value = item
-  revision.value++
+  gridInstance.value++
   panel.value = 'data'
 }
 
@@ -93,7 +128,10 @@ function openProject() {
     const items = await (await desktop()).open_project()
     if (items) {
       await replace(items)
-      report.value = scatter.value = reportRequest.value = undefined
+      report.value = scatter.value = undefined
+      resultImage.value = ''
+      resultIndex.value = undefined
+      results.value = await (await desktop()).result_history()
     }
   })
 }
@@ -102,40 +140,165 @@ function saveProject() {
   void action('正在保存工程…', async () => { await (await desktop()).save_project() })
 }
 
-function openAnalysis(which: Method | 'scatter') {
+function openAnalysis(which: string) {
   if (!columns.value.length) return
-  method.value = which
-  x.value = 0
-  y.value = Math.min(1, columns.value.length - 1)
+  const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
+  if (!option) return
+  method.value = option
+  const required = option.columns.length - (option.optional_columns ?? 0)
+  analysisColumns.value = option.columns.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
+  parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
   dialog.value?.showModal()
 }
 
 function runAnalysis() {
   const name = selected.value!.name
-  const choice = method.value
-  const indices = twoColumns.value ? [x.value, y.value] : [x.value]
+  const choice = method.value!
+  const indices = analysisColumns.value.filter(index => index >= 0)
   dialog.value?.close()
   void action('正在计算…', async () => {
     const api = await desktop()
-    if (choice === 'scatter') {
-      scatter.value = await api.scatter(name, x.value, y.value)
-      report.value = reportRequest.value = undefined
+    if (choice.id === 'scatter') {
+      const [x, y] = indices
+      scatter.value = await api.scatter(name, x, y)
+      scatterRequest.value = { name, x, y }
+      report.value = undefined
+      resultIndex.value = undefined
+      resultImage.value = ''
     } else {
-      report.value = await api.analyze(name, choice, indices, target.value, alpha.value)
+      const result = await api.analyze(name, choice.id, indices, parameters.value)
+      report.value = result
+      resultIndex.value = result.result_index
+      resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
+      results.value = await api.result_history()
       scatter.value = undefined
-      reportRequest.value = { name, method: choice, columns: indices, target: target.value, alpha: alpha.value }
     }
-    resultTitle.value = methods.find(([id]) => id === choice)![1]
+    resultTitle.value = choice.label
     resultSource.value = name
     panel.value = 'result'
   })
 }
 
-function exportReport() {
-  const request = reportRequest.value
-  if (!request) return
+function exportReport(image = false) {
+  const index = resultIndex.value
+  if (index === undefined) return
   void action('正在导出报告…', async () => {
-    await (await desktop()).export_report(request.name, request.method, request.columns, request.target, request.alpha)
+    await (await desktop()).export_result(index, image)
+  })
+}
+
+function saveScatter() {
+  const png = scatterPlot.value?.snapshot()
+  const request = scatterRequest.value
+  if (!png || !request) return
+  void action('正在保存图形快照…', async () => {
+    const api = await desktop()
+    resultIndex.value = await api.save_scatter(request.name, request.x, request.y, png)
+    results.value = await api.result_history()
+    scatter.value = undefined
+    resultImage.value = `data:image/png;base64,${png}`
+  })
+}
+
+function showResult(index: number) {
+  void action('正在读取工程结果…', async () => {
+    const snapshot = await (await desktop()).result_snapshot(index)
+    report.value = snapshot
+    scatter.value = undefined
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+    resultTitle.value = snapshot.title
+    resultSource.value = snapshot.source
+    resultIndex.value = index
+    panel.value = 'result'
+  })
+}
+
+function showTableAction(kind: typeof tableAction.value) {
+  tableAction.value = kind
+  tableColumn.value = 0
+  tableRow.value = 0
+  tableText.value = kind === 'rename' ? title.value : ''
+  formulaColumn.value = ''
+  formulaLink.value = true
+  ascending.value = true
+  tableDialog.value?.showModal()
+}
+
+function editCell(row: number, column: number, value: string) {
+  showTableAction('edit')
+  tableColumn.value = column
+  tableRow.value = row
+  tableText.value = value
+}
+
+async function updateDataset(items: Dataset[], name: string) {
+  datasets.value = items
+  await select(items.find(item => item.name === name) || items[0])
+}
+
+function newSheet(copy = false) {
+  void action('正在创建工作表…', async () => {
+    const result = await (await desktop()).new_sheet(copy ? selected.value?.name : undefined)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
+function showCreated(result: NewSheet) {
+  void action('正在加载工作表…', () => updateDataset(result.datasets, result.name))
+}
+
+function applyTableAction() {
+  const name = selected.value!.name
+  tableDialog.value?.close()
+  void action('正在更新工作表…', async () => {
+    const api = await desktop()
+    if (tableAction.value === 'filter') {
+      await updateDataset(await api.filter_sheet(name, tableColumn.value, tableText.value), name)
+    } else if (tableAction.value === 'sort') {
+      await api.sort_sheet(name, tableColumn.value, ascending.value)
+      revision.value++
+    } else if (tableAction.value === 'edit') {
+      await api.edit_cell(name, tableRow.value, tableColumn.value, tableText.value)
+      columns.value = await api.schema(name)
+      revision.value++
+    } else if (tableAction.value === 'formula') {
+      const items = await api.define_formula(name, tableColumn.value, formulaColumn.value.trim(), tableText.value, formulaLink.value)
+      await updateDataset(items, name)
+    } else {
+      await updateDataset(await api.rename_sheet(name, tableText.value), tableText.value)
+      results.value = await api.result_history()
+    }
+  })
+}
+
+function clearFilter() {
+  const name = selected.value!.name
+  void action('正在清除筛选…', async () => {
+    const api = await desktop()
+    await updateDataset(await api.filter_sheet(name, 0, ''), name)
+  })
+}
+
+function editHistory(redo: boolean) {
+  const name = selected.value!.name
+  void action(redo ? '正在重做…' : '正在撤销…', async () => {
+    const api = await desktop()
+    if (await api.edit_history(name, redo)) {
+      columns.value = await api.schema(name)
+      revision.value++
+    }
+  })
+}
+
+function removeSheet() {
+  const name = selected.value!.name
+  void action('正在删除工作表…', async () => {
+    const api = await desktop()
+    const items = await api.remove_sheet(name)
+    if (items) {
+      await updateDataset(items, name)
+      results.value = await api.result_history()
+    }
   })
 }
 
@@ -161,6 +324,23 @@ function importPi() {
   })
 }
 
+function searchPi() {
+  void action('正在搜索 PI 标签…', async () => {
+    const found = await (await desktop()).search_pi(tagMask.value)
+    foundTags.value = found.tags
+    tagStatus.value = found.message || `${found.count} 项${found.truncated ? '（已截断）' : ''}`
+  })
+}
+
+function appendTag(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const next = select.value
+  if (next && !tags.value.split(/[\n,]/).map(tag => tag.trim()).includes(next)) {
+    tags.value = [tags.value.trim(), next].filter(Boolean).join('\n')
+  }
+  select.value = ''
+}
+
 function closeMenu(event: Event) {
   const button = event.currentTarget as HTMLButtonElement
   button.closest('details')?.removeAttribute('open')
@@ -177,8 +357,10 @@ function lines(block: Block) {
 }
 
 onMounted(async () => {
-  await desktop()
-  connected.value = true
+  await action('正在启动…', async () => {
+    methods.value = await (await desktop()).analysis_options()
+    connected.value = true
+  })
 })
 </script>
 
@@ -198,10 +380,29 @@ onMounted(async () => {
         </div>
       </details>
       <details>
+        <summary>工作表</summary>
+        <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); newSheet()">新建工作表</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); newSheet(true)">复制工作表</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
+          <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
+          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); showTableAction('filter')">筛选…</button>
+          <button :disabled="!!busy || !selected?.filtered" @click="closeMenu($event); clearFilter()">清除筛选</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('sort')">排序…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(false)">撤销</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(true)">重做</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); showTableAction('rename')">重命名…</button>
+          <button :disabled="!!busy || !selected" @click="closeMenu($event); removeSheet()">删除…</button>
+        </div>
+      </details>
+      <details>
         <summary>分析</summary>
         <div class="menu">
-          <button v-for="[id, label] in methods.slice(0, 3)" :key="id" :disabled="!!busy || !columns.length"
-                  @click="closeMenu($event); openAnalysis(id)">{{ label }}…</button>
+          <button v-for="option in methods" :key="option.id"
+                  :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
+                  @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
         </div>
       </details>
       <details>
@@ -232,6 +433,14 @@ onMounted(async () => {
               @click="action('正在切换工作表…', () => select(item))">
         <span class="sheet-mark" aria-hidden="true"></span>{{ item.name }}
       </button>
+      <template v-if="results.length">
+        <h2 class="sidebar-section">结果 <span>{{ results.length }}</span></h2>
+        <button v-for="item in results" :key="item.index" class="sheet"
+                :aria-current="panel === 'result' && resultIndex === item.index ? 'true' : undefined"
+                :title="`${item.source} · ${item.time}`" :disabled="!!busy" @click="showResult(item.index)">
+          {{ item.title }}
+        </button>
+      </template>
     </aside>
 
     <main>
@@ -242,19 +451,25 @@ onMounted(async () => {
           <button :aria-pressed="panel === 'result'" :disabled="!hasResults" @click="panel = 'result'">结果</button>
         </div>
       </div>
-      <div v-if="!selected" class="empty">
+      <div v-if="!selected && panel === 'data'" class="empty">
         <span class="empty-grid" aria-hidden="true"></span>
         <p>暂无工作表</p>
         <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
       </div>
-      <DataGrid v-else-if="panel === 'data'" :key="revision" :dataset="selected" :columns="columns" @error="error = $event" />
+      <DataGrid v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
+                :columns="columns" :revision="revision" :busy="!!busy" @error="error = $event" @edit="editCell" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
-          <button v-if="reportRequest" :disabled="!!busy" @click="exportReport">导出报告</button>
+          <div class="result-actions" v-if="resultIndex !== undefined || scatter">
+            <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
+            <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
+            <button v-if="resultImage" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
+          </div>
         </div>
-        <ScatterPlot v-if="scatter" :data="scatter" />
-        <template v-else-if="report">
+        <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter" />
+        <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle">
+        <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
             <div v-else-if="block.kind === 'table'" class="report-table">
@@ -274,34 +489,42 @@ onMounted(async () => {
   <footer>
     <span role="status">{{ busy || (connected ? '就绪' : '正在启动…') }}</span>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
-    <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列</span>
+    <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
+  <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
+                  :columns="columns" @created="showCreated" />
 
   <dialog ref="dialog">
     <form @submit.prevent="runAnalysis">
-      <h2>{{ methods.find(([id]) => id === method)?.[1] }}</h2>
-      <label>{{ twoColumns ? 'X 列' : '数据列' }}
-        <select v-model="x" required>
+      <h2>{{ method?.label }}</h2>
+      <label v-for="(role, index) in method?.columns" :key="role">{{ role }}
+        <select v-model="analysisColumns[index]">
+          <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
         </select>
       </label>
-      <label v-if="twoColumns">Y 列
-        <select v-model="y" required>
-          <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
-        </select>
-      </label>
-      <template v-if="method === 't_test'">
-        <label>假设均值<input v-model.number="target" required type="number" step="any"></label>
-        <label>显著性水平 α<input v-model.number="alpha" required type="number" step="any" min="0" max="1"></label>
+      <template v-for="field in method?.parameters" :key="field.id">
+        <label v-if="field.type === 'boolean'" class="checkbox">
+          <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
+        </label>
+        <label v-else-if="field.type === 'select'">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
+          </select>
+        </label>
+        <label v-else>{{ field.label }}<input type="number" step="any"
+          :required="field.required ?? field.default !== null" :value="parameters[field.id] ?? ''"
+          @input="parameters[field.id] = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
+        </label>
       </template>
       <div class="dialog-actions">
         <button type="button" @click="dialog?.close()">取消</button>
-        <button class="primary" :disabled="twoColumns && x === y">运行</button>
+        <button class="primary" :disabled="!validColumns">运行</button>
       </div>
     </form>
   </dialog>
 
-  <dialog ref="csv">
+  <dialog ref="csv" class="worksheet-tools">
     <form @submit.prevent="finishCsv">
       <h2>CSV 导入</h2>
       <label>编码<select v-model="csvOptions.encoding">
@@ -315,9 +538,18 @@ onMounted(async () => {
         <option :value="null" disabled>请选择</option>
         <option :value="true">用作表头</option><option :value="false">用作数据</option>
       </select></label>
+      <p v-if="csvError" class="error" role="alert">{{ csvError }}</p>
+      <div v-if="csvPreview?.headers.length" class="report-table">
+        <table aria-label="CSV 预览">
+          <thead><tr><th v-for="(col, i) in csvPreview.headers" :key="i">{{ col }}</th></tr></thead>
+          <tbody><tr v-for="(row, i) in csvPreview.rows" :key="i">
+            <td v-for="(cell, j) in row" :key="j">{{ cell }}</td>
+          </tr></tbody>
+        </table>
+      </div>
       <div class="dialog-actions">
         <button type="button" @click="csv?.close()">取消</button>
-        <button class="primary" :disabled="csvOptions.header === null">导入</button>
+        <button class="primary" :disabled="csvOptions.header === null || !!csvError">导入</button>
       </div>
     </form>
   </dialog>
@@ -334,13 +566,51 @@ onMounted(async () => {
   <dialog ref="pi">
     <form @submit.prevent="importPi">
       <h2>导入 PI 数据</h2>
+      <label>标签搜索
+        <span class="input-action"><input v-model="tagMask" placeholder="标签匹配条件">
+          <button type="button" :disabled="!!busy || !tagMask.trim()" @click="searchPi">搜索</button>
+        </span>
+      </label>
+      <p v-if="tagStatus" role="status">{{ tagStatus }}</p>
+      <label v-if="foundTags.length">搜索结果
+        <select @change="appendTag">
+          <option selected value="">选择并添加标签</option>
+          <option v-for="tag in foundTags" :key="tag">{{ tag }}</option>
+        </select>
+      </label>
       <label>标签，每行一个<textarea v-model="tags" required rows="4"></textarea></label>
       <label>开始时间<input v-model="start" required></label>
       <label>结束时间<input v-model="end" required></label>
-      <label>采样间隔<input v-model="interval" required></label>
+      <label>采样间隔<select v-model="interval">
+        <option v-for="choice in ['1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
+      </select></label>
       <div class="dialog-actions">
         <button type="button" @click="pi?.close()">取消</button>
         <button class="primary">导入</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog ref="tableDialog">
+    <form @submit.prevent="applyTableAction">
+      <h2>{{ { filter: '筛选工作表', sort: '排序工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式' }[tableAction] }}</h2>
+      <label v-if="tableAction === 'filter' || tableAction === 'sort' || (tableAction === 'formula' && !formulaColumn.trim())">列
+        <select v-model="tableColumn">
+          <option v-for="(column, i) in columns" :key="i" :value="i">{{ tableAction === 'formula' ? `C${i + 1} · ` : '' }}{{ column.name }}</option>
+        </select>
+      </label>
+      <label v-if="tableAction === 'sort'">顺序<select v-model="ascending">
+        <option :value="true">升序</option><option :value="false">降序</option>
+      </select></label>
+      <template v-if="tableAction === 'formula'">
+        <label>或新建列<input v-model="formulaColumn"></label>
+        <label class="checkbox"><input v-model="formulaLink" type="checkbox">关联公式</label>
+      </template>
+      <label v-if="tableAction !== 'sort'">{{ tableAction === 'filter' ? '包含文本' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
+        <input v-model="tableText" :required="tableAction !== 'edit'">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" @click="tableDialog?.close()">取消</button>
+        <button class="primary">应用</button>
       </div>
     </form>
   </dialog>

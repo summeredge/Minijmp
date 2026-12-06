@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import worksheet_merge
+import worksheet_merge_dialog as worksheet_merge
 from worksheet_merge import merge_worksheets
 
 

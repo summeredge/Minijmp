@@ -17,7 +17,7 @@ def test_local_stdio_workflow(tmp_path):
         source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')
         async with Client(params) as client:
             tools = await client.list_tools()
-            assert len(tools.tools) == 13
+            assert {'analyze', 'list_analyses', 'import_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
 
             async def call(tool, **arguments):
                 result = await client.call_tool(tool, arguments)

@@ -25,6 +25,17 @@ def valid_sheet_name(name):
             and not any(ord(c) < 32 or c in '[]:*?/\\' for c in name))
 
 
+def unique_sheet_name(name, names):
+    base = ''.join(c for c in str(name) if ord(c) >= 32 and c not in '[]:*?/\\').strip()[:70]
+    if not base or base == 'meta':
+        base = '工作表'
+    candidate, number = base, 2
+    while candidate in names:
+        candidate = f'{base} ({number})'
+        number += 1
+    return candidate
+
+
 _LEGACY_PROJECT = '旧版工程使用不安全的 pickle 格式，当前版本禁止直接打开'
 _LEGACY_TABLE = '旧版 pickle 单表格式不安全，当前版本禁止打开或保存'
 _NUMPY_DTYPES = {f'{kind}{bits}' for kind in ('int', 'uint', 'float')

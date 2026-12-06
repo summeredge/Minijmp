@@ -3,8 +3,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type Column, type Dataset, type Cell } from './bridge'
 
-const props = defineProps<{ dataset: Dataset; columns: Column[] }>()
-const emit = defineEmits<{ error: [message: string] }>()
+const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean }>()
+const emit = defineEmits<{ error: [message: string]; edit: [row: number, column: number, value: string] }>()
 const ROW = 27
 const COL = 148
 const INDEX = 68
@@ -39,7 +39,7 @@ const range = computed(() => {
 })
 const page = shallowRef<{ row: number; col: number; cells: Cell[][] }>()
 
-watch(range, (key, _, onCleanup) => {
+watch([range, () => props.revision], ([key], _, onCleanup) => {
   if (!key) return
   let current = true
   const request = window.setTimeout(async () => {
@@ -57,6 +57,12 @@ watch(range, (key, _, onCleanup) => {
 function cell(row: number, col: number) {
   const data = page.value
   return data?.cells[row + rowOffset.value - data.row]?.[col - data.col]
+}
+
+function edit(row: number, col: number) {
+  if (!props.busy && !props.dataset.filtered) {
+    emit('edit', row + rowOffset.value, col, String(cell(row, col) ?? ''))
+  }
 }
 
 function changeSegment() {
@@ -90,7 +96,9 @@ function changeSegment() {
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: COL + 'px' }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number' }"
-              :title="String(cell(row.index, col.index) ?? '')">
+              :title="String(cell(row.index, col.index) ?? '')"
+              :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
+              @dblclick="edit(row.index, col.index)" @keydown.enter="edit(row.index, col.index)">
           {{ cell(row.index, col.index) }}
         </span>
       </div>

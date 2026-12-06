@@ -34,5 +34,81 @@ from describe import describe
 from linear_fit import linear_fit
 from t_test import t_test_1sample
 from graph_layout import read_layouts
+from worksheet_formulas import evaluate
+from worksheet_merge import merge_worksheets
+from pandastable_local.worksheet_selection import subset_row_mask
+from workspace_api import analysis_options
+assert analysis_options()
 assert 'tkinter' not in sys.modules
 '''], cwd=root / 'code', check=True, capture_output=True)
+
+
+def test_edit_filter_formula_history_and_result_persistence(tmp_path):
+    source = tmp_path / 'demo.csv'
+    source.write_text('X,Y\n3,9\n1,3\n2,5\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    workspace.define_formula(name, 0, 'Double', 'C1 * 2', True)
+    workspace.edit_cell(name, 0, 0, '4')
+    assert workspace.page(name)[0] == [4, 9, 8.0]
+    assert workspace.edit_history(name)
+    assert workspace.page(name)[0] == [3, 9, 6.0]
+    assert workspace.edit_history(name, redo=True)
+    workspace.sort_dataset(name, 0)
+    assert workspace.page(name)[0] == [1, 3, 2.0]
+    workspace.filter_dataset(name, 1, '5')
+    assert workspace.list_datasets()[0]['filtered']
+    assert workspace.page(name) == [[2, 5, 4.0]]
+    workspace.filter_dataset(name, 1, '')
+    analysis = workspace.analyze(name, 'describe', [0], remember=True)
+    workspace.rename_dataset(name, 'Saved')
+    project = tmp_path / 'sample.dexpl'
+    workspace.save_project(project)
+    reopened = Workspace()
+    assert reopened.open_project(project)[0]['name'] == 'Saved'
+    assert reopened.result_snapshot(analysis['result_index'])['source'] == 'Saved'
+    assert len(reopened.page('Saved')) == 3
+    reopened.edit_cell('Saved', 0, 0, '8')
+    assert reopened.page('Saved')[0][2] == 16.0
+
+
+def test_workspace_transforms_and_shared_quality_outputs(tmp_path):
+    source = tmp_path / 'defects.csv'
+    source.write_text('Class,Group,Count\nA,One,2\nA,Two,3\nB,One,4\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    subset = workspace.subset_dataset(name, [0, 2], conditions=[(2, '>', '2', '')])
+    assert workspace.page(subset) == [['A', 3], ['B', 4]]
+    one, two = workspace.split_dataset(name, [1])
+    merged, counts = workspace.merge_datasets(one, two, [0, 2], [2], keys=([0], [0]))
+    assert counts == (1, 1, 0)
+    assert workspace.list_datasets()[-1]['name'] == merged
+    result = workspace.analyze(name, 'pareto_grouped', [0, 1, 2], remember=True)
+    assert result['png']
+    assert len([block for block in result['report'] if block['kind'] == 'table']) == 2
+    ranks = workspace.analyze(name, 'sign', [2], parameters={'direction': '右侧'})
+    assert ranks['statistics']['n'] == 3
+
+
+def test_open_legacy_stable_engineering_examples(tmp_path):
+    from pathlib import Path
+
+    samples = Path(__file__).resolve().parents[1] / 'sample_data'
+    workspace = Workspace()
+    for source in sorted(samples.glob('*.dexpl')):
+        datasets = workspace.open_project(source)
+        assert datasets and datasets[0]['rows']
+        destination = tmp_path / source.name
+        workspace.save_project(destination)
+        assert Workspace().open_project(destination) == datasets
+
+
+def test_capability_result_and_plot_share_core(tmp_path):
+    source = tmp_path / 'measurements.csv'
+    source.write_text('X\n9.8\n10.2\n9.9\n10.1\n9.85\n10.15\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(name, 'process_capability', [0], parameters={'lsl': 9, 'usl': 11}, remember=True)
+    assert result['statistics']['indices']['Ppk'] > 1
+    assert result['png']
+    assert any(block.get('title') == '控制图诊断' for block in result['report'])

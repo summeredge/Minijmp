@@ -1,27 +1,65 @@
 """供桌面界面、MCP 和脚本使用的本地工作区。"""
 from pathlib import Path
 from numbers import Integral, Real
+from datetime import datetime
+from base64 import b64decode, b64encode
+from copy import deepcopy
 import math
 
 import pandas as pd
+import numpy as np
 
 from pandastable_local import import_limits
-from pandastable_local.csv_import import detect_csv, read_csv, read_worksheet_csv
+from pandastable_local.csv_import import csv_sample, detect_csv, preview_csv, read_csv, read_worksheet_csv
 from pandastable_local.util import atomic_output, save_frame
-from worksheet_io import _read_excel, read_project_file, valid_sheet_name, write_project_file
+from worksheet_io import _read_excel, read_project_file, unique_sheet_name, valid_sheet_name, write_project_file
 
 
 def wire_cell(value):
     """保留浏览器无法精确表示的整数；其余非 JSON 单元格使用文本。"""
     if value is None or value is pd.NA or value is pd.NaT:
         return None
-    if isinstance(value, bool):
-        return value
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
     if isinstance(value, Integral):
         return int(value) if abs(value) < 2**53 else str(value)
     if isinstance(value, Real):
         return float(value) if math.isfinite(value) else None
     return str(value)
+
+
+def wire_result(value):
+    if isinstance(value, dict):
+        return {str(key): wire_result(item) for key, item in value.items()}
+    if isinstance(value, (pd.DataFrame, pd.Series)):
+        return wire_result(value.to_dict())
+    if isinstance(value, np.ndarray):
+        return wire_result(value.tolist())
+    if isinstance(value, (list, tuple)):
+        return [wire_result(item) for item in value]
+    return wire_cell(value)
+
+
+def analysis_catalog():
+    from web_capability_analyses import ANALYSES as capability
+    from web_hypothesis_analyses import ANALYSES as inference
+    from web_quality_analyses import ANALYSES as quality
+    from web_rank_analyses import ANALYSES as ranks
+
+    builtins = {
+        'describe': {'label': '描述性统计', 'columns': ['数据列'], 'parameters': []},
+        't_test': {'label': '单样本 t 检验', 'columns': ['数据列'], 'parameters': [
+            {'id': 'target', 'label': '假设均值', 'type': 'number', 'default': 0.0},
+            {'id': 'alpha', 'label': '显著性水平', 'type': 'number', 'default': 0.05},
+        ]},
+        'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
+    }
+    return {**builtins, **inference, **ranks, **quality, **capability}
+
+
+def analysis_options():
+    return [dict(id=method, **{key: value for key, value in options.items() if key not in {'run', 'plot'}})
+            for method, options in analysis_catalog().items()]
 
 
 def report_data(block):
@@ -39,6 +77,9 @@ class Workspace:
 
     def __init__(self):
         self._project = {'meta': {}}
+        self._views = {}
+        self._undo = {}
+        self._redo = {}
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -46,10 +87,10 @@ class Workspace:
     def _frame(self, name):
         if name == 'meta' or name not in self._project:
             raise ValueError(f'找不到工作表：{name}')
-        return self._project[name]['table']
+        return self._views.get(name, self._project[name]['table'])
 
     def list_datasets(self):
-        return [dict(name=name, rows=len(frame), columns=len(frame.columns))
+        return [dict(name=name, rows=len(self._frame(name)), columns=len(frame.columns), filtered=name in self._views)
                 for name, frame in self._frames().items()]
 
     def schema(self, name):
@@ -68,18 +109,64 @@ class Workspace:
         combined = self._frames()
         added = []
         for name, frame in frames.items():
-            base = str(name).strip()[:70]
-            if not valid_sheet_name(base):
-                base = '工作表'
-            name, number = base, 2
-            while name in combined:
-                name = f'{base} ({number})'
-                number += 1
+            name = unique_sheet_name(name, combined)
             combined[name] = frame
             added.append(name)
         import_limits.check_frames(combined)
         self._project.update({name: {'table': combined[name], 'meta': {}} for name in added})
         return added
+
+    def new_dataset(self):
+        from pandastable_local.data_orig import TableModel
+
+        return self._add({'工作表': TableModel().df})[0]
+
+    def duplicate_dataset(self, name):
+        self._frame(name)
+        record = self._project[name]
+        target, = self._add({f'{name} 副本': record['table'].copy(deep=False)})
+        self._project[target]['meta'] = deepcopy(record['meta'])
+        return target
+
+    def subset_dataset(self, name, columns, *, rows=None, conditions=(), match_all=True, exclude=False):
+        from pandastable_local.worksheet_selection import subset_row_mask
+
+        frame = self._frame(name)
+        for column in columns:
+            self._series(name, column)
+        if not columns:
+            raise ValueError('请至少选择一列。')
+        mask = subset_row_mask(frame, rows=rows, conditions=conditions, match_all=match_all, exclude=exclude)
+        subset = frame.iloc[mask, columns].copy()
+        subset.attrs.clear()
+        return self._add({f'{name[:67]} 子集': subset})[0]
+
+    def split_dataset(self, name, columns):
+        from pandastable_local.worksheet_selection import split_worksheet_groups
+
+        frame = self._frame(name)
+        for column in columns:
+            self._series(name, column)
+        groups = split_worksheet_groups(frame, columns, self._project, unique_sheet_name)
+        frames = {}
+        for _, name, positions in groups:
+            subset = frame.iloc[positions].copy()
+            subset.attrs.clear()
+            frames[name] = subset
+        return self._add(frames)
+
+    def merge_datasets(self, left, right, left_columns, right_columns, *, keys=None, how='outer'):
+        from worksheet_merge import merge_worksheets
+
+        if left == right:
+            raise ValueError('请选择两张不同的工作表。')
+        self._frame(left)
+        self._frame(right)
+        frames = self._frames()
+        cells = sum(frame.size for frame in frames.values())
+        result, counts = merge_worksheets(frames[left], frames[right], left_columns, right_columns,
+                                          keys=keys, how=how, existing_cells=cells)
+        return self._add({'合并结果': result})[0], counts
 
     def import_file(self, filename, *, csv_options=None):
         path = Path(filename)
@@ -103,8 +190,16 @@ class Workspace:
     def csv_options(self, filename):
         return detect_csv(filename)
 
+    def preview_csv(self, filename, options):
+        frame = preview_csv(*csv_sample(filename), **options).iloc[:8, :12]
+        return dict(headers=[str(label) for label in frame.columns],
+                    rows=[[wire_cell(value) for value in row] for row in frame.itertuples(index=False, name=None)])
+
     def open_project(self, filename):
         self._project = read_project_file(filename)
+        self._views.clear()
+        self._undo.clear()
+        self._redo.clear()
         return self.list_datasets()
 
     def remove_dataset(self, name):
@@ -112,11 +207,140 @@ class Workspace:
         metadata = self._project['meta']
         if metadata.get('active') == name:
             metadata.pop('active')
-        if 'results' in metadata:
-            metadata['results'] = [record for record in metadata['results'] if record.get('source') != name]
+        for record in metadata.get('results', []):
+            if record.get('source') == name:
+                record['source'] = None
         del self._project[name]
+        for state in (self._views, self._undo, self._redo):
+            state.pop(name, None)
+
+    def rename_dataset(self, name, new_name):
+        self._frame(name)
+        if name == new_name:
+            return
+        if not valid_sheet_name(new_name) or new_name in self._project:
+            raise ValueError('请输入唯一且有效的工作表名称。')
+        self._project = {new_name if key == name else key: value for key, value in self._project.items()}
+        metadata = self._project['meta']
+        if metadata.get('active') == name:
+            metadata['active'] = new_name
+        for record in metadata.get('results', []):
+            if record.get('source') == name:
+                record['source'] = record['source_label'] = new_name
+        for state in (self._views, self._undo, self._redo):
+            if name in state:
+                state[new_name] = state.pop(name)
+
+    def filter_dataset(self, name, column, text):
+        self._frame(name)
+        if not text:
+            self._views.pop(name, None)
+            return
+        original = self._project[name]['table']
+        if not 0 <= column < original.shape[1]:
+            raise ValueError('无效的筛选列。')
+        mask = original.iloc[:, column].astype('string').str.contains(text, regex=False, na=False)
+        self._views[name] = original.loc[mask]
+
+    def _editable_record(self, name):
+        self._frame(name)
+        if name in self._views:
+            raise ValueError('清除筛选后可修改工作表。')
+        record = self._project[name]
+        meta = record.get('meta', {})
+        if meta.get('doe') or meta.get('mixture'):
+            raise ValueError('此表含 DOE 设计，请使用 Tk 工作表编辑。')
+        return record
+
+    def _replace_frame(self, name, record, updated, meta=None):
+        frames = self._frames()
+        frames[name] = updated
+        import_limits.check_frames(frames)
+        history = self._undo.setdefault(name, [])
+        history.append(record)
+        del history[:-5]
+        self._redo.pop(name, None)
+        self._project[name] = {'table': updated, 'meta': record['meta'] if meta is None else meta}
+
+    def edit_cell(self, name, row, column, value):
+        from pandastable_local.data_orig import TableModel
+
+        record = self._editable_record(name)
+        frame = record['table']
+        if not 0 <= row < len(frame) or not 0 <= column < frame.shape[1]:
+            raise ValueError('无效的单元格位置。')
+        meta = record['meta']
+        formulas = meta.get('formulas', {})
+        label = frame.columns[column]
+        if label in formulas:
+            raise ValueError('请通过编辑列公式修改此列。')
+        updated = frame.copy(deep=False)
+        TableModel(dataframe=updated).setValueAt(value, row, column)
+        if formulas:
+            from worksheet_formulas import evaluate, signature
+
+            meta = deepcopy(meta)
+            formulas = meta['formulas']
+            if meta.get('formula_auto', True):
+                updated = evaluate(formulas, updated)
+            elif signature(formulas, frame) != signature(formulas, updated):
+                for item in formulas.values():
+                    item['stale'] = True
+            self._store_formulas(meta, formulas)
+        self._replace_frame(name, record, updated, meta)
+
+    @staticmethod
+    def _store_formulas(meta, formulas):
+        meta['formulas'] = {column: {key: value for key, value in item.items()
+                                    if key in {'expression', 'sources', 'stale'}}
+                            for column, item in formulas.items()}
+
+    def define_formula(self, name, column, new_column, expression, link):
+        import numpy as np
+        from worksheet_formulas import FormulaError, evaluate, make_formula, new_column_name
+
+        record = self._editable_record(name)
+        frame = record['table']
+        target = (new_column_name(frame.columns, new_column) if new_column
+                  else self._series(name, column).name)
+        formula = make_formula(target, expression, frame)
+        if target in formula['sources'].values():
+            raise FormulaError(f'公式不能引用目标列“{target}”。')
+        meta = deepcopy(record['meta'])
+        formulas = meta.get('formulas', {})
+        candidate = dict(formulas) if link else {}
+        candidate[target] = formula
+        staged = frame if target in frame.columns else frame.assign(**{target: np.nan})
+        updated = evaluate(candidate, staged)
+        if formula.get('error'):
+            raise FormulaError(formula['error'])
+        if link:
+            formulas = candidate
+        else:
+            formulas.pop(target, None)
+        self._store_formulas(meta, formulas)
+        self._replace_frame(name, record, updated, meta)
+
+    def sort_dataset(self, name, column, ascending=True):
+        record = self._editable_record(name)
+        frame = record['table']
+        values = self._series(name, column).reset_index(drop=True)
+        order = values.sort_values(kind='stable', ascending=ascending).index
+        self._replace_frame(name, record, frame.iloc[order])
+
+    def edit_history(self, name, *, redo=False):
+        record = self._editable_record(name)
+        source = self._redo if redo else self._undo
+        target = self._undo if redo else self._redo
+        if not source.get(name):
+            return False
+        target.setdefault(name, []).append(record)
+        self._project[name] = source[name].pop()
+        return True
 
     def save_project(self, filename):
+        if Path(filename).suffix.lower() != '.dexpl':
+            raise ValueError('请使用 .dexpl 扩展名保存工程。')
         write_project_file(filename, self._project)
 
     def export_dataset(self, name, filename):
@@ -145,18 +369,129 @@ class Workspace:
             raise ValueError(f'列位置超出范围：{column}')
         return frame.iloc[:, column]
 
-    def analyze(self, name, method, columns, *, target=0.0, alpha=0.05):
-        result, blocks = self._analyze(name, method, columns, target=target, alpha=alpha)
-        return dict(statistics={key: wire_cell(value) if not isinstance(value, (list, tuple))
-                                else [wire_cell(item) for item in value]
-                                for key, value in result.items()},
-                    report=[report_data(block) for block in blocks])
+    def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
+                remember=False, include_statistics=True):
+        options = dict(parameters or {})
+        if method == 't_test':
+            options = {'target': target, 'alpha': alpha, **options}
+        result, blocks = self._analyze(name, method, columns, options)
+        response = dict(report=[report_data(block) for block in blocks])
+        if include_statistics:
+            response['statistics'] = wire_result(result)
+        if remember:
+            plot = self._plot_result(method, result, options)
+            response['result_index'] = self._record_result(
+                name, method, columns, blocks, parameters=options, png=plot)
+            response['png'] = b64encode(plot).decode('ascii') if plot else None
+        return response
 
-    def _analyze(self, name, method, columns, *, target, alpha):
+    @staticmethod
+    def _analysis_figure(method, result, parameters):
+        plot = analysis_catalog()[method].get('plot')
+        if plot:
+            return plot(result, parameters)
+        if method in {'pareto', 'pareto_grouped'}:
+            from quality_tools_plots import plot_quality
+
+            return plot_quality(result)
+        return None
+
+    def _plot_result(self, method, result, parameters):
+        from project_results import figure_png
+
+        figure = self._analysis_figure(method, result, parameters)
+        return figure_png(figure) if figure is not None else None
+
+    def export_analysis_chart(self, name, method, columns, filename, *, parameters=None):
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {'.png', '.pdf'}:
+            raise ValueError('请指定 .png 或 .pdf 文件。')
+        result, _ = self._analyze(name, method, columns, parameters or {})
+        figure = self._analysis_figure(method, result, parameters or {})
+        if figure is None:
+            raise ValueError('此分析没有可导出的图形。')
+        with atomic_output(filename) as temporary:
+            figure.savefig(temporary, bbox_inches='tight')
+
+    def _record_result(self, name, method, columns, blocks, *, parameters, png=None):
+        from project_results import report_block
+
+        title = '散点图' if method == 'scatter' else analysis_catalog()[method]['label']
+        history = self._project['meta'].setdefault('results', [])
+        record = dict(source=name, source_label=name, title=title,
+                      columns=[str(self._series(name, col).name) for col in columns],
+                      parameters={key: str(value) for key, value in parameters.items()},
+                      time=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                      blocks=[report_block(block, '\n') for block in blocks])
+        if png is not None:
+            record['png'] = png
+        history.append(record)
+        return len(history) - 1
+
+    def result_history(self):
+        return [dict(index=index, title=record['title'], source=record['source_label'],
+                     time=record['time'])
+                for index, record in enumerate(self._project['meta'].get('results', []))]
+
+    def _result(self, index):
+        records = self._project['meta'].get('results', [])
+        if not 0 <= index < len(records):
+            raise ValueError('无效的工程结果。')
+        return records[index]
+
+    def result_snapshot(self, index):
+        from project_results import restore_block
+
+        record = self._result(index)
+        image = b64encode(record['png']).decode('ascii') if 'png' in record else None
+        return dict(title=record['title'], source=record['source_label'], png=image,
+                    report=[report_data(restore_block(block)[0]) for block in record['blocks']])
+
+    def export_result(self, index, filename):
+        from project_results import restore_block
+
+        record = self._result(index)
+        with atomic_output(filename) as temporary:
+            if Path(filename).suffix.lower() == '.png' and 'png' in record:
+                Path(temporary).write_bytes(record['png'])
+            elif Path(filename).suffix.lower() == '.txt' and record['blocks']:
+                blocks = (restore_block(block) for block in record['blocks'])
+                Path(temporary).write_text(''.join(str(block) + end for block, end in blocks), encoding='utf-8')
+            else:
+                raise ValueError('所选结果不支持该文件格式。')
+
+    def _analyze(self, name, method, columns, options):
         from describe import describe_column, print_descriptive
         from utilities import number_list, number_2lists
 
         blocks = []
+        spec = analysis_catalog().get(method)
+        if spec is None:
+            raise ValueError(f'未知分析方法：{method}')
+        fields = {field['id']: field for field in spec['parameters']}
+        if options.keys() - fields.keys():
+            raise ValueError('存在未识别的分析参数。')
+        parameters = {key: field['default'] for key, field in fields.items()} | options
+        for key, value in parameters.items():
+            field = fields[key]
+            if value is None:
+                if field.get('required', field['default'] is not None):
+                    raise ValueError(f'请输入{field["label"]}。')
+            elif field['type'] == 'number':
+                if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
+                    raise ValueError(f'{field["label"]}必须为有限数字。')
+                if key == 'alpha' and not 0 < value < 1:
+                    raise ValueError('显著性水平必须介于 0 和 1 之间。')
+            elif field['type'] == 'boolean' and not isinstance(value, bool):
+                raise ValueError(f'{field["label"]}必须为布尔值。')
+            elif field['type'] == 'select' and value not in field['choices']:
+                raise ValueError(f'{field["label"]}不在可选范围内。')
+        if 'run' in spec:
+            maximum = len(spec['columns'])
+            minimum = maximum - spec.get('optional_columns', 0)
+            if not minimum <= len(columns) <= maximum:
+                raise ValueError('请选择所需的工作表列。')
+            return spec['run']([self._series(name, column) for column in columns], parameters, blocks.append), blocks
         if method == 'linear_fit' and len(columns) == 2:
             from linear_fit import linear_fit
 
@@ -175,18 +510,20 @@ class Workspace:
         elif method == 't_test':
             from t_test import t_test_1sample
 
-            if not math.isfinite(target) or not 0 < alpha < 1:
-                raise ValueError('检验均值必须有限，显著性水平必须介于 0 和 1 之间')
             values = number_list(series)
             if len(values) < 2:
                 raise ValueError('至少需要两个数值观测值')
-            result = t_test_1sample(values, target, alpha=alpha, print_out=True, print_port=blocks.append)
+            result = t_test_1sample(values, parameters['target'], alpha=parameters['alpha'],
+                                    print_out=True, print_port=blocks.append)
         else:
-            raise ValueError(f'未知分析方法：{method}')
+            raise ValueError('线性回归需要两个数据列。')
         return result, blocks
 
-    def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05):
-        _, blocks = self._analyze(name, method, columns, target=target, alpha=alpha)
+    def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05, parameters=None):
+        options = dict(parameters or {})
+        if method == 't_test':
+            options = {'target': target, 'alpha': alpha, **options}
+        _, blocks = self._analyze(name, method, columns, options)
         suffix = Path(filename).suffix.lower()
         if suffix == '.txt':
             with atomic_output(filename) as temporary:
@@ -208,6 +545,15 @@ class Workspace:
         y_series = self._series(name, y_column)
         x, y = number_2lists(x_series, y_series)
         return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y)
+
+    def save_scatter_snapshot(self, name, x, y, encoded):
+        from project_results import png_image
+
+        if len(encoded) > 16 * 1024**2:
+            raise ValueError('图形快照超过大小限制。')
+        data = b64decode(encoded, validate=True)
+        png_image(data, verify=True)
+        return self._record_result(name, 'scatter', [x, y], [], parameters={}, png=data)
 
     def export_scatter(self, name, x_column, y_column, filename):
         from matplotlib.figure import Figure

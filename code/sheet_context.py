@@ -1,8 +1,5 @@
 """Keep a dialog's data and output attached to its source worksheet."""
 
-from tkinter import TclError
-
-
 def export_source_labels(frame):
     """来源索引是标识，不按 Excel 数值写入而丢失长整数或前导零。"""
     result = frame.copy()
@@ -25,6 +22,8 @@ class SheetApp:
         exists = getattr(self.table, 'winfo_exists', None)
         if exists is None:
             return
+        from tkinter import TclError
+
         try:
             if exists():
                 return

@@ -1,12 +1,18 @@
 export type Cell = string | number | boolean | null
-export type Dataset = { name: string; rows: number; columns: number }
+export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
 export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][] }
-export type Analysis = { report: Block[] }
-export type Method = 'describe' | 't_test' | 'linear_fit'
+export type Analysis = { report: Block[]; result_index: number; png: string | null }
+export type ResultItem = { index: number; title: string; source: string; time: string }
+export type Snapshot = { title: string; source: string; png: string | null; report: Block[] }
+export type ParameterValue = number | boolean | string | null
+export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select'; default: ParameterValue; required?: boolean; choices?: string[] }
+export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number }
 export type ChartData = { x_label: string; y_label: string; x: number[]; y: number[] }
+export type NewSheet = { name: string; datasets: Dataset[] }
+export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
   datasets(): Promise<Dataset[]>
@@ -14,15 +20,34 @@ interface DesktopApi {
   save_project(): Promise<boolean>
   choose_import(): Promise<{ csv: CsvOptions | null } | null>
   import_file(options: CsvOptions | null): Promise<Dataset[]>
+  csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
+  filter_sheet(name: string, column: number, text: string): Promise<Dataset[]>
+  sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
+  edit_cell(name: string, row: number, column: number, value: string): Promise<void>
+  edit_history(name: string, redo: boolean): Promise<boolean>
+  define_formula(name: string, column: number, newColumn: string, expression: string, link: boolean): Promise<Dataset[]>
+  rename_sheet(name: string, newName: string): Promise<Dataset[]>
+  remove_sheet(name: string): Promise<Dataset[] | null>
+  new_sheet(copyFrom?: string): Promise<NewSheet>
+  subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
+               matchAll: boolean, exclude: boolean): Promise<NewSheet>
+  split_sheet(name: string, columns: number[]): Promise<NewSheet>
+  merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
+               keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
-  analyze(name: string, method: Method, columns: number[], target: number, alpha: number): Promise<Analysis>
+  analysis_options(): Promise<AnalysisOption[]>
+  analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis>
   scatter(name: string, x: number, y: number): Promise<ChartData>
-  export_report(name: string, method: Method, columns: number[], target: number, alpha: number): Promise<boolean>
+  save_scatter(name: string, x: number, y: number, png: string): Promise<number>
+  result_history(): Promise<ResultItem[]>
+  result_snapshot(index: number): Promise<Snapshot>
+  export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>
+  search_pi(mask: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>
 }
 
 declare global {

@@ -36,6 +36,8 @@ onMounted(() => {
   observer.observe(container.value!)
 })
 onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
+
+defineExpose({ snapshot: () => chart?.getDataURL({ pixelRatio: 1, backgroundColor: '#fff' }).split(',')[1] })
 </script>
 
 <template>

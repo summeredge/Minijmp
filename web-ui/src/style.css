@@ -49,6 +49,8 @@ summary::-webkit-details-marker { display: none; }
   display: grid;
   width: max-content;
   min-width: 136px;
+  max-height: min(68dvh, 480px);
+  overflow: auto;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -62,6 +64,7 @@ summary::-webkit-details-marker { display: none; }
 aside { overflow: auto; padding: 8px; border-right: 1px solid var(--line); background: var(--surface); }
 aside h2 { display: flex; justify-content: space-between; color: var(--muted); margin: 4px 7px 11px; }
 aside h2 span { font-variant-numeric: tabular-nums; }
+aside .sidebar-section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 12px; }
 .sheet { display: flex; gap: 8px; align-items: center; text-align: left; width: 100%; border-color: transparent; background: transparent; overflow-wrap: anywhere; }
 .sheet[aria-current], .pane-tabs button[aria-pressed="true"] { background: var(--selection); color: #064b43; }
 .sheet-mark { display: block; flex: 0 0 11px; height: 11px; border: 1px solid currentColor; border-radius: 2px; background: linear-gradient(transparent 35%, currentColor 35% 46%, transparent 46%); }
@@ -108,6 +111,9 @@ h2 { font-size: 13px; }
 .results { flex: 1; overflow: auto; padding: 12px 15px; display: flex; flex-direction: column; gap: 9px; }
 .result-heading { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .result-heading p { color: var(--muted); overflow-wrap: anywhere; }
+.result-actions, .input-action { display: flex; gap: 6px; }
+.input-action input { flex: 1; }
+.result-image { display: block; max-width: 100%; width: fit-content; }
 .report-table { overflow: auto; flex: 0 0 auto; }
 table { border-collapse: collapse; max-width: 100%; }
 caption { text-align: left; font-weight: 600; margin: 6px 0; }
@@ -119,9 +125,14 @@ td:first-child { text-align: left; }
 footer { border-top: 1px solid var(--line); color: var(--muted); min-height: 29px; flex-wrap: wrap; }
 footer .shape { margin-left: auto; }
 .error { color: var(--error); overflow-wrap: anywhere; }
-dialog { width: min(360px, 92vw); border: 1px solid var(--line); border-radius: 6px; padding: 16px; color: inherit; }
+dialog { width: min(360px, 92vw); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 16px; color: inherit; }
 dialog::backdrop { background: #102f2d55; }
 dialog form, dialog label { display: grid; gap: 5px; }
+dialog .checkbox { display: flex; align-items: center; }
+.worksheet-tools { width: min(520px, 92vw); }
+.paired-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.paired-fields label { flex: 1 1 135px; }
+.paired-fields input { flex: 1 1 90px; width: 0; }
 dialog form { gap: 10px; }
 dialog h2 { font-size: 16px; }
 input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9bcb8; border-radius: 4px; color: inherit; background: var(--paper); padding: 3px 7px; }

@@ -1,13 +1,11 @@
 """Restricted worksheet column formulas with dependency-aware recalculation."""
 import ast
 import re
-from tkinter import BooleanVar, END, Listbox, StringVar, Toplevel, messagebox, ttk
 
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
-from pandastable_local.dialogs import apply_dialog_theme
 from utilities import verifyNewColName
 
 
@@ -291,6 +289,9 @@ class CalculatorDialog:
     """Target column, expression, column picker and auto association."""
 
     def __init__(self, table, target_index=None):
+        from tkinter import BooleanVar, END, Listbox, StringVar, Toplevel, ttk
+        from pandastable_local.dialogs import apply_dialog_theme
+
         self.table = table
         self.df = table.model.df
         self.labels = column_labels(self.df)
@@ -362,6 +363,8 @@ class CalculatorDialog:
         return 'break'
 
     def ok(self):
+        from tkinter import messagebox
+
         expression = self.expression.get().strip()
         new_name = self.new_name.get().strip()
         if new_name:

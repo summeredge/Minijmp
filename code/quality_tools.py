@@ -8,6 +8,26 @@ from itertools import accumulate
 from numbers import Integral, Real
 
 
+def quality_stat_table(title, frame):
+    """Create the report table used by both Tk and headless quality callers."""
+    from sheet_context import export_source_labels
+    from stat_table import StatTable
+
+    shown = export_source_labels(frame)
+    if '频数' in shown:
+        shown['频数'] = shown['频数'].map(
+            lambda value: str(value) if isinstance(value, Integral) and value > 2**53-1 else value
+        )
+    values = shown.astype(object).where(pd.notna(shown), None).values.tolist()
+    return StatTable(
+        title=title,
+        headers=[str(column) for column in shown.columns],
+        values=values,
+        display=[['NA' if value is None else str(value) for value in row] for row in values],
+        number_formats=['General'] * len(shown.columns),
+    )
+
+
 def _quality_count(value, label):
     try:
         number = Decimal(str(value))

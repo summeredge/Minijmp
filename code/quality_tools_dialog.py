@@ -308,13 +308,8 @@ class QualityToolsDialog:
 
     @staticmethod
     def stat_table(title, frame):
-        frame = export_source_labels(frame)
-        if '频数' in frame:
-            frame['频数'] = frame['频数'].map(lambda v: str(v) if isinstance(v, Integral) and v > 2**53-1 else v)
-        values = frame.astype(object).where(pd.notna(frame), None).values.tolist()
-        return StatTable(title=title, headers=[str(c) for c in frame.columns], values=values,
-                         display=[['NA' if v is None else str(v) for v in row] for row in values],
-                         number_formats=['General']*len(frame.columns))
+        from quality_tools import quality_stat_table
+        return quality_stat_table(title, frame)
 
     def publish(self, result):
         self.result, self.plot_options = result, self.pending_plot

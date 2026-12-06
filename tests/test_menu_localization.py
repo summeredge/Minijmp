@@ -490,7 +490,7 @@ def test_project_worksheet_merge_preview_cancel_and_confirm(app, monkeypatch):
     sources = [table.model.df.copy(deep=True) for table in (left, right)]
     opened = []
     # createPulldown captures the bound callback, so capture the actual dialog constructor.
-    import worksheet_merge
+    import worksheet_merge_dialog as worksheet_merge
     constructor = worksheet_merge.WorksheetMergeDialog
 
     def capture(owner):

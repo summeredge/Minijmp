@@ -14,7 +14,7 @@ from pandastable_local import import_limits
 from doe_core import validate_worksheet_metadata
 from worksheet_io import (
     _LEGACY_TABLE, _decode_json, _encode_json, _read_excel, _read_frame, _write_frame,
-    read_project_file, valid_sheet_name, write_project_file,
+    read_project_file, unique_sheet_name, valid_sheet_name, write_project_file,
 )
 
 
@@ -51,15 +51,7 @@ class Worksheets:
     _valid_name = staticmethod(valid_sheet_name)
 
     def _unique_name(self, name, names=None):
-        names = self.sheets if names is None else names
-        name = ''.join(c for c in str(name) if ord(c) >= 32 and c not in '[]:*?/\\').strip()[:70]
-        if not name or name == 'meta':
-            name = '工作表'
-        candidate, i = name, 2
-        while candidate in names:
-            candidate = f'{name} ({i})'
-            i += 1
-        return candidate
+        return unique_sheet_name(name, self.sheets if names is None else names)
 
     def _make_sheet(self, df=None, meta=None):
         frame = ttk.Frame(self.nb)
@@ -141,7 +133,7 @@ class Worksheets:
         return table
 
     def merge_project_worksheets(self):
-        from worksheet_merge import WorksheetMergeDialog
+        from worksheet_merge_dialog import WorksheetMergeDialog
 
         if len(self.sheets) < 2:
             messagebox.showinfo('合并项目工作表', '项目中至少需要两张工作表。', parent=self.main)

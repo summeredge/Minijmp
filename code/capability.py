@@ -438,6 +438,30 @@ def analyze_binomial_capability(defectives, sizes, confidence=.95):
     return summary, subgroups
 
 
+def capability_stat_table(title, frame):
+    from sheet_context import export_source_labels
+    from stat_table import StatTable, display_value
+
+    shown = export_source_labels(frame)
+    values = shown.astype(object).where(pd.notna(shown), None).values.tolist()
+    return StatTable(title=title, headers=[str(c) for c in shown.columns],
+                     values=values, display=[['NA' if value is None else display_value(value, str(column))
+                         for column, value in zip(shown.columns, row)] for row in values])
+
+
+def print_capability_report(result, source, emit, tables=None):
+    emit('过程能力分析：' + str(source) + '（来源工作表快照）')
+    for note in result.get('warnings', []):
+        emit(note)
+    indices = result.get('indices', {})
+    if any(indices.get(key) is not None for key in ('Cp', 'Cpk')):
+        emit('Cp 和 Cpk 基于组内变异，Cpk 同时反映过程位置距最近规格限的裕量。')
+    if any(indices.get(key) is not None for key in ('Pp', 'Ppk')):
+        emit('Pp 和 Ppk 描述总体表现，Ppk 取较受限一侧的指标。先检查相应期间的过程稳定性。')
+    for title, frame in (tables if tables is not None else result['tables']).items():
+        emit(capability_stat_table(title, frame))
+
+
 def analyze_poisson_capability(defects, sizes, confidence=.95, target=None):
     """Return pooled defects per unit, its exact interval, and ordered subgroups."""
     from itertools import accumulate, repeat

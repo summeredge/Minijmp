@@ -198,3 +198,114 @@ def runs_test(values, threshold=None):
         method = "正态近似（连续性修正）"
     return dict(statistic=runs, pvalue=pvalue, above=above, below=below,
                 omitted_ties=len(x)-len(sides), threshold=threshold, method=method)
+
+
+NONPARAMETRIC_TITLES = {
+    "sign": "单样本符号检验",
+    "wilcoxon": "单样本 Wilcoxon 符号秩检验",
+    "mann": "Mann–Whitney 检验",
+    "kruskal": "Kruskal–Wallis 检验",
+    "mood": "Mood 中位数检验",
+    "friedman": "Friedman 检验",
+    "runs": "游程检验",
+}
+
+_DIRECTION = {"双侧": "two-sided", "左侧": "less", "右侧": "greater"}
+
+
+def _rank_interval(interval):
+    if interval is None:
+        return "有并列，区间不可用"
+    low, high, coverage = interval
+    return f"[{low:.8g}, {high:.8g}]（覆盖率 {coverage:.3%}）"
+
+
+def analyze_ranks(frame, kind, cols, *, group="", block="", target=0, direction="双侧",
+                  alpha=.05, emit=print, title=None):
+    from math import isfinite
+    from stat_table import StatTable
+
+    if not 0 < alpha < 1:
+        raise ValueError("显著性水平必须介于 0 和 1 之间。")
+    grouped = kind in ("mann", "kruskal", "mood")
+    if not cols or (not grouped and len(cols) != 1):
+        raise ValueError("请选择所需样本列。")
+    title = title or NONPARAMETRIC_TITLES[kind]
+    names = cols
+    alternative = _DIRECTION[direction]
+    notes = []
+    groups = None
+    if grouped:
+        if group:
+            if len(cols) != 1 or group in cols:
+                raise ValueError("分组输入需要一个数值列和一个独立分组列。")
+            entries = list(frame.groupby(group, sort=False, observed=True)[cols[0]])
+            names = [str(label) for label, _ in entries]
+            samples = [values.to_numpy(dtype=float, na_value=float("nan"))
+                       for _, values in entries]
+        else:
+            samples = [frame[col].to_numpy(dtype=float, na_value=float("nan"))
+                       for col in cols]
+        if kind == "mann":
+            if len(samples) != 2:
+                raise ValueError("Mann–Whitney 检验需要两个独立样本。")
+            result = mann_whitney_test(*samples, alternative=alternative, alpha=alpha)
+            notes.append("估计值采用第一组减第二组。位置差解释要求两组分布仅相差平移。")
+        else:
+            result = grouped_rank_test(samples, mood=kind == "mood", alpha=alpha)
+            if kind == "mood":
+                rows = [(name, n, median, above, below, _rank_interval(interval))
+                        for name, (n, median, above, below, interval)
+                        in zip(names, result.pop("groups"))]
+                headers = ("组", "N", "中位数", "上侧", "下侧", "中位数置信区间")
+            else:
+                rows = [(name, *row) for name, row in zip(names, result.pop("groups"))]
+                headers = ("组", "N", "中位数", "平均秩")
+            groups = StatTable(title="各组统计", headers=headers, values=rows)
+    elif kind == "friedman":
+        names = [cols[0], group, block]
+        if len(set(names)) != 3 or not all(names):
+            raise ValueError("请选择三个不同的响应、处理及区组列。")
+        result = friedman_test(frame, *names)
+        groups = StatTable(title="处理秩统计", headers=("处理", "秩和", "平均秩"),
+                           values=result.pop("groups"))
+    else:
+        if target is not None and not isfinite(target):
+            raise ValueError("假设位置或阈值必须为有限数。")
+        values = frame[cols[0]].to_numpy(dtype=float, na_value=float("nan"))
+        if kind == "runs":
+            result = runs_test(values, target)
+            notes.append("保留观测顺序，排除阈值相等项。")
+            notes.append("拒绝随机游程假设。" if result["pvalue"] < alpha
+                         else "证据不足以拒绝随机游程假设。")
+        else:
+            test = sign_test if kind == "sign" else signed_rank_test
+            result = test(values, target, alternative, alpha)
+            result["target"] = target
+            if kind == "wilcoxon":
+                notes.append("位置推断要求分布对称；排除零差，绝对差并列取平均秩。")
+
+    labels = {
+        "n": "样本量", "positive": "正差数" if kind == "sign" else "正秩和",
+        "negative": "负差数" if kind == "sign" else "负秩和", "zero": "零差数",
+        "estimate": "位置估计", "statistic": "检验统计量", "pvalue": "p 值",
+        "interval": f"{1-alpha:.1%} 双侧区间", "method": "方法", "df": "自由度",
+        "blocks": "区组数", "pooled_median": "合并中位数", "above": "上侧观测数",
+        "below": "下侧观测数", "omitted_ties": "排除的相等观测数", "threshold": "阈值",
+        "target": "假设位置",
+    }
+    rows = [(labels[key], _rank_interval(value) if key == "interval" else value)
+            for key, value in result.items()]
+    if kind in ("sign", "wilcoxon", "mann"):
+        rows.append(("备择方向", direction))
+    rows.append(("α", alpha))
+    display = [[label, f"{value:.8g}" if isinstance(value, float) else str(value)]
+               for label, value in rows]
+    emit(f"\n---- {title} ----\n" + "、".join(names))
+    for note in notes:
+        emit(note)
+    emit(StatTable(title=title, headers=("项目", "结果"),
+                   values=rows, display=display))
+    if groups is not None:
+        emit(groups)
+    return result

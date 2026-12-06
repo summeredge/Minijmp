@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from threading import Lock
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'code'))
 
 
@@ -68,6 +68,12 @@ class Desktop:
             self._dirty = True
             return self._workspace.list_datasets()
 
+    def csv_preview(self, options):
+        with self._lock:
+            if self._pending_import is None:
+                raise ValueError('请先选择数据文件')
+            return self._workspace.preview_csv(self._pending_import, options)
+
     def export_dataset(self, name, format):
         if format not in {'csv', 'xlsx'}:
             raise ValueError('无效的导出格式')
@@ -81,23 +87,122 @@ class Desktop:
         with self._lock:
             return self._workspace.schema(name)
 
+    def filter_sheet(self, name, column, text):
+        with self._lock:
+            self._workspace.filter_dataset(name, column, text)
+            return self._workspace.list_datasets()
+
+    def edit_cell(self, name, row, column, value):
+        with self._lock:
+            self._workspace.edit_cell(name, row, column, value)
+            self._dirty = True
+
+    def sort_sheet(self, name, column, ascending):
+        with self._lock:
+            self._workspace.sort_dataset(name, column, ascending)
+            self._dirty = True
+
+    def edit_history(self, name, redo):
+        with self._lock:
+            changed = self._workspace.edit_history(name, redo=redo)
+            self._dirty |= changed
+            return changed
+
+    def define_formula(self, name, column, new_column, expression, link):
+        with self._lock:
+            self._workspace.define_formula(name, column, new_column, expression, link)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def rename_sheet(self, name, new_name):
+        with self._lock:
+            self._workspace.rename_dataset(name, new_name)
+            self._dirty = self._dirty or name != new_name
+            return self._workspace.list_datasets()
+
+    def remove_sheet(self, name):
+        with self._lock:
+            if not self._window.create_confirmation_dialog('删除工作表', f'删除“{name}”？'):
+                return None
+            self._workspace.remove_dataset(name)
+            if not self._workspace.list_datasets():
+                self._workspace.new_dataset()
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def new_sheet(self, copy_from=None):
+        with self._lock:
+            name = self._workspace.duplicate_dataset(copy_from) if copy_from else self._workspace.new_dataset()
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
+    def subset_sheet(self, name, columns, rows, conditions, match_all, exclude):
+        with self._lock:
+            target = self._workspace.subset_dataset(name, columns, rows=rows, conditions=conditions,
+                                                    match_all=match_all, exclude=exclude)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
+
+    def split_sheet(self, name, columns):
+        with self._lock:
+            names = self._workspace.split_dataset(name, columns)
+            self._dirty = True
+            return {'name': names[0], 'datasets': self._workspace.list_datasets()}
+
+    def merge_sheets(self, left, right, left_columns, right_columns, keys, how):
+        with self._lock:
+            name, counts = self._workspace.merge_datasets(left, right, left_columns, right_columns, keys=keys, how=how)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets(), 'counts': counts}
+
     def page(self, name, row, rows, col, cols):
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)
 
-    def analyze(self, name, method, columns, target, alpha):
+    def analysis_options(self):
+        from workspace_api import analysis_options
+
+        options = analysis_options()
+        self._window.set_title('MiniJMP · 工作区')
+        try:
+            import pyi_splash
+        except ImportError:
+            pass
+        else:
+            pyi_splash.close()
+        return options
+
+    def analyze(self, name, method, columns, parameters):
         with self._lock:
-            return self._workspace.analyze(name, method, columns, target=target, alpha=alpha)
+            result = self._workspace.analyze(name, method, columns, parameters=parameters,
+                                             remember=True, include_statistics=False)
+            self._dirty = True
+            return result
+
+    def result_history(self):
+        with self._lock:
+            return self._workspace.result_history()
+
+    def result_snapshot(self, index):
+        with self._lock:
+            return self._workspace.result_snapshot(index)
 
     def scatter(self, name, x, y):
         with self._lock:
             return self._workspace.scatter_data(name, x, y)
 
-    def export_report(self, name, method, columns, target, alpha):
+    def save_scatter(self, name, x, y, png):
         with self._lock:
-            path = self._file('文本报告 (*.txt)', save_as='统计报告.txt')
+            index = self._workspace.save_scatter_snapshot(name, x, y, png)
+            self._dirty = True
+            return index
+
+    def export_result(self, index, image):
+        with self._lock:
+            path = (self._file('PNG 图形 (*.png)', save_as='图形.png') if image
+                    else self._file('文本报告 (*.txt)', save_as='统计报告.txt'))
             if path:
-                self._workspace.export_report(name, method, columns, path, target=target, alpha=alpha)
+                self._workspace.export_result(index, path)
             return bool(path)
 
     def pi_config(self):
@@ -120,6 +225,10 @@ class Desktop:
             self._dirty = True
             return self._workspace.list_datasets()
 
+    def search_pi(self, mask):
+        with self._lock:
+            return self._workspace.search_pi(mask)
+
 
 def main():
     import webview
@@ -127,9 +236,12 @@ def main():
 
     if winforms.renderer != 'edgechromium':
         raise RuntimeError('需要 Microsoft Edge WebView2 Runtime。')
-    html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
+    if getattr(sys, 'frozen', False):
+        from minijmp_web_assets import HTML as html
+    else:
+        html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
     api = Desktop(webview)
-    api._window = webview.create_window('MiniJMP', html=html, js_api=api,
+    api._window = webview.create_window('MiniJMP · 正在启动', html=html, js_api=api,
                                         width=1260, height=800, min_size=(760, 480), text_select=True)
     api._window.events.closing += api._can_discard
     webview.start(gui='edgechromium', http_server=False)

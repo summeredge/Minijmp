@@ -4,23 +4,24 @@ import sys
 from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
+from pydantic import JsonValue
 from typing_extensions import TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'code'))
 from pi_reader import INTERVAL_OPTIONS
-from workspace_api import Workspace
+from workspace_api import Workspace, analysis_options
 
 server = MCPServer('MiniJMP', instructions='本地 MiniJMP 工作区。列索引从零开始，文件名使用本机绝对路径。')
 workspace = Workspace()
 
 Cell = bool | int | float | str | None
-Method = Literal['describe', 't_test', 'linear_fit']
 
 
 class Dataset(TypedDict):
     name: str
     rows: int
     columns: int
+    filtered: bool
 
 
 class Column(TypedDict):
@@ -48,8 +49,25 @@ class ReportTable(TypedDict):
 
 
 class Analysis(TypedDict):
-    statistics: dict[str, Cell | list[Cell]]
+    statistics: dict[str, JsonValue]
     report: list[ReportText | ReportTable]
+
+
+class Parameter(TypedDict, total=False):
+    id: str
+    label: str
+    type: Literal['number', 'boolean', 'select']
+    default: float | bool | str | None
+    required: bool
+    choices: list[str]
+
+
+class AnalysisOption(TypedDict, total=False):
+    id: str
+    label: str
+    columns: list[str]
+    parameters: list[Parameter]
+    optional_columns: int
 
 
 @server.tool()
@@ -79,7 +97,7 @@ async def dataset_page(name: str, offset: int = 0, limit: int = 100,
 
 @server.tool()
 async def remove_dataset(name: str) -> str:
-    """从本次会话移除工作表及其统计结果。源文件不受影响。"""
+    """从本次会话移除工作表。源文件和已保存的统计快照仍可使用。"""
     workspace.remove_dataset(name)
     return name
 
@@ -105,17 +123,23 @@ async def export_dataset(name: str, filename: str) -> str:
 
 
 @server.tool()
-async def analyze(name: str, method: Method, columns: list[int],
-                  target: float = 0.0, alpha: float = 0.05) -> Analysis:
-    """运行描述统计、单样本 t 检验或一元线性回归。回归列顺序为 X、Y，t 检验使用 target 和 alpha。"""
-    return workspace.analyze(name, method, columns, target=target, alpha=alpha)
+async def list_analyses() -> list[AnalysisOption]:
+    """列出可用分析方法、按顺序传入的列角色、参数类型和默认值。"""
+    return analysis_options()
 
 
 @server.tool()
-async def export_report(name: str, method: Method, columns: list[int], filename: str,
-                        target: float = 0.0, alpha: float = 0.05) -> str:
+async def analyze(name: str, method: str, columns: list[int],
+                  parameters: dict[str, float | bool | str | None] | None = None) -> Analysis:
+    """运行 list_analyses 中列出的统计方法。按列角色顺序传入零基列索引。"""
+    return workspace.analyze(name, method, columns, parameters=parameters)
+
+
+@server.tool()
+async def export_report(name: str, method: str, columns: list[int], filename: str,
+                        parameters: dict[str, float | bool | str | None] | None = None) -> str:
     """导出完整 TXT 分析报告，或将单表报告导出为 XLSX。参数与 analyze 一致。"""
-    workspace.export_report(name, method, columns, filename, target=target, alpha=alpha)
+    workspace.export_report(name, method, columns, filename, parameters=parameters)
     return filename
 
 
@@ -123,6 +147,14 @@ async def export_report(name: str, method: Method, columns: list[int], filename:
 async def export_scatter(name: str, x_column: int, y_column: int, filename: str) -> str:
     """对两列有效数值绘制散点图，保存为本地 PNG 或 PDF。"""
     workspace.export_scatter(name, x_column, y_column, filename)
+    return filename
+
+
+@server.tool()
+async def export_analysis_chart(name: str, method: str, columns: list[int], filename: str,
+                                parameters: dict[str, float | bool | str | None] | None = None) -> str:
+    """导出支持绘图的分析（当前为帕累托图），保存为本地 PNG 或 PDF。"""
+    workspace.export_analysis_chart(name, method, columns, filename, parameters=parameters)
     return filename
 
 

@@ -213,6 +213,16 @@ def control_diagnostics(result):
     return table
 
 
+def add_control_diagnostics(result):
+    controls = control_diagnostics(result)
+    result['tables']['控制图诊断'] = controls.rename(columns={
+        'chart': '控制图', 'subgroup': '子组序号', 'size': '子组大小',
+        'statistic': '统计量', 'center': '中心线', 'lcl': '下控制限',
+        'ucl': '上控制限', 'outside': '超控制限', 'method': '控制限方法'})
+    if controls['outside'].fillna(False).any():
+        result['warnings'].append('存在超控制限点：过程可能不稳定，能力指数不能替代稳定性诊断。')
+
+
 def plot_capability(result, figure=None, sixpack=True, recent=25):
     """Return a Figure using the validated core result (data/specs on one scale).
 

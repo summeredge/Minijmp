@@ -4,14 +4,13 @@ from threading import Event
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-import pandas as pd
 from matplotlib.backends.backend_tkagg import NavigationToolbar2Tk
 
 from pandastable_local.dialogs import apply_dialog_theme
 from pandastable_local.util import atomic_output, save_frame
 from improvement_chart import SPLITS
 from sheet_context import SheetApp, export_source_labels
-from stat_table import StatTable, TableBlock, display_value
+from stat_table import StatTable, TableBlock
 
 
 MODES = ['正态能力', '非正态能力', '变换诊断', '正态 Sixpack', '非正态 Sixpack']
@@ -270,14 +269,9 @@ class CapabilityDialog:
         if self.pending[1] == '阶段对比':
             self.publish_comparison(result)
             return
-        from capability_plots import control_diagnostics
-        controls = control_diagnostics(result)
-        result['tables']['控制图诊断'] = controls.rename(columns={
-            'chart': '控制图', 'subgroup': '子组序号', 'size': '子组大小',
-            'statistic': '统计量', 'center': '中心线', 'lcl': '下控制限',
-            'ucl': '上控制限', 'outside': '超控制限', 'method': '控制限方法'})
-        if controls['outside'].fillna(False).any():
-            result['warnings'].append('存在超控制限点：过程可能不稳定，能力指数不能替代稳定性诊断。')
+        from capability_plots import add_control_diagnostics
+
+        add_control_diagnostics(result)
         self.result = result
         self.result_settings = self.pending
         self.tables = {title: frame.copy(deep=True)
@@ -312,11 +306,9 @@ class CapabilityDialog:
 
     @staticmethod
     def stat_table(title, frame):
-        shown = export_source_labels(frame)
-        values = shown.astype(object).where(pd.notna(shown), None).values.tolist()
-        return StatTable(title=title, headers=[str(c) for c in shown.columns],
-                         values=values, display=[['NA' if value is None else display_value(value, str(column))
-                             for column, value in zip(shown.columns, row)] for row in values])
+        from capability import capability_stat_table
+
+        return capability_stat_table(title, frame)
 
     def current_table(self):
         self.app.getCurrentTable()
@@ -353,16 +345,9 @@ class CapabilityDialog:
                 from capability_compare import print_report
                 print_report(self.result, self.app.print)
                 return
-            self.app.print('过程能力分析：' + self.result_settings[0] + '（来源工作表快照）')
-            for note in self.result.get('warnings', []):
-                self.app.print(note)
-            indices = self.result.get('indices', {})
-            if any(indices.get(key) is not None for key in ('Cp', 'Cpk')):
-                self.app.print('Cp 和 Cpk 基于组内变异，Cpk 同时反映过程位置距最近规格限的裕量。')
-            if any(indices.get(key) is not None for key in ('Pp', 'Ppk')):
-                self.app.print('Pp 和 Ppk 描述总体表现，Ppk 取较受限一侧的指标。先检查相应期间的过程稳定性。')
-            for title, frame in self.tables.items():
-                self.app.print(self.stat_table(title, frame))
+            from capability import print_capability_report
+
+            print_capability_report(self.result, self.result_settings[0], self.app.print, self.tables)
         except Exception as exc:
             self.error(exc)
 

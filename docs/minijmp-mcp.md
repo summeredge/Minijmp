@@ -25,7 +25,7 @@ uv pip install --python $python -r requirements-mcp.txt
 
 1. 用 `import_dataset` 或 `open_project` 准备工作表。
 2. 用 `list_datasets`、`dataset_schema`、`dataset_page` 确定名称、列索引和数据。
-3. 用 `analyze` 运行描述统计、单样本 t 检验或一元线性回归。列索引从零开始。回归参数依次为 X 列和 Y 列。
+3. 用 `list_analyses` 获取分析方法和参数，再用 `analyze` 执行。列索引从零开始。参数使用 `parameters` 对象，回归列顺序为 X、Y。
 4. 用 `export_report` 导出完整 TXT 或单表 XLSX，用 `export_scatter` 导出 PNG 或 PDF，用 `save_project` 保存工程。
 
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。

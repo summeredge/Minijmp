@@ -150,6 +150,7 @@
     "pandastable_local/plugin.py",
     "pandastable_local/stats.py",
     "pandastable_local/util.py",
+    "pandastable_local/worksheet_selection.py",
     "pca_analysis.py",
     "pca_dialog.py",
     "pca_plots.py",
@@ -191,14 +192,25 @@
     "two_way_anova.py",
     "txt_output.py",
     "utilities.py",
+    "web_capability_analyses.py",
+    "web_hypothesis_analyses.py",
+    "web_quality_analyses.py",
+    "web_rank_analyses.py",
     "worksheet_calculations.py",
     "worksheet_formulas.py",
     "worksheet_io.py",
     "worksheet_merge.py",
+    "worksheet_merge_dialog.py",
     "worksheets.py",
     "workspace_api.py"
   ],
   "file_reviews": {
+    "web_capability_analyses.py": "调用共享过程能力、诊断和报告。",
+    "web_hypothesis_analyses.py": "复用基础检验与 ANOVA 报告。",
+    "web_quality_analyses.py": "复用质量统计计算和报告。",
+    "web_rank_analyses.py": "调用共享秩检验和报告。",
+    "worksheet_merge_dialog.py": "调用已有工作表合并并展示数据预览。",
+    "pandastable_local/worksheet_selection.py": "纯工作表子集与分组。",
     "pi_settings.py": "PIReader 用户设置读写。",
     "stat_table_view.py": "显示和导出已有统计表。",
     "worksheet_io.py": "工程文件和 Excel 工作表读写。",
@@ -213,7 +225,7 @@
     "advanced_time_series_dialog.py": "P1-1 GUI、后台取消、来源快照、结构化报告和导出。",
     "analysis_guide.py": "统计方法选择与现有分析入口跳转，无统计表生产位置。",
     "anova_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "attribute_agreement.py": "P1 质量工具：纯计算、图形或 GUI；仅 QualityToolsDialog.stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
+    "attribute_agreement.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
     "basic_power.py": "基础检验的功效及样本量纯计算。",
     "basic_dialogs.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "basic_plot_dialog.py": "第一阶段独立绘图参数对话框，负责数据选择、验证和图形展示；不产生独立统计报告表格，无统计表格构造或表格输出事件，无需纳入 producers。",
@@ -348,9 +360,9 @@
     "poisson.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "proportion_test.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "qc_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "quality_tools.py": "P1 质量工具：纯计算、图形或 GUI；仅 QualityToolsDialog.stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
-    "quality_tools_dialog.py": "P1 质量工具：纯计算、图形或 GUI；仅 QualityToolsDialog.stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
-    "quality_tools_plots.py": "P1 质量工具：纯计算、图形或 GUI；仅 QualityToolsDialog.stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
+    "quality_tools.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
+    "quality_tools_dialog.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
+    "quality_tools_plots.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
     "regression_dialog.py": "P0-1 回归 GUI；结果 DataFrame 在 show_table 和 report 转为 StatTable，前者含新数据预测，后者只输出训练结果。来源快照与工作表归属由 SheetApp 维持；见 producers。",
     "regression_plots.py": "P0-1 回归图形，仅消费 result.tables 和预测数据，不重新拟合、不构造统计报告表；观测散点保留训练源行号，预测曲线不拾取为训练样本。",
     "sample_test_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
@@ -380,6 +392,24 @@
     "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
   },
   "producers": {
+    "web_quality_analyses.py::_run_type1_gage": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 量具研究"
+      ],
+      "titles": [
+        "Type 1 量具研究"
+      ],
+      "status": "structured",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_web_quality_analyses.py::test_type1_gage_adapter_preserves_result_and_report"
+      ]
+    },
     "correspondence_dialog.py::CorrespondenceDialog.report": {
       "sites": [
         "construct:StatTable#1",
@@ -832,7 +862,7 @@
       ],
       "exception_reason": ""
     },
-    "capability_dialog.py::CapabilityDialog.stat_table": {
+    "capability.py::capability_stat_table": {
       "sites": [
         "construct:StatTable#1"
       ],
@@ -1952,13 +1982,11 @@
         "tests/test_menu_localization.py::test_equivalence_menu_reports_and_interval_plot"
       ]
     },
-    "sample_test_dialog.py::NonparametricDialog.apply": {
+    "nonparametric_tests.py::analyze_ranks": {
       "sites": [
         "construct:StatTable#1",
         "construct:StatTable#2",
-        "emit:structured:print#1",
-        "construct:StatTable#3",
-        "emit:structured:print#2"
+        "construct:StatTable#3"
       ],
       "classification": "statistical",
       "entry_points": [
@@ -2086,7 +2114,7 @@
       ],
       "exception_reason": ""
     },
-    "quality_tools_dialog.py::QualityToolsDialog.stat_table": {
+    "quality_tools.py::quality_stat_table": {
       "sites": [
         "construct:StatTable#1"
       ],
