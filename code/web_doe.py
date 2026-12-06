@@ -170,23 +170,36 @@ def plot_factors(result, options, interaction=True):
 
 
 def create_plackett_burman(factors, responses, run_count, seed, replicates, center_points, block_replicates):
-    from doe_core import DesignSpec, FactorSpec
+    from doe_core import DesignSpec
     from doe_pb import create_pb, pb_matrix_identity
 
-    specs = tuple(FactorSpec(low=None, high=None, factor_type='categorical', **factor)
-                  if 'levels' in factor else FactorSpec(**factor) for factor in factors)
+    specs = screening_factors(factors)
     spec = DesignSpec('DOE', specs, tuple(responses), seed=seed,
                       design_type='plackett_burman', screening_matrix=pb_matrix_identity(run_count))
     return create_pb(spec, run_count, replicates, center_points=center_points, block_replicates=block_replicates)
 
 
-def analyze_plackett_burman(frame, metadata, column, options, emit):
-    from doe_screening_analysis import analyze_pb
+def screening_factors(factors):
+    from doe_core import FactorSpec
+
+    return tuple(FactorSpec(low=None, high=None, factor_type='categorical', **factor)
+                 if 'levels' in factor else FactorSpec(**factor) for factor in factors)
+
+
+def create_definitive_screening(factors, responses, seed, replicates, blocks, center_points):
+    from doe_core import DesignSpec
+    from doe_dsd import create_dsd, dsd_matrix_identity
+
+    specs = screening_factors(factors)
+    spec = DesignSpec('DOE', specs, tuple(responses), seed=seed,
+                      design_type='definitive_screening', screening_matrix=dsd_matrix_identity(specs))
+    return create_dsd(spec, replicates, blocks=blocks, center_points=center_points)
+
+
+def screening_report(result, emit, *, definitive):
     from stat_table import StatTable
 
-    response = response_id(metadata, column)
-    result = analyze_pb(frame, metadata, response)
-    result['plot_factors'] = plot_factors(result, options)
+    response = result['response']
     emit(result['status'])
     emit(result['assumption'])
     inference = result['inference']
@@ -196,11 +209,12 @@ def analyze_plackett_burman(frame, metadata, column, options, emit):
                            for i, name in enumerate(result['names'])]))
     emit(StatTable(title='模型', headers=['运行数', '项数', '秩', '残差自由度', 'SSE'],
                    values=[[result[key] for key in ('n', 'p', 'rank', 'df', 'sse')]]))
-    curvature = result['curvature'] or {}
-    emit(StatTable(title='纯误差与曲率', headers=['纯误差自由度', '纯误差平方和', '中心点偏差', 'F（残差）', 'p'],
-                   values=[[result['pure_error_df'], result['pure_error_sse'],
-                            curvature.get('difference'), curvature.get('f'), curvature.get('p')]]))
-    if result['lenth']:
+    if not definitive:
+        curvature = result['curvature'] or {}
+        emit(StatTable(title='纯误差与曲率', headers=['纯误差自由度', '纯误差平方和', '中心点偏差', 'F（残差）', 'p'],
+                       values=[[result['pure_error_df'], result['pure_error_sse'],
+                                curvature.get('difference'), curvature.get('f'), curvature.get('p')]]))
+    if result.get('lenth'):
         emit(StatTable(title='Lenth PSE', headers=['PSE', '参考线', '自由度'],
                        values=[[result['lenth'][key] for key in ('pse', 'margin', 'df')]]))
     if inference and result['rank'] > 1:
@@ -225,11 +239,57 @@ def analyze_plackett_burman(frame, metadata, column, options, emit):
     emit(StatTable(title='拟合与残差', headers=['运行ID', '响应', '拟合值', '残差'],
                    values=[[run.run_id, run.responses[response], result['fitted'][i], result['residuals'][i]]
                            for i, run in enumerate(result['design'].runs)]))
+    if definitive:
+        emit(StatTable(title='可估计性', headers=['项', '状态'],
+                       values=[[name, '可估计' if estimable else '不可单独估计']
+                               for name, estimable in zip(result['names'], result['estimable'])]))
+        if len(result['nullspace']):
+            emit(StatTable(title='零空间', headers=['序号', '模型项权重'],
+                           values=[[index, '；'.join(f'{name}={weight:.6g}' for name, weight in zip(result['names'], row)
+                                                     if abs(weight) > 1e-10)]
+                                   for index, row in enumerate(result['nullspace'], 1)]))
+        if result['nonlinear_projections']:
+            emit(StatTable(title='平方与交互投影', headers=['平方项', '交互项', '投影系数'],
+                           values=[[item[key] for key in ('square', 'interaction', 'projection')]
+                                   for item in result['nonlinear_projections']]))
+
+
+def analyze_plackett_burman(frame, metadata, column, options, emit):
+    from doe_screening_analysis import analyze_pb
+
+    result = analyze_pb(frame, metadata, response_id(metadata, column))
+    result['plot_factors'] = plot_factors(result, options)
+    screening_report(result, emit, definitive=False)
+    return result
+
+
+def analyze_definitive_screening(frame, metadata, column, options, emit):
+    from doe_screening_analysis import analyze_dsd, named_screening_contrast
+    from stat_table import StatTable
+
+    text = options['terms'].strip().replace('；', ';')
+    terms = []
+    for term in (item.strip() for item in text.split(';')):
+        if term.endswith(('^2', '²')):
+            factor = term.removesuffix('^2').removesuffix('²').strip()
+            terms.append([factor, factor])
+        elif term:
+            terms.append([factor.strip() for factor in term.split('*')])
+    result = analyze_dsd(frame, metadata, response_id(metadata, column), terms=terms if text else None)
+    result['plot_factors'] = plot_factors(result, options)
+    screening_report(result, emit, definitive=True)
+    if options['contrast'].strip():
+        contrast = named_screening_contrast(result, options['contrast'])
+        result['contrast'] = contrast
+        state = '可估计' if contrast['estimable'] else '不可估计'
+        values = [contrast[key] for key in ('estimate', 'se', 't', 'p')]
+        emit(StatTable(title='指定对比', headers=['状态', '估计值', 'SE', 't', 'p'],
+                       values=[[state, *values]]))
     return result
 
 
 def statistics(result):
-    return {key: value for key, value in result.items() if key not in {'design', 'observed_runs'}}
+    return {key: value for key, value in result.items() if key not in {'design', 'observed_runs', '_fit_details'}}
 
 
 def plot(result, _):
@@ -286,3 +346,22 @@ PLACKETT_BURMAN = {**TWO_LEVEL, 'label': 'Plackett–Burman 设计分析', 'plot
                    'parameters': [MAIN_FACTOR, INTERACTION_FACTOR,
                                   dict(id='effect_plot', label='效应图类型', type='select',
                                        default='Pareto', choices=['Pareto', '正态', '半正态', '别名热图'])]}
+
+
+def plot_definitive_screening(result, options):
+    from matplotlib.figure import Figure
+
+    from doe_residual_plot import plot_alias_heatmap, plot_dsd
+
+    mode = options.get('effect_plot', 'Pareto')
+    if mode == '别名热图':
+        return plot_alias_heatmap(result['alias_matrix'])
+    figure = Figure(figsize=(10, 8))
+    plot_dsd(figure, result, result['plot_factors'], mode)
+    return figure
+
+
+DEFINITIVE_SCREENING = {**PLACKETT_BURMAN, 'label': '确定性筛选设计分析', 'plot': plot_definitive_screening,
+                        'parameters': [dict(id='terms', label='模型项（如 F1;F2;F1*F2）', type='text', default=''),
+                                       dict(id='contrast', label='系数对比（如 F1=1;F2=-1）', type='text', default=''),
+                                       *PLACKETT_BURMAN['parameters']]}

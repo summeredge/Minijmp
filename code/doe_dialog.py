@@ -303,7 +303,7 @@ class CreateDOE:
         replicates = int(self.options['重复数'].get())
         center_text = self.options['中心点数'].get().strip()
         if self.dsd:
-            from doe_dsd import create_dsd
+            from doe_dsd import create_dsd, dsd_matrix_identity
             center_points = int(center_text)
             types = [factor.factor_type for factor in factors]
             continuous_count = types.count('continuous')
@@ -328,15 +328,8 @@ class CreateDOE:
                 raise ValueError('中心点数不能为负数。')
             if categorical_count and center_points % (1 << categorical_count):
                 raise ValueError('含分类因子的 DSD，额外中心点数必须是全部分类组合数的倍数。')
-            key = ('dsd4c2' if mixed_two else
-                   f'dsd{continuous_count}c{categorical_count}' if categorical_count else
-                   f'dsd{len(factors)}')
-            identity = {'construction_id': key + '.v1', 'source_kind': 'mathematical_construction',
-                        'source_id': ('foldover.' if mixed_two else
-                                      'jones.' if categorical_count else 'conference.') + key,
-                        'matrix_sha256': '0' * 64}
             spec = DesignSpec('DOE', tuple(factors), responses, seed=int(self.options['随机 seed'].get()),
-                              design_type='definitive_screening', screening_matrix=identity)
+                              design_type='definitive_screening', screening_matrix=dsd_matrix_identity(factors))
             return create_dsd(spec, replicates, blocks=int(self.dsd_blocks.get()),
                               center_points=center_points)
         if self.pb:
@@ -1100,17 +1093,8 @@ class AnalyzeDOE:
                     result = analyze_dsd(frame, self.source.doe_metadata, self.response.get(), terms)
                 contrast_text = self.screening_contrast.get().strip()
                 if contrast_text:
-                    from doe_screening_analysis import screening_contrast
-                    weights = np.zeros(len(result['names']))
-                    seen = set()
-                    for item in contrast_text.split(';'):
-                        name, separator, value = item.partition('=')
-                        name = name.strip().replace('^2', '²')
-                        if not separator or name not in result['names'] or name in seen:
-                            raise ValueError('对比格式为模型项=权重，多个项用分号分隔。')
-                        seen.add(name)
-                        weights[result['names'].index(name)] = float(value)
-                    result['contrast'] = screening_contrast(result, weights)
+                    from doe_screening_analysis import named_screening_contrast
+                    result['contrast'] = named_screening_contrast(result, contrast_text)
             elif self.pb:
                 from doe_screening_analysis import analyze_pb
                 result = analyze_pb(frame, self.source.doe_metadata, self.response.get())
@@ -1797,50 +1781,12 @@ class AnalyzeDOE:
             viewer.close()
             raise
 
-    def plot_screening_effects(self, axis, result):
-        from doe_residual_plot import plot_screening_effects
-        plot_screening_effects(axis, result, self.effect_plot.get(), dsd=self.dsd)
-
     def plot_dsd(self, result):
-        from scipy import stats
-        from chart_style import font_families
-        font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
+        from doe_residual_plot import plot_dsd
+
         viewer = self.app.showPlotViewer(deferred=True, figsize=(10, 8))
         try:
-            axes = viewer.fig.subplots(2, 2)
-            y = np.array([run.responses[result['response']] for run in result['design'].runs], dtype=float)
-            selected = {self.factor_x.get(), self.factor_y.get()}
-            if (len(result['design'].spec.factors) > 10 and
-                    (len(selected) != 2 or not selected <= {f.factor_id for f in result['design'].spec.factors})):
-                raise ValueError('请选择两个不同的因子。')
-            for i, factor in enumerate(result['design'].spec.factors):
-                if len(result['design'].spec.factors) > 10 and factor.factor_id not in selected:
-                    continue
-                levels = (-1, 1) if factor.factor_type == 'categorical' else (-1, 0, 1)
-                means = [y[result['coded'][:, i] == level].mean() for level in levels]
-                label = factor.name + (f' ({factor.levels[0]} / {factor.levels[1]})'
-                                       if factor.factor_type == 'categorical' else '')
-                axes[0, 0].plot(levels, means, marker='o', label=label)
-            axes[0, 0].set_title('所选因子的主效应条件均值' if len(result['design'].spec.factors) > 10 else '主效应条件均值')
-            axes[0, 0].legend(prop=font)
-            self.plot_screening_effects(axes[0, 1], result)
-            if result['inference'] is None:
-                for axis in axes[1]:
-                    axis.text(.5, .5, '残差诊断不可用', ha='center')
-            else:
-                axes[1, 0].scatter(result['fitted'], result['residuals'])
-                axes[1, 0].axhline(0, color='black')
-                axes[1, 0].set_title('残差与拟合值')
-                (quantiles, ordered), _ = stats.probplot(result['residuals'], dist='norm')
-                axes[1, 1].scatter(quantiles, ordered)
-                axes[1, 1].set_title('残差正态概率图')
-            for axis in axes.flat:
-                axis.title.set_fontproperties(font)
-                axis.xaxis.label.set_fontproperties(font)
-                axis.yaxis.label.set_fontproperties(font)
-                for text in axis.texts:
-                    text.set_fontproperties(font)
-            viewer.fig.tight_layout()
+            plot_dsd(viewer.fig, result, [self.factor_x.get(), self.factor_y.get()], self.effect_plot.get())
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

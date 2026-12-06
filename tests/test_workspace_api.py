@@ -590,6 +590,35 @@ def test_workspace_plackett_burman_matches_core_after_project_reopen(tmp_path):
     assert heatmap.read_bytes().startswith(b'\x89PNG')
 
 
+def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
+    from doe_screening_analysis import analyze_dsd, screening_contrast
+    from worksheet_io import read_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    name = workspace.create_definitive_screening_design([
+        dict(factor_id='F1', name='温度', low=100, high=200),
+        dict(factor_id='F2', name='速度', low=1, high=2),
+        dict(factor_id='F3', name='工艺', level_type='text', levels=['甲', '乙']),
+    ], ['Y'], seed=42, replicates=2, blocks=2, center_points=2)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for index, row in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, index, response, str(30 + index % 7 + row[labels.index('设定_F1')] / 10))
+    path = tmp_path / 'screening.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    expected = analyze_dsd(record['table'], record['meta']['doe'], 'Y',
+                           terms=[('F1',), ('F2',), ('F3',), ('F1', 'F1'), ('F1', 'F2')])
+    actual = workspace.analyze(name, 'doe_definitive_screening', [response], remember=True,
+                               parameters={'terms': 'F1;F2;F3;F1^2;F1*F2', 'contrast': 'F1=1;F2=-1'})
+    for key in ('coefficients', 'residuals', 'estimable', 'alias_matrix'):
+        assert actual['statistics'][key] == wire_result(expected[key])
+    weights = [1 if term == 'F1' else -1 if term == 'F2' else 0 for term in expected['names']]
+    assert actual['statistics']['contrast'] == wire_result(screening_contrast(expected, weights))
+    assert actual['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])
 def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, family):
     from doe_core import DesignSpec, FactorSpec, restore_design_result

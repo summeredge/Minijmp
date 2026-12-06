@@ -158,6 +158,13 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def create_definitive_screening_design(self, factors, responses, seed, replicates, blocks, center_points):
+        with self._lock:
+            name = self._workspace.create_definitive_screening_design(
+                factors, responses, seed, replicates, blocks, center_points)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def design_analysis_options(self, name, family):
         with self._lock:
             return self._workspace.design_analysis_options(name, family)

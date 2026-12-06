@@ -263,6 +263,33 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('dialog[open]')?.textContent.includes(`${window.pbRows} → ${window.pbRows * 2}`)")
                     click('dialog[open] .primary')
                     until("document.querySelector('h1').textContent === 'DOE (3) Foldover'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = 'dsd'; select.dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'DOE (4)'")
+                    js("""window.dsdReady = false;
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const name = 'DOE (4)';
+                          const columns = await api.schema(name);
+                          const idx = columns.findIndex(col => col.name === '响应_Y');
+                          const shape = (await api.datasets()).find(sheet => sheet.name === name);
+                          for (let row = 0; row < shape.rows; row++) {
+                            await api.edit_cell(name, row, idx, String(row % 7 + 4));
+                          }
+                          window.dsdReady = true;
+                        })()""")
+                    until("window.dsdReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '确定性筛选设计分析…').click()")
+                    until("document.querySelector('dialog[open] select')?.selectedOptions[0]?.textContent === '响应_Y'")
+                    js("const [terms, contrast] = document.querySelectorAll('dialog[open] input[type=text]'); "
+                       "terms.value = 'F1;F2;F1*F2'; terms.dispatchEvent(new Event('input')); "
+                       "contrast.value = 'F1=1;F2=-1'; contrast.dispatchEvent(new Event('input'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '可估计性')")
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '指定对比')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")

@@ -9,10 +9,12 @@ const emit = defineEmits<{
                   replicates: number, blockReplicates: boolean]
   createPb: [factors: (ContinuousFactor | CategoricalFactor)[], responses: string[], runCount: number,
              seed: number, replicates: number, centerPoints: number, blockReplicates: boolean]
+  createDsd: [factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
+              seed: number, replicates: number, blocks: number, centerPoints: number]
 }>()
 const dialog = ref<HTMLDialogElement>()
 const factorCount = ref(2)
-const factors = ref(Array.from({ length: 47 }, (_, index) => {
+const factors = ref(Array.from({ length: 48 }, (_, index) => {
   const id = index < 26 ? String.fromCharCode(65 + index) : `F${index + 1}`
   return { factor_id: id, name: id, low: -1, high: 1, levels: '低;高',
     level_type: 'text' as 'text' | 'numeric', categorical: false }
@@ -25,7 +27,10 @@ const family = ref('full')
 const blocked = ref(false)
 const generators = ref('')
 const runCount = ref(12)
-const factorLimit = computed(() => family.value === 'pb' ? runCount.value - 1 : family.value === 'general' ? 10 : 6)
+const blocks = ref(1)
+const screening = computed(() => family.value === 'pb' || family.value === 'dsd')
+const factorLimit = computed(() => family.value === 'pb' ? runCount.value - 1 : family.value === 'dsd' ? 48
+  : family.value === 'general' ? 10 : 6)
 watch(factorLimit, limit => { factorCount.value = Math.min(factorCount.value, limit) })
 
 function categoricalSpec(factor: typeof factors.value[number], id = factor.factor_id): CategoricalFactor {
@@ -45,12 +50,15 @@ function submit() {
          names, seed.value, replicates.value, blocked.value)
     return
   }
-  if (family.value === 'pb') {
-    emit('createPb', selected.map((factor, index) => {
+  if (screening.value) {
+    const definitions = selected.map((factor, index) => {
       const id = `F${index + 1}`
       return factor.categorical ? categoricalSpec(factor, id)
         : { factor_id: id, name: factor.name, low: factor.low, high: factor.high }
-    }), names, runCount.value, seed.value, replicates.value, centers.value, blocked.value)
+    })
+    if (family.value === 'pb') emit('createPb', definitions, names, runCount.value, seed.value,
+                                    replicates.value, centers.value, blocked.value)
+    else emit('createDsd', definitions, names, seed.value, replicates.value, blocks.value, centers.value)
     return
   }
   emit('create', selected.map(({ factor_id, name, low, high }) => ({ factor_id, name, low, high })),
@@ -72,6 +80,7 @@ defineExpose({ open: () => dialog.value?.showModal() })
             <option value="fractional">正规部分因子</option>
             <option value="general">一般全因子</option>
             <option value="pb">Plackett–Burman</option>
+            <option value="dsd">确定性筛选设计</option>
           </select>
         </label>
         <label>因子数
@@ -86,11 +95,11 @@ defineExpose({ open: () => dialog.value?.showModal() })
         </label>
       </div>
       <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields">
-        <label>{{ family === 'pb' ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
-        <label v-if="family === 'pb'">因子类型
+        <label>{{ screening ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
+        <label v-if="screening">因子类型
           <select v-model="factor.categorical"><option :value="false">连续</option><option :value="true">分类</option></select>
         </label>
-        <template v-if="family === 'general' || (family === 'pb' && factor.categorical)">
+        <template v-if="family === 'general' || (screening && factor.categorical)">
           <label>水平类型 <select v-model="factor.level_type"><option value="text">文字</option><option value="numeric">数值</option></select></label>
           <label>水平（分号分隔） <input v-model="factor.levels" required></label>
         </template>
@@ -104,9 +113,10 @@ defineExpose({ open: () => dialog.value?.showModal() })
       <div class="paired-fields">
         <label>随机种子 <input v-model.number="seed" type="number" required></label>
         <label>重复数 <input v-model.number="replicates" type="number" min="1" required></label>
-        <label v-if="family !== 'general'">{{ family === 'pb' ? '每重复及分类组合中心点数' : '中心点数' }}
+        <label v-if="family !== 'general'">{{ family === 'pb' ? '每重复及分类组合中心点数' : family === 'dsd' ? '每重复额外中心点数' : '中心点数' }}
           <input v-model.number="centers" type="number" min="0" required>
         </label>
+        <label v-if="family === 'dsd'">区组数 <input v-model.number="blocks" type="number" min="1" required></label>
       </div>
       <label v-if="family === 'general' || family === 'pb'" class="checkbox">
         <input v-model="blocked" type="checkbox"> 每个完整重复作为一个区组

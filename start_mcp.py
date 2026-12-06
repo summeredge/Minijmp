@@ -156,6 +156,14 @@ async def create_plackett_burman_design(factors: list[ContinuousFactor | Categor
 
 
 @server.tool()
+async def create_definitive_screening_design(factors: list[ContinuousFactor | CategoricalFactor],
+                                             responses: list[str], seed: int = 0, replicates: int = 1,
+                                             blocks: int = 1, center_points: int = 0) -> str:
+    """创建确定性筛选设计。连续因子排在二水平分类因子之前，区组数须均分完整重复。"""
+    return workspace.create_definitive_screening_design(factors, responses, seed, replicates, blocks, center_points)
+
+
+@server.tool()
 async def preview_design_foldover(name: str, factors: list[str] | None = None) -> dict[str, JsonValue]:
     """预览正规部分因子、Plackett–Burman 或裂区设计折叠。不传因子 ID 时折叠全部因子。"""
     return workspace.foldover_design(name, factors, preview=True)

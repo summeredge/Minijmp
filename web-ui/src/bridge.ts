@@ -56,6 +56,8 @@ interface DesktopApi {
   create_plackett_burman_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
                                runCount: number, seed: number, replicates: number, centerPoints: number,
                                blockReplicates: boolean): Promise<NewSheet>
+  create_definitive_screening_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
+                                     seed: number, replicates: number, blocks: number, centerPoints: number): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{ factors: DesignFactor[]; responses: string[] }>
   foldover_options(name: string): Promise<DesignFactor[]>
   foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>

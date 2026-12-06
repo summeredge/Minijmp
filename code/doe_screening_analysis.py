@@ -115,6 +115,19 @@ def _fit(coded, y, names, selected, nuisance=(), allow_rank_deficiency=False,
     return beta, rank, n, p, fitted, residuals, sse, sst, ssr, df, inference, status, details
 
 
+def named_screening_contrast(result, text):
+    weights = np.zeros(len(result['names']))
+    seen = set()
+    for item in text.replace('；', ';').split(';'):
+        name, separator, value = item.partition('=')
+        name = name.strip().replace('^2', '²')
+        if not separator or name not in result['names'] or name in seen:
+            raise ValueError('对比格式为模型项=权重，多个项用分号分隔。')
+        seen.add(name)
+        weights[result['names'].index(name)] = float(value)
+    return screening_contrast(result, weights)
+
+
 def screening_contrast(result, weights):
     """检查指定系数线性组合是否在所选模型的行空间内。"""
     try:

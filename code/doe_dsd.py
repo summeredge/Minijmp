@@ -104,11 +104,8 @@ def validate_dsd(result):
         raise ValueError('DSD 矩阵摘要不匹配')
 
 
-def create_dsd(spec, replicates=1, measured=False, blocks=1, center_points=None):
-    """生成已验证构造；区组均分完整重复。"""
-    if not isinstance(spec, DesignSpec) or spec.design_type != 'definitive_screening':
-        raise ValueError('需要 definitive_screening 设计定义')
-    types = [factor.factor_type for factor in spec.factors]
+def dsd_matrix_identity(factors):
+    types = [factor.factor_type for factor in factors]
     continuous_count = types.count('continuous')
     categorical_count = len(types) - continuous_count
     if types == ['continuous'] * 4 + ['categorical'] * 2:
@@ -125,6 +122,19 @@ def create_dsd(spec, replicates=1, measured=False, blocks=1, center_points=None)
         source = f'conference.{key}'
     else:
         raise ValueError('当前支持 2–48 个连续因子、1–47 连续加 1 分类，以及 总数不超过 48 的 1 个或更多连续因子加 2–6 个分类因子')
+    identity = {'construction_id': key + '.v1', 'source_kind': 'mathematical_construction',
+                'source_id': source, 'matrix_sha256': '0' * 64}
+    return identity
+
+
+def create_dsd(spec, replicates=1, measured=False, blocks=1, center_points=None):
+    """生成已验证构造；区组均分完整重复。"""
+    if not isinstance(spec, DesignSpec) or spec.design_type != 'definitive_screening':
+        raise ValueError('需要 definitive_screening 设计定义')
+    identity = dsd_matrix_identity(spec.factors)
+    key = identity['construction_id'].removesuffix('.v1')
+    continuous_count = sum(factor.factor_type == 'continuous' for factor in spec.factors)
+    categorical_count = len(spec.factors) - continuous_count
     if center_points is None:
         center_count = spec.center_point_count or 0
     elif (isinstance(center_points, bool) or not isinstance(center_points, Integral)
@@ -157,8 +167,6 @@ def create_dsd(spec, replicates=1, measured=False, blocks=1, center_points=None)
         matrix = matrix + extra_rows
     if spec.seed is None or not isinstance(measured, bool):
         raise ValueError('需要随机 seed 和有效的实测列选项')
-    identity = {'construction_id': key + '.v1', 'source_kind': 'mathematical_construction',
-                'source_id': source, 'matrix_sha256': '0' * 64}
     spec = replace(spec, screening_matrix=identity, block_count=blocks if blocks > 1 else None,
                    center_point_count=center_count or None)
     columns = {'run_id': '运行ID', 'standard_order': '标准序', 'run_order': '运行序',

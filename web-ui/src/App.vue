@@ -26,6 +26,11 @@ const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const designFactors = ref<{ id: string; name: string }[]>([])
+const factorPlotFamilies: Record<string, string> = {
+  doe_general_factorial: 'general_full_factorial',
+  doe_plackett_burman: 'plackett_burman',
+  doe_definitive_screening: 'definitive_screening',
+}
 const methods = shallowRef<AnalysisOption[]>([])
 const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
@@ -173,10 +178,10 @@ function openAnalysis(which: string) {
   analysisColumns.value = fixed.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
-  if (which === 'doe_general_factorial' || which === 'doe_plackett_burman') {
+  const family = factorPlotFamilies[which]
+  if (family) {
     const name = selected.value!.name
     void action('正在读取试验设计…', async () => {
-      const family = which === 'doe_general_factorial' ? 'general_full_factorial' : 'plackett_burman'
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
       analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
@@ -345,6 +350,15 @@ function openFoldover() {
   const name = selected.value!.name
   void action('正在读取试验设计…', async () => {
     foldoverDialog.value?.open(name, await (await desktop()).foldover_options(name))
+  })
+}
+
+function createDsdDesign(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[], seed: number,
+                         replicates: number, blocks: number, centerPoints: number) {
+  void action('正在生成试验…', async () => {
+    const result = await (await desktop()).create_definitive_screening_design(
+      factors, responses, seed, replicates, blocks, centerPoints)
+    await updateDataset(result.datasets, result.name)
   })
 }
 
@@ -604,7 +618,8 @@ onMounted(async () => {
   </footer>
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
-  <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign" @create-pb="createPBDesign" />
+  <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign"
+                @create-pb="createPBDesign" @create-dsd="createDsdDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
@@ -633,7 +648,7 @@ onMounted(async () => {
             <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
           </select>
         </label>
-        <label v-else-if="(method?.id === 'doe_general_factorial' || method?.id === 'doe_plackett_burman')
+        <label v-else-if="method && factorPlotFamilies[method.id]
                            && (field.id === 'main_factor' || field.id === 'interaction_factor')"
                v-show="field.id === 'main_factor' || parameters.interaction_plot !== false">{{ field.label }}
           <select v-model="parameters[field.id]">

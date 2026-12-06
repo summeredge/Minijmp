@@ -86,5 +86,10 @@ def test_local_stdio_workflow(tmp_path):
             assert fold['rows'] == [14, 28]
             folded = await call('foldover_design', name=pb_name, factors=['F1'])
             assert folded['result'] == f'{pb_name} Foldover'
+            dsd = await call('create_definitive_screening_design', factors=[
+                dict(factor_id='F1', name='温度', low=100, high=200),
+                dict(factor_id='F2', name='速度', low=1, high=2),
+            ], responses=['Y'])
+            assert await call('dataset_page', name=dsd['result'], limit=1)
 
     asyncio.run(run())

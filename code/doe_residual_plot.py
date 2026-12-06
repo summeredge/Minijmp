@@ -243,3 +243,46 @@ def plot_alias_heatmap(alias):
     style_axes(colorbar.ax)
     figure.tight_layout()
     return figure
+
+
+def plot_dsd(figure, result, factor_ids, mode):
+    from matplotlib.font_manager import FontProperties
+    from scipy import stats
+
+    from chart_style import font_families
+
+    font = FontProperties(family=font_families('Microsoft YaHei'))
+    axes = figure.subplots(2, 2)
+    y = np.array([run.responses[result['response']] for run in result['design'].runs], dtype=float)
+    selected = set(factor_ids)
+    if (len(result['design'].spec.factors) > 10 and
+            (len(selected) != 2 or not selected <= {f.factor_id for f in result['design'].spec.factors})):
+        raise ValueError('请选择两个不同的因子。')
+    for i, factor in enumerate(result['design'].spec.factors):
+        if len(result['design'].spec.factors) > 10 and factor.factor_id not in selected:
+            continue
+        levels = (-1, 1) if factor.factor_type == 'categorical' else (-1, 0, 1)
+        means = [y[result['coded'][:, i] == level].mean() for level in levels]
+        label = factor.name + (f' ({factor.levels[0]} / {factor.levels[1]})'
+                               if factor.factor_type == 'categorical' else '')
+        axes[0, 0].plot(levels, means, marker='o', label=label)
+    axes[0, 0].set_title('所选因子的主效应条件均值' if len(result['design'].spec.factors) > 10 else '主效应条件均值')
+    axes[0, 0].legend(prop=font)
+    plot_screening_effects(axes[0, 1], result, mode, dsd=True)
+    if result['inference'] is None:
+        for axis in axes[1]:
+            axis.text(.5, .5, '残差诊断不可用', ha='center')
+    else:
+        axes[1, 0].scatter(result['fitted'], result['residuals'])
+        axes[1, 0].axhline(0, color='black')
+        axes[1, 0].set_title('残差与拟合值')
+        (quantiles, ordered), _ = stats.probplot(result['residuals'], dist='norm')
+        axes[1, 1].scatter(quantiles, ordered)
+        axes[1, 1].set_title('残差正态概率图')
+    for axis in axes.flat:
+        axis.title.set_fontproperties(font)
+        axis.xaxis.label.set_fontproperties(font)
+        axis.yaxis.label.set_fontproperties(font)
+        for text in axis.texts:
+            text.set_fontproperties(font)
+    figure.tight_layout()
