@@ -42,6 +42,7 @@ def wire_result(value):
 
 def analysis_catalog():
     from web_capability_analyses import ANALYSES as capability
+    from web_doe import TWO_LEVEL
     from web_hypothesis_analyses import ANALYSES as inference
     from web_pca import PCA
     from web_quality_analyses import ANALYSES as quality
@@ -56,7 +57,8 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**builtins, **inference, **ranks, **quality, **capability, **time_series, 'pca': PCA}
+    return {**builtins, **inference, **ranks, **quality, **capability, **time_series,
+            'pca': PCA, 'doe_two_level': TWO_LEVEL}
 
 
 def analysis_options():
@@ -122,6 +124,14 @@ class Workspace:
         from pandastable_local.data_orig import TableModel
 
         return self._add({'工作表': TableModel().df})[0]
+
+    def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=()):
+        from web_doe import create_two_level
+
+        frame, metadata = create_two_level(factors, responses, seed, replicates, center_points, generators)
+        name, = self._add({'DOE': frame})
+        self._project[name]['meta']['doe'] = metadata
+        return name
 
     def duplicate_dataset(self, name):
         self._frame(name)
@@ -249,11 +259,14 @@ class Workspace:
             mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
         self._views[name] = original.loc[mask]
 
-    def _editable_record(self, name):
+    def _unfiltered_record(self, name):
         self._frame(name)
         if name in self._views:
             raise ValueError('清除筛选后可修改工作表。')
-        record = self._project[name]
+        return self._project[name]
+
+    def _editable_record(self, name):
+        record = self._unfiltered_record(name)
         meta = record.get('meta', {})
         if meta.get('doe') or meta.get('mixture'):
             raise ValueError('此表含 DOE 设计，请使用 Tk 工作表编辑。')
@@ -272,17 +285,24 @@ class Workspace:
     def edit_cell(self, name, row, column, value):
         from pandastable_local.data_orig import TableModel
 
-        record = self._editable_record(name)
+        record = self._unfiltered_record(name)
         frame = record['table']
         if not 0 <= row < len(frame) or not 0 <= column < frame.shape[1]:
             raise ValueError('无效的单元格位置。')
         meta = record['meta']
         formulas = meta.get('formulas', {})
         label = frame.columns[column]
+        design = meta.get('doe')
+        if meta.get('mixture') or (design and label not in design['column_map']['responses'].values()):
+            raise ValueError('试验设计工作表只允许修改响应列。')
         if label in formulas:
             raise ValueError('请通过编辑列公式修改此列。')
         updated = frame.copy(deep=False)
         TableModel(dataframe=updated).setValueAt(value, row, column)
+        if design:
+            from doe_core import restore_design_result
+
+            restore_design_result(updated, design)
         if formulas:
             from worksheet_formulas import evaluate, signature
 
@@ -336,7 +356,7 @@ class Workspace:
         self._replace_frame(name, record, frame.iloc[order])
 
     def edit_history(self, name, *, redo=False):
-        record = self._editable_record(name)
+        record = self._unfiltered_record(name)
         source = self._redo if redo else self._undo
         target = self._undo if redo else self._redo
         if not source.get(name):
@@ -397,12 +417,20 @@ class Workspace:
     def _analysis_figure(method, result, parameters):
         plot = analysis_catalog()[method].get('plot')
         if plot:
-            return plot(result, parameters)
-        if method in {'pareto', 'pareto_grouped'}:
+            figure = plot(result, parameters)
+        elif method in {'pareto', 'pareto_grouped'}:
             from quality_tools_plots import plot_quality
 
-            return plot_quality(result)
-        return None
+            figure = plot_quality(result)
+        else:
+            return None
+        if figure is not None:
+            from matplotlib.text import Text
+            from chart_style import font_families
+
+            for text in figure.findobj(match=Text):
+                text.set_fontfamily(font_families(text.get_fontfamily()))
+        return figure
 
     def _plot_result(self, method, result, parameters):
         from project_results import figure_png
@@ -496,6 +524,15 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
+        if method == 'doe_two_level':
+            from web_doe import analyze
+
+            self._unfiltered_record(name)
+            metadata = self._project[name]['meta'].get('doe')
+            if metadata is None or len(columns) != 1:
+                raise ValueError('请选择设计工作表和一个响应列。')
+            return analyze(self._frame(name), metadata, self._series(name, columns[0]).name,
+                           parameters, blocks.append), blocks
         if 'run' in spec:
             maximum = len(spec['columns'])
             minimum = maximum - spec.get('optional_columns', 0)

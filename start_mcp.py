@@ -35,6 +35,13 @@ class CsvOptions(TypedDict):
     header: bool
 
 
+class ContinuousFactor(TypedDict):
+    factor_id: str
+    name: str
+    low: float
+    high: float
+
+
 class ReportText(TypedDict):
     kind: Literal['text']
     text: str
@@ -94,6 +101,22 @@ async def dataset_page(name: str, offset: int = 0, limit: int = 100,
                        column_offset: int = 0, column_limit: int = 40) -> list[list[Cell]]:
     """读取指定区间，起点从零计数。每次最多 500 行和 100 列。超出安全整数范围的整数为字符串。"""
     return workspace.page(name, offset, limit, column_offset, column_limit)
+
+
+@server.tool()
+async def create_two_level_design(factors: list[ContinuousFactor], responses: list[str],
+                                  seed: int = 0, replicates: int = 1, center_points: int = 0,
+                                  generators: list[str] | None = None) -> str:
+    """生成两水平全因子或正规部分因子试验。因子标识使用 A、B 等，生成元例如 D=ABC。返回工作表名称。"""
+    return workspace.create_two_level_design(
+        factors, responses, seed, replicates, center_points, generators or ())
+
+
+@server.tool()
+async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
+    """修改指定工作表单元格，行列均从零开始。试验设计表仅允许修改响应列。"""
+    workspace.edit_cell(name, row, column, value)
+    return True
 
 
 @server.tool()

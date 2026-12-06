@@ -136,6 +136,13 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def create_two_level_design(self, factors, responses, seed, replicates, center_points, generators):
+        with self._lock:
+            name = self._workspace.create_two_level_design(
+                factors, responses, seed, replicates, center_points, generators)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def subset_sheet(self, name, columns, rows, conditions, match_all, exclude):
         with self._lock:
             target = self._workspace.subset_dataset(name, columns, rows=rows, conditions=conditions,

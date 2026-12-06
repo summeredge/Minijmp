@@ -2,7 +2,41 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from workspace_api import Workspace
+
+
+@pytest.mark.parametrize('generators', [[], ['D=ABC']])
+def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, generators):
+    from doe_analysis import analyze_factorial
+    from doe_fractional_analysis import analyze_fractional
+    from worksheet_io import read_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    factors = [dict(factor_id=label, name=label, low=-1, high=1) for label in 'ABCD']
+    name = workspace.create_two_level_design(factors, ['Y'], seed=31, replicates=2, generators=generators)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    with pytest.raises(ValueError, match='只允许修改响应列'):
+        workspace.edit_cell(name, 0, labels.index('设定_A'), '2')
+    measurements = workspace.page(name)
+    for i, row in enumerate(measurements):
+        workspace.edit_cell(name, i, response, str(2 + .5 * i + 3 * row[labels.index('设定_A')]))
+    assert workspace.edit_history(name)
+    assert workspace.edit_history(name, redo=True)
+    path = tmp_path / 'design.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    core = analyze_fractional if generators else analyze_factorial
+    expected = core(record['table'], record['meta']['doe'], 'Y')
+    reopened = Workspace()
+    reopened.open_project(path)
+    actual = reopened.analyze(name, 'doe_two_level', [response], remember=True)
+    assert actual['statistics']['anova'] == wire_result(expected['anova'])
+    assert actual['statistics']['coefficients'] == wire_result(expected['coefficients'])
+    assert actual['png'].startswith('iVBORw0KGgo')
 
 
 def test_workspace_pca_uses_original_model_and_report(tmp_path):

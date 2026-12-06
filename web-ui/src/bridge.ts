@@ -12,6 +12,7 @@ export type Parameter = { id: string; label: string; type: 'number' | 'boolean' 
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean }
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type NewSheet = { name: string; datasets: Dataset[] }
+export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
 export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
@@ -31,6 +32,8 @@ interface DesktopApi {
   rename_sheet(name: string, newName: string): Promise<Dataset[]>
   remove_sheet(name: string): Promise<Dataset[] | null>
   new_sheet(copyFrom?: string): Promise<NewSheet>
+  create_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
+                          centerPoints: number, generators: string[]): Promise<NewSheet>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>

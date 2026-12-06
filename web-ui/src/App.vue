@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
+import DesignDialog from './DesignDialog.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type NewSheet, type ResultItem } from './bridge'
+  type Cell, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type NewSheet, type ResultItem } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -35,6 +36,7 @@ const pi = ref<HTMLDialogElement>()
 const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
+const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
@@ -252,6 +254,15 @@ function showCreated(result: NewSheet) {
   void action('正在加载工作表…', () => updateDataset(result.datasets, result.name))
 }
 
+function createDesign(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
+                      centerPoints: number, generators: string[]) {
+  void action('正在生成试验…', async () => {
+    const result = await (await desktop()).create_two_level_design(factors, responses, seed, replicates,
+                                                                   centerPoints, generators)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function applyTableAction() {
   const name = selected.value!.name
   tableDialog.value?.close()
@@ -406,6 +417,7 @@ onMounted(async () => {
       <details>
         <summary>分析</summary>
         <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建两水平因子试验…</button>
           <button v-for="option in methods" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
@@ -499,6 +511,7 @@ onMounted(async () => {
   </footer>
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
+  <DesignDialog ref="designDialog" @create="createDesign" />
 
   <dialog ref="dialog">
     <form @submit.prevent="runAnalysis">
