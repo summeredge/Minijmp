@@ -20,7 +20,7 @@ from make_zip import sha256_file
 from release_env import (HASH_LOCK, hash_lock_entries, hash_lock_mismatches,
                          verified_install_hashes)
 from release_metadata import product_version
-from write_third_party_notices import _license_files, _license_summary, _runtime_dependencies
+from write_third_party_notices import WEBVIEW2_SDK_VERSION, _license_files, _license_summary, _runtime_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
 PI_RUNTIME_FILES = (
@@ -266,6 +266,11 @@ def generate(runtime, destination, build, *, tag=None, web_preview=False):
         name, version, url, license_name, spdx, shipped, source = args
         components.append(component(name, version, url, license_name, spdx, shipped, source))
     if web_preview:
+        components.append(component(
+            'Microsoft WebView2 SDK', WEBVIEW2_SDK_VERSION,
+            f'https://www.nuget.org/packages/Microsoft.Web.WebView2/{WEBVIEW2_SDK_VERSION}',
+            'BSD 3-Clause License', 'BSD-3-Clause', True,
+            'pywebview WebView2 assemblies; see THIRD-PARTY-LICENSES, system Runtime is separate'))
         license_file = runtime / 'WEB-THIRD-PARTY-LICENSES.md'
         packages = re.findall(r'^## (.+?) - (\S+) \(([^\n]+)\)$', license_file.read_text(encoding='utf-8'), re.M)
         if not packages:

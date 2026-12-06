@@ -11,6 +11,8 @@ from packaging.utils import canonicalize_name
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PROXY_TOOLS_LICENSE = 'proxy-tools-0.1.0-BSD.txt'
+WEBVIEW2_SDK_VERSION = '1.0.3856.49'
 
 ICON_LICENSES = (
     ('Carbon-Icons-Apache-2.0.txt', '@carbon/icons 11.91.0', 'Apache-2.0'),
@@ -58,6 +60,9 @@ def _license_files(distribution):
             if path.is_file() and path.resolve() not in seen:
                 files.append((relative, path))
                 seen.add(path.resolve())
+    if not files and (canonicalize_name(distribution.metadata['Name']), distribution.version) == ('proxy-tools', '0.1.0'):
+        relative = PurePosixPath(PROXY_TOOLS_LICENSE)
+        files.append((relative, ROOT / 'packaging' / 'windows' / 'licenses' / relative))
     if not files:
         raise FileNotFoundError(
             f"{distribution.metadata['Name']}: no upstream license file installed")
@@ -89,6 +94,8 @@ def _runtime_dependencies(plotly_pilot=False, web_preview=False):
 
 def _license_summary(distribution):
     metadata = distribution.metadata
+    if (canonicalize_name(metadata['Name']), distribution.version) == ('proxy-tools', '0.1.0'):
+        return 'BSD notice from upstream source; PyPI metadata declares MIT'
     expression = metadata.get('License-Expression')
     if expression:
         return expression
@@ -136,6 +143,11 @@ def generate(destination, public=False, plotly_pilot=False, web_preview=False):
         source = ROOT / 'packaging' / 'windows' / 'licenses' / filename
         shutil.copyfile(source, license_dir / filename)
         rows.append(f'- {package} — {license_name}; {filename}')
+    if web_preview:
+        for kind in ('LICENSE', 'NOTICE'):
+            filename = f'WebView2-{WEBVIEW2_SDK_VERSION}-{kind}.txt'
+            shutil.copyfile(ROOT / 'packaging' / 'windows' / 'licenses' / filename, license_dir / filename)
+        rows.append(f'- Microsoft WebView2 SDK {WEBVIEW2_SDK_VERSION} — BSD-3-Clause; see bundled LICENSE and NOTICE')
 
     if public:
         pi_bundle = ('本公开候选包不包含 OSIsoft/AVEVA PI SDK 组件；'

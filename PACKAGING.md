@@ -132,3 +132,7 @@ uv pip install --python $python -r requirements-web.txt
 ```
 
 构建产物位于 `dist/MiniJMP-WebPreview-<提交短哈希>-Release`。便携包中默认启动 WebView2 工作区，`MiniJMP.exe --tk` 启动原工作区。所有版本标识沿用 V1.5.0，归档名标明 Web 预览。程序需要本机预装 Microsoft Edge WebView2 Runtime，应用本体离线运行，前端 HTML、脚本和样式随 PyInstaller 封装，最终用户无需 Node.js。MCP 服务的源码启动与客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
+
+`proxy-tools==0.1.0` 的 PyPI 源码包未包含许可证文本。其源码头部引用 BSD，PyPI 元数据声明 MIT。预览包随附上游固定提交中的完整版权与 BSD 声明，并在 SBOM 保留这一差异。[上游许可证](https://github.com/jtushman/proxy_tools/blob/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt)
+
+pywebview 随附的 WebView2 Core、WinForms 和各架构 Loader DLL 与 Microsoft WebView2 SDK 1.0.3856.49 的 NuGet 文件逐个比对 SHA-256 一致。预览包附 SDK 的 BSD 许可和 NOTICE；WebView2 Runtime 使用目标系统的安装副本。[SDK 发行包](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49) [Microsoft 部署说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
