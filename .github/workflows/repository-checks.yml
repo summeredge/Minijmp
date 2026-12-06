@@ -1,0 +1,45 @@
+name: MiniJMP repository checks
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'code/**'
+      - 'help/**'
+      - 'tests/**'
+      - 'tools/build_help_index.py'
+      - 'docs/MENU_TRANSLATION.md'
+      - 'docs/CHANGELOG_DEV.md'
+      - 'packaging/windows/requirements-py311.lock'
+      - '.github/workflows/repository-checks.yml'
+  pull_request:
+    paths:
+      - 'code/**'
+      - 'help/**'
+      - 'tests/**'
+      - 'tools/build_help_index.py'
+      - 'docs/MENU_TRANSLATION.md'
+      - 'docs/CHANGELOG_DEV.md'
+      - 'packaging/windows/requirements-py311.lock'
+      - '.github/workflows/repository-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: packaging/windows/requirements-py311.lock
+      - run: python -m pip install -r packaging/windows/requirements-py311.lock
+      - name: Verify the menu, help index, report inventory and changelog
+        run: >
+          python -m pytest -q tests/test_menu_localization.py tests/test_help_center.py
+          tests/test_g12_inventory.py tests/test_repository_contracts.py

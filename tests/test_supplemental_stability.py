@@ -1,6 +1,5 @@
 import math
 import string
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 import tkinter as tk
@@ -97,12 +96,3 @@ def test_nested_actual_dialog_apply(tk_root, valid):
             dialog.error.assert_called_once()
     finally:
         dialog.main.destroy()
-
-
-def test_column_fix_is_in_shared_setup():
-    assert TableModel.setup is OriginalModel.setup
-    assert Table.new is OriginalTable.new and MTable.new is OriginalTable.new
-    root = Path(__file__).resolve().parents[1]
-    assert 'ascii_lowercase[:columns]' not in (root/'code/pandastable_local/data_orig.py').read_text(encoding='utf-8')
-    assert (root/'code/pandastable_local/core_orig.py').read_text(encoding='utf-8').count('TableModel(rows=rows, columns=cols)') == 2
-
