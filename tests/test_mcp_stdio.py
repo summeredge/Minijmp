@@ -66,6 +66,10 @@ def test_local_stdio_workflow(tmp_path):
                                   parameters={'n1': 10, 'u1': 1, 's1': 2})
             samples = next(block for block in compared['report'] if block.get('title') == '样本统计')
             assert [row[1] for row in samples['rows']] == [10, 4]
+            anova = await call('analyze', name='demo', method='one_way_anova_columns', columns=[0, 1],
+                               parameters={'comp_mean': True})
+            assert anova['statistics']['df W'] == 6
+            assert any(block.get('title') == '均值逐对比较' for block in anova['report'])
             proportion = await call('analyze', name='demo', method='proportion_1', columns=[],
                                     parameters={'proportion_1_column': 0, 'event_1': '3'})
             assert any(block.get('kind') == 'table' for block in proportion['report'])

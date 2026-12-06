@@ -1391,9 +1391,11 @@ class Workspace:
 
     @staticmethod
     def _analysis_figure(method, result, parameters):
-        plot = analysis_catalog()[method].get('plot')
+        spec = analysis_catalog()[method]
+        plot = spec.get('plot')
         if plot:
-            figure = plot(result, parameters)
+            defaults = {field['id']: field['default'] for field in spec['parameters']}
+            figure = plot(result, defaults | parameters)
         elif method in {'pareto', 'pareto_grouped'}:
             from quality_tools_plots import plot_quality
 

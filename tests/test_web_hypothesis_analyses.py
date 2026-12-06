@@ -12,6 +12,8 @@ from web_hypothesis_analyses import ANALYSES
 def _run(method, series, parameters=None):
     emitted = []
     result = ANALYSES[method]["run"](series, parameters or {}, emitted.append)
+    if serialize := ANALYSES[method].get("statistics"):
+        result = serialize(result)
     return result, emitted
 
 
@@ -26,10 +28,8 @@ def test_analysis_metadata_exposes_expected_columns_and_defaults():
         "pooled": False,
         **{f"{key}{group}": None for group in (1, 2) for key in ("n", "u", "s")},
     }
-    assert {item["id"]: item["default"] for item in ANALYSES["one_way_anova"]["parameters"]} == {
-        "alpha": 0.05,
-        "comp_mean": False,
-    }
+    anova = {item["id"]: item["default"] for item in ANALYSES["one_way_anova"]["parameters"]}
+    assert (anova["alpha"], anova["comp_mean"], anova["show_plot"]) == (.05, False, True)
 
 
 def test_paired_t_uses_pairwise_finite_observations_and_existing_report():

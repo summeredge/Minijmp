@@ -111,35 +111,71 @@ def _normality(
     return result
 
 
-def _one_way_anova(
-    series: list[pd.Series], parameters: dict, emit: Callable[[object], None]
-) -> dict:
+def _anova_columns(series, emit):
+    from utilities import number_list
+
+    labels = [_column_name(column, str(i + 1)) for i, column in enumerate(series)]
+    if len(set(labels)) != len(labels):
+        raise ValueError("请为各组选择不同的数据列。")
+    data = [number_list(column, col_name=label, print_out=True, print_port=emit)
+            for column, label in zip(series, labels)]
+    return labels, data
+
+
+def _anova_validate(data):
+    if (len(data) < 2 or any(len(group) < 2 for group in data)
+            or not any(len(set(group)) > 1 for group in data)):
+        raise ValueError("ANOVA 要求至少两组，每组至少两个观测值，且组内变异大于 0。")
+
+
+def _one_way_anova(series, parameters, emit, *, wide=False):
     from one_way_ANOVA import JMP_ANOVA_t_test, one_way_anova
     from utilities import group_df_to_list, number_list
 
-    if len(series) != 2:
-        raise ValueError("单因子方差分析需要一列响应值和一列分组数据。")
-    if len(series[0]) != len(series[1]):
-        raise ValueError("响应值列与分组列的行数必须相同。")
-
-    frame = pd.concat([series[0].rename("响应值"), series[1].rename("分组")], axis=1)
-    labels = frame["分组"].unique()
-    data = [
-        number_list(group)
-        for group in group_df_to_list(frame, y_key="响应值", grp_key="分组")
-    ]
-    if (
-        len(data) < 2
-        or any(len(group) < 2 for group in data)
-        or not any(len(set(group)) > 1 for group in data)
-    ):
-        raise ValueError("ANOVA 要求至少两组，每组至少两个观测值，且组内变异大于 0。")
-
+    if wide:
+        labels, data = _anova_columns(series, emit)
+        xlabel, ylabel = "Labels", "Values"
+    else:
+        if len(series) != 2 or len(series[0]) != len(series[1]):
+            raise ValueError("单因子方差分析需要行数相同的响应值列和分组列。")
+        frame = pd.concat([series[0].rename("响应值"), series[1].rename("分组")], axis=1)
+        labels = list(frame["分组"].unique())
+        data = [number_list(group) for group in group_df_to_list(frame, y_key="响应值", grp_key="分组")]
+        xlabel, ylabel = _column_name(series[1], "分组"), _column_name(series[0], "响应值")
+    _anova_validate(data)
     alpha = _alpha(parameters)
     result = one_way_anova(data, labels, print_out=True, print_port=emit, alpha=alpha)
     if parameters.get("comp_mean", False):
         JMP_ANOVA_t_test(data, labels, print_out=True, print_port=emit, alpha=alpha)
-    return result
+    return result, labels, data, xlabel, ylabel
+
+
+def _plot_anova(output, options):
+    from matplotlib.figure import Figure
+    from sb_misc import interval_plot
+    from utilities import hash_combined
+
+    if not options["show_plot"]:
+        return None
+    result, labels, data, xlabel, ylabel = output
+    frame = pd.DataFrame([(label, value) for label, values in zip(labels, data) for value in values],
+                         columns=["分组", "响应"])
+    intervals = {hash_combined(values): ci for values, ci in zip(data, result["CI"])}
+    figure = Figure(figsize=(8, 5), layout="constrained")
+    interval_plot(data=frame, x="分组", y="响应", ax=figure.add_subplot(), CIs=intervals,
+                  xlabel=options["xlabel"] or xlabel, ylabel=options["ylabel"] or ylabel,
+                  y_min=options["y_min"], y_max=options["y_max"], grid=options["show_grid"],
+                  y_ref=options["y_ref"], show_y_ref_label=options["y_ref_label"],
+                  title=f"Interval plot of {1 - options['alpha']:.1%} CI of mean")
+    return figure
+
+
+def _anova_compare(series, parameters, emit):
+    from one_way_ANOVA import JMP_ANOVA_t_test
+
+    labels, data = _anova_columns(series, emit)
+    _anova_validate(data)
+    return JMP_ANOVA_t_test(data, labels, print_out=True, print_port=emit, alpha=_alpha(parameters))
 
 
 def _basic_power(_series, options, emit):
@@ -437,6 +473,20 @@ def _plot_equivalence(result, options, *, kind):
     return figure
 
 
+ANOVA_PARAMETERS = [
+    dict(id="alpha", label="显著性水平", type="number", default=.05),
+    dict(id="comp_mean", label="逐对比较（t 检验）", type="boolean", default=False),
+    dict(id="show_plot", label="显示区间图", type="boolean", default=True),
+    dict(id="show_grid", label="显示网格线", type="boolean", default=False),
+    dict(id="xlabel", label="横轴标签", type="text", default=""),
+    dict(id="ylabel", label="纵轴标签", type="text", default=""),
+    dict(id="y_min", label="纵轴最小值", type="number", default=None),
+    dict(id="y_max", label="纵轴最大值", type="number", default=None),
+    dict(id="y_ref", label="水平参考线（逗号分隔）", type="text", default=""),
+    dict(id="y_ref_label", label="显示参考线标签", type="boolean", default=False),
+]
+
+
 ANALYSES = {
     "confidence_intervals": {
         "label": "置信区间",
@@ -484,15 +534,16 @@ ANALYSES = {
         ],
         "run": _two_way_anova,
     },
-    "one_way_anova": {
-        "label": "单因子方差分析",
-        "columns": ["响应值", "分组"],
-        "parameters": [
-            {"id": "alpha", "label": "显著性水平", "type": "number", "default": 0.05},
-            {"id": "comp_mean", "label": "逐对比较（t 检验）", "type": "boolean", "default": False},
-        ],
-        "run": _one_way_anova,
-    },
+    "one_way_anova": dict(label="单因子方差分析", columns=["响应值", "分组"],
+                          parameters=ANOVA_PARAMETERS, run=_one_way_anova,
+                          plot=_plot_anova, statistics=lambda output: output[0]),
+    "one_way_anova_columns": dict(label="单因子方差分析（多列）", columns=["第一组", "其他组"],
+                                  multiple_columns=True, parameters=ANOVA_PARAMETERS,
+                                  run=partial(_one_way_anova, wide=True), plot=_plot_anova,
+                                  statistics=lambda output: output[0]),
+    "anova_mean_comparison": dict(label="均值比较（t 检验）", columns=["第一组", "其他组"],
+                                  multiple_columns=True, parameters=ANOVA_PARAMETERS[:1], run=_anova_compare),
+
 }
 
 

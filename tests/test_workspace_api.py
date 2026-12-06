@@ -2221,3 +2221,27 @@ def test_two_sample_t_can_mix_summary_and_raw_groups(summarized):
     result = api.analyze(name, 'two_sample_t', indices, parameters=parameters, remember=True)
     assert result['statistics'] == wire_result(expected)
     assert any(block.get('title') == '样本统计' for block in result['report'])
+
+
+def test_anova_wide_and_stacked_share_estimates_and_interval_charts():
+    import pandas as pd
+    from one_way_ANOVA import JMP_ANOVA_t_test, one_way_anova
+    from workspace_api import wire_result
+
+    labels = ['B', 'A', 'C']
+    groups = [[1., 2., 3.], [4., 5., 8., 9.], [7., 10., 11.]]
+    api = Workspace()
+    wide = pd.DataFrame({label: pd.Series(group) for label, group in zip(labels, groups)})
+    stacked = pd.DataFrame([(label, value) for label, group in zip(labels, groups) for value in group],
+                           columns=['组别', '测量值'])
+    api._add({'分列': wide, '堆叠': stacked})
+    expected = wire_result(one_way_anova(groups, labels, alpha=.1))
+    options = dict(alpha=.1, comp_mean=True, y_ref='4,6', y_ref_label=True)
+    for name, method, columns in [('分列', 'one_way_anova_columns', [0, 1, 2]),
+                                  ('堆叠', 'one_way_anova', [1, 0])]:
+        result = api.analyze(name, method, columns, parameters=options, remember=True)
+        assert result['statistics'] == expected
+        assert result['png'].startswith('iVBOR')
+        assert any(block.get('title') == '均值逐对比较' for block in result['report'])
+    comparison = api.analyze('分列', 'anova_mean_comparison', [0, 1, 2], parameters={'alpha': .1})
+    assert comparison['statistics'] == wire_result(JMP_ANOVA_t_test(groups, labels, alpha=.1))

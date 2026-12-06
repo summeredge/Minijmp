@@ -957,6 +957,19 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-heading h2')?.textContent === '双样本 t 检验'")
                     until("[...document.querySelectorAll('.report-table tbody tr')].some(row => row.cells[0]?.textContent === '样本 1' && row.cells[1]?.textContent === '9')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '单因子方差分析（多列）…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '单因子方差分析（多列）'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const groups = dialog.querySelector('select[multiple]');
+                        for (const option of groups.options) option.selected = ['2', '3'].includes(option.value);
+                        groups.dispatchEvent(new Event('change'));
+                        const option = [...dialog.querySelectorAll('label')].find(el => el.textContent.trim() === '逐对比较（t 检验）');
+                        option.querySelector('input').click();
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '均值逐对比较')")
+                    until("[...document.querySelectorAll('.result-image')].some(el => el.alt === '单因子方差分析（多列）' && el.naturalWidth > 0)")
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")
