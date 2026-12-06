@@ -682,6 +682,32 @@ class Workspace:
         result.attrs.clear()
         return self._add({title: result})[0]
 
+    def convert_worksheet_columns(self, name, action, columns, *, mode, currency=True,
+                                  remove_text=True, fill_empty=False, output_name='', prefix='', bins='', labels=''):
+        from worksheet_columns import categorical_columns, numeric_column
+
+        record = self._editable_record(name)
+        frame = record['table']
+        for column in columns:
+            self._series(name, column)
+        if not frame.columns.is_unique or len(set(columns)) != len(columns):
+            raise ValueError('列名须唯一，请选择不同的列。')
+        if action == 'numeric':
+            updated = frame.copy(deep=False)
+            for column in columns or range(frame.shape[1]):
+                values = numeric_column(frame.iloc[:, column], mode, currency=currency,
+                                        remove_text=remove_text, fill_empty=fill_empty)
+                updated.isetitem(column, values)
+        elif action == 'categorical' and len(columns) == 1:
+            updated = categorical_columns(frame, columns[0], mode, name=output_name,
+                                          prefix=prefix, bins=bins, labels=labels)
+        else:
+            raise ValueError('请选择转换方式及所需的列。')
+        if any(not frame[label].equals(updated[label]) for label in record['meta'].get('formulas', {})):
+            raise ValueError('请通过编辑列公式修改公式列。')
+        self._save_cell_edit(name, record, updated)
+        return name
+
     def transform_worksheet(self, name, action, function, *, columns=(), cells=None,
                             constant=1, output_name='', suffix=None, inplace=False,
                             window=2, window_type='', operation='rolling window'):

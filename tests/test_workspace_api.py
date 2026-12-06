@@ -2290,3 +2290,34 @@ def test_find_duplicate_rows_keeps_selected_occurrence_and_persists(tmp_path):
     reopened.filter_dataset(name, 0, '甲')
     with pytest.raises(ValueError, match='清除筛选'):
         reopened.find_duplicate_rows(name, [0], remove=True)
+
+
+def test_numeric_and_category_conversions_undo_and_save(tmp_path):
+    import pandas as pd
+
+    api = Workspace()
+    name, = api._add({'转换': pd.DataFrame({
+        '金额': ['$1,234.5', '(£2.9)', None, '约€8.9'],
+        '类别': ['乙', '甲', '乙', None],
+        '分数': [1, 5, 8, 9],
+    })})
+    api.convert_worksheet_columns(name, 'numeric', [0], mode='int')
+    assert [row[0] for row in api.page(name)] == [1234, -2, None, 8]
+    assert api.edit_history(name)
+    assert api.page(name)[0][0] == '$1,234.5'
+    assert api.edit_history(name, redo=True)
+    api.convert_worksheet_columns(name, 'categorical', [1], mode='codes', output_name='编码')
+    assert [row[2] for row in api.page(name)] == [0, 1, 0, -1]
+    api.convert_worksheet_columns(name, 'categorical', [1], mode='dummies', prefix='类别')
+    api.convert_worksheet_columns(name, 'categorical', [3], mode='bins', bins='0,5,10', labels='低,高')
+    api.convert_worksheet_columns(name, 'categorical', [1], mode='category')
+    schema = api.schema(name)
+    assert [column['name'] for column in schema] == ['金额', '类别', '编码', '分数', '分数_binned', '类别_乙', '类别_甲']
+    assert [row[4] for row in api.page(name)] == ['低', '低', '高', '高']
+    assert schema[1]['dtype'] == 'category'
+    output = tmp_path / 'converted.dexpl'
+    api.save_project(output)
+    reopened = Workspace()
+    reopened.open_project(output)
+    assert reopened.page(name) == api.page(name)
+    assert reopened.schema(name) == schema

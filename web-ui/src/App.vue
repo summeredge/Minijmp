@@ -4,6 +4,7 @@ import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
 import AnalysisGuide from './AnalysisGuide.vue'
+import ColumnConversion from './ColumnConversion.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
 import ModifyDesignDialog from './ModifyDesignDialog.vue'
@@ -171,6 +172,7 @@ const supportDialog = ref<HTMLDialogElement>()
 const supportTitle = ref('')
 const supportText = ref('')
 const analysisGuide = ref<InstanceType<typeof AnalysisGuide>>()
+const columnConversion = ref<InstanceType<typeof ColumnConversion>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
@@ -1068,6 +1070,10 @@ onMounted(async () => {
       <details>
         <summary>工作表</summary>
         <div class="menu">
+          <button :disabled="!!busy || !columns.length || selected?.filtered"
+                  @click="closeMenu($event); columnConversion?.show('numeric', dataGrid?.selection)">转换为数值…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered"
+                  @click="closeMenu($event); columnConversion?.show('categorical', dataGrid?.selection)">创建分类变量…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('duplicates')">查找重复项…</button>
           <button :disabled="!!busy || !selected || !results.some(item => item.sheet === selected?.name && item.has_report)"
                   @click="closeMenu($event); exportSheetReports()">导出工作表报告…</button>
@@ -1239,6 +1245,7 @@ onMounted(async () => {
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
                         :columns="columns" @created="showCreated" />
   <WorksheetReshape v-if="selected" ref="worksheetReshape" :active="selected" :columns="columns" @created="showCreated" @duplicates="showDuplicates" />
+  <ColumnConversion v-if="selected" ref="columnConversion" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetTransform v-if="selected" ref="worksheetTransform" :active="selected" :columns="columns" @created="showCreated" />
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"

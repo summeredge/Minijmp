@@ -99,3 +99,59 @@ def sort_columns(frame, keys, ascending, selected=()):
     for column in selected:
         updated.isetitem(column, frame.iloc[order, column].array)
     return updated
+
+
+def numeric_column(source, dtype, *, currency=True, remove_text=True, fill_empty=False):
+    import numpy as np
+
+    if dtype not in ('float', 'int'):
+        raise ValueError('请选择整数或浮点数。')
+    values = source.fillna(0) if fill_empty else source
+    if currency:
+        values = values.replace(r'[\$\£\€,)]', '', regex=True).replace('[(]', '-', regex=True)
+    if remove_text:
+        values = values.replace(r'[^\d.\-]+', '', regex=True)
+    numbers = pd.to_numeric(values, errors='coerce')
+    if dtype == 'float':
+        return numbers.astype(float)
+    if pd.api.types.is_float_dtype(numbers.dtype):
+        numbers = np.trunc(numbers)
+    return numbers.astype('Int64' if numbers.isna().any() else 'int64')
+
+
+def categorical_columns(frame, column, mode='category', *, name='', prefix='', bins='', labels=''):
+    import string
+
+    source = frame.iloc[:, column]
+    if mode == 'dummies':
+        values = pd.get_dummies(source, prefix=prefix or None)
+        updated = frame.copy(deep=False)
+        for label, series in values.items():
+            updated.insert(len(updated.columns), verifyNewColName(str(label), updated.columns), series)
+        return updated
+    if mode == 'codes':
+        values = pd.Categorical(source).codes
+    elif mode == 'bins':
+        try:
+            edges = [int(value.strip()) for value in bins.split(',')]
+        except ValueError as error:
+            raise ValueError('请输入正整数分箱数，或用逗号分隔的整数边界。') from error
+        if len(edges) == 1:
+            edges, = edges
+            bin_labels = list(string.ascii_uppercase[:edges])
+        else:
+            bin_labels = [label.strip() for label in labels.split(',')]
+        values = pd.cut(source, edges, labels=bin_labels)
+        if not name or name == source.name:
+            name = verifyNewColName(f'{source.name}_binned', frame.columns)
+    elif mode == 'category':
+        values = source.astype('category')
+    else:
+        raise ValueError('请选择分类变量的输出方式。')
+    updated = frame.copy(deep=False)
+    target = name or source.name
+    if target in updated.columns:
+        updated[target] = values
+    else:
+        updated.insert(column + 1, target, values)
+    return updated

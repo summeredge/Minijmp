@@ -34,6 +34,11 @@ def test_local_stdio_workflow(tmp_path):
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
             duplicates = await call('find_duplicate_rows', name='demo', columns=[0], keep='last')
             assert duplicates == {'name': None, 'count': 0, 'removed': False}
+            converted = await call('convert_worksheet_columns', name='demo', action='categorical', columns=[0],
+                                   options={'mode': 'codes', 'output_name': '编码'})
+            assert converted['result'] == 'demo'
+            assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 0, 3]]}
+            assert (await call('edit_history', name='demo'))['result'] is True
             text = await call('worksheet_text', name='demo',
                               options={'cells': [0, 1, 1, 1], 'index': False, 'header': False})
             assert text['text'].strip() == '3'

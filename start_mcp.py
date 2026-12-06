@@ -6,7 +6,7 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import JsonValue
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import NotRequired, Required, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'code'))
 from pi_reader import INTERVAL_OPTIONS
@@ -449,6 +449,27 @@ async def worksheet_text(name: str, options: WorksheetTextOptions) -> WorksheetT
 async def export_worksheet_text(name: str, filename: str, options: WorksheetTextOptions) -> str:
     """将工作表或所选矩形完整格式化并保存到本机 TXT 文件。"""
     return workspace.export_worksheet_text(name, filename, **options)
+
+
+class ColumnConversionOptions(TypedDict, total=False):
+    mode: Required[Literal['float', 'int', 'category', 'codes', 'dummies', 'bins']]
+    currency: bool
+    remove_text: bool
+    fill_empty: bool
+    output_name: str
+    prefix: str
+    bins: str
+    labels: str
+
+
+@server.tool()
+async def convert_worksheet_columns(
+    name: str, action: Literal['numeric', 'categorical'], columns: list[int], options: ColumnConversionOptions,
+) -> str:
+    """在原表转换数值或创建分类变量。列索引从零开始，数值模式留空时转换全部列。
+    分类模式选一列，可保留类别、生成整数编码、指示列或按整数边界分箱。
+    分箱数和边界填入 bins，显式边界使用逗号分隔，标签填入 labels。可撤销。"""
+    return workspace.convert_worksheet_columns(name, action, columns, **options)
 
 
 class WorksheetTransformOptions(TypedDict, total=False):

@@ -1053,6 +1053,29 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("document.body.textContent.includes('4 行 · 5 列')")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
                     until("document.body.textContent.includes('16 行 · 5 列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '转换为数值…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '转换为数值'")
+                    js("""
+                        const list = document.querySelector('dialog[open] select[multiple]');
+                        for (const option of list.options) option.selected = option.value === '4';
+                        list.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until(ready)
+                    until("!document.querySelector('dialog[open]')")
+                    js("window.convertedDtype = ''; window.pywebview.api.schema('ratings').then(schema => window.convertedDtype = schema[4].dtype)")
+                    until("window.convertedDtype === 'float64'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建分类变量…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '创建分类变量'")
+                    js("""
+                        const [source, mode] = document.querySelectorAll('dialog[open] select');
+                        source.value = '1';
+                        source.dispatchEvent(new Event('change'));
+                        mode.value = 'dummies';
+                        mode.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.body.textContent.includes('16 行 · 7 列')")
                     for label in ('相关分析', '相关系数矩阵'):
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {json.dumps(label + '…')}).click()")
                         until(f"document.querySelector('dialog[open] h2')?.textContent === {json.dumps(label)}")

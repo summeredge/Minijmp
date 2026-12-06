@@ -36,7 +36,6 @@ import math
 import time
 import os
 import types
-import string
 import copy
 import platform
 import logging
@@ -1611,33 +1610,12 @@ class Table(Canvas):
         bins = d.results[4]
         binlabels = d.results[5]
 
-        if name == '':
-            name = col
-        if prefix == '':
-            prefix = None
-        if dummies == 1:
-            new = pd.get_dummies(df[col], prefix=prefix)
-            new.columns = new.columns.astype(str)
-            self.model.df = pd.concat([df, new], axis=1)
-        elif convert == 1:
-            df[name] = pd.Categorical(df[col]).codes
-        elif bins != '':
-            bins = [int(i) for i in bins.split(',')]
-            if len(bins) == 1:
-                bins = int(bins[0])
-                binlabels = list(string.ascii_uppercase[:bins])
-            else:
-                binlabels = binlabels.split(',')
-            if name == col:
-                name = col + '_binned'
-            df[name] = pd.cut(df[col], bins, labels=binlabels)
-        else:
-            df[name] = df[col].astype('category')
-        if name != col:
-            self.placeColumn(name, col)
-        else:
-            self.redraw()
-        return
+        from worksheet_columns import categorical_columns
+
+        mode = 'dummies' if dummies else 'codes' if convert else 'bins' if bins else 'category'
+        self.model.df = categorical_columns(df, self.currentcol, mode, name=name,
+                                            prefix=prefix, bins=bins, labels=binlabels)
+        self.redraw()
 
     def applyColumnFunction(self, evt=None):
         """Apply column wise functions, applies a calculation per row and
@@ -3134,18 +3112,11 @@ class Table(Canvas):
         else:
             colnames = df.columns
 
+        from worksheet_columns import numeric_column
+
         for c in colnames:
-            x = df[c]
-            if fillempty == 1:
-                x = x.fillna(0)
-            if currency == 1:
-                x = x.replace(
-                    r'[\$\£\€,)]', '', regex=True).replace(
-                    '[(]', '-', regex=True)
-            if removetext == 1:
-                x = x.replace(r'[^\d.\-]+', '', regex=True)
-            self.model.df[c] = pd.to_numeric(
-                x, errors='coerce').astype(convtype)
+            self.model.df[c] = numeric_column(df[c], convtype, currency=currency,
+                                              remove_text=removetext, fill_empty=fillempty)
 
         self.redraw()
         self.tableChanged()
