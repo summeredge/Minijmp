@@ -6,7 +6,6 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import numpy as np
-from matplotlib import font_manager
 
 from doe_core import restore_design_result
 from doe_dialog import ccd_number
@@ -546,33 +545,9 @@ class OptimizeRSM:
             ids = [factor.factor_id for factor in self.factors]
             if first_id == second_id or first_id not in ids or second_id not in ids:
                 raise ValueError('请选择两个不同的因子。')
-            first, second = ids.index(first_id), ids.index(second_id)
-            best = result['best']
-            bounds = self.last['coded_bounds']
-            if (bounds[first_id][0] == bounds[first_id][1] or
-                    bounds[second_id][0] == bounds[second_id][1]):
-                raise ValueError('等高线需要两个未固定的因子。')
-            x = np.linspace(*bounds[first_id], 60)
-            y = np.linspace(*bounds[second_id], 60)
-            xx, yy = np.meshgrid(x, y)
-            coded = np.tile(np.asarray([[best['coded'][fid] for fid in ids]], dtype=float),
-                            (xx.size, 1))
-            coded[:, first], coded[:, second] = xx.ravel(), yy.ravel()
-            coefficients = result['models'][response]['coefficients']
+            from doe_rsm_report import plot_optimization_contour
+
             analysis = analyze_rsm(self.last['frame'], self.last['metadata'], response)
-            model = analysis['term_model']
-            reference_block = result['block']
-            block = analysis['blocks'].index(reference_block) + 1 if model.blocks > 1 else None
-            settings = {fid: float(best['coded'][fid]) for fid in ids}
-            settings.update({key: choice.get()
-                             for key, choice in self.category_choice.items()})
-            rows = []
-            for x_value, y_value in zip(xx.ravel(), yy.ravel()):
-                point = dict(settings)
-                point[first_id] = x_value
-                point[second_id] = y_value
-                rows.append(model.row(point, block))
-            zz = (np.vstack(rows) @ coefficients).reshape(xx.shape)
             if self.viewer is not None:
                 try:
                     if self.viewer.main.winfo_exists():
@@ -582,36 +557,8 @@ class OptimizeRSM:
             viewer = self.app.showPlotViewer(deferred=True, figsize=(8, 6))
             self.viewer = viewer
             try:
-                axis = viewer.fig.add_subplot(111)
-                contour = axis.contourf(xx, yy, zz, levels=16, cmap='viridis')
-                colorbar = viewer.fig.colorbar(contour, ax=axis)
-                colorbar.set_label(response)
-                axis.scatter([best['coded'][first_id]], [best['coded'][second_id]],
-                             marker='*', s=130, color='red', edgecolor='white',
-                             label='建议点')
-                axis.set_xlabel(f'{first_id} 编码值')
-                axis.set_ylabel(f'{second_id} 编码值')
-                axis.legend()
-                fixed = ', '.join(
-                    f'{fid}={float(best["coded"][fid]):.6g}' for fid in ids
-                    if fid not in (first_id, second_id)) or '无'
-                block_text = f'，参考区组 {reference_block}' if reference_block is not None else ''
-                viewer.fig.suptitle(
-                    f'{response} 预测等高线，固定其余因子：{fixed}{block_text}，快照 {result["snapshot_id"]}')
-                from chart_style import font_families
-                font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
-                viewer.fig._suptitle.set_fontproperties(font)
-                axis.xaxis.label.set_fontproperties(font)
-                axis.yaxis.label.set_fontproperties(font)
-                for label in axis.get_xticklabels() + axis.get_yticklabels():
-                    label.set_fontproperties(font)
-                for label in colorbar.ax.get_yticklabels():
-                    label.set_fontproperties(font)
-                colorbar.ax.yaxis.label.set_fontproperties(font)
-                legend = axis.get_legend()
-                if legend is not None:
-                    for label in legend.get_texts():
-                        label.set_fontproperties(font)
+                plot_optimization_contour(viewer.fig, result, analysis['term_model'],
+                                          self.last['coded_bounds'], response, first_id, second_id)
                 viewer.canvas.draw()
                 self.app.replacePlotViewer(viewer)
                 viewer.main.deiconify()

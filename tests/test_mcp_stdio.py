@@ -134,12 +134,22 @@ def test_local_stdio_workflow(tmp_path):
                                response_column=frame.columns.get_loc('响应_Events'),
                                settings={'A': .25, 'B': 0, 'C': 0}, side='lower')
             assert point['statistics']['intervals']['pi_low'] < point['statistics']['intervals']['ci_low']
-            continuous_optimum = await call('optimize_doe_continuous_response', name='binary', objectives={
+            objectives = {
                 '响应_Events': dict(mode='maximize', low=0, high=20, target=None, power_low=1, power_high=1, weight=1),
                 '响应_Trials': dict(mode='target', low=10, high=30, target=20, power_low=1, power_high=1, weight=1),
-            }, bounds={'A': [-.5, .5]})
+            }
+            continuous_optimum = await call('optimize_doe_continuous_response', name='binary',
+                                            objectives=objectives, bounds={'A': [-.5, .5]})
             assert continuous_optimum['statistics']['status'] == 'success'
             assert set(continuous_optimum['statistics']['best']['predictions']) == {'Events', 'Trials'}
+            import json
+
+            contour = tmp_path / 'optimization.png'
+            await call('export_analysis_chart', name='binary', method='doe_continuous_rsm_optimization',
+                       columns=[], filename=str(contour), parameters={
+                           'objectives': json.dumps(objectives), 'plot_response': '响应_Trials',
+                       })
+            assert contour.read_bytes().startswith(b'\x89PNG')
             preview = await call('create_rsm_design', family='central_composite', factors=[
                 dict(factor_id='A', name='A', low=0, high=2),
                 dict(factor_id='B', name='B', low=0, high=2),

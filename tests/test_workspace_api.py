@@ -775,10 +775,17 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     coded, _ = actual_rsm_bounds(spec.factors, bounds)
     optimized = workspace.analyze(
         name, 'doe_continuous_rsm_optimization', [], remember=True,
-        parameters=dict(objectives=json.dumps({'响应_Y': objective}), constraints=json.dumps({'bounds': bounds})))
+        parameters=dict(objectives=json.dumps({'响应_Y': objective}), constraints=json.dumps({'bounds': bounds}),
+                        plot_response='响应_Y', main_factor='B', interaction_factor='A'))
     original = optimize_rsm(record['table'], record['meta']['doe'], {'Y': objective}, coded)
     assert optimized['statistics'] == wire_result(original)
     assert any(block.get('title') == '优化建议' for block in optimized['report'])
+    assert optimized['png'].startswith('iVBORw0KGgo')
+    chart = tmp_path / f'{family}-optimization.pdf'
+    workspace.export_analysis_chart(
+        name, 'doe_continuous_rsm_optimization', [], chart,
+        parameters=dict(objectives=json.dumps({'响应_Y': objective}), constraints=json.dumps({'bounds': bounds})))
+    assert chart.read_bytes().startswith(b'%PDF')
 
 
 def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):

@@ -719,10 +719,45 @@ def optimize_continuous_rsm(frame, metadata, options, emit):
                             candidate['status']] for index, candidate in enumerate(result['candidates'], 1)]))
     for limitation in result['limitations']:
         emit(limitation)
+    block_column = metadata['column_map'].get('block')
+    result['_contour'] = (
+        spec.factors, bounds, frame[block_column].nunique() if block_column is not None else 0,
+        {label: response_id(metadata, label) for label in raw},
+    )
     return result
 
 
+def optimization_statistics(result):
+    return {key: value for key, value in result.items() if key != '_contour'}
+
+
+def plot_continuous_optimization(result, options):
+    from matplotlib.figure import Figure
+
+    from doe_rsm_model import TermModel
+    from doe_rsm_report import plot_optimization_contour
+
+    if result['status'] not in ('success', 'infeasible'):
+        return None
+    factors, bounds, block_count, response_names = result['_contour']
+    free = [factor for factor, (low, high) in bounds.items() if low < high]
+    if len(free) < 2:
+        return None
+    label = options.get('plot_response')
+    if label and label not in response_names:
+        raise ValueError('请选择参与优化的响应绘图。')
+    response = response_names[label] if label else next(iter(result['models']))
+    first = options.get('main_factor') or free[0]
+    second = options.get('interaction_factor') or next(factor for factor in free if factor != first)
+    figure = Figure(figsize=(8, 6))
+    model = TermModel(factors, result['terms'][response], blocks=block_count)
+    plot_optimization_contour(figure, result, model, bounds, response, first, second)
+    return figure
+
+
 CONTINUOUS_RSM_OPTIMIZATION = dict(
-    label='连续响应面优化', columns=[],
+    label='连续响应面优化', columns=[], statistics=optimization_statistics, plot=plot_continuous_optimization,
     parameters=[dict(id='objectives', label='响应目标', type='text', default=''),
-                dict(id='constraints', label='因子约束', type='text', default='')])
+                dict(id='constraints', label='因子约束', type='text', default=''),
+                dict(id='plot_response', label='等高线响应', type='text', default=''),
+                {**MAIN_FACTOR, 'label': '等高线 X 因子'}, {**INTERACTION_FACTOR, 'label': '等高线 Y 因子'}])

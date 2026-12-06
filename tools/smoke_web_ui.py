@@ -434,6 +434,8 @@ def run(screenshot, large_scatter, large_trend=False):
                        "high.value = '20'; high.dispatchEvent(new Event('input'))")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '优化建议')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until("[...document.querySelectorAll('.result-actions button')].some(el => el.textContent.trim() === '导出图形')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

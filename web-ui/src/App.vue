@@ -304,6 +304,10 @@ function runAnalysis() {
       categories: Object.fromEntries(predictionFactors.value.filter(factor => factor.levels.length)
         .map(factor => [factor.id, predictionSettings.value[factor.id]])),
     })
+    const plotResponse = parameters.value.plot_response
+    if (typeof plotResponse === 'string' && !responseObjectives.value[plotResponse]?.enabled) {
+      parameters.value.plot_response = ''
+    }
   }
   dialog.value?.close()
   void action(choice.id === 'doe_binary_optimization' ? '正在优化二元响应…' : '正在计算…', async () => {
@@ -828,6 +832,14 @@ onMounted(async () => {
             </div>
           </template>
         </div>
+        <label v-else-if="method?.id === 'doe_continuous_rsm_optimization' && field.id === 'plot_response'">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option value="">自动</option>
+            <template v-for="(objective, name) in responseObjectives" :key="name">
+              <option v-if="objective.enabled" :value="name">{{ name }}</option>
+            </template>
+          </select>
+        </label>
         <label v-else-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>

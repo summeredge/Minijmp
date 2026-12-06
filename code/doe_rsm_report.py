@@ -212,3 +212,63 @@ def point_prediction_table(result):
     values.append(['外推状态', result['extrapolation_note']])
     values.append(['说明', result['note']])
     return StatTable(title='点预测', headers=headers, values=values)
+
+
+def plot_optimization_contour(figure, result, model, bounds, response, first_id, second_id):
+    from matplotlib import font_manager
+
+    ids = list(bounds)
+    if first_id == second_id or first_id not in ids or second_id not in ids:
+        raise ValueError('请选择两个不同的因子。')
+    best = result['best']
+    if (bounds[first_id][0] == bounds[first_id][1] or
+            bounds[second_id][0] == bounds[second_id][1]):
+        raise ValueError('等高线需要两个未固定的因子。')
+    x = np.linspace(*bounds[first_id], 60)
+    y = np.linspace(*bounds[second_id], 60)
+    xx, yy = np.meshgrid(x, y)
+    coefficients = result['models'][response]['coefficients']
+    reference_block = result['block']
+    block = 1 if model.blocks > 1 else None
+    settings = {fid: float(best['coded'][fid]) for fid in ids}
+    settings.update(result['categories'])
+    rows = []
+    for x_value, y_value in zip(xx.ravel(), yy.ravel()):
+        point = dict(settings)
+        point[first_id] = x_value
+        point[second_id] = y_value
+        rows.append(model.row(point, block))
+    zz = (np.vstack(rows) @ coefficients).reshape(xx.shape)
+    axis = figure.add_subplot(111)
+    contour = axis.contourf(xx, yy, zz, levels=16, cmap='viridis')
+    colorbar = figure.colorbar(contour, ax=axis)
+    colorbar.set_label(response)
+    axis.scatter([best['coded'][first_id]], [best['coded'][second_id]],
+                 marker='*', s=130, color='red', edgecolor='white',
+                 label='建议点')
+    axis.set_xlabel(f'{first_id} 编码值')
+    axis.set_ylabel(f'{second_id} 编码值')
+    axis.legend()
+    fixed = ', '.join(
+        f'{fid}={float(best["coded"][fid]):.6g}' for fid in ids
+        if fid not in (first_id, second_id)) or '无'
+    categories = ', '.join(f'{factor}={level}' for factor, level in result['categories'].items())
+    if categories:
+        fixed = f'{fixed}，分类水平 {categories}'
+    block_text = f'，参考区组 {reference_block}' if reference_block is not None else ''
+    figure.suptitle(
+        f'{response} 预测等高线，固定其余因子：{fixed}{block_text}，快照 {result["snapshot_id"]}')
+    from chart_style import font_families
+    font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
+    figure._suptitle.set_fontproperties(font)
+    axis.xaxis.label.set_fontproperties(font)
+    axis.yaxis.label.set_fontproperties(font)
+    for label in axis.get_xticklabels() + axis.get_yticklabels():
+        label.set_fontproperties(font)
+    for label in colorbar.ax.get_yticklabels():
+        label.set_fontproperties(font)
+    colorbar.ax.yaxis.label.set_fontproperties(font)
+    legend = axis.get_legend()
+    if legend is not None:
+        for label in legend.get_texts():
+            label.set_fontproperties(font)

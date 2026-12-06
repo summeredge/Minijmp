@@ -42,6 +42,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。
 
+用 `export_analysis_chart` 导出连续优化等高线时，`method` 取 `doe_continuous_rsm_optimization`，`columns` 为空数组。在 `parameters` 中提供 JSON 字符串形式的 `objectives` 和可选的 `constraints`。可通过 `plot_response` 指定响应列名，并用 `main_factor`、`interaction_factor` 指定坐标轴的连续因子 ID。
+
 `search_pi` 和 `import_pi` 使用本机 PIReader。按当前 PI 导入配置或显式指定本机配置文件路径。工具在本地运行，只有发起 PI 查询时才由 PIReader 联系配置的 PI Server。工具返回的数据可被调用它的 MCP 客户端读取，工业数据的使用范围由客户端配置和现场权限决定。
 
 SDK 使用 MIT 许可证。Windows 上的 Python 3.11 通过官方客户端子进程验证了工具发现、导入、分页、统计、图表和报告导出。[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
