@@ -13,7 +13,12 @@ export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
-export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
+export type CsvOptions = {
+  encoding: string; delimiter: string; header: boolean | number | null; advanced?: boolean
+  decimal?: string; comment?: string; skipinitialspace?: boolean; skiprows?: number
+  skip_blank_lines?: boolean; numbers_as_string?: boolean; parse_dates?: boolean
+  date_format?: string; rowsperfile?: number | null; names?: string[]
+}
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
 export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
@@ -44,6 +49,8 @@ export type AnalysisGuide = Record<string, Record<string, { label: string; desti
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartGroup = { label: string; points: string; rows: string }
 export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[]
+  x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
+  x_ref?: number | null; y_ref?: number | null; grid?: boolean; show_legend?: boolean
   source_rows?: string; source?: string; source_snapshot?: string }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[]
@@ -119,6 +126,11 @@ export type WorksheetTextPreview = {
   preview_rows: number
   preview_columns: number
 }
+export type FormulaItem = { column: string; expression: string; stale: boolean; error: string;
+  warning: string; sources: string[] }
+export type FormulaInfo = { auto: boolean; items: FormulaItem[] }
+export type PiConfigInfo = { config_path: string; exists: boolean; server: string; user: string;
+  password_set: boolean }
 export type LayoutSettings = {
   name: string; title: string; width: number; height: number; margin: number
   gap_x: number; gap_y: number; background: string; numbered: boolean; rows: number; columns: number
@@ -220,7 +232,7 @@ interface DesktopApi {
   new_project(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
   save_project(saveAs?: boolean): Promise<boolean>
-  choose_import(): Promise<{ csv: CsvOptions | null } | null>
+  choose_import(advanced?: boolean): Promise<{ csv: CsvOptions | null } | null>
   import_file(options: CsvOptions | null): Promise<Dataset[]>
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
@@ -240,8 +252,15 @@ interface DesktopApi {
                   wholeColumns: boolean): Promise<Dataset[] | null>
   clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
+  insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
+  delete_rows(name: string, row: number, count: number): Promise<Dataset[]>
+  append_column(name: string, newName: string): Promise<{ datasets: Dataset[]; columns: Column[] }>
   edit_history(name: string, redo: boolean): Promise<boolean>
   define_formula(name: string, column: number, newColumn: string, expression: string, link: boolean): Promise<Dataset[]>
+  formula_info(name: string): Promise<FormulaInfo>
+  delete_formula(name: string, column: string): Promise<FormulaInfo>
+  set_formula_auto(name: string, auto: boolean): Promise<FormulaInfo>
+  recalculate_formulas(name: string): Promise<FormulaInfo>
   rename_sheet(name: string, newName: string): Promise<Dataset[]>
   remove_sheet(name: string): Promise<Dataset[] | null>
   new_sheet(copyFrom?: string): Promise<NewSheet>
@@ -272,7 +291,8 @@ interface DesktopApi {
   create_taguchi_confirmation(name: string, column: number, parameters: Record<string, ParameterValue>,
                               snapshot: string): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
-    factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
+    factors: DesignFactor[]; responses: string[]; design_type?: string; model_order?: number
+    prediction_factors?: PredictionFactor[]
     mixture_components?: string[]
     mixture_objectives?: Record<string, [number, number]>
     mixture_model?: { response: string; degree: number; terms: string }
@@ -328,9 +348,11 @@ interface DesktopApi {
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>
   cancel_analysis(): Promise<boolean>
-  scatter(name: string, x: number, y: number): Promise<ChartData>
+  scatter(name: string, x: number, y: number, group?: number | null,
+          options?: Record<string, ParameterValue>): Promise<ChartData>
   plot_source_row(name: string, snapshot: string, row: number): Promise<number>
-  save_scatter(name: string, x: number, y: number, png: string): Promise<number>
+  save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
+               parameters?: Record<string, ParameterValue>): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   layout_options(): Promise<LayoutOptions>
@@ -355,6 +377,8 @@ interface DesktopApi {
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>
+  pi_config_info(): Promise<PiConfigInfo>
+  save_pi_connection(server: string, user: string, password: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>
   search_pi(mask: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>

@@ -90,7 +90,7 @@ def _two_sample_t(
 def _normality(
     series: list[pd.Series], parameters: dict, emit: Callable[[object], None]
 ) -> dict:
-    from utilities import hypothesis_conclusion, norm_test, number_list
+    from utilities import hypothesis_conclusion, norm_test, normality_option, number_list
 
     if len(series) != 1:
         raise ValueError("正态性检验需要一列数据。")
@@ -101,14 +101,37 @@ def _normality(
         print_out=True,
         print_port=emit,
     )
-    result = norm_test(values, print_out=True, print_port=emit)
-    for name, pvalue in (
-        ("Shapiro–Wilk", result["shapiro p"]),
-        ("Anderson–Darling", result["AD p"]),
-    ):
+    method = parameters.get('method', 'Shapiro–Wilk / Anderson–Darling')
+    if method == 'Shapiro–Wilk / Anderson–Darling':
+        result = norm_test(values, print_out=True, print_port=emit)
+        statements = [("Shapiro–Wilk", result["shapiro p"]),
+                      ("Anderson–Darling", result["AD p"])]
+    else:
+        statistic, pvalue, note = normality_option(values, method)
+        result = {'statistic': statistic, 'p': pvalue}
+        emit(f'{method} 正态性检验，统计量 = {statistic:.6g}，p = {pvalue:.6g}。\n'
+             f'原假设为独立同分布的正态总体。{note}')
+        statements = [(method, pvalue)]
+    for name, pvalue in statements:
         emit(f"{name}（α={alpha:.6g}）：{hypothesis_conclusion(pvalue, alpha)}。")
     emit("未拒绝时，现有数据不足以判定偏离正态。可结合 QQ 图评估偏离程度。")
-    return result
+    return {'result': result, 'values': values, 'label': str(series[0].name), 'method': method}
+
+
+def _plot_normality(output, parameters):
+    if not parameters.get('qq'):
+        return None
+    from matplotlib.figure import Figure
+    from scipy.stats import probplot
+    from chart_style import style_axes
+
+    figure = Figure(layout='constrained')
+    axis = figure.subplots()
+    probplot(output['values'], dist='norm', plot=axis)
+    axis.set_xlabel('Theoretical quantiles')
+    axis.set_ylabel(output['label'])
+    style_axes(axis)
+    return figure
 
 
 def _anova_columns(series, emit):
@@ -522,8 +545,14 @@ ANALYSES = {
         "label": "正态性检验",
         "columns": ["数据"],
         "parameters": [
+            {"id": "method", "label": "检验方法", "type": "select",
+             "default": "Shapiro–Wilk / Anderson–Darling",
+             "choices": ["Shapiro–Wilk / Anderson–Darling", "Ryan–Joiner", "KS"]},
+            {"id": "qq", "label": "显示 QQ 图", "type": "boolean", "default": False},
             {"id": "alpha", "label": "显著性水平", "type": "number", "default": 0.05},
         ],
+        "statistics": lambda output: output["result"],
+        "plot": _plot_normality,
         "run": _normality,
     },
     "two_way_anova": {

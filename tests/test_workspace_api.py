@@ -60,6 +60,29 @@ def test_workspace_plot_source_rows_and_whole_table_copy(tmp_path):
     assert copied.endswith('\n2\t3.0\tbad\n3\t7.0\t10\n')
 
 
+def test_workspace_grouped_scatter_preserves_labels_limits_and_source_rows(tmp_path):
+    import struct
+    from base64 import b64decode
+
+    source = tmp_path / 'grouped.csv'
+    source.write_text('X,Y,Group\n1,4,A\n2,5,B\n,6,A\n3,bad,B\n7,10,\n8,12,A\n',
+                      encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    chart = workspace.scatter_data(
+        name, 0, 1, 2,
+        {'xlabel': '输入', 'ylabel': '输出', 'x_min': 0, 'x_max': 10, 'y_min': 2,
+         'y_max': 14, 'x_ref': 5, 'y_ref': 8, 'grid': True, 'show_legend': True})
+
+    assert (chart['x_label'], chart['y_label']) == ('输入', '输出')
+    assert (chart['x_min'], chart['x_max'], chart['y_min'], chart['y_max']) == (0, 10, 2, 14)
+    assert (chart['x_ref'], chart['y_ref'], chart['grid'], chart['show_legend']) == (5, 8, True, True)
+    assert [group['label'] for group in chart['groups']] == ['A', 'B', '<空>']
+    assert [chart['count'], len(b64decode(chart['groups'][0]['points']))] == [4, 32]
+    assert struct.unpack('<2I', b64decode(chart['groups'][0]['rows'])) == (1, 6)
+    assert workspace.plot_source_row(name, chart['source_snapshot'], 6) == 6
+
+
 def test_workspace_column_widths_persist_in_project(tmp_path):
     import pandas as pd
 
@@ -727,19 +750,27 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
     workspace.save_project(path)
     record = read_project_file(path)[name]
     expected = analyze_binary_doe(record['table'], record['meta']['doe'], '响应_Events', '响应_Trials',
-                                  family, model_order=2 if family == 'factorial' else 1)
+                                  family, model_order=2 if family in ('factorial', 'rsm') else 1)
     actual = workspace.analyze(name, 'doe_binary', [events, trials], remember=True)
     for key in ('coefficients', 'terms', 'rows', 'model_lr'):
         assert actual['statistics'][key] == wire_result(expected[key])
     if family == 'rsm':
         assert actual['png'].startswith('iVBORw0KGgo')
         options = workspace.design_analysis_options(name, 'binary_prediction')
+        assert options['model_order'] == 2
         assert options['responses'] == ['响应_Events', '响应_Trials']
         settings = {factor['id']: factor['default'] for factor in options['prediction_factors']}
         settings['A'] = .25
         predicted = workspace.analyze(name, 'doe_binary_prediction', [events, trials], remember=True,
                                       parameters={'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
         assert predicted['statistics'] == wire_result(predict_binary_probability(expected, settings, .9, 'lower'))
+        expected_order_one = analyze_binary_doe(
+            record['table'], record['meta']['doe'], '响应_Events', '响应_Trials', family, model_order=1)
+        predicted_order_one = workspace.analyze(
+            name, 'doe_binary_prediction', [events, trials], remember=True,
+            parameters={'order': 1, 'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
+        assert predicted_order_one['statistics'] == wire_result(
+            predict_binary_probability(expected_order_one, settings, .9, 'lower'))
         assert predicted['report'][0]['title'] == '事件概率估计'
         from threading import Event
         from doe_optimize import optimize_binary_rsm
@@ -756,6 +787,15 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
                                        parameters={**parameters, 'constraints': json.dumps(constraints)})
             assert result['statistics'] == wire_result(original)
             assert result['report'][0]['title'] == '二元响应优化结果'
+        original_order_one = optimize_binary_rsm(
+            expected_order_one, goal='maximize', criterion='probability', lower=0., target=.6,
+            upper=None, weight=1.0, **constraints)
+        result_order_one = workspace.analyze(
+            name, 'doe_binary_optimization', [events, trials], remember=True,
+            parameters={'order': 1, 'goal': 'maximize', 'criterion': 'probability', 'lower': 0.,
+                        'target': .6, 'upper': None, 'weight': 1.0,
+                        'constraints': json.dumps(constraints)})
+        assert result_order_one['statistics'] == wire_result(original_order_one)
         previous = workspace.result_history()
         cancel = Event()
         cancel.set()
@@ -1341,6 +1381,107 @@ def test_workspace_header_paste_and_delete_up_follow_formula_sources():
     assert workspace._frame(name).columns.tolist() == ['X', 'B', 'Double']
 
 
+def test_one_shot_formula_keeps_unrelated_links_and_rejects_cycles():
+    import pandas as pd
+    from worksheet_formulas import FormulaError
+
+    workspace = Workspace()
+    name, = workspace._add({'Grid': pd.DataFrame({'A': [1, 2], 'B': [10, 20]})})
+    workspace.define_formula(name, 0, 'Double', 'C1 * 2', True)
+    workspace.define_formula(name, 1, 'Sum', 'C1 + C2', False)
+
+    assert workspace._frame(name)['Sum'].tolist() == [11, 22]
+    assert list(workspace._project[name]['meta']['formulas']) == ['Double']
+    workspace.edit_cell(name, 0, 0, '4')
+    assert workspace._frame(name)['Double'].tolist() == [8, 4]
+
+    info = workspace.formula_info(name)
+    assert info['auto'] is True
+    assert [(item['column'], item['expression']) for item in info['items']] == [('Double', 'C1 * 2')]
+    info = workspace.set_formula_auto(name, False)
+    assert info['auto'] is False
+    workspace.edit_cell(name, 0, 0, '5')
+    assert workspace.formula_info(name)['items'][0]['stale'] is True
+    info = workspace.recalculate_formulas(name)
+    assert info['items'][0]['stale'] is False
+    assert workspace._frame(name)['Double'].tolist() == [10, 4]
+    workspace.delete_cells_up(name, 0, 0, len(workspace._frame(name)), 1, whole_columns=True)
+    broken = workspace.formula_info(name)['items'][0]
+    assert broken['stale'] is True
+    assert '已不存在' in broken['error']
+    assert workspace.edit_history(name)
+    assert workspace.delete_formula(name, 'Double')['items'] == []
+    assert workspace._frame(name)['Double'].tolist() == [10, 4]
+
+    cycle = Workspace()
+    cycle_name, = cycle._add({'Grid': pd.DataFrame({'A': [1, 2], 'B': [10, 20]})})
+    cycle.define_formula(cycle_name, 0, '', 'C2 * 2', True)
+    with pytest.raises(FormulaError, match='循环引用'):
+        cycle.define_formula(cycle_name, 1, '', 'C1 * 2', True)
+
+
+def test_workspace_row_and_empty_column_operations_are_atomic_and_undoable():
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Grid': pd.DataFrame({
+        'A': pd.Series([1, 2, 3], dtype='Int64'), 'B': ['x', 'y', 'z'],
+    })})
+    workspace.insert_rows(name, 1, 2)
+    assert workspace._frame(name)['A'].iloc[[0, 3, 4]].tolist() == [1, 2, 3]
+    assert workspace._frame(name)['A'].iloc[1:3].isna().all()
+    assert str(workspace._frame(name)['A'].dtype) == 'Int64'
+
+    workspace.insert_rows(name, 0, 1, duplicate=True)
+    assert workspace._frame(name)['B'].dropna().tolist() == ['x', 'x', 'y', 'z']
+    workspace.delete_rows(name, 2, 2)
+    assert workspace._frame(name)['A'].tolist() == [1, 1, 2, 3]
+    workspace.append_column(name)
+    assert workspace._frame(name).columns.tolist() == ['A', 'B', '新列1']
+    assert workspace._frame(name)['新列1'].isna().all()
+
+    assert workspace.edit_history(name)
+    assert workspace._frame(name).columns.tolist() == ['A', 'B']
+
+    typed = Workspace()
+    typed_name, = typed._add({'Typed': pd.DataFrame({
+        'Integer': pd.Series([1, 2], dtype='int64'),
+        'Decimal': pd.Series([1.5, 2.5], dtype='float64'),
+        'Flag': pd.Series([True, False], dtype='bool'),
+        'When': pd.to_datetime(['2026-01-01', '2026-01-02']),
+    })})
+    typed.insert_rows(typed_name, 1, 1)
+    frame = typed._frame(typed_name)
+    assert frame.iloc[1][['Integer', 'Decimal', 'Flag']].isna().all()
+    assert str(frame['When'].dtype).startswith('datetime64')
+    assert pd.isna(frame['When'].iloc[1])
+
+
+def test_workspace_advanced_text_import_preserves_legacy_controls(tmp_path):
+    source = tmp_path / 'advanced.csv'
+    source.write_text('# exported\nID;Value;When\n001;1,5;2026-01-02\n002;2,5;2026-01-03\n', encoding='utf-8')
+    options = {
+        'advanced': True, 'encoding': 'utf-8', 'delimiter': ';', 'header': 0,
+        'decimal': ',', 'skiprows': 1, 'skip_blank_lines': True,
+        'parse_dates': True, 'numbers_as_string': True,
+    }
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=options)
+    frame = workspace._frame(name)
+    assert frame['ID'].tolist() == ['001', '002']
+    assert frame['Value'].tolist() == ['1,5', '2,5']
+
+    options['numbers_as_string'] = False
+    options['date_format'] = ''
+    name, = workspace.import_file(source, csv_options=options)
+    frame = workspace._frame(name)
+    assert frame['Value'].tolist() == [1.5, 2.5]
+    assert str(frame['When'].dtype).startswith('datetime64')
+    preview = workspace.preview_csv(source, options)
+    assert preview['headers'] == ['ID', 'Value', 'When']
+    assert preview['rows'][0][1] == 1.5
+
+
 def test_workspace_rectangular_clipboard_is_typed_and_atomic():
     import pandas as pd
 
@@ -1564,6 +1705,36 @@ def test_workspace_round_trip_and_analysis(tmp_path):
     reopened = Workspace()
     assert reopened.open_project(project) == workspace.list_datasets()
     assert reopened.page(name) == workspace.page(name)
+
+
+def test_workspace_linear_fit_intervals_and_constant_response_validation(tmp_path):
+    import pandas as pd
+
+    source = tmp_path / 'linear.csv'
+    source.write_text('X,Y\n1,2\n2,3\n3,5\n4,8\n5,9\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    result = workspace.analyze(
+        name, 'linear_fit', [0, 1], remember=True,
+        parameters={'alpha': .1, 'show_CI': True, 'show_PI': True, 'xlabel': '预测', 'ylabel': '响应'})
+    assert result['statistics']['slope'] == pytest.approx(1.9)
+    assert result['png'].startswith('iVBORw0KGgo')
+
+    constant, = workspace._add({'常数响应': pd.DataFrame({'X': [1, 2, 3, 4], 'Y': [5, 5, 5, 5]})})
+    with pytest.raises(ValueError, match='均不能为常量'):
+        workspace.analyze(constant, 'linear_fit', [0, 1])
+
+
+def test_workspace_pareto_reference_line_option_reaches_plot(monkeypatch):
+    calls = []
+
+    def plot_quality(result, reference=True):
+        calls.append((result, reference))
+
+    monkeypatch.setattr('quality_tools_plots.plot_quality', plot_quality)
+    result = {'kind': 'pareto'}
+    assert Workspace._analysis_figure('pareto', result, {'reference': False}) is None
+    assert calls == [(result, False)]
 
 
 def test_analysis_and_project_import_without_tk():

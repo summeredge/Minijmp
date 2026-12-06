@@ -513,7 +513,8 @@ def fit_binary(frame, metadata, columns, options):
     family = next((key for key, types in BINARY_FAMILIES.items() if design_type in types), None)
     if family is None:
         raise ValueError('请选择支持二元响应的 DOE 工作表。')
-    default_order = 2 if design_type in ('two_level_full', 'general_full_factorial') else 1
+    default_order = 2 if design_type in ('two_level_full', 'general_full_factorial',
+                                         'central_composite', 'box_behnken') else 1
     order = options['order']
     if order is not None and order not in (1, 2):
         raise ValueError('模型阶次只支持 1 或 2。')
@@ -528,8 +529,10 @@ def fit_binary(frame, metadata, columns, options):
             terms = screening_terms(options['terms'])
             if not terms:
                 raise ValueError('自定义模型至少需要一个模型项。')
-    return analyze_binary_doe(frame, metadata, *columns, family, model_order=int(order or default_order),
-                              selected_terms=terms)
+    result = analyze_binary_doe(frame, metadata, *columns, family,
+                                model_order=int(order or default_order), selected_terms=terms)
+    result['model_order'] = int(order or default_order)
+    return result
 
 
 def analyze_binary(frame, metadata, columns, options, emit):
@@ -581,7 +584,7 @@ def predict_binary(frame, metadata, columns, options, emit):
         settings = json.loads(options['settings'])
     except json.JSONDecodeError as error:
         raise ValueError('因子设置必须是有效的 JSON 对象。') from error
-    model = fit_binary(frame, metadata, columns, {'order': None})
+    model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
     factors = model['design'].spec.factors
     if isinstance(settings, dict):
         for factor in factors:
@@ -595,7 +598,8 @@ def predict_binary(frame, metadata, columns, options, emit):
 
 BINARY_PREDICTION = dict(
     label='响应面二元概率预测', columns=BINARY['columns'],
-    parameters=[dict(id='settings', label='因子设置', type='text', default=''),
+    parameters=[dict(id='order', label='模型阶次', type='number', default=2),
+                dict(id='settings', label='因子设置', type='text', default=''),
                 dict(id='confidence', label='置信水平（0–1）', type='number', default=.95),
                 dict(id='side', label='区间方向', type='select', default='two_sided',
                      choices=['two_sided', 'lower', 'upper'])])
@@ -617,7 +621,7 @@ def optimize_binary(frame, metadata, columns, options, emit, cancel=None):
         raise ValueError('因子约束必须是有效的 JSON 对象。') from error
     if not isinstance(constraints, dict) or constraints.keys() - {'bounds', 'categories', 'start'}:
         raise ValueError('因子约束只接受 bounds、categories 和 start。')
-    model = fit_binary(frame, metadata, columns, {'order': None})
+    model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
     factors = model['design'].spec.factors
     categories = constraints.get('categories')
     if isinstance(categories, dict):
@@ -636,7 +640,8 @@ def optimize_binary(frame, metadata, columns, options, emit, cancel=None):
 
 BINARY_OPTIMIZATION = dict(
     label='响应面二元响应优化', columns=BINARY['columns'],
-    parameters=[dict(id='goal', label='目标', type='select', default='maximize',
+    parameters=[dict(id='order', label='模型阶次', type='number', default=2),
+                dict(id='goal', label='目标', type='select', default='maximize',
                      choices=['maximize', 'minimize', 'target']),
                 dict(id='criterion', label='标准', type='select', default='probability',
                      choices=['probability', 'desirability']),

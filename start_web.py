@@ -102,13 +102,16 @@ class Desktop:
                 return True
             return False
 
-    def choose_import(self):
+    def choose_import(self, advanced=False):
         with self._lock:
             self._pending_import = self._file('数据文件 (*.csv;*.tsv;*.txt;*.xlsx;*.xls)')
             if self._pending_import:
                 csv = Path(self._pending_import).suffix.lower() in {'.csv', '.tsv', '.txt'}
                 options = self._workspace.csv_options(self._pending_import) if csv else None
-                return {'csv': options if options and options.pop('confirm') else None}
+                if options is not None:
+                    confirm = options.pop('confirm', False)
+                    return {'csv': options if advanced or confirm else None}
+                return {'csv': None}
 
     def import_file(self, options):
         with self._lock:
@@ -255,6 +258,25 @@ class Desktop:
             self._workspace.edit_cell(name, row, column, value)
             self._dirty = True
 
+    def insert_rows(self, name, row, count, duplicate):
+        with self._lock:
+            self._workspace.insert_rows(name, row, count, duplicate=duplicate)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def delete_rows(self, name, row, count):
+        with self._lock:
+            self._workspace.delete_rows(name, row, count)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def append_column(self, name, new_name):
+        with self._lock:
+            self._workspace.append_column(name, new_name)
+            self._dirty = True
+            return {'datasets': self._workspace.list_datasets(),
+                    'columns': self._workspace.schema(name)}
+
     def sort_sheet(self, name, column, ascending):
         with self._lock:
             self._workspace.sort_dataset(name, column, ascending)
@@ -271,6 +293,28 @@ class Desktop:
             self._workspace.define_formula(name, column, new_column, expression, link)
             self._dirty = True
             return self._workspace.list_datasets()
+
+    def formula_info(self, name):
+        with self._lock:
+            return self._workspace.formula_info(name)
+
+    def delete_formula(self, name, target):
+        with self._lock:
+            result = self._workspace.delete_formula(name, target)
+            self._dirty = True
+            return result
+
+    def set_formula_auto(self, name, auto):
+        with self._lock:
+            result = self._workspace.set_formula_auto(name, auto)
+            self._dirty = True
+            return result
+
+    def recalculate_formulas(self, name):
+        with self._lock:
+            result = self._workspace.recalculate_formulas(name)
+            self._dirty = True
+            return result
 
     def rename_sheet(self, name, new_name):
         with self._lock:
@@ -727,12 +771,14 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
-    def scatter(self, name, x, y):
+    def scatter(self, name, x, y, group=None, options=None):
         from base64 import b64encode
         import numpy as np
 
         with self._lock:
-            data = self._workspace.scatter_data(name, x, y)
+            data = self._workspace.scatter_data(name, x, y, group, options)
+            if data.get('groups') is not None:
+                return data
             # IEEE 754 little-endian preserves each point without decimal encoding.
             points = np.column_stack((data.pop('x'), data.pop('y'))).astype('<f8', copy=False)
             return {**data, 'points': b64encode(points.tobytes()).decode('ascii'), 'count': len(points)}
@@ -741,9 +787,9 @@ class Desktop:
         with self._lock:
             return self._workspace.plot_source_row(name, snapshot, row)
 
-    def save_scatter(self, name, x, y, png):
+    def save_scatter(self, name, x, y, png, group=None, parameters=None):
         with self._lock:
-            index = self._workspace.save_scatter_snapshot(name, x, y, png)
+            index = self._workspace.save_scatter_snapshot(name, x, y, png, group, parameters)
             self._dirty = True
             return index
 
@@ -789,6 +835,45 @@ class Desktop:
         from pi_settings import load_pi_paths
 
         return load_pi_paths().get('config_path', '')
+
+    def pi_config_info(self):
+        from pi_config import read_connection
+        from pi_reader import application_root
+        from pi_settings import load_pi_paths, normalize_pi_path
+
+        with self._lock:
+            path = normalize_pi_path(
+                load_pi_paths().get('config_path')
+                or application_root() / 'PIReader' / 'config.txt')
+            try:
+                fields = read_connection(path)
+                exists = True
+            except (OSError, UnicodeError, ValueError):
+                fields = dict.fromkeys(('server', 'user', 'password'), '')
+                exists = False
+            return dict(config_path=path, exists=exists, server=fields['server'],
+                        user=fields['user'], password_set=bool(fields['password']))
+
+    def save_pi_connection(self, server, user, password=None):
+        from pi_config import read_connection, write_connection
+        from pi_reader import application_root
+        from pi_settings import load_pi_paths, normalize_pi_path, save_pi_paths
+
+        with self._lock:
+            path = normalize_pi_path(
+                load_pi_paths().get('config_path')
+                or application_root() / 'PIReader' / 'config.txt')
+            previous = dict.fromkeys(('server', 'user', 'password'), '')
+            try:
+                previous = read_connection(path)
+            except (OSError, UnicodeError, ValueError):
+                pass
+            fields = dict(server=server, user=user,
+                          password=previous['password'] if not password else password)
+            write_connection(path, fields)
+            save_pi_paths({'config_path': path})
+            return dict(config_path=path, exists=True, server=server, user=user,
+                        password_set=bool(fields['password']))
 
     def choose_pi_config(self):
         from pi_settings import save_pi_paths

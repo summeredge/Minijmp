@@ -19,7 +19,9 @@ def test_local_stdio_workflow(tmp_path):
         async with Client(params) as client:
             tools = await client.list_tools()
             assert {'analyze', 'list_analyses', 'import_dataset', 'new_dataset', 'subset_dataset',
-                    'split_dataset', 'merge_datasets', 'export_scatter'} <= {tool.name for tool in tools.tools}
+                    'split_dataset', 'merge_datasets', 'export_scatter', 'define_formula',
+                    'list_formulas', 'insert_rows', 'delete_rows', 'append_column'} <= {
+                        tool.name for tool in tools.tools}
 
             async def call(tool, **arguments):
                 result = await client.call_tool(tool, arguments)
@@ -33,6 +35,21 @@ def test_local_stdio_workflow(tmp_path):
                        for method in catalog['result'] for field in method['parameters'])
             await call('import_dataset', filename=str(source),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            await call('copy_dataset', name='demo', new_name='formula-test')
+            await call('define_formula', name='formula-test', column=0, new_column='Double',
+                       expression='C1 * 2')
+            formulas = await call('list_formulas', name='formula-test')
+            assert formulas['auto'] is True
+            assert formulas['items'][0]['column'] == 'Double'
+            inserted = await call('insert_rows', name='formula-test', row=1, count=1)
+            assert any(dataset['name'] == 'formula-test' for dataset in inserted['result'])
+            assert await call('dataset_page', name='formula-test', offset=1, limit=1) == {
+                'result': [[None, None, None]]}
+            await call('delete_rows', name='formula-test', row=1, count=1)
+            appended = await call('append_column', name='formula-test', new_name='Notes')
+            assert appended['result'][-1]['name'] == 'Notes'
+            assert (await call('edit_history', name='formula-test'))['result'] is True
+            await call('remove_dataset', name='formula-test')
             created = await call('new_dataset')
             assert created['result'] == '工作表'
             await call('remove_dataset', name='工作表')

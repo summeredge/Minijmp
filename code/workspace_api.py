@@ -40,6 +40,29 @@ def wire_result(value):
     return wire_cell(value)
 
 
+def plot_linear_fit(result, options):
+    """Plot the same fitted-line view used by the legacy dialog."""
+    from matplotlib.figure import Figure
+    from linear_plot import fit_plot
+
+    values = result['_plot']
+    figure = Figure(layout='constrained')
+    fit_plot(
+        values['x'], values['y'], ax=figure.subplots(),
+        alpha=options['alpha'], ellipse=options['ellipse'], linear=options['linear'],
+        ortho=options['ortho'], ortho_ratio=options['ortho_ratio'],
+        show_CI=options['show_CI'], show_PI=options['show_PI'],
+        xlabel=options['xlabel'] or values['xlabel'],
+        ylabel=options['ylabel'] or values['ylabel'],
+        x_min=options['x_min'], x_max=options['x_max'],
+        y_min=options['y_min'], y_max=options['y_max'],
+        ax_margin=options['ax_margin'], show_legend=options['show_legend'],
+        grid=options['grid'], scatter=options['scatter'], ortho_resid=options['ortho_resid'],
+        red_ellipse=options['red_ellipse'], print_out=False,
+    )
+    return figure
+
+
 def analysis_catalog():
     from web_advanced_spc import ANALYSES as advanced_spc
     from web_basic_plots import ANALYSES as plots
@@ -67,7 +90,32 @@ def analysis_catalog():
     from web_time_series import ANALYSES as time_series
 
     builtins = {
-        'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
+        'linear_fit': {
+            'label': '一元线性回归', 'columns': ['X 列', 'Y 列'],
+            'parameters': [
+                {'id': 'scatter', 'label': '显示散点', 'type': 'boolean', 'default': True},
+                {'id': 'linear', 'label': '显示拟合线', 'type': 'boolean', 'default': True},
+                {'id': 'ellipse', 'label': '显示相关椭圆', 'type': 'boolean', 'default': False},
+                {'id': 'red_ellipse', 'label': '显示椭圆轮廓', 'type': 'boolean', 'default': False},
+                {'id': 'ortho', 'label': '显示正交回归', 'type': 'boolean', 'default': False},
+                {'id': 'ortho_ratio', 'label': '误差方差比（Y/X）', 'type': 'number', 'default': 1},
+                {'id': 'ortho_resid', 'label': '正交回归残差表', 'type': 'boolean', 'default': False},
+                {'id': 'show_CI', 'label': '显示置信区间', 'type': 'boolean', 'default': False},
+                {'id': 'show_PI', 'label': '显示预测区间', 'type': 'boolean', 'default': False},
+                {'id': 'alpha', 'label': '显著性水平', 'type': 'number', 'default': .05},
+                {'id': 'xlabel', 'label': 'X 轴名称', 'type': 'text', 'default': ''},
+                {'id': 'ylabel', 'label': 'Y 轴名称', 'type': 'text', 'default': ''},
+                {'id': 'x_min', 'label': 'X 轴下限', 'type': 'number', 'default': None},
+                {'id': 'x_max', 'label': 'X 轴上限', 'type': 'number', 'default': None},
+                {'id': 'y_min', 'label': 'Y 轴下限', 'type': 'number', 'default': None},
+                {'id': 'y_max', 'label': 'Y 轴上限', 'type': 'number', 'default': None},
+                {'id': 'ax_margin', 'label': '轴边距比例', 'type': 'number', 'default': .1},
+                {'id': 'show_legend', 'label': '显示图例', 'type': 'boolean', 'default': False},
+                {'id': 'grid', 'label': '显示网格', 'type': 'boolean', 'default': False},
+            ],
+            'statistics': lambda result: {key: value for key, value in result.items() if key != '_plot'},
+            'plot': plot_linear_fit,
+        },
     }
     charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots, **stat_plots}.items()
               if method != 'fit_distributions'}
@@ -651,6 +699,7 @@ class Workspace:
                 continuous = {factor['factor_id'] for factor in design['factors'] if factor['factor_type'] == 'continuous'}
                 result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
             result['design_type'] = design['design_type']
+            result['model_order'] = self._project[name]['meta'].get('binary_analysis_order', 2)
             return result
         result = self._design_options(name, (family,))
         if family == 'taguchi':
@@ -1060,6 +1109,8 @@ class Workspace:
                 frame = read_worksheet_csv(path, options, lambda message: None, detected=True)
             except UnicodeDecodeError as error:
                 raise ValueError('请明确指定 CSV 的编码、分隔符和表头') from error
+        elif csv_options.get('advanced'):
+            frame = self._advanced_csv_frame(path, csv_options)
         else:
             frame = read_csv(path, **csv_options)
         return self._add({path.stem: frame})
@@ -1068,9 +1119,86 @@ class Workspace:
         return detect_csv(filename)
 
     def preview_csv(self, filename, options):
-        frame = preview_csv(*csv_sample(filename), **options).iloc[:8, :12]
+        frame = (self._advanced_csv_frame(filename, options, preview=True)
+                 if options.get('advanced') else
+                 preview_csv(*csv_sample(filename), **options)).iloc[:8, :12]
         return dict(headers=[str(label) for label in frame.columns],
                     rows=[[wire_cell(value) for value in row] for row in frame.itertuples(index=False, name=None)])
+
+    @staticmethod
+    def _advanced_csv_frame(filename, options, *, preview=False):
+        from pandastable_local.csv_import import infer_numeric_columns
+        from pandastable_local.import_limits import read_csv_bounded
+
+        encoding = options.get('encoding', 'utf-8-sig')
+        delimiter = options.get('delimiter', ',')
+        header = options.get('header', 0)
+        if isinstance(header, bool):
+            header = 0 if header else None
+        decimal = options.get('decimal', '.')
+        comment = str(options.get('comment') or '')
+        names = options.get('names') or None
+        skiprows = options.get('skiprows', 0)
+        rows = options.get('rowsperfile')
+        date_format = str(options.get('date_format') or '')
+        if rows == '':
+            rows = None
+        if date_format.lower() == 'infer':
+            date_format = ''
+        if not isinstance(encoding, str) or not encoding:
+            raise ValueError('请选择有效的文本编码。')
+        if not isinstance(delimiter, str) or not delimiter:
+            raise ValueError('分隔符不能为空。')
+        if header is not None and (isinstance(header, bool) or not isinstance(header, Integral) or header < 0):
+            raise ValueError('表头行必须是非负整数或留空。')
+        if decimal not in ('.', ','):
+            raise ValueError('小数符号只能是句点或逗号。')
+        if comment and len(comment) != 1:
+            raise ValueError('注释符必须是单个字符。')
+        if isinstance(skiprows, bool) or not isinstance(skiprows, Integral) or skiprows < 0:
+            raise ValueError('跳过行数必须是非负整数。')
+        if rows is not None and (isinstance(rows, bool) or not isinstance(rows, Integral) or rows < 1):
+            raise ValueError('读取行数必须是正整数或留空。')
+        if names is not None and (not isinstance(names, list) or not names
+                                  or any(not isinstance(name, str) or not name.strip() for name in names)
+                                  or len(set(names)) != len(names)):
+            raise ValueError('自定义列名不能为空、重复或包含空名称。')
+        kwargs = dict(encoding=encoding, delimiter=delimiter, header=header,
+                      decimal=decimal, skiprows=int(skiprows),
+                      skipinitialspace=bool(options.get('skipinitialspace', False)),
+                      skip_blank_lines=bool(options.get('skip_blank_lines', True)),
+                      parse_dates=bool(options.get('parse_dates', True)))
+        if comment:
+            kwargs['comment'] = comment
+        if names:
+            kwargs['names'] = names
+        if date_format:
+            kwargs['date_format'] = date_format
+        limit = min(int(rows), 200) if preview and rows else (200 if preview else rows)
+        if limit:
+            kwargs['nrows'] = int(limit)
+        if options.get('numbers_as_string'):
+            columns = pd.read_csv(filename, nrows=0, **kwargs).columns
+            kwargs['converters'] = {column: str for column in columns}
+        else:
+            kwargs['dtype'] = object
+        frame = read_csv_bounded(filename, **kwargs)
+        if not options.get('numbers_as_string'):
+            infer_numeric_columns(frame, decimal=decimal)
+            if options.get('parse_dates', True):
+                from pandas.api.types import is_string_dtype
+
+                for column in frame.columns:
+                    values = frame[column]
+                    if not is_string_dtype(values.dtype):
+                        continue
+                    present = values.notna() & values.astype('string').ne('')
+                    if not present.any():
+                        continue
+                    parsed = pd.to_datetime(values, errors='coerce', format=date_format or 'mixed')
+                    if parsed[present].notna().all():
+                        frame[column] = parsed
+        return frame
 
     def open_project(self, filename):
         project = read_project_file(filename)
@@ -1224,6 +1352,57 @@ class Workspace:
             raise ValueError('请提供规则的二维单元格数据。')
         self._apply_cell_updates(name, row, column, len(values), len(values[0]), values)
 
+    @staticmethod
+    def _blank_row(frame, count):
+        # Match the legacy table: integer and boolean columns widen as needed,
+        # while nullable, categorical and datetime columns keep their type.
+        return frame.head(0).reindex(range(count))
+
+    def insert_rows(self, name, row, count=1, *, duplicate=False):
+        record = self._editable_record(name)
+        frame = record['table']
+        if (isinstance(row, bool) or not isinstance(row, Integral)
+                or isinstance(count, bool) or not isinstance(count, Integral)
+                or not 0 <= row <= len(frame) or not 1 <= count <= 1000):
+            raise ValueError('插入位置或行数超出范围。')
+        row, count = int(row), int(count)
+        if duplicate:
+            if row >= len(frame):
+                raise ValueError('请选择要复制的数据行。')
+            inserted = pd.concat([frame.iloc[[row]]] * count, ignore_index=True)
+        else:
+            inserted = self._blank_row(frame, count)
+        updated = pd.concat((frame.iloc[:row], inserted, frame.iloc[row:]), ignore_index=True)
+        self._save_cell_edit(name, record, updated)
+        return self._frame(name)
+
+    def delete_rows(self, name, row, count=1):
+        record = self._editable_record(name)
+        frame = record['table']
+        if (isinstance(row, bool) or not isinstance(row, Integral)
+                or isinstance(count, bool) or not isinstance(count, Integral)
+                or row < 0 or count < 1 or row + count > len(frame)):
+            raise ValueError('删除行范围超出工作表。')
+        updated = pd.concat((frame.iloc[:row], frame.iloc[row + count:]), ignore_index=True)
+        self._save_cell_edit(name, record, updated)
+        return self._frame(name)
+
+    def append_column(self, name, new_name=None):
+        record = self._editable_record(name)
+        frame = record['table']
+        new_name = str(new_name or '').strip()
+        if not new_name:
+            index = 1
+            while f'新列{index}' in frame.columns:
+                index += 1
+            new_name = f'新列{index}'
+        if new_name in frame.columns:
+            raise ValueError(f'列名已存在：{new_name}')
+        updated = frame.copy(deep=False)
+        updated[new_name] = pd.Series([pd.NA] * len(frame), dtype=object)
+        self._save_cell_edit(name, record, updated)
+        return self._frame(name)
+
     def find_cells(self, name, query, *, case_sensitive=False, offset=0, limit=100):
         from worksheet_editing import exact_cell_matches
 
@@ -1315,9 +1494,16 @@ class Workspace:
                     item['sources'] = {token: mapping.get(source, source) for token, source in item['sources'].items()}
             if meta.get('formula_auto', True):
                 updated = evaluate(formulas, updated)
-            elif signature(original, record['table']) != signature(formulas, updated):
+            else:
+                changed = signature(original, record['table']) != signature(formulas, updated)
                 for item in formulas.values():
-                    item['stale'] = True
+                    missing = next((name for name in item['sources'].values()
+                                    if name not in updated.columns), None)
+                    if missing is not None:
+                        item['error'] = f'公式引用的列“{missing}”已不存在。'
+                        item['stale'] = True
+                    elif changed:
+                        item['stale'] = True
             self._store_formulas(meta, formulas)
         self._replace_frame(name, record, updated, meta)
 
@@ -1364,12 +1550,12 @@ class Workspace:
     @staticmethod
     def _store_formulas(meta, formulas):
         meta['formulas'] = {column: {key: value for key, value in item.items()
-                                    if key in {'expression', 'sources', 'stale'}}
+                                    if key in {'expression', 'sources', 'stale', 'error', 'warning'}}
                             for column, item in formulas.items()}
 
     def define_formula(self, name, column, new_column, expression, link):
         import numpy as np
-        from worksheet_formulas import FormulaError, evaluate, make_formula, new_column_name
+        from worksheet_formulas import FormulaError, cycle_message, evaluate, make_formula, new_column_name
 
         record = self._editable_record(name)
         frame = record['table']
@@ -1380,10 +1566,16 @@ class Workspace:
             raise FormulaError(f'公式不能引用目标列“{target}”。')
         meta = deepcopy(record['meta'])
         formulas = meta.get('formulas', {})
-        candidate = dict(formulas) if link else {}
-        candidate[target] = formula
         staged = frame if target in frame.columns else frame.assign(**{target: np.nan})
-        updated = evaluate(candidate, staged)
+        if link:
+            candidate = dict(formulas)
+            candidate[target] = formula
+            cyclic = cycle_message(candidate)
+            if cyclic:
+                raise FormulaError(f'存在循环引用：{cyclic}')
+            updated = evaluate(candidate, staged)
+        else:
+            updated = evaluate({target: formula}, staged)
         if formula.get('error'):
             raise FormulaError(formula['error'])
         if link:
@@ -1392,6 +1584,59 @@ class Workspace:
             formulas.pop(target, None)
         self._store_formulas(meta, formulas)
         self._replace_frame(name, record, updated, meta)
+
+    def formula_info(self, name):
+        from worksheet_formulas import display_expression
+
+        record = self._unfiltered_record(name)
+        frame = record['table']
+        formulas = record['meta'].get('formulas', {})
+        return dict(
+            auto=bool(record['meta'].get('formula_auto', True)),
+            items=[
+                dict(column=str(target), expression=display_expression(formula, frame),
+                     stale=bool(formula.get('stale')), error=formula.get('error', ''),
+                     warning=formula.get('warning', ''), sources=list(formula.get('sources', {}).values()))
+                for target, formula in formulas.items()
+            ],
+        )
+
+    def delete_formula(self, name, target):
+        record = self._unfiltered_record(name)
+        formulas = record['meta'].get('formulas', {})
+        if target not in formulas:
+            raise ValueError(f'列“{target}”没有关联公式。')
+        meta = deepcopy(record['meta'])
+        meta['formulas'].pop(target, None)
+        self._store_formulas(meta, meta['formulas'])
+        self._replace_frame(name, record, record['table'], meta)
+        return self.formula_info(name)
+
+    def set_formula_auto(self, name, auto):
+        from worksheet_formulas import evaluate
+
+        record = self._unfiltered_record(name)
+        meta = deepcopy(record['meta'])
+        meta['formula_auto'] = bool(auto)
+        updated = record['table']
+        if auto and meta.get('formulas'):
+            updated = evaluate(meta['formulas'], updated)
+            self._store_formulas(meta, meta['formulas'])
+        self._replace_frame(name, record, updated, meta)
+        return self.formula_info(name)
+
+    def recalculate_formulas(self, name):
+        from worksheet_formulas import evaluate
+
+        record = self._unfiltered_record(name)
+        formulas = record['meta'].get('formulas', {})
+        if not formulas:
+            return self.formula_info(name)
+        meta = deepcopy(record['meta'])
+        updated = evaluate(formulas, record['table'])
+        self._store_formulas(meta, formulas)
+        self._replace_frame(name, record, updated, meta)
+        return self.formula_info(name)
 
     def sort_dataset(self, name, column, ascending=True):
         self.sort_dataset_by(name, [column], [ascending])
@@ -1552,6 +1797,8 @@ class Workspace:
             response['statistics'] = wire_result(serialize(result) if serialize else result)
         if method == 'doe_taguchi_best' and result['best'] is not None:
             response['confirmation_snapshot'] = result['source_snapshot_id']
+        if method == 'doe_binary' and remember:
+            self._project[name]['meta']['binary_analysis_order'] = result['model_order']
         if remember:
             writeback = (method in ('cluster_observations', 'kmeans') and name not in self._views
                          and not self._project[name]['meta'].get('doe'))
@@ -1622,14 +1869,15 @@ class Workspace:
     @staticmethod
     def _analysis_figure(method, result, parameters):
         spec = analysis_catalog()[method]
+        defaults = {field['id']: field['default'] for field in spec['parameters']}
+        options = defaults | parameters
         plot = spec.get('plot')
         if plot:
-            defaults = {field['id']: field['default'] for field in spec['parameters']}
-            figure = plot(result, defaults | parameters)
+            figure = plot(result, options)
         elif method in {'pareto', 'pareto_grouped'}:
             from quality_tools_plots import plot_quality
 
-            figure = plot_quality(result)
+            figure = plot_quality(result, reference=options.get('reference', True))
         else:
             return None
         if figure is not None:
@@ -2150,10 +2398,13 @@ class Workspace:
         if method == 'linear_fit' and len(columns) == 2:
             from linear_fit import linear_fit
 
-            x, y = number_2lists(*(self._series(name, column) for column in columns))
-            if len(x) < 3 or len(set(x)) < 2:
-                raise ValueError('线性回归需要至少三对观测和两个不同的自变量值')
-            return linear_fit(x, y, print_port=blocks.append), blocks
+            x_series, y_series = (self._series(name, column) for column in columns)
+            x, y = number_2lists(x_series, y_series)
+            if len(x) < 3 or len(set(x)) < 2 or len(set(y)) < 2:
+                raise ValueError('线性回归需要至少三对观测，且 X 和 Y 均不能为常量')
+            result = linear_fit(x, y, print_port=blocks.append)
+            result['_plot'] = dict(x=x, y=y, xlabel=str(x_series.name), ylabel=str(y_series.name))
+            return result, blocks
         raise ValueError('线性回归需要两个数据列。')
 
     def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05, parameters=None):
@@ -2175,25 +2426,52 @@ class Workspace:
         else:
             raise ValueError('请指定 .txt 或 .xlsx 文件')
 
-    def scatter_data(self, name, x_column, y_column):
+    def scatter_data(self, name, x_column, y_column, group_column=None, options=None):
         from doe_predict import snapshot_id
 
+        options = dict(options or {})
         frame = self._frame(name)
         x_series = self._series(name, x_column)
         y_series = self._series(name, y_column)
+        group_series = (None if group_column is None
+                        else self._series(name, group_column))
+        grouped = {}
         x, y, rows = [], [], []
-        for row, (x_value, y_value) in enumerate(zip(x_series, y_series), start=1):
+        values = zip(x_series, y_series) if group_series is None else zip(x_series, y_series, group_series)
+        for row, pair in enumerate(values, start=1):
+            x_value, y_value = pair[:2]
             try:
                 x_number, y_number = float(x_value), float(y_value)
             except (TypeError, ValueError, OverflowError):
                 continue
             if math.isfinite(x_number) and math.isfinite(y_number):
-                x.append(x_number)
-                y.append(y_number)
-                rows.append(row)
-        return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y,
-                    source_rows=b64encode(np.asarray(rows, dtype='<u4').tobytes()).decode('ascii'),
-                    source=name, source_snapshot=snapshot_id(frame, {}))
+                if group_series is None:
+                    x.append(x_number)
+                    y.append(y_number)
+                    rows.append(row)
+                else:
+                    label = '<空>' if pd.isna(pair[2]) else str(pair[2])
+                    grouped.setdefault(label, [[], [], []])
+                    grouped[label][0].extend((x_number, y_number))
+                    grouped[label][2].append(row)
+        chart = dict(x_label=str(options.get('xlabel') or x_series.name),
+                     y_label=str(options.get('ylabel') or y_series.name),
+                     x_min=options.get('x_min'), x_max=options.get('x_max'),
+                     y_min=options.get('y_min'), y_max=options.get('y_max'),
+                     x_ref=options.get('x_ref'), y_ref=options.get('y_ref'),
+                     grid=bool(options.get('grid', False)),
+                     show_legend=bool(options.get('show_legend', False)),
+                     source=name, source_snapshot=snapshot_id(frame, {}))
+        if group_series is None:
+            chart.update(x=x, y=y, count=len(rows),
+                         source_rows=b64encode(np.asarray(rows, dtype='<u4').tobytes()).decode('ascii'))
+        else:
+            chart.update(groups=[dict(label=label,
+                                      points=b64encode(np.asarray(points, dtype='<f8').tobytes()).decode('ascii'),
+                                      rows=b64encode(np.asarray(source_rows, dtype='<u4').tobytes()).decode('ascii'))
+                                 for label, (points, _, source_rows) in grouped.items()],
+                         count=sum(len(item[2]) for item in grouped.values()))
+        return chart
 
     def time_trend_data(self, name, columns, options):
         from doe_predict import snapshot_id
@@ -2224,18 +2502,37 @@ class Workspace:
         png_image(data, verify=True)
         return self._record_result(name, method, columns, [], parameters=options, png=data)
 
-    def save_scatter_snapshot(self, name, x, y, encoded):
-        return self.save_plot_snapshot(name, 'scatter', [x, y], {}, encoded)
+    def save_scatter_snapshot(self, name, x, y, encoded, group=None, parameters=None):
+        columns = [x, y] + ([] if group is None else [group])
+        return self.save_plot_snapshot(name, 'scatter', columns, parameters or {}, encoded)
 
-    def export_scatter(self, name, x_column, y_column, filename):
+    def export_scatter(self, name, x_column, y_column, filename, group_column=None, options=None):
+        from matplotlib import colormaps
         from matplotlib.figure import Figure
+        import numpy as np
 
         if Path(filename).suffix.lower() not in {'.png', '.pdf'}:
             raise ValueError('请指定 .png 或 .pdf 文件')
-        data = self.scatter_data(name, x_column, y_column)
+        options = dict(options or {})
+        data = self.scatter_data(name, x_column, y_column, group_column, options)
         figure = Figure()
         axes = figure.subplots()
-        axes.scatter(data['x'], data['y'], s=8, edgecolors='none')
+        if data.get('groups') is None:
+            axes.scatter(data['x'], data['y'], s=8, edgecolors='none')
+        else:
+            colors = colormaps['tab10']
+            for index, group in enumerate(data['groups']):
+                points = np.frombuffer(b64decode(group['points']), dtype='<f8').reshape(-1, 2)
+                axes.scatter(points[:, 0], points[:, 1], s=8, edgecolors='none',
+                             color=colors(index % 10), label=group['label'])
+            if options.get('show_legend', False):
+                axes.legend()
         axes.set(xlabel=data['x_label'], ylabel=data['y_label'])
+        axes.set(xlim=(options.get('x_min'), options.get('x_max')),
+                 ylim=(options.get('y_min'), options.get('y_max')))
+        axes.grid(bool(options.get('grid', False)))
+        for value, orientation in ((options.get('x_ref'), 'x'), (options.get('y_ref'), 'y')):
+            if value is not None:
+                (axes.axvline if orientation == 'x' else axes.axhline)(value, color='#7a8f8b', linestyle='--')
         with atomic_output(filename) as temporary:
             figure.savefig(temporary, bbox_inches='tight')

@@ -364,6 +364,8 @@ ANALYSES = {
         'parameters': [
             {'id': 'threshold', 'label': '合并阈值 %（空白不合并）', 'type': 'number', 'default': 95, 'required': False},
             {'id': 'max_categories', 'label': '显示类别数（空白不限）', 'type': 'number', 'default': None, 'required': False},
+            {'id': 'reference', 'label': '显示 80% 参考线', 'type': 'boolean', 'default': True,
+             'required': False},
         ],
         'run': _run_pareto,
     },

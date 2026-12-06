@@ -26,9 +26,13 @@ uv pip install --python $python -r requirements-mcp.txt
 1. 用 `import_dataset` 或 `open_project` 准备工作表。
 2. 用 `list_datasets`、`dataset_schema`、`dataset_page` 确定名称、列索引和数据。
 3. 用 `list_analyses` 获取分析方法和参数，再用 `analyze` 执行。列索引从零开始。参数使用 `parameters` 对象，回归列顺序为 X、Y。
-4. 用 `export_report` 导出完整 TXT 或单表 XLSX，用 `export_scatter` 导出 PNG 或 PDF，用 `save_project` 保存工程。
+4. 用 `export_report` 导出完整 TXT 或单表 XLSX，用 `export_scatter` 导出 PNG 或 PDF，用 `save_project` 保存工程。散点导出可选 `group_column`，并在 `parameters` 中设置轴名、范围、参考线、网格和图例。
 
 `new_dataset` 创建空白工作表。`subset_dataset` 按行号或条件生成子集，`split_dataset` 按一列或多列分类值拆分工作表。`merge_datasets` 按输出列和可选匹配键合并两张工作表，保留同名输出列后缀规则。`copy_dataset` 复制会话内工作表及工程元数据，`remove_dataset` 只移除当前会话中的工作表，不删除源文件。
+
+`define_formula` 按列索引和表达式创建公式列，或覆盖所选列；`link=true` 保留关联，`false` 只写入一次计算结果。`list_formulas` 返回自动计算状态及每列的待更新、错误和来源；`set_formula_auto`、`recalculate_formulas` 和 `delete_formula` 分别切换自动计算、立即重算和解除关联。
+
+`insert_rows` 在零基行号前插入空行，`duplicate=true` 时复制该行。`delete_rows` 删除指定行，`append_column` 追加空白列。这些操作可合并到当前工作表并用 `edit_history` 撤销。
 
 `create_two_level_design` 可生成试验工作表。传入含 `factor_id`、`name`、`low`、`high` 的连续因子对象列表及响应名称。部分因子可传入如 `["D=ABC"]` 的生成元。用 `dataset_schema` 获取响应列位置，由 `edit_cell` 填入响应，再用 `doe_two_level` 运行分析；`export_analysis_chart` 可导出残差图。
 

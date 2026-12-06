@@ -179,8 +179,11 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until(ready)
                     assert report.stat().st_size > 0
                     click('.toolbar button:nth-of-type(5)')
-                    js("const node = document.querySelectorAll('dialog[open] select')[1]; "
-                       "node.value='3'; node.dispatchEvent(new Event('change'))")
+                    js("const nodes = document.querySelectorAll('dialog[open] select'); "
+                       "nodes[1].value='3'; nodes[1].dispatchEvent(new Event('change')); "
+                       "const fields = [...document.querySelectorAll('dialog[open] label')]; "
+                       "const grid = fields.find(el => el.textContent.trim() === '显示网格').querySelector('input'); "
+                       "grid.click();")
                     click('dialog[open] .primary')
                     until("!!document.querySelector('.scatter canvas')")
                     click('.toolbar button:nth-of-type(3)')
@@ -210,6 +213,79 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                         capture(window, screenshot)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '在当前行前插入行…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '插入行'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('footer .shape')?.textContent.includes('206 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '复制当前行…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '复制行'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('footer .shape')?.textContent.includes('206 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '删除行…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '删除行'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('footer .shape')?.textContent.includes('204 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '追加空列…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '追加空列'")
+                    js("const input = document.querySelector('dialog[open] input'); "
+                       "input.value = '临时列'; input.dispatchEvent(new Event('input'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === '临时列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("![...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === '临时列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '列公式…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '列公式'")
+                    js("const form = document.querySelector('dialog[open]'); "
+                       "const labels = [...form.querySelectorAll('label')]; "
+                       "const target = labels.find(el => el.textContent.trim().startsWith('或新建列')).querySelector('input'); "
+                       "target.value = '公式列'; target.dispatchEvent(new Event('input')); "
+                       "const expression = labels.find(el => el.textContent.trim().startsWith('表达式')).querySelector('input'); "
+                       "expression.value = 'C1 * 2'; expression.dispatchEvent(new Event('input'));")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === '公式列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '列公式…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '列公式'")
+                    js("const select = document.querySelector('dialog[open] select'); "
+                       "select.value = String(select.options.length - 1); select.dispatchEvent(new Event('change'))")
+                    until("document.querySelector('dialog[open] .formula-status')?.textContent.includes('当前列已关联公式')")
+                    click('dialog[open] .dialog-actions button:first-child')
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+                    until("![...document.querySelectorAll('.grid-header .grid-cell')].some(el => el.textContent.trim() === '公式列')")
+                    js("window.groupedScatter = false; (async () => { "
+                       "const data = await window.pywebview.api.scatter('multivariate', 0, 1, 2, {show_legend: true}); "
+                       "window.groupedCount = data.count; window.groupedScatter = data.groups?.length; })()")
+                    until("window.groupedScatter === 5 && window.groupedCount === 205")
+                    click('.toolbar button:nth-of-type(5)')
+                    js("const nodes = document.querySelectorAll('dialog[open] select'); "
+                       "nodes[2].value='2'; nodes[2].dispatchEvent(new Event('change'))")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.scatter')?.dataset.ready === 'true'")
+                    click('.pane-tabs button:first-child')
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '正态性检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '正态性检验'")
+                    js("const form = document.querySelector('dialog[open]'); "
+                       "const method = [...form.querySelectorAll('label')].find(el => el.textContent.startsWith('检验方法')).querySelector('select'); "
+                       "method.value = 'KS'; method.dispatchEvent(new Event('change')); "
+                       "[...form.querySelectorAll('label')].find(el => el.textContent.trim() === '显示 QQ 图').querySelector('input').click();")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-heading h2')?.textContent === '正态性检验'")
+                    until("document.querySelector('.result-image[alt=正态性检验]')?.naturalWidth > 0")
+                    click('.pane-tabs button:first-child')
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '帕累托图…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '帕累托图'")
+                    js("[...document.querySelectorAll('dialog[open] label')].find(el => el.textContent.trim() === '显示 80% 参考线').querySelector('input').click()")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=帕累托图]')?.naturalWidth > 0")
+                    click('.pane-tabs button:first-child')
+                    until(ready)
                     if not skip_system_clipboard:
                         clipboard_roundtrip(window, js, until, ready)
                     find_replace_roundtrip(js, click, until, ready)
@@ -664,9 +740,10 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     click('.toolbar button:nth-of-type(2)')
                     until("document.querySelector('h1')?.textContent === '响应面'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元概率预测…').click()")
-                    until("document.querySelectorAll('dialog[open] input[type=number]').length === 4")
+                    until("document.querySelectorAll('dialog[open] input[type=number]').length === 5")
                     js("const dialog = document.querySelector('dialog[open]'); "
-                       "const field = dialog.querySelector('input[type=number]'); "
+                       "const field = [...dialog.querySelectorAll('label')]"
+                       ".find(el => el.textContent.trim().startsWith('A (A)')).querySelector('input[type=number]'); "
                        "field.value = '.25'; field.dispatchEvent(new Event('input')); "
                        "const side = [...dialog.querySelectorAll('select')].at(-1); "
                        "side.value = 'upper'; side.dispatchEvent(new Event('change'))")
@@ -677,8 +754,8 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元响应优化…').click()")
                     until("document.querySelectorAll('dialog[open] .optimization-factor').length === 3")
                     js("const nums = document.querySelectorAll('dialog[open] input[type=number]'); "
-                       "nums[0].value = '0'; nums[0].dispatchEvent(new Event('input')); "
-                       "nums[1].value = '.6'; nums[1].dispatchEvent(new Event('input'));")
+                       "nums[1].value = '0'; nums[1].dispatchEvent(new Event('input')); "
+                       "nums[2].value = '.6'; nums[2].dispatchEvent(new Event('input'));")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '二元响应优化结果')")
                     until(ready)
@@ -686,8 +763,8 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                        "[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '响应面二元响应优化…').click()")
                     until("document.querySelectorAll('dialog[open] .optimization-factor').length === 3")
                     js("const nums = document.querySelectorAll('dialog[open] input[type=number]'); "
-                       "nums[0].value = '0'; nums[0].dispatchEvent(new Event('input')); "
-                       "nums[1].value = '.61'; nums[1].dispatchEvent(new Event('input'));")
+                       "nums[1].value = '0'; nums[1].dispatchEvent(new Event('input')); "
+                       "nums[2].value = '.61'; nums[2].dispatchEvent(new Event('input'));")
                     click('dialog[open] .primary')
                     until("document.querySelector('footer button')?.textContent === '取消优化'")
                     click('footer button')

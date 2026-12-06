@@ -34,7 +34,18 @@ class Column(TypedDict):
 class CsvOptions(TypedDict):
     encoding: str
     delimiter: str
-    header: bool
+    header: bool | int | None
+    advanced: NotRequired[bool]
+    decimal: NotRequired[str]
+    comment: NotRequired[str]
+    skipinitialspace: NotRequired[bool]
+    skiprows: NotRequired[int]
+    skip_blank_lines: NotRequired[bool]
+    numbers_as_string: NotRequired[bool]
+    parse_dates: NotRequired[bool]
+    date_format: NotRequired[str]
+    rowsperfile: NotRequired[int | None]
+    names: NotRequired[list[str]]
 
 
 class ContinuousFactor(TypedDict):
@@ -493,6 +504,59 @@ async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
 
 
 @server.tool()
+async def list_formulas(name: str) -> dict[str, JsonValue]:
+    """列出工作表的关联公式、自动计算设置及待更新或错误状态。"""
+    return workspace.formula_info(name)
+
+
+@server.tool()
+async def define_formula(name: str, column: int, new_column: str, expression: str,
+                         link: bool = True) -> list[Dataset]:
+    """为工作表中的列创建公式；new_column 为空时覆盖所选列，link 控制是否保留关联。"""
+    workspace.define_formula(name, column, new_column, expression, link)
+    return workspace.list_datasets()
+
+
+@server.tool()
+async def delete_formula(name: str, column: str) -> dict[str, JsonValue]:
+    """解除指定列的公式关联并保留当前计算结果。"""
+    return workspace.delete_formula(name, column)
+
+
+@server.tool()
+async def set_formula_auto(name: str, auto: bool) -> dict[str, JsonValue]:
+    """设置源数据变化时是否自动重算公式；启用时立即重算。"""
+    return workspace.set_formula_auto(name, auto)
+
+
+@server.tool()
+async def recalculate_formulas(name: str) -> dict[str, JsonValue]:
+    """立即按依赖顺序重算工作表的全部关联公式。"""
+    return workspace.recalculate_formulas(name)
+
+
+@server.tool()
+async def insert_rows(name: str, row: int, count: int = 1, duplicate: bool = False) -> list[Dataset]:
+    """在零基行号前插入空行，或用 duplicate 复制该行；整次操作可撤销。"""
+    workspace.insert_rows(name, row, count, duplicate=duplicate)
+    return workspace.list_datasets()
+
+
+@server.tool()
+async def delete_rows(name: str, row: int, count: int = 1) -> list[Dataset]:
+    """删除从零基行号开始的若干行；整次操作可撤销。"""
+    workspace.delete_rows(name, row, count)
+    return workspace.list_datasets()
+
+
+@server.tool()
+async def append_column(name: str, new_name: str | None = None) -> list[Column]:
+    """在工作表末尾追加空白列，返回更新后的列结构。"""
+    workspace.append_column(name, new_name)
+    return workspace.schema(name)
+
+
+@server.tool()
 async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
     """检查时间顺序、采样间隔和缺口。传入零基时间列索引，或以 null 使用工作表索引。"""
     return workspace.inspect_time_column(name, column)
@@ -930,9 +994,12 @@ async def export_report(name: str, method: str, columns: list[int], filename: st
 
 
 @server.tool()
-async def export_scatter(name: str, x_column: int, y_column: int, filename: str) -> str:
-    """对两列有效数值绘制散点图，保存为本地 PNG 或 PDF。"""
-    workspace.export_scatter(name, x_column, y_column, filename)
+async def export_scatter(name: str, x_column: int, y_column: int, filename: str,
+                         group_column: int | None = None,
+                         parameters: dict[str, float | bool | str | None] | None = None) -> str:
+    """绘制两列有效数值并保存 PNG/PDF；可传分组列、轴范围、参考线和图例选项。"""
+    workspace.export_scatter(name, x_column, y_column, filename,
+                             group_column=group_column, options=parameters)
     return filename
 
 

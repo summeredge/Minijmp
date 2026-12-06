@@ -22,26 +22,37 @@ onMounted(() => {
   chart = init(container.value!)
   chart.on('finished', () => container.value?.setAttribute('data-ready', 'true'))
   const { points: encoded, count, x_label, y_label, groups } = props.data
+  const refs = []
+  if (typeof props.data.x_ref === 'number') refs.push({ xAxis: props.data.x_ref })
+  if (typeof props.data.y_ref === 'number') refs.push({ yAxis: props.data.y_ref })
+  const markLine = refs.length ? {
+    markLine: { silent: true, symbol: 'none', lineStyle: { color: '#7a8f8b', type: 'dashed' }, data: refs },
+  } : {}
   const sourceRows = groups?.map(group => new Uint32Array(decode(group.rows)))
   const singlePoints = groups ? undefined : new Float64Array(decode(encoded ?? ''))
   const singleRows = !groups && props.data.source_rows ? new Uint32Array(decode(props.data.source_rows)) : undefined
   const series = groups
-    ? groups.map(group => ({
+    ? groups.map((group, index) => ({
         type: 'scatter', name: group.label, dimensions: ['X', 'Y'], data: new Float64Array(decode(group.points)),
         symbolSize: count >= 5000 ? 4 : 8, itemStyle: { opacity: 0.72 },
+        ...(index === 0 ? markLine : {}),
       }))
     : [{
         type: 'scatter', dimensions: ['X', 'Y'], data: singlePoints,
         large: !props.selectable && count >= 5000, progressive: 25_000, symbolSize: count >= 5000 ? 3 : 7,
         itemStyle: { color: '#087f74', opacity: 0.64 },
+        ...markLine,
       }]
   chart.setOption({
     animation: false,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
-    grid: { left: 72, right: 38, top: groups ? 52 : 24, bottom: 90 },
-    ...(groups ? { legend: { type: 'scroll', top: 4 } } : {}),
-    xAxis: { type: 'value', name: x_label, nameLocation: 'middle', nameGap: 29, scale: true },
-    yAxis: { type: 'value', name: y_label, nameLocation: 'middle', nameGap: 51, scale: true },
+    grid: { left: 72, right: 38, top: groups && props.data.show_legend !== false ? 52 : 24,
+      bottom: 90, show: Boolean(props.data.grid) },
+    ...(groups ? { legend: { type: 'scroll', top: 4, show: props.data.show_legend !== false } } : {}),
+    xAxis: { type: 'value', name: x_label, nameLocation: 'middle', nameGap: 29, scale: true,
+      min: props.data.x_min ?? undefined, max: props.data.x_max ?? undefined },
+    yAxis: { type: 'value', name: y_label, nameLocation: 'middle', nameGap: 51, scale: true,
+      min: props.data.y_min ?? undefined, max: props.data.y_max ?? undefined },
     tooltip: { trigger: 'item', renderMode: 'richText' },
     ...(props.selectable ? { brush: { xAxisIndex: 0, yAxisIndex: 0, brushType: 'rect', transformable: false } } : {}),
     dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 20 }],

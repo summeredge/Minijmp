@@ -89,6 +89,23 @@ def test_normality_rejects_invalid_alpha():
         _run("normality", [pd.Series([1, 2, 3, 4])], {"alpha": 1})
 
 
+@pytest.mark.parametrize("method", ["Ryan–Joiner", "KS"])
+def test_normality_can_use_each_legacy_method_and_plot_qq(method):
+    from utilities import normality_option
+
+    values = pd.Series([1, 1.5, 2, 3, 4, 5, 7], name="测量")
+    statistic, pvalue, _ = normality_option(number_list(values), method)
+    emitted = []
+    output = ANALYSES["normality"]["run"](
+        [values], {"method": method, "alpha": .1, "qq": True}, emitted.append)
+
+    assert output["result"] == pytest.approx({"statistic": statistic, "p": pvalue})
+    assert any(method in item for item in emitted if isinstance(item, str))
+    figure = ANALYSES["normality"]["plot"](output, {"qq": True})
+    assert figure is not None and figure.axes
+    assert ANALYSES["normality"]["plot"](output, {"qq": False}) is None
+
+
 def test_one_way_anova_uses_grouped_valid_values_and_optional_pair_report():
     response = pd.Series([1, 2, "bad", 3, 4, 5, 9, 10, 11], name="响应")
     group = pd.Series(["A", "A", "A", "A", "B", "B", "C", "C", "C"], name="组")

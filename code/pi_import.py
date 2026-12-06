@@ -3,7 +3,6 @@ import os
 import queue
 import re
 import subprocess
-import tempfile
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -13,6 +12,7 @@ from tkinter.scrolledtext import ScrolledText
 import pandas as pd
 
 import pi_reader
+from pi_config import read_connection, write_connection
 from pi_settings import load_pi_paths, normalize_pi_path, save_pi_paths
 
 
@@ -167,12 +167,7 @@ class PIImportDialog(tk.Toplevel):
             return False
         fields = dict.fromkeys(self.connection_fields, '')
         try:
-            with Path(candidate).open(encoding='utf-8-sig') as config:
-                for line in config:
-                    key, separator, value = line.partition('=')
-                    key = key.strip().lower()
-                    if separator and key in self.connection_fields:
-                        fields[key] = value.strip()
+            fields = read_connection(candidate)
         except (OSError, UnicodeError, ValueError):
             self.set_status(f'无法读取 PI 配置文件：{Path(candidate).absolute()}。请检查路径、权限和 UTF-8 编码后重试。')
             return False
@@ -192,45 +187,9 @@ class PIImportDialog(tk.Toplevel):
             self.refresh_connection()
             return
         fields = {key: field.get().strip() for key, field in self.connection_fields.items()}
-        if not fields['server'] or any('\r' in value or '\n' in value for value in fields.values()):
-            self.set_status('PI Server 不能为空，配置值须为单行。')
-            return
-        temp = None
         try:
-            path = Path(candidate).resolve()
-            original = path.read_bytes().decode('utf-8')
-            line_break = re.search(r'\r\n|\n|\r', original)
-            newline = line_break.group() if line_break else '\n'
-            updated_keys = set()
-
-            def replace(match):
-                key = match[2].lower()
-                updated_keys.add(key)
-                return match[1] + fields[key]
-
-            updated = re.sub(r'(?im)(?:^|(?<=\r))(\ufeff?[ \t]*(Server|User|Password)[ \t]*=[ \t]*)[^\r\n]*',
-                             replace, original)
-            missing = [f'{key.title()}={value}{newline}' for key, value in fields.items()
-                       if key not in updated_keys]
-            if missing and updated and not updated.endswith(('\r', '\n')):
-                updated += newline
-            updated += ''.join(missing)
-            with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.tmp', delete=False) as config:
-                temp = Path(config.name)
-                config.write(updated.encode('utf-8'))
-            os.chmod(temp, path.stat().st_mode)
-            if os.name == 'nt':
-                # Python operations on .txt files trigger transparent encryption.
-                subprocess.run(
-                    ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-                     "$ErrorActionPreference = 'Stop'; "
-                     "[IO.File]::Replace($env:MINIJMP_PI_STAGE, $env:MINIJMP_PI_DEST, [NullString]::Value)"],
-                    env={**os.environ, 'MINIJMP_PI_STAGE': str(temp), 'MINIJMP_PI_DEST': str(path)},
-                    capture_output=True, check=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
-                )
-            else:
-                os.replace(temp, path)
-        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
+            write_connection(candidate, fields)
+        except (OSError, UnicodeError, ValueError, subprocess.SubprocessError):
             self.set_status('无法保存 PI 配置文件，请检查文件编码和写入权限。')
         else:
             if fields['server'] != self._connection_values['server']:
@@ -239,12 +198,6 @@ class PIImportDialog(tk.Toplevel):
             for key, field in self.connection_fields.items():
                 field.set(fields[key])
             self.set_status('PI 配置已保存。')
-        finally:
-            if temp is not None:
-                try:
-                    temp.unlink(missing_ok=True)
-                except OSError:
-                    pass
 
     def schedule_save(self, *_):
         """Debounce manual edits; browsing and leaving a field save immediately."""

@@ -30,7 +30,8 @@ import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
-  type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData } from './bridge'
+  type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData, type FormulaInfo,
+  type PiConfigInfo } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -162,12 +163,27 @@ const visibleParameters = computed(() => method.value?.parameters.filter(field =
 const methods = shallowRef<AnalysisOption[]>([])
 const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
-const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
+const scatterOption: AnalysisOption = {
+  id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列', '分组列'], optional_columns: 1,
+  parameters: [
+    { id: 'xlabel', label: 'X 轴名称', type: 'text', default: '' },
+    { id: 'ylabel', label: 'Y 轴名称', type: 'text', default: '' },
+    { id: 'x_min', label: 'X 轴下限', type: 'number', default: null },
+    { id: 'x_max', label: 'X 轴上限', type: 'number', default: null },
+    { id: 'y_min', label: 'Y 轴下限', type: 'number', default: null },
+    { id: 'y_max', label: 'Y 轴上限', type: 'number', default: null },
+    { id: 'x_ref', label: 'X 参考线', type: 'number', default: null },
+    { id: 'y_ref', label: 'Y 参考线', type: 'number', default: null },
+    { id: 'grid', label: '显示网格', type: 'boolean', default: false },
+    { id: 'show_legend', label: '显示图例', type: 'boolean', default: true },
+  ],
+}
 const dialog = ref<HTMLDialogElement>()
 const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback' | 'cluster_plot' | 'factor_writeback' | 'mca_export'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
-const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
+const scatterRequest = shallowRef<{ name: string; x: number; y: number; group?: number
+  parameters: Record<string, ParameterValue> }>()
 const trend = shallowRef<TrendData>()
 const trendRevision = ref(0)
 const trendPlot = ref<InstanceType<typeof TrendPlot>>()
@@ -206,18 +222,26 @@ const mixtureModificationDialog = ref<InstanceType<typeof MixtureModificationDia
 const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
-const tableAction = ref<'filter' | 'edit' | 'rename' | 'formula'>('filter')
+const tableAction = ref<'filter' | 'edit' | 'rename' | 'formula' | 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
 const tableText = ref('')
+const rowCount = ref(1)
 const filterOperator = ref('包含文本')
 const filterUpper = ref('')
 const formulaColumn = ref('')
 const formulaLink = ref(true)
+const formulaInfo = shallowRef<FormulaInfo>()
+const formulaAuto = ref(true)
 const csvOptions = ref<CsvOptions>({ delimiter: ',', encoding: 'utf-8-sig', header: true })
+const csvNames = ref('')
 const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
 const csvError = ref('')
 const configPath = ref('')
+const piConfigInfo = shallowRef<PiConfigInfo>()
+const piServer = ref('')
+const piUser = ref('')
+const piPassword = ref('')
 const tags = ref('')
 const start = ref('*-1h')
 const end = ref('*')
@@ -250,14 +274,18 @@ const validColumns = computed(() => {
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
 
-watch(csvOptions, (options, _, onCleanup) => {
+watch([csvOptions, csvNames], ([options], _, onCleanup) => {
   csvPreview.value = undefined
   csvError.value = ''
   if (!csv.value?.open) return
   let current = true
   const refresh = window.setTimeout(async () => {
     try {
-      const preview = await (await desktop()).csv_preview({ ...options, header: options.header ?? false })
+      const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
+      const preview = await (await desktop()).csv_preview({
+        ...options, header: options.advanced ? options.header : options.header ?? false,
+        ...(names.length ? { names } : {}),
+      })
       if (current) csvPreview.value = preview
     } catch (reason) {
       if (current) csvError.value = (reason as Error).message
@@ -339,11 +367,33 @@ function importData() {
   })
 }
 
+function importAdvancedData() {
+  void action('正在检查数据文件…', async () => {
+    const api = await desktop()
+    const choice = await api.choose_import(true)
+    if (!choice) return
+    if (!choice.csv) {
+      await replace(await api.import_file(null), true)
+      return
+    }
+    csvOptions.value = {
+      ...choice.csv, advanced: true,
+      header: typeof choice.csv.header === 'boolean' ? (choice.csv.header ? 0 : null) : choice.csv.header,
+      decimal: '.', comment: '', skipinitialspace: false, skiprows: 0,
+      skip_blank_lines: true, numbers_as_string: false, parse_dates: true,
+      date_format: '', rowsperfile: null,
+    }
+    csvNames.value = ''
+    csv.value?.showModal()
+  })
+}
+
 function finishCsv() {
-  if (csvOptions.value.header === null) return
+  if (!csvOptions.value.advanced && csvOptions.value.header === null) return
   csv.value?.close()
   void action('正在导入数据…', async () => {
-    await replace(await (await desktop()).import_file(csvOptions.value), true)
+    const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
+    await replace(await (await desktop()).import_file({ ...csvOptions.value, ...(names.length ? { names } : {}) }), true)
   })
 }
 
@@ -513,6 +563,7 @@ function openAnalysis(which: string) {
       if (family === 'binary' || family === 'binary_prediction') {
         binaryResponses.value = options.responses
         binaryDesignType.value = options.design_type ?? ''
+        if (options.model_order !== undefined) parameters.value.order = options.model_order
         analysisColumns.value = options.responses.slice(0, 2).map(label =>
           columns.value.findIndex(column => column.name === label))
         predictionFactors.value = options.prediction_factors ?? []
@@ -656,9 +707,10 @@ function runAnalysis() {
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
-      const [x, y] = indices
-      scatter.value = await api.scatter(name, x, y)
-      scatterRequest.value = { name, x, y }
+      const [x, y, group] = indices
+      const request = { name, x, y, group, parameters: { ...parameters.value } }
+      scatter.value = await api.scatter(request.name, request.x, request.y, request.group, request.parameters)
+      scatterRequest.value = request
       trend.value = undefined
       report.value = undefined
       resultIndex.value = undefined
@@ -754,7 +806,8 @@ function saveScatter() {
   if (!png || !request) return
   void action('正在保存图形快照…', async () => {
     const api = await desktop()
-    resultIndex.value = await api.save_scatter(request.name, request.x, request.y, png)
+    resultIndex.value = await api.save_scatter(request.name, request.x, request.y, png,
+      request.group, request.parameters)
     results.value = await api.result_history()
     scatter.value = undefined
     resultImage.value = `data:image/png;base64,${png}`
@@ -822,6 +875,82 @@ function showTableAction(kind: typeof tableAction.value) {
   formulaColumn.value = ''
   formulaLink.value = true
   tableDialog.value?.showModal()
+}
+
+function showRowAction(kind: 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column') {
+  tableAction.value = kind
+  tableRow.value = (dataGrid.value?.selection?.row ?? 0) + 1
+  rowCount.value = 1
+  tableText.value = ''
+  tableDialog.value?.showModal()
+}
+
+function currentFormula() {
+  const name = columns.value[tableColumn.value]?.name
+  return formulaInfo.value?.items.find(item => item.column === name)
+}
+const activeFormula = computed(() => currentFormula())
+
+function loadFormulaExpression() {
+  const item = currentFormula()
+  tableText.value = item?.expression ?? ''
+  formulaColumn.value = ''
+  formulaLink.value = true
+}
+
+function openFormulaDialog() {
+  if (!selected.value) return
+  const name = selected.value.name
+  void action('正在读取列公式…', async () => {
+    formulaInfo.value = await (await desktop()).formula_info(name)
+    formulaAuto.value = formulaInfo.value.auto
+    tableAction.value = 'formula'
+    tableColumn.value = 0
+    tableRow.value = 0
+    filterOperator.value = '包含文本'
+    filterUpper.value = ''
+    loadFormulaExpression()
+    tableDialog.value?.showModal()
+  })
+}
+
+function changeFormulaAuto(event: Event) {
+  if (!selected.value) return
+  const name = selected.value.name
+  const auto = (event.target as HTMLInputElement).checked
+  void action('正在更新公式计算设置…', async () => {
+    const api = await desktop()
+    formulaInfo.value = await api.set_formula_auto(name, auto)
+    formulaAuto.value = formulaInfo.value.auto
+    columns.value = await api.schema(name)
+    revision.value++
+  })
+}
+
+function deleteCurrentFormula() {
+  const name = selected.value?.name
+  const item = currentFormula()
+  if (!name || !item) return
+  tableDialog.value?.close()
+  void action('正在解除列公式…', async () => {
+    const api = await desktop()
+    formulaInfo.value = await api.delete_formula(name, item.column)
+    columns.value = await api.schema(name)
+    revision.value++
+    tableColumn.value = Math.min(tableColumn.value, Math.max(0, columns.value.length - 1))
+    tableDialog.value?.showModal()
+  })
+}
+
+function recalculateFormulas() {
+  if (!selected.value) return
+  const name = selected.value.name
+  void action('正在重新计算公式…', async () => {
+    const api = await desktop()
+    formulaInfo.value = await api.recalculate_formulas(name)
+    columns.value = await api.schema(name)
+    revision.value++
+  })
 }
 
 function openFindReplace() {
@@ -1040,6 +1169,18 @@ function applyTableAction() {
     } else if (tableAction.value === 'formula') {
       const items = await api.define_formula(name, tableColumn.value, formulaColumn.value.trim(), tableText.value, formulaLink.value)
       await updateDataset(items, name)
+      formulaInfo.value = await api.formula_info(name)
+      formulaAuto.value = formulaInfo.value.auto
+    } else if (tableAction.value === 'insert-rows') {
+      await updateDataset(await api.insert_rows(name, tableRow.value - 1, rowCount.value, false), name)
+    } else if (tableAction.value === 'copy-rows') {
+      await updateDataset(await api.insert_rows(name, tableRow.value - 1, rowCount.value, true), name)
+    } else if (tableAction.value === 'delete-rows') {
+      await updateDataset(await api.delete_rows(name, tableRow.value - 1, rowCount.value), name)
+    } else if (tableAction.value === 'append-column') {
+      const result = await api.append_column(name, tableText.value.trim())
+      await updateDataset(result.datasets, name)
+      columns.value = result.columns
     } else {
       await updateDataset(await api.rename_sheet(name, tableText.value), tableText.value)
       results.value = await api.result_history()
@@ -1101,7 +1242,11 @@ function removeSheet() {
 
 function openSettings() {
   void action('正在读取设置…', async () => {
-    configPath.value = await (await desktop()).pi_config()
+    piConfigInfo.value = await (await desktop()).pi_config_info()
+    configPath.value = piConfigInfo.value.config_path
+    piServer.value = piConfigInfo.value.server
+    piUser.value = piConfigInfo.value.user
+    piPassword.value = ''
     settings.value?.showModal()
   })
 }
@@ -1109,7 +1254,22 @@ function openSettings() {
 function choosePiConfig() {
   void action('正在选择 PI 配置…', async () => {
     const path = await (await desktop()).choose_pi_config()
-    if (path !== null) configPath.value = path
+    if (path !== null) {
+      configPath.value = path
+      piConfigInfo.value = await (await desktop()).pi_config_info()
+      piServer.value = piConfigInfo.value.server
+      piUser.value = piConfigInfo.value.user
+      piPassword.value = ''
+    }
+  })
+}
+
+function savePiConnection() {
+  void action('正在保存 PI 配置…', async () => {
+    piConfigInfo.value = await (await desktop()).save_pi_connection(
+      piServer.value, piUser.value, piPassword.value)
+    piPassword.value = ''
+    notice.value = 'PI 配置已保存'
   })
 }
 
@@ -1186,6 +1346,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !connected" @click="closeMenu($event); loadPcaModel()">打开 PCA 模型…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); savePcaModel()">保存 PCA 模型…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); importData()">导入数据…</button>
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); importAdvancedData()">高级导入…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); pi?.showModal()">导入 PI 数据…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); exportData('csv')">导出 CSV…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); exportData('xlsx')">导出 Excel…</button>
@@ -1235,7 +1396,12 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('melt')">逆透视表…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('info')">表格信息…</button>
           <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('text', dataGrid?.selection)">表格转换为文本…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); openFormulaDialog()">列公式…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); recalculateFormulas()">重新计算公式</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('insert-rows')">在当前行前插入行…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('copy-rows')">复制当前行…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('delete-rows')">删除行…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('append-column')">追加空列…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('row', dataGrid?.selection)">应用函数…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('cells', dataGrid?.selection)">数值变换…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('window', dataGrid?.selection)">滚动窗口、扩展窗口与移位…</button>
@@ -1630,7 +1796,7 @@ onMounted(async () => {
 
   <dialog ref="csv" class="worksheet-tools">
     <form @submit.prevent="finishCsv">
-      <h2>CSV 导入</h2>
+      <h2>{{ csvOptions.advanced ? '高级文本导入' : 'CSV 导入' }}</h2>
       <label>编码<select v-model="csvOptions.encoding">
         <option>utf-8-sig</option><option>utf-16</option><option>gb18030</option><option>cp1252</option>
       </select></label>
@@ -1638,10 +1804,29 @@ onMounted(async () => {
         <option value=",">逗号</option><option value=";">分号</option>
         <option :value="'\t'">制表符</option><option value="|">竖线</option>
       </select></label>
-      <label>首行<select v-model="csvOptions.header">
+      <label v-if="!csvOptions.advanced">首行<select v-model="csvOptions.header">
         <option :value="null" disabled>请选择</option>
         <option :value="true">用作表头</option><option :value="false">用作数据</option>
       </select></label>
+      <label v-else>表头<select v-model="csvOptions.header">
+        <option :value="0">第 1 行</option><option :value="1">第 2 行</option>
+        <option :value="2">第 3 行</option><option :value="3">第 4 行</option>
+        <option :value="null">无表头</option>
+      </select></label>
+      <template v-if="csvOptions.advanced">
+        <label>小数符号<select v-model="csvOptions.decimal">
+          <option>.</option><option>,</option>
+        </select></label>
+        <label>注释符<input v-model="csvOptions.comment" maxlength="1"></label>
+        <label>跳过行数<input v-model.number="csvOptions.skiprows" type="number" min="0"></label>
+        <label>读取行数<input v-model.number="csvOptions.rowsperfile" type="number" min="1" placeholder="全部"></label>
+        <label>日期格式<input v-model="csvOptions.date_format" placeholder="infer 或 %Y-%m-%d"></label>
+        <label>自定义列名<input v-model="csvNames" placeholder="以逗号分隔"></label>
+        <label class="checkbox"><input v-model="csvOptions.skipinitialspace" type="checkbox">跳过前导空格</label>
+        <label class="checkbox"><input v-model="csvOptions.skip_blank_lines" type="checkbox">跳过空行</label>
+        <label class="checkbox"><input v-model="csvOptions.numbers_as_string" type="checkbox">数字按文本读取</label>
+        <label class="checkbox"><input v-model="csvOptions.parse_dates" type="checkbox">解析日期时间</label>
+      </template>
       <p v-if="csvError" class="error" role="alert">{{ csvError }}</p>
       <div v-if="csvPreview?.headers.length" class="report-table">
         <table aria-label="CSV 预览">
@@ -1653,17 +1838,24 @@ onMounted(async () => {
       </div>
       <div class="dialog-actions">
         <button type="button" @click="csv?.close()">取消</button>
-        <button class="primary" :disabled="csvOptions.header === null || !!csvError">导入</button>
+        <button class="primary" :disabled="(!csvOptions.advanced && csvOptions.header === null) || !!csvError">导入</button>
       </div>
     </form>
   </dialog>
 
   <dialog ref="settings">
-    <form @submit.prevent="settings?.close()">
+    <form @submit.prevent="savePiConnection">
       <h2>设置</h2>
       <label>PIReader 配置<input :value="configPath" readonly placeholder="默认路径"></label>
       <button type="button" :disabled="!!busy" @click="choosePiConfig">选择配置文件…</button>
-      <div class="dialog-actions"><button class="primary">关闭</button></div>
+      <label>PI Server<input v-model="piServer" required></label>
+      <label>用户<input v-model="piUser"></label>
+      <label>密码<input v-model="piPassword" type="password" autocomplete="off"
+        :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+      <div class="dialog-actions">
+        <button type="button" @click="settings?.close()">关闭</button>
+        <button class="primary" :disabled="!!busy || !piServer.trim()">保存配置</button>
+      </div>
     </form>
   </dialog>
 
@@ -1696,9 +1888,10 @@ onMounted(async () => {
   </dialog>
   <dialog ref="tableDialog">
     <form @submit.prevent="applyTableAction">
-      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式' }[tableAction] }}</h2>
+      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式',
+        'insert-rows': '插入行', 'copy-rows': '复制行', 'delete-rows': '删除行', 'append-column': '追加空列' }[tableAction] }}</h2>
       <label v-if="tableAction === 'filter' || (tableAction === 'formula' && !formulaColumn.trim())">列
-        <select v-model="tableColumn">
+        <select v-model="tableColumn" @change="tableAction === 'formula' && loadFormulaExpression()">
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ tableAction === 'formula' ? `C${i + 1} · ` : '' }}{{ column.name }}</option>
         </select>
       </label>
@@ -1708,13 +1901,24 @@ onMounted(async () => {
       <template v-if="tableAction === 'formula'">
         <label>或新建列<input v-model="formulaColumn"></label>
         <label class="checkbox"><input v-model="formulaLink" type="checkbox">关联公式</label>
+        <label class="checkbox"><input :checked="formulaAuto" type="checkbox" @change="changeFormulaAuto">自动计算所有公式</label>
+        <p v-if="activeFormula" class="formula-status">
+          {{ activeFormula.stale ? '当前公式待更新' : activeFormula.error || activeFormula.warning || '当前列已关联公式' }}
+        </p>
       </template>
-      <label v-if="tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator)">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
+      <template v-if="['insert-rows', 'copy-rows', 'delete-rows'].includes(tableAction)">
+        <label>行号<input v-model.number="tableRow" type="number" min="1" required></label>
+        <label>行数<input v-model.number="rowCount" type="number" min="1" max="1000" required></label>
+      </template>
+      <label v-else-if="tableAction === 'append-column'">列名（可空）<input v-model="tableText"></label>
+      <label v-if="['filter', 'edit', 'rename', 'formula'].includes(tableAction) &&
+                    (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
         <input v-model="tableText" :required="tableAction !== 'edit'">
       </label>
       <label v-if="tableAction === 'filter' && filterOperator === '区间'">区间上限<input v-model="filterUpper" required></label>
       <div class="dialog-actions">
         <button type="button" @click="tableDialog?.close()">取消</button>
+        <button v-if="tableAction === 'formula' && activeFormula" type="button" @click="deleteCurrentFormula">解除当前列公式</button>
         <button class="primary">应用</button>
       </div>
     </form>

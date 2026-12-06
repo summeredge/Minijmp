@@ -57,3 +57,37 @@ def test_web_project_opens_and_keeps_path_for_save(tmp_path):
     reopened._file = unexpected_dialog
     assert reopened.save_project()
     assert Path(reopened._project_path) == source
+
+
+def test_web_pi_connection_masks_password_and_preserves_it_when_blank(tmp_path, monkeypatch):
+    from pi_config import read_connection
+
+    config = tmp_path / 'config.txt'
+    config.write_text('Server=pi.example\nUser=operator\nPassword=secret\n', encoding='utf-8')
+    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {'config_path': str(config)})
+    monkeypatch.setattr('pi_settings.save_pi_paths', lambda values: None)
+    desktop = Desktop(None)
+
+    info = desktop.pi_config_info()
+    assert info == {'config_path': str(config), 'exists': True, 'server': 'pi.example',
+                    'user': 'operator', 'password_set': True}
+    saved = desktop.save_pi_connection('new.example', 'next-user', '')
+    assert saved['password_set'] is True
+    assert read_connection(config) == {'server': 'new.example', 'user': 'next-user',
+                                       'password': 'secret'}
+
+
+def test_web_advanced_import_forces_options_for_unambiguous_csv(tmp_path):
+    source = tmp_path / 'plain.csv'
+    source.write_text('X,Y\n1,2\n3,4\n', encoding='utf-8')
+    desktop = Desktop(None)
+    desktop._file = lambda *_args, **_options: str(source)
+
+    automatic = desktop.choose_import()
+    assert automatic == {'csv': None}
+
+    desktop._file = lambda *_args, **_options: str(source)
+    advanced = desktop.choose_import(True)
+    assert advanced['csv']['header'] is True
+    assert advanced['csv']['delimiter'] == ','
+    assert 'confirm' not in advanced['csv']
