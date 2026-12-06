@@ -1,6 +1,4 @@
-import seaborn as sb
 import numpy as np
-from matplotlib import pyplot as plt
 from chart_style import style_axes, font_families
 
 
@@ -15,8 +13,12 @@ def histo_xy(xlabel=None, x_max=None, x_min=None, grid=False,
              ax_margin=0.1, ax=None, **kwargs):
 
     if ax is None:
+        from matplotlib import pyplot as plt
+
         fig, ax = plt.subplots(layout="constrained")
-    sb.histplot(ax=ax, zorder=2, **kwargs)
+    from seaborn import histplot
+
+    histplot(ax=ax, zorder=2, **kwargs)
     if y_max is not None:
         ax.set_ylim(top=y_max)
     if y_min is not None:
@@ -39,8 +41,12 @@ def histo_full(xlabel=None, x_max=None, x_min=None, grid=False,
                ax_margin=0.1, ax=None, **kwargs):
 
     if ax is None:
+        from matplotlib import pyplot as plt
+
         fig, ax = plt.subplots(layout="constrained")
-    sb.histplot(ax=ax, zorder=2, **kwargs)
+    from seaborn import histplot
+
+    histplot(ax=ax, zorder=2, **kwargs)
     if x_max is not None:
         ax.set_xlim(right=x_max)
     if x_min is not None:
@@ -65,6 +71,8 @@ def histo_n_fit(df=None, xkey=None,
         return
 
     if ax is None:
+        from matplotlib import pyplot as plt
+
         fig, ax = plt.subplots(layout="constrained")
 
     fig = ax.figure
@@ -77,27 +85,34 @@ def histo_n_fit(df=None, xkey=None,
     if grid:
         ax.grid(grid, zorder=1)
 
-    sb.histplot(data=df, x=xkey, ax=ax, zorder=2,
-                color=fill_color, edgecolor=edge_color, linewidth=1,
-                stat=stat, bins=bins, binwidth=binwidth,
-                legend=False,
-                label=xkey if xlabel is None else xlabel)
-    if rv is not None:
-        ax2 = ax.twinx()
-        sb.histplot(data=df, x=xkey, ax=ax2, alpha=0, edgecolor=None,
-                    #  color='lightblue', edgecolor='k', linewidth=1,
-                    stat='density', bins=bins, binwidth=binwidth,
-                    legend=False)
-        rvx = np.linspace(x_min, x_max, 100)
-        rvy = rv.pdf(rvx)
-        ax2.plot(rvx, rvy, color=fit_color, linewidth=2, label=f"拟合分布 ({rv.dist.name})",
-                 zorder=3)
+    label = xkey if xlabel is None else xlabel
+    use_count_hist = (rv is None and stat == 'count' and binwidth is None
+                      and df[xkey].dtype.kind == 'f' and isinstance(bins, (str, int, np.integer))
+                      and ax.get_xscale() == 'linear')
+    if use_count_hist:
+        # Seaborn uses NumPy's edges and then counts over the same uniform range.
+        edges = np.histogram_bin_edges(x, bins=bins)
+        ax.hist(x, bins=len(edges) - 1, range=(edges[0], edges[-1]),
+                zorder=2, color=fill_color, edgecolor=edge_color, linewidth=1,
+                label=label, alpha=.75)
+        ax.set_ylabel('Count')
+    else:
+        from seaborn import histplot
 
-    if xlabel is not None:
-        ax.set_xlabel(xlabel)
-    if rv is not None:
-        ax2.set_ylabel("Density")
-        style_axes(ax2)
+        histplot(data=df, x=xkey, ax=ax, zorder=2,
+                 color=fill_color, edgecolor=edge_color, linewidth=1,
+                 stat=stat, bins=bins, binwidth=binwidth, legend=False, label=label)
+        if rv is not None:
+            ax2 = ax.twinx()
+            histplot(data=df, x=xkey, ax=ax2, alpha=0, edgecolor=None,
+                     stat='density', bins=bins, binwidth=binwidth, legend=False)
+            rvx = np.linspace(x_min, x_max, 100)
+            rvy = rv.pdf(rvx)
+            ax2.plot(rvx, rvy, color=fit_color, linewidth=2, label=f"拟合分布 ({rv.dist.name})",
+                     zorder=3)
+            ax2.set_ylabel("Density")
+            style_axes(ax2)
+    ax.set_xlabel(label)
 
     if legend:
         add_fig_legend_best_loc(ax=ax, fig=fig)

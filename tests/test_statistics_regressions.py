@@ -119,6 +119,31 @@ def test_histogram_uses_axes_figure_for_legend_and_ignores_missing_values():
     assert np.isfinite(ax.get_xlim()).all()
 
 
+@pytest.mark.parametrize('bins', ['auto', 1, 4, 50])
+@pytest.mark.parametrize('values', [[0., .25, .5, .75, 1., np.nan], [-4.3, -4.3, -4.3],
+                                    [1e15, 1e15 + 5., 1e15 + 10., 1e15 + 25.]])
+def test_count_histogram_matches_seaborn_bin_edges_and_frequencies(bins, values):
+    import seaborn as sns
+
+    frame = pd.DataFrame({'X': values})
+    fig, (expected, actual) = plt.subplots(1, 2)
+    sns.histplot(data=frame, x='X', ax=expected, bins=bins, stat='count')
+    histo_n_fit(df=frame, xkey='X', ax=actual, bins=bins)
+
+    def bars(axes):
+        return [(patch.get_x(), patch.get_width(), patch.get_height()) for patch in axes.patches]
+    np.testing.assert_allclose(bars(actual), bars(expected), rtol=0, atol=1e-12)
+    assert actual.get_ylabel() == expected.get_ylabel()
+    assert sum(patch.get_height() for patch in actual.patches) == frame['X'].notna().sum()
+
+
+def test_count_histogram_preserves_unrepresentable_bin_error():
+    frame = pd.DataFrame({'X': [1e15, 1e15 + 1.]})
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError, match='Too many bins for data range'):
+        histo_n_fit(df=frame, xkey='X', ax=ax, bins=50)
+
+
 @pytest.mark.parametrize("values", [[1, "bad", None, "3"], [None, "bad"]])
 def test_histogram_dialog_passes_numeric_data_without_changing_source(values):
     dialog = object.__new__(singleHistoDialog)
