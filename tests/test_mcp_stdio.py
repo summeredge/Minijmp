@@ -62,6 +62,12 @@ def test_local_stdio_workflow(tmp_path):
                                   parameters={'sample_n': 25, 'sample_std': 5, 's0': 4})
             assert std_test['statistics']['df'] == 24
             assert std_test['statistics']['Bonett p'] is None
+            proportion = await call('analyze', name='demo', method='proportion_1', columns=[],
+                                    parameters={'proportion_1_column': 0, 'event_1': '3'})
+            assert any(block.get('kind') == 'table' for block in proportion['report'])
+            rate = await call('analyze', name='demo', method='poisson_rates_1', columns=[],
+                              parameters={'events_1': 30, 'exposure_1': 15, 'null': 2})
+            assert rate['statistics']['rates'] == [2]
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

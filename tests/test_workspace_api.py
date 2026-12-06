@@ -2031,3 +2031,38 @@ def test_single_sample_adapters_match_old_calculations(kind, summarized):
     result = workspace.analyze(name, kind, [] if summarized else [0], parameters=parameters)
     assert result['statistics'] == wire_result(expected)
     assert any(block.get('title') == '检验结果' for block in result['report'])
+
+
+def test_proportions_support_mixed_summary_and_event_columns():
+    import pandas as pd
+    from proportion_test import prop_2sample, prop_test_1sample
+    from workspace_api import wire_result
+
+    api = Workspace()
+    name, = api._add({'样本': pd.DataFrame({'状态': ['OK', 'ok', '坏', '坏', '']})})
+    first = api.analyze(name, 'proportion_1', [], parameters={
+        'proportion_1_column': 0, 'event_1': 'OK', 'p0': .4})
+    assert first['statistics'] == wire_result(prop_test_1sample(events=2, N=4, p0=.4))
+    second = api.analyze(name, 'proportion_2', [], parameters={
+        'events_1': 3, 'trials_1': 11, 'proportion_2_column': 0, 'event_2': 'ok'})
+    assert second['statistics'] == wire_result(prop_2sample(n1=11, e1=3, n2=4, e2=2))
+
+
+@pytest.mark.parametrize('groups, method, direction', [(1, '精确', '小于'), (2, '正态近似', '大于')])
+def test_poisson_rate_adapters_preserve_direction_method_and_units(groups, method, direction):
+    import pandas as pd
+    from proportion_test import poisson_rate
+    from workspace_api import wire_result
+
+    api = Workspace()
+    name, = api._add({'样本': pd.DataFrame({'值': []})})
+    parameters = {'events_1': 30, 'exposure_1': 12, 'null': 2, 'method': method,
+                  'direction': direction, 'unit': '小时'}
+    if groups == 2:
+        parameters.update(events_2=24, exposure_2=20)
+    result = api.analyze(name, f'poisson_rates_{groups}', [], parameters=parameters)
+    expected = poisson_rate([30, 24][:groups], [12, 20][:groups], null=2,
+                            alternative='less' if groups == 1 else 'greater',
+                            method='exact' if groups == 1 else 'normal')
+    assert result['statistics'] == wire_result(expected)
+    assert '事件/小时' in str(result['report'])

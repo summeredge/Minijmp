@@ -364,3 +364,25 @@ def poisson_rate(counts, exposures, null=1, alpha=0.05,
         low, high = norm.cdf(statistic), norm.sf(statistic)
     pvalue = {'less': low, 'greater': high, 'two-sided': min(1, 2*min(low, high))}
     return dict(result, interval=interval, statistic=statistic, pvalue=pvalue[alternative])
+
+
+def emit_poisson_rate(result, unit, method, direction, alpha, null, emit):
+    def interval_text(interval):
+        return '不可估计' if interval is None else f'[{interval[0]:.6g}, {interval[1]:.6g}]'
+
+    unit = unit.strip() or '暴露单位'
+    lines = [f'泊松率检验（{method}，{direction}）']
+    for i, rate in enumerate(result['rates'], 1):
+        lines.append(f'样本 {i} 率：{rate:.6g} 事件/{unit}')
+        if len(result['rates']) == 2:
+            lines.append(f'精确率区间：{interval_text(result["rate_intervals"][i-1])}')
+    if len(result['rates']) == 2:
+        ratio = result['ratio']
+        lines.append('率比：不可估计（两组均无事件）' if ratio is None else f'率比：{ratio:.6g}')
+        lines.append(f'率差：{result["difference"]:.6g} 事件/{unit}')
+        lines.append(f'率差正态近似区间：{interval_text(result["difference_ci"])}')
+    label = '率' if len(result['rates']) == 1 else '率比'
+    lines.append(f'{1-alpha:.1%} {label}区间：{interval_text(result["interval"])}')
+    statistic = '事件数' if method == '精确' else 'Z'
+    lines.append(f'假设{label} = {null:.6g}，{statistic} = {result["statistic"]:.6g}，p = {result["pvalue"]:.6g}')
+    emit('\n'.join(lines))

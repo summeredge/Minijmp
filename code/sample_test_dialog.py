@@ -749,7 +749,7 @@ class PoissonRateDialog(Dialogs):
         self.add_alpha(master)
 
     def ok(self):
-        from proportion_test import poisson_rate
+        from proportion_test import emit_poisson_rate, poisson_rate
         try:
             null = float(self.null.get())
             alpha = float(self.alpha.get())
@@ -762,25 +762,8 @@ class PoissonRateDialog(Dialogs):
             self.error(f'请检查输入。{exc}')
             return
 
-        def interval_text(interval):
-            return '不可估计' if interval is None else f'[{interval[0]:.6g}, {interval[1]:.6g}]'
-
-        unit = self.unit.get().strip() or '暴露单位'
-        lines = [f'泊松率检验（{self.method.get()}，{self.direction.get()}）']
-        for i, rate in enumerate(result['rates'], 1):
-            lines.append(f'样本 {i} 率：{rate:.6g} 事件/{unit}')
-            if self.groups == 2:
-                lines.append(f'精确率区间：{interval_text(result["rate_intervals"][i-1])}')
-        if self.groups == 2:
-            ratio = result['ratio']
-            lines.append('率比：不可估计（两组均无事件）' if ratio is None else f'率比：{ratio:.6g}')
-            lines.append(f'率差：{result["difference"]:.6g} 事件/{unit}')
-            lines.append(f'率差正态近似区间：{interval_text(result["difference_ci"])}')
-        label = '率' if self.groups == 1 else '率比'
-        lines.append(f'{1-alpha:.1%} {label}区间：{interval_text(result["interval"])}')
-        statistic = '事件数' if self.method.get() == '精确' else 'Z'
-        lines.append(f'假设{label} = {null:.6g}，{statistic} = {result["statistic"]:.6g}，p = {result["pvalue"]:.6g}')
-        self.app.print('\n'.join(lines))
+        emit_poisson_rate(result, self.unit.get(), self.method.get(), self.direction.get(),
+                          alpha, null, self.app.print)
         self.quit()
 
 

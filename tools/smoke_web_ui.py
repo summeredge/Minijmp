@@ -839,6 +839,34 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                         click('dialog[open] .primary')
                         until(f"document.querySelector('.result-heading h2')?.textContent === {json.dumps(label)}")
                         until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '检验结果')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '双比率检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双比率检验'")
+                    js("""
+                        const fields = [...document.querySelectorAll('dialog[open] label')];
+                        const column = fields.find(el => el.textContent.trim().startsWith('样本 2 数据列')).querySelector('select');
+                        column.value = '1';
+                        column.dispatchEvent(new Event('change'));
+                        for (const [name, value] of [['样本 1 汇总事件数', '3'], ['样本 1 汇总试验次数', '11'], ['样本 2 事件名称', 'A']]) {
+                            const input = fields.find(el => el.textContent.trim() === name).querySelector('input');
+                            input.value = value;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-heading h2')?.textContent === '双比率检验' && !!document.querySelector('.report-table')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '双样本泊松率检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双样本泊松率检验'")
+                    js("""
+                        const fields = [...document.querySelectorAll('dialog[open] label')];
+                        for (const [name, value] of [['样本 1 事件数', '30'], ['样本 1 暴露量', '15'], ['样本 2 事件数', '10'],
+                                                     ['样本 2 暴露量', '10'], ['暴露量单位', '小时']]) {
+                            const input = fields.find(el => el.textContent.trim() === name).querySelector('input');
+                            input.value = value;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.results')?.textContent.includes('2 事件/小时')")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

@@ -1338,7 +1338,7 @@ onMounted(async () => {
         </fieldset>
         <label v-else-if="method?.id === 'attribute_agreement' &&
                           ['trial_column', 'standard_column'].includes(field.id) ||
-                          method?.id === 'six_sigma_metrics' && field.id.endsWith('_column')">{{ field.label }}
+                          ['six_sigma_metrics', 'proportion_1', 'proportion_2'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option :value="null">不指定</option>
             <option v-for="(column, index) in columns" :key="index" :value="index"

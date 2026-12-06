@@ -129,6 +129,44 @@ def _one_way_anova(
     return result
 
 
+def _run_proportion(frame, _columns, options, emit, *, groups):
+    from proportion_test import integer_count, prop_2sample, prop_test_1sample
+    from utilities import event_count
+
+    counts = []
+    for group in range(1, groups + 1):
+        n, e = (options[f"{key}_{group}"] for key in ("trials", "events"))
+        if n is None or e is None:
+            column = options[f"proportion_{group}_column"]
+            if column is None or column != int(column) or not 0 <= column < frame.shape[1]:
+                raise ValueError(f"请选择样本 {group} 的数据列或填写完整计数。")
+            n, e = event_count(frame.iloc[:, int(column)], options[f"event_{group}"])
+        n, e = integer_count(n), integer_count(e)
+        if n is None or e is None or n < 1 or not 0 <= e <= n:
+            raise ValueError("试验次数必须为正整数，事件数必须是不超过试验次数的非负整数。")
+        counts.append((n, e))
+    alpha = _alpha(options)
+    if groups == 1:
+        n, e = counts[0]
+        return prop_test_1sample(N=n, events=e, p0=options["p0"], alpha=alpha, print_out=True, print_port=emit)
+    (n1, e1), (n2, e2) = counts
+    return prop_2sample(n1=n1, n2=n2, e1=e1, e2=e2, alpha=alpha, print_out=True, print_port=emit)
+
+
+def _run_poisson_rate(_series, options, emit, *, groups):
+    from proportion_test import emit_poisson_rate, poisson_rate
+
+    counts = [options[f"events_{group}"] for group in range(1, groups + 1)]
+    exposures = [options[f"exposure_{group}"] for group in range(1, groups + 1)]
+    null, alpha = options["null"], _alpha(options)
+    direction, method = options["direction"], options["method"]
+    result = poisson_rate(counts, exposures, null=null, alpha=alpha,
+                          alternative={"双侧": "two-sided", "小于": "less", "大于": "greater"}[direction],
+                          method="exact" if method == "精确" else "normal")
+    emit_poisson_rate(result, options["unit"], method, direction, alpha, null, emit)
+    return result
+
+
 def _single_sample(series, options, emit, *, kind):
     from chi_sq import var_1sample
     from t_test import t_test_1sample, z_test_1sample
@@ -292,6 +330,36 @@ for method, kind, label, fields in (
 ):
     ANALYSES[method] = dict(label=label, columns=["数据列"], optional_columns=1,
                             parameters=[*fields, _SAMPLE_N, _ALPHA], run=partial(_single_sample, kind=kind))
+
+
+for groups, prefix in ((1, "单样本"), (2, "双样本")):
+    proportion = []
+    poisson = []
+    for group in range(1, groups + 1):
+        proportion.extend([
+            dict(id=f"proportion_{group}_column", label=f"样本 {group} 数据列", type="number", default=None),
+            dict(id=f"event_{group}", label=f"样本 {group} 事件名称", type="text", default=""),
+            dict(id=f"events_{group}", label=f"样本 {group} 汇总事件数", type="number", default=None),
+            dict(id=f"trials_{group}", label=f"样本 {group} 汇总试验次数", type="number", default=None),
+        ])
+        poisson.extend([
+            dict(id=f"events_{group}", label=f"样本 {group} 事件数", type="number", default=None, required=True),
+            dict(id=f"exposure_{group}", label=f"样本 {group} 暴露量", type="number", default=None, required=True),
+        ])
+    if groups == 1:
+        proportion.append(dict(id="p0", label="假设比例", type="number", default=.5))
+    ANALYSES[f"proportion_{groups}"] = dict(
+        label="单比率检验" if groups == 1 else "双比率检验", columns=[],
+        parameters=[*proportion, _ALPHA], run_frame=partial(_run_proportion, groups=groups))
+    ANALYSES[f"poisson_rates_{groups}"] = dict(
+        label=f"{prefix}泊松率检验", columns=[], run=partial(_run_poisson_rate, groups=groups), parameters=[
+            *poisson,
+            dict(id="unit", label="暴露量单位", type="text", default=""),
+            dict(id="null", label="假设率" if groups == 1 else "假设率比（样本 1 / 样本 2）", type="number", default=1),
+            dict(id="direction", label="备择方向", type="select", default="双侧", choices=["双侧", "小于", "大于"]),
+            dict(id="method", label="检验方法", type="select", default="精确", choices=["精确", "正态近似"]),
+            _ALPHA,
+        ])
 
 
 for kind, label in EQUIVALENCE_TITLES.items():
