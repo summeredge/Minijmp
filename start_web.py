@@ -211,6 +211,12 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def create_taguchi_confirmation(self, name, column, parameters, snapshot):
+        with self._lock:
+            created = self._workspace.create_taguchi_confirmation(name, column, parameters, snapshot)
+            self._dirty = True
+            return {'name': created, 'datasets': self._workspace.list_datasets()}
+
     def foldover_options(self, name):
         with self._lock:
             return self._workspace.foldover_options(name)

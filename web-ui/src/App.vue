@@ -60,6 +60,8 @@ const factorPlotFamilies: Record<string, string> = {
   doe_taguchi_dynamic: 'taguchi',
   doe_taguchi_noise: 'taguchi',
   doe_taguchi_noise_model: 'taguchi',
+  doe_taguchi_best: 'taguchi',
+  doe_taguchi_prediction: 'taguchi',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -98,7 +100,7 @@ const analysisMenu = computed(() => methods.value.filter(method => method.menu !
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Pick<Analysis, 'report'>>()
+const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
@@ -110,6 +112,9 @@ const resultTitle = ref('')
 const resultSource = ref('')
 const results = ref<ResultItem[]>([])
 const resultIndex = ref<number>()
+const taguchiConfirmation = ref<{
+  result: number; name: string; column: number; parameters: Record<string, ParameterValue>; snapshot: string
+}>()
 const resultImage = ref('')
 const settings = ref<HTMLDialogElement>()
 const pi = ref<HTMLDialogElement>()
@@ -257,6 +262,8 @@ function openAnalysis(which: string) {
       if (family === 'taguchi') {
         taguchiInteractions.value = options.taguchi_interactions ?? []
         selectedTaguchiInteractions.value = []
+        predictionFactors.value = options.prediction_factors ?? []
+        predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         analysisColumns.value = [columns.value.findIndex(column => column.name === options.responses[0])]
       }
       if (family === 'binary' || family === 'binary_prediction') {
@@ -301,7 +308,7 @@ function runAnalysis() {
   if (choice.id === 'doe_taguchi_noise_model') {
     parameters.value.interactions = selectedTaguchiInteractions.value.join(';')
   }
-  if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction') {
+  if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction' || choice.id === 'doe_taguchi_prediction') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
   }
   if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
@@ -355,6 +362,10 @@ function runAnalysis() {
         return
       }
       report.value = result
+      taguchiConfirmation.value = result.confirmation_snapshot ? {
+        result: result.result_index, name, column: indices[0], parameters: { ...parameters.value },
+        snapshot: result.confirmation_snapshot,
+      } : undefined
       resultIndex.value = result.result_index
       resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
       results.value = await api.result_history()
@@ -536,6 +547,16 @@ function openTaguchiDesign() {
 function createTaguchiDesign(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions) {
   void action('正在生成田口设计…', async () => {
     const result = await (await desktop()).create_taguchi_design(factors, responses, options)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
+function createTaguchiConfirmation() {
+  const request = taguchiConfirmation.value
+  if (!request) return
+  void action('正在创建确认试验…', async () => {
+    const result = await (await desktop()).create_taguchi_confirmation(
+      request.name, request.column, request.parameters, request.snapshot)
     await updateDataset(result.datasets, result.name)
   })
 }
@@ -781,6 +802,8 @@ onMounted(async () => {
             <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
             <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
+            <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
+                    :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
             <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
           </div>
         </div>
@@ -833,7 +856,8 @@ onMounted(async () => {
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
-        <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction')
+        <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
+                   || method?.id === 'doe_taguchi_prediction')
                    && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}

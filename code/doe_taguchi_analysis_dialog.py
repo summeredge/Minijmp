@@ -4,7 +4,7 @@ from tkinter import messagebox, ttk
 
 from doe_core import restore_design_result, validate_worksheet_metadata
 from doe_dialog import ccd_number
-from doe_taguchi_report import (STATIC_LABELS, plot_taguchi, show_noise_model_tables,
+from doe_taguchi_report import (STATIC_LABELS, plot_taguchi, show_best_tables, show_noise_model_tables,
                                 show_noise_tables, show_taguchi_tables)
 from help_link import open_help
 from sheet_context import SheetApp
@@ -365,73 +365,7 @@ class BestTaguchi:
         for tab in self.tabs.tabs():
             self.tabs.nametowidget(tab).destroy()
         result = self.result
-        best = result['best']
-        self._tab('推荐水平', ['因子', '推荐水平', '该水平 S/N', '该水平 Mean',
-                              '并列水平'], [
-            [row['factor_id'], best[row['factor_id']],
-             next(level['sn'] for level in row['levels']
-                  if level['level'] == best[row['factor_id']]),
-             next(level['mean'] for level in row['levels']
-                  if level['level'] == best[row['factor_id']]),
-             '、'.join(str(value) for value in
-                      result['tied'][row['factor_id']]['levels'])]
-            for row in result['table']['factors'] if best is not None])
-        prediction_rows = [
-            ['优化依据', result['selection_mode'] or result['metric']],
-            ['目标值', result['target']],
-            ['最低 S/N', result['sn_threshold']],
-            ['预测 Mean', result['predicted_mean']],
-            ['均值 CI', (f"{result['mean_ci']['ci_low']:.6g}–"
-                       f"{result['mean_ci']['ci_high']:.6g}"
-                       if result['mean_ci']['status'] == '可用' else
-                       result['mean_ci'].get('reason', '不可用'))],
-            ['模型秩/参数', (f"{result['model']['rank']}/{result['model']['parameter_count']}"
-                            if result.get('model') else '不可用')],
-            ['残差自由度', result['model']['df'] if result.get('model') else None],
-            ['预测 S/N', result['predicted_sn']],
-            ['预测 SD', (result['predicted_sd'] if result['predicted_sd'] is not None
-                         else '不可用')],
-            ['预测斜率', result['predicted_slope']],
-            ['已观测组合', {True: '是', False: '否', None: '无可用候选'}
-             [result['is_observed']]],
-            ['确认试验', ('无可用设置' if best is None else
-                          '需要' if not result['is_observed'] else '可直接复核')],
-            ['确认实测响应', result['confirmation']['observed']],
-            ['实测-预测差', result['confirmation']['difference']],
-            ['满足目标', ({True: '是', False: '否', None: '未填写'}
-                         [result['confirmation']['meets_target']])]]
-        if result['predicted_sd_reason']:
-            prediction_rows.append(['SD 说明', result['predicted_sd_reason']])
-        if result['search']:
-            prediction_rows.extend([
-                ['搜索方法', result['search']['method']],
-                ['候选组合数', result['search']['candidate_count']],
-                ['实际评价数', result['search']['evaluation_count']],
-                ['停止原因', result['search']['stop_reason']],
-                ['并列最优组合数', len(result['tied_combinations'])],
-            ])
-        self._tab('预测与确认', ['项目', '值'], prediction_rows)
-        if result['search']:
-            if result['selection_mode']:
-                columns = (['顺序', '控制设置', '预测 Mean', '预测 S/N', '预测 SD']
-                           + (['目标均值差'] if result['selection_mode'] ==
-                              'robust_then_target' else []))
-                values = []
-                for index, candidate in enumerate(result['tied_combinations'], 1):
-                    row = [index, '；'.join(f'{key}={value}' for key, value
-                                            in candidate['settings'].items()),
-                           candidate['predicted_mean'], candidate['predicted_sn'],
-                           candidate['predicted_sd']]
-                    if result['selection_mode'] == 'robust_then_target':
-                        row.append(candidate['distance'])
-                    values.append(row)
-                self._tab('候选最优组合', columns, values)
-            else:
-                self._tab('目标最优组合', ['顺序', '控制设置', '预测值', '与目标差'], [
-                    [index, '；'.join(f'{key}={value}' for key, value
-                                      in candidate['settings'].items()),
-                     candidate['predicted'], candidate['distance']]
-                    for index, candidate in enumerate(result['tied_combinations'], 1)])
+        show_best_tables(result, self._tab)
 
     def confirm(self):
         """确认差值与目标判定只在本窗口计算，不写回原始正交表。"""

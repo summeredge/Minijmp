@@ -922,6 +922,33 @@ def test_workspace_taguchi_noise_model():
     assert result['statistics']['residual_df'] == 3
     assert result['statistics']['best'] in [row['settings'] for row in result['statistics']['candidates']]
 
+    from doe_taguchi_analysis import best_settings, predict_taguchi_model
+    record = workspace._project[name]
+    frame = record['table']
+    metadata = record['meta']['doe']
+    settings = {'A': -1, 'B': 1}
+    expected = predict_taguchi_model(frame, metadata, 'Y', settings, confidence=.9)
+    prediction = workspace.analyze(name, 'doe_taguchi_prediction', [response],
+                                   parameters={'settings': '{"A": -1, "B": 1}', 'confidence': .9})
+    assert prediction['statistics']['prediction'] == expected['prediction']
+    assert prediction['statistics']['intervals']['ci_low'] == expected['intervals']['ci_low']
+    workspace.analyze(name, 'doe_taguchi_static', [response], remember=True,
+                      parameters={'sn_kind': 'larger'})
+    metadata = record['meta']['doe']
+    assert metadata['analysis']['sn_kind'] == 'larger'
+    expected_best = best_settings(frame, metadata, 'Y', selection_mode='sn_maximum')
+    best = workspace.analyze(name, 'doe_taguchi_best', [response])
+    assert best['statistics']['best'] == expected_best['best']
+    assert best['statistics']['predicted_sn'] == expected_best['predicted_sn']
+    snapshot = best['confirmation_snapshot']
+    confirmation = workspace.create_taguchi_confirmation(name, response, {}, snapshot)
+    assert workspace._project[confirmation]['table'].shape[0] == len(frame) + 2
+    assert not workspace._project[confirmation]['meta']
+    workspace.edit_cell(name, 0, response, 10.5)
+    with pytest.raises(ValueError, match='来源试验数据已更改'):
+        workspace.create_taguchi_confirmation(name, response, {}, snapshot)
+
+
 
 def test_workspace_modifies_order_without_mutating_source():
     workspace = Workspace()

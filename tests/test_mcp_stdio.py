@@ -174,5 +174,15 @@ def test_local_stdio_workflow(tmp_path):
                 for i, key in enumerate('AB', 1)
             ], responses=['Y'])
             assert taguchi['name'] == 'Taguchi'
+            schema = await call('dataset_schema', name='Taguchi')
+            response = next(index for index, column in enumerate(schema['result'])
+                            if column['name'] == '响应_Y')
+            for row in range(4):
+                await call('edit_cell', name='Taguchi', row=row, column=response, value=str(row + 1))
+            best = await call('analyze', name='Taguchi', method='doe_taguchi_best', columns=[response])
+            confirmation = await call('create_taguchi_confirmation', name='Taguchi', column=response,
+                                      parameters={}, snapshot=best['confirmation_snapshot'])
+            assert confirmation['name'] == 'Taguchi 确认实验'
+
 
     asyncio.run(run())

@@ -4,7 +4,7 @@ export type Column = { name: string; dtype: string }
 export type CsvOptions = { encoding: string; delimiter: string; header: boolean | null }
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
-export type Analysis = { report: Block[]; result_index: number; png: string | null }
+export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string }
 export type ResultItem = { index: number; title: string; source: string; time: string }
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[] }
 export type ParameterValue = number | boolean | string | null
@@ -96,6 +96,8 @@ interface DesktopApi {
   taguchi_arrays(): Promise<TaguchiArray[]>
   preview_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<TaguchiPreview>
   create_taguchi_design(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions): Promise<NewSheet>
+  create_taguchi_confirmation(name: string, column: number, parameters: Record<string, ParameterValue>,
+                              snapshot: string): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
     taguchi_interactions?: [string, string][]

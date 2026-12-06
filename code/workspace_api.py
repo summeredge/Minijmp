@@ -45,7 +45,8 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_taguchi import TAGUCHI_DYNAMIC, TAGUCHI_NOISE, TAGUCHI_NOISE_MODEL, TAGUCHI_STATIC
+    from web_taguchi import (TAGUCHI_BEST, TAGUCHI_DYNAMIC, TAGUCHI_NOISE,
+                             TAGUCHI_NOISE_MODEL, TAGUCHI_PREDICTION, TAGUCHI_STATIC)
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
                          DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
@@ -78,7 +79,8 @@ def analysis_catalog():
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
             'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
-            'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL}
+            'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL,
+            'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION}
 
 
 def analysis_options():
@@ -340,6 +342,12 @@ class Workspace:
         result = self._design_options(name, (family,))
         if family == 'taguchi':
             taguchi = self._project[name]['meta']['doe']['design']['taguchi']
+            result['prediction_factors'] = [
+                dict(id=factor['factor_id'], name=factor['name'], unit=factor['unit'],
+                     levels=factor['levels'], default=factor['levels'][0], low=None, high=None)
+                for factor in self._project[name]['meta']['doe']['design']['factors']
+                if factor['factor_id'] in taguchi['columns']
+            ]
             result['taguchi_interactions'] = [
                 [control, noise] for control in taguchi['columns'] for noise in taguchi['noise_columns']
             ]
@@ -701,12 +709,39 @@ class Workspace:
         if include_statistics:
             serialize = analysis_catalog()[method].get('statistics')
             response['statistics'] = wire_result(serialize(result) if serialize else result)
+        if method == 'doe_taguchi_best' and result['best'] is not None:
+            response['confirmation_snapshot'] = result['source_snapshot_id']
         if remember:
+            if method in ('doe_taguchi_static', 'doe_taguchi_dynamic'):
+                from doe_core import validate_worksheet_metadata
+
+                record = self._project[name]
+                if method == 'doe_taguchi_static':
+                    design_options = dict(kind='static', sn_kind=result['kind'],
+                                          adjusted=result['adjusted'], ln_sd=result['ln_sd'])
+                else:
+                    reference = result['reference']
+                    design_options = dict(kind='dynamic', reference_mode='fixed' if reference else 'free',
+                                          reference=reference, adjusted=result['adjusted'])
+                record['meta']['doe'] = validate_worksheet_metadata(
+                    record['table'], {**record['meta']['doe'], 'analysis': design_options})
             plot = self._plot_result(method, result, options)
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
         return response
+
+    def create_taguchi_confirmation(self, name, column, parameters, snapshot):
+        from doe_predict import snapshot_id
+        from doe_taguchi_analysis import create_confirmation_frame
+
+        record = self._unfiltered_record(name)
+        frame, metadata = record['table'], record['meta'].get('doe')
+        if metadata is None or snapshot_id(frame, metadata) != snapshot:
+            raise ValueError('来源试验数据已更改；请重新分析并生成最佳设置。')
+        result, _ = self._analyze(name, 'doe_taguchi_best', [column], parameters)
+        plan = create_confirmation_frame(frame, metadata, result, name)
+        return self._add({f'{name} 确认实验': plan})[0]
 
     @staticmethod
     def _analysis_figure(method, result, parameters):
@@ -866,7 +901,8 @@ class Workspace:
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_taguchi_static', 'doe_taguchi_dynamic',
-                      'doe_taguchi_noise', 'doe_taguchi_noise_model'):
+                      'doe_taguchi_noise', 'doe_taguchi_noise_model',
+                      'doe_taguchi_best', 'doe_taguchi_prediction'):
             from web_taguchi import analyze_taguchi
 
             record = self._unfiltered_record(name)

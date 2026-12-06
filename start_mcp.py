@@ -108,6 +108,7 @@ class ReportTable(TypedDict):
 class Analysis(TypedDict):
     statistics: dict[str, JsonValue]
     report: list[ReportText | ReportTable]
+    confirmation_snapshot: NotRequired[str]
 
 
 class Parameter(TypedDict, total=False):
@@ -245,6 +246,13 @@ async def create_taguchi_design(factors: list[TaguchiFactor], responses: list[st
                                              noise_array_id=noise_array_id, seed=seed, replicates=replicates,
                                              preview=preview)
     return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
+async def create_taguchi_confirmation(name: str, column: int, parameters: dict[str, float | bool | str | None],
+                                      snapshot: str) -> dict[str, str]:
+    """根据田口最佳设置创建独立确认试验工作表。传入原分析参数和返回的 confirmation_snapshot。"""
+    return {'name': workspace.create_taguchi_confirmation(name, column, parameters, snapshot)}
 
 
 @server.tool()
