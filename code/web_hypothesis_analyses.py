@@ -6,6 +6,7 @@ import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from equivalence_report import EQUIVALENCE_TITLES
+from power_report import BASIC_POWER_METHODS, POWER_DIRECTIONS
 
 def _column_name(series: pd.Series, fallback: str) -> str:
     return fallback if series.name is None else str(series.name)
@@ -127,6 +128,42 @@ def _one_way_anova(
     if parameters.get("comp_mean", False):
         JMP_ANOVA_t_test(data, labels, print_out=True, print_port=emit, alpha=alpha)
     return result
+
+
+def _basic_power(_series, options, emit):
+    from basic_power import basic_power
+    from power_report import emit_basic_power
+
+    label = options["method"]
+    method = BASIC_POWER_METHODS[label]
+    settings = dict(alpha=options["alpha"], alternative=POWER_DIRECTIONS[options["direction"]])
+    n = options["n"]
+    if n is not None:
+        if int(n) != n:
+            raise ValueError("每组样本量须为整数。")
+        n = int(n)
+    if method.startswith("p"):
+        settings.update(p0=options["p0"], p1=options["p1"])
+    else:
+        settings["sigma"] = options["sigma"]
+        if method == "anova":
+            groups = options["groups"]
+            if int(groups) != groups:
+                raise ValueError("方差分析组数须为整数。")
+            settings["groups"] = int(groups)
+    result = basic_power(method, n=n, target=options["target"], effect=options["effect"], **settings)
+    emit_basic_power(result, label, options["direction"], settings, emit)
+    return result, settings
+
+
+def _plot_basic_power(output, options):
+    from matplotlib.figure import Figure
+    from power_report import plot_basic_power
+
+    result, settings = output
+    figure = Figure(figsize=(8, 5), layout="constrained")
+    plot_basic_power(figure, result, options["method"], settings)
+    return figure
 
 
 def _contingency(frame, columns, options, emit, *, summarized=False):
@@ -458,6 +495,22 @@ for method, kind, label, fields in (
 ):
     ANALYSES[method] = dict(label=label, columns=["数据列"], optional_columns=1,
                             parameters=[*fields, _SAMPLE_N, _ALPHA], run=partial(_single_sample, kind=kind))
+
+
+ANALYSES["basic_power"] = dict(
+    label="基础功效与样本量", columns=[], run=_basic_power, plot=_plot_basic_power,
+    statistics=lambda output: output[0], parameters=[
+        dict(id="method", label="检验", type="select", default="单样本 t", choices=list(BASIC_POWER_METHODS)),
+        dict(id="direction", label="备择方向", type="select", default="双侧", choices=list(POWER_DIRECTIONS)),
+        dict(id="n", label="每组样本量", type="number", default=None),
+        dict(id="target", label="目标功效", type="number", default=None),
+        dict(id="effect", label="效应（均值差或组均值偏差 RMS）", type="number", default=None),
+        dict(id="sigma", label="总体标准差", type="number", default=1),
+        dict(id="p0", label="假设比例／组 2 比例", type="number", default=None),
+        dict(id="p1", label="备择比例／组 1 比例", type="number", default=None),
+        dict(id="groups", label="方差分析组数", type="number", default=2),
+        _ALPHA,
+    ])
 
 
 _PROBABILITIES = dict(id="probabilities", label="假设概率（每行：水平,概率）",

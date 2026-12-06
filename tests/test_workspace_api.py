@@ -2133,3 +2133,21 @@ def test_chi_square_adapters_keep_raw_and_summarized_results():
     assert [row[0] for row in table['rows']] == ['B', 'A']
     assert [row[3] for row in table['rows']] == [.6, .4]
     assert '已按比例重新调整' in str(raw_fit['report'])
+
+
+@pytest.mark.parametrize('label, method, options', [
+    ('双样本 t', 't2', dict(n=20, target=.8, sigma=2)),
+    ('单样本比例', 'p1', dict(p0=.3, p1=.45, target=.85)),
+    ('单因子方差分析', 'anova', dict(n=12, effect=.7, groups=3)),
+])
+def test_basic_power_workspace_preserves_results_and_curve(label, method, options):
+    import pandas as pd
+    from basic_power import basic_power
+    from workspace_api import wire_result
+
+    api = Workspace()
+    name, = api._add({'设计': pd.DataFrame()})
+    result = api.analyze(name, 'basic_power', [], parameters={'method': label, **options}, remember=True)
+    assert result['statistics'] == wire_result(basic_power(method, **options))
+    assert result['png'].startswith('iVBOR')
+    assert any(block.get('title') == '基础功效与样本量' for block in result['report'])

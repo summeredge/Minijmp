@@ -76,6 +76,10 @@ def test_local_stdio_workflow(tmp_path):
                              parameters={'probabilities': '4,0.25\n3,0.25\n2,0.25\n1,0.25'})
             assert fit['statistics']['p Pearson'] == pytest.approx(1)
             assert any(block.get('title') == '各水平概率' for block in fit['report'])
+            power = await call('analyze', name='demo', method='basic_power', columns=[],
+                               parameters={'method': '双样本 t', 'effect': .5, 'target': .8})
+            assert power['statistics']['n'] == 64
+            assert power['statistics']['power'] >= .8
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

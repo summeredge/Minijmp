@@ -6,6 +6,7 @@ from math import isfinite
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
 from equivalence_report import EQUIVALENCE_TITLES, emit_equivalence, plot_equivalence
+from power_report import BASIC_POWER_METHODS
 from utilities import number_list, get_number, event_count, number_2lists
 from t_test import t_test_1sample, z_test_1sample, t_test_2samples, paired_t_test
 from chi_sq import var_1sample, multi_pop_var_test
@@ -753,8 +754,7 @@ class PoissonRate2Dialog(PoissonRateDialog):
     groups = 2
 
 class BasicPowerDialog(Dialogs):
-    methods = {'单样本 t':'t1', '双样本 t':'t2', '单样本 Z':'z1', '双样本 Z':'z2',
-               '单样本比例':'p1', '双样本比例':'p2', '单因子方差分析':'anova'}
+    methods = BASIC_POWER_METHODS
 
     def createWidgets(self, master):
         form = ttk.Frame(master)
@@ -780,12 +780,11 @@ class BasicPowerDialog(Dialogs):
 
     def ok(self):
         from basic_power import basic_power
-        from chart_style import style_axes
-        from stat_table import StatTable
+        from power_report import POWER_DIRECTIONS, emit_basic_power, plot_basic_power
         try:
             f = {key: var.get().strip() for key,var in self.fields.items()}
             method = self.methods[f['method']]
-            alternative = {'双侧':'two-sided','大于':'greater','小于':'less'}[f['alternative']]
+            alternative = POWER_DIRECTIONS[f['alternative']]
             options = dict(alpha=float(self.alpha.get()),alternative=alternative)
             if method.startswith('p'):
                 options.update(p0=float(f['p0']),p1=float(f['p1']))
@@ -800,29 +799,10 @@ class BasicPowerDialog(Dialogs):
         except (ValueError, tk.TclError) as exc:
             self.error(f'请检查输入。{exc}')
             return
-        n, effect, power = (result[key] for key in ('n','effect','power'))
-        rows = [[f['method'],f['alternative'],options['alpha'],n,effect,power]]
-        self.app.print(StatTable(title='基础功效与样本量',
-                                headers=['检验','方向','α','每组样本量','效应','功效'],values=rows))
-        self.app.print(f'在指定效应和模型假设下，每组 {n} 个观测的检验功效为 {power:.2%}，'
-                       f'第二类错误概率 β 为 {1-power:.2%}。')
-        if method.startswith('p'):
-            self.app.print(f'比例正态近似，比例为 {options["p1"]:.6g} 和 {options["p0"]:.6g}。')
-        else:
-            self.app.print(f'采用共同标准差 {options["sigma"]:.6g}；方差分析为等组样本量。'
-                           if method == 'anova' else f'标准差为 {options["sigma"]:.6g}。')
-        minimum = 2 if method in ('t1','t2','anova') else 1
-        sizes = sorted({minimum,n, *(max(minimum,round(n*step/20)) for step in range(1,31))})
-        if not method.startswith('p'):
-            options['effect'] = effect
-        powers = [basic_power(method,n=size,**options)['power'] for size in sizes]
+        emit_basic_power(result, f['method'], f['alternative'], options, self.app.print)
         viewer = self.app.showPlotViewer(deferred=True)
         try:
-            ax = viewer.fig.add_subplot(111)
-            ax.plot(sizes,powers)
-            ax.plot(n,power,'o')
-            ax.set(xlabel='每组样本量',ylabel='功效',ylim=(0,1),title=f['method']+' 功效曲线')
-            style_axes(ax)
+            plot_basic_power(viewer.fig, result, f['method'], options)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

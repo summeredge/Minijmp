@@ -908,6 +908,23 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '各水平概率')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '基础功效与样本量…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '基础功效与样本量'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const method = dialog.querySelector('select');
+                        method.value = '双样本 t';
+                        method.dispatchEvent(new Event('change'));
+                        const labels = [...dialog.querySelectorAll('label')];
+                        for (const [name, value] of [['目标功效', '.8'], ['效应（均值差或组均值偏差 RMS）', '.5']]) {
+                            const input = labels.find(el => el.textContent.trim() === name).querySelector('input');
+                            input.value = value;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=基础功效与样本量]')?.naturalWidth > 0")
+                    until("[...document.querySelectorAll('.report-table tbody tr')].some(row => row.cells[3]?.textContent.includes('64'))")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")
