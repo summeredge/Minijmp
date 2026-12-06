@@ -835,6 +835,39 @@ def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
     for key in ('anova', 'error_strata', 'fitted', 'residuals'):
         assert result['statistics'][key] == wire_result(expected[key])
     assert result['png'].startswith('iVBORw0KGgo')
+    original = workspace.page(name)
+    summary = workspace.design_modification_options(name)
+    assert summary['can_replicate'] and not summary['can_renumber']
+    preview = workspace.modify_design(name, 'replicate', count=2, preview=True)
+    assert preview['rows'] == [12, 20] and preview['blocks'] == [3, 5] and preview['changed'] == 0
+    assert len(workspace.list_datasets()) == 1
+    added = workspace.modify_design(name, 'replicate', count=2)
+    assert workspace.page(name) == original
+    assert not workspace.design_modification_options(added)['can_replicate']
+    workspace.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.page(added)[-1][response] is None
+    from doe_splitplot import validate_split_plot_design
+
+    expanded = read_project_file(project)[added]
+    design = validate_split_plot_design(expanded['table'], expanded['meta']['doe'])
+    assert len(design.spec.augmentation_lineage['run_map']) == 8
+
+
+def test_workspace_modifies_order_without_mutating_source():
+    workspace = Workspace()
+    name = workspace.create_two_level_design(
+        [dict(factor_id=key, name=key, low=0, high=1) for key in 'ABC'], ['Y'], seed=9)
+    original = workspace.page(name)
+    preview = workspace.modify_design(name, 'reorder', order='standard', preview=True)
+    assert preview['changed'] == 0
+    random = workspace.modify_design(name, 'rerandomize', seed=7)
+    assert workspace.design_modification_options(random)['seed'] == 7
+    renumbered = workspace.modify_design(name, 'renumber')
+    labels = [column['name'] for column in workspace.schema(renumbered)]
+    assert all(row[labels.index('运行序')] == row[labels.index('标准序')] for row in workspace.page(renumbered))
+    assert workspace.page(name) == original
 
 
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])

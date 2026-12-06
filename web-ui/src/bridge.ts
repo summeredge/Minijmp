@@ -15,6 +15,12 @@ export type TrendData = { data: string; count: number; dated: boolean; title: st
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
+export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
+export type DesignModificationOptions = { seed: number | null; can_reorder: boolean; can_rerandomize: boolean
+  can_renumber: boolean; can_replicate: boolean; design_type: string; unavailable_reason: string | null; runs: number }
+export type DesignModification = { order?: 'standard' | 'run'; seed?: number; count?: number }
+export type DesignModificationPreview = { rows: number[]; blocks: (number | null)[]; changed: number
+  before: [string, number][]; after: [string, number][] }
 export type PredictionFactor = DesignFactor & {
   low: number | string | null; high: number | string | null; unit: string | null
   levels: (number | string)[]; default: number | string
@@ -88,6 +94,10 @@ interface DesktopApi {
   foldover_options(name: string): Promise<DesignFactor[]>
   foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>
   foldover_design(name: string, factors: string[]): Promise<NewSheet>
+  design_modification_options(name: string): Promise<DesignModificationOptions>
+  preview_design_modification(name: string, operation: DesignOperation,
+                              options: DesignModification): Promise<DesignModificationPreview>
+  modify_design(name: string, operation: DesignOperation, options: DesignModification): Promise<NewSheet>
   time_processing_options(name: string): Promise<TimeOptions>
   inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
   preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,

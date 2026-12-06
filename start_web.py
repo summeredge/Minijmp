@@ -212,6 +212,20 @@ class Desktop:
             self._dirty = True
             return {'name': target, 'datasets': self._workspace.list_datasets()}
 
+    def design_modification_options(self, name):
+        with self._lock:
+            return self._workspace.design_modification_options(name)
+
+    def preview_design_modification(self, name, operation, options):
+        with self._lock:
+            return self._workspace.modify_design(name, operation, **options, preview=True)
+
+    def modify_design(self, name, operation, options):
+        with self._lock:
+            target = self._workspace.modify_design(name, operation, **options)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
+
     def time_processing_options(self, name):
         with self._lock:
             return self._workspace.time_processing_options(name)

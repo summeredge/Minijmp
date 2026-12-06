@@ -40,6 +40,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `preview_split_plot_design` 和 `create_split_plot_design` 使用带 `randomization_role` 的因子配置。用 `hard_to_change` 指定整区因子，用 `easy_to_change` 指定子区因子。创建后可用 `doe_split_plot` 计算两层误差及方差分析。
 
+`design_modification_options` 返回工作表允许的设计修改操作。`modify_doe_design` 可重排显示、重新随机化、按标准序重编号或增加完整重复。对裂区使用 `replicate` 增加完整区组。传入 `preview: true` 可先对照修改前后的运行数、区组数和运行序。
+
 `predict_doe_continuous_response` 使用响应列索引与全部因子实际值预测连续响应。返回点预测、均值 CI 和单次观测 PI。将 `confidence` 设为空可只计算点预测。
 
 `optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。

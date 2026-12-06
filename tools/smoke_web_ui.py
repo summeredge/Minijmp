@@ -468,6 +468,16 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '裂区方差分析')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '修改试验设计…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '修改试验设计'")
+                    js("const dialog = document.querySelector('dialog[open]'); const select = dialog.querySelector('select'); "
+                       "select.value = 'replicate'; select.dispatchEvent(new Event('change')); "
+                       "[...dialog.querySelectorAll('button')].find(el => el.textContent.trim() === '预览').click()")
+                    until("document.querySelector('dialog[open]')?.textContent.includes('区组数 3 → 4')")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1')?.textContent === 'DOE (3) 增加完整区组'")
+                    until("document.querySelector('footer .shape')?.textContent.includes('16 行')")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

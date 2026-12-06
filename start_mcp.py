@@ -226,6 +226,22 @@ async def foldover_design(name: str, factors: list[str] | None = None) -> str:
 
 
 @server.tool()
+async def design_modification_options(name: str) -> dict[str, JsonValue]:
+    """查询当前设计支持的重排、重新随机化、重编号和完整重复操作。"""
+    return workspace.design_modification_options(name)
+
+
+@server.tool()
+async def modify_doe_design(
+        name: str, operation: Literal['reorder', 'rerandomize', 'renumber', 'replicate'],
+        order: Literal['standard', 'run'] = 'standard', seed: int | None = None,
+        count: int = 1, preview: bool = False) -> dict[str, JsonValue]:
+    """预览或创建修改后的 DOE 工作表。裂区 replicate 增加完整区组；重新随机化需要 seed。"""
+    result = workspace.modify_design(name, operation, order=order, seed=seed, count=count, preview=preview)
+    return {'name': result} if isinstance(result, str) else result
+
+
+@server.tool()
 async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
     """修改指定工作表单元格，行列均从零开始。试验设计表允许修改响应列和实测水平列。"""
     workspace.edit_cell(name, row, column, value)

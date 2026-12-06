@@ -167,6 +167,48 @@ class Workspace:
         result = fold_design(record['table'], metadata, factors, preview)
         return wire_result(result) if preview else self._add_design(*result, name=f'{name} Foldover')
 
+    def design_modification_options(self, name):
+        from doe_modify import modify_summary
+
+        record = self._unfiltered_record(name)
+        metadata = record['meta'].get('doe')
+        if metadata is None:
+            raise ValueError('请选择试验设计工作表。')
+        return wire_result(modify_summary(record['table'], metadata))
+
+    def modify_design(self, name, operation, *, order='standard', seed=None, count=1, preview=False):
+        from doe_modify import renumber, reorder, replicate, rerandomize
+
+        record = self._unfiltered_record(name)
+        frame = record['table']
+        metadata = record['meta'].get('doe')
+        if metadata is None:
+            raise ValueError('请选择试验设计工作表。')
+        if operation == 'reorder':
+            updated, design = reorder(frame, metadata, by=order)
+            suffix = '重排'
+        elif operation == 'rerandomize':
+            updated, design = rerandomize(frame, metadata, seed)
+            suffix = '重新随机化'
+        elif operation == 'renumber':
+            updated, design = renumber(frame, metadata)
+            suffix = '重编号'
+        elif operation == 'replicate':
+            updated, design = replicate(frame, metadata, count=count)
+            suffix = '增加完整区组' if metadata['design']['design_type'] == 'split_plot' else '完整重复'
+        else:
+            raise ValueError('无效的设计修改操作。')
+        if preview:
+            run_id, run_order = (metadata['column_map'][key] for key in ('run_id', 'run_order'))
+            source = dict(zip(frame[run_id], frame[run_order]))
+            old_runs = updated[run_id].isin(source)
+            changed = (updated.loc[old_runs, run_id].map(source) != updated.loc[old_runs, run_order]).sum()
+            return wire_result(dict(
+                rows=[len(frame), len(updated)], blocks=[metadata['design'].get('block_count'), design['design'].get('block_count')],
+                changed=changed, before=frame[[run_id, run_order]].head(6).to_numpy().tolist(),
+                after=updated[[run_id, run_order]].head(6).to_numpy().tolist()))
+        return self._add_design(updated, design, name=f'{name} {suffix}')
+
     def create_plackett_burman_design(self, factors, responses, run_count=12, seed=0, replicates=1,
                                      center_points=0, block_replicates=False):
         from web_doe import create_plackett_burman

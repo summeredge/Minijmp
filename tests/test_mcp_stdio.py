@@ -156,11 +156,15 @@ def test_local_stdio_workflow(tmp_path):
             ], responses=['Y'], ccd_type='CCC', preview=True)
             assert preview['rows'] == 13
             assert len(preview['axial']) == 2
-            split = await call('preview_split_plot_design', factors=[
+            split_factors = [
                 dict(factor_id='A', name='A', low=0, high=1, randomization_role='hard_to_change'),
                 dict(factor_id='B', name='B', levels=['a', 'b'], level_type='text', randomization_role='easy_to_change'),
-            ], responses=['Y'])
+            ]
+            split = await call('preview_split_plot_design', factors=split_factors, responses=['Y'])
             assert split['rows'] == 12
             assert split['whole_df'] == 2
+            created_split = await call('create_split_plot_design', factors=split_factors, responses=['Y'])
+            added = await call('modify_doe_design', name=created_split['result'], operation='replicate', count=1)
+            assert not (await call('design_modification_options', name=added['name']))['can_replicate']
 
     asyncio.run(run())

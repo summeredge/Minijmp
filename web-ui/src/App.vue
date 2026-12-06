@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import FoldoverDialog from './FoldoverDialog.vue'
+import ModifyDesignDialog from './ModifyDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
@@ -10,7 +11,7 @@ import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
-  type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
+  type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
@@ -110,6 +111,7 @@ const tableDialog = ref<HTMLDialogElement>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
 const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
+const modifyDesignDialog = ref<InstanceType<typeof ModifyDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
@@ -509,6 +511,20 @@ function createFoldover(name: string, factors: string[]) {
   })
 }
 
+function openModifyDesign() {
+  const name = selected.value!.name
+  void action('正在读取试验设计…', async () => {
+    modifyDesignDialog.value?.open(name, await (await desktop()).design_modification_options(name))
+  })
+}
+
+function createModifiedDesign(name: string, operation: DesignOperation, options: DesignModification) {
+  void action('正在修改试验设计…', async () => {
+    const result = await (await desktop()).modify_design(name, operation, options)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function applyTableAction() {
   const name = selected.value!.name
   tableDialog.value?.close()
@@ -666,6 +682,7 @@ onMounted(async () => {
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
           <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
@@ -763,6 +780,7 @@ onMounted(async () => {
                 @create-pb="createPBDesign" @create-dsd="createDsdDesign" @create-rsm="createRsmDesign"
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
+  <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
