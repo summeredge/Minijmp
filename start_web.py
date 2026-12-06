@@ -52,6 +52,14 @@ class Desktop:
             self._dirty = False
             return True
 
+    def pca_model_info(self):
+        with self._lock:
+            return self._workspace.pca_model_options()
+
+    def pca_score_chart(self, name, training, components, missing):
+        with self._lock:
+            return self._workspace.pca_score_chart(name, training, components, missing)
+
     def load_pca_model(self):
         with self._lock:
             path = self._file('PCA 模型 (*.json)')

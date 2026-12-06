@@ -212,6 +212,33 @@ def run(screenshot, large_scatter, large_trend=False):
                     js(f"({score}).querySelector('button').click()")
                     until("document.querySelector('h1').textContent === '得分'")
                     until("document.querySelector('footer .shape')?.textContent.includes('205 行')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'PCA 样本探索…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === 'PCA 样本探索'")
+                    until("document.querySelector('dialog[open] .pca-score')?.dataset.ready === 'true'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '样本贡献')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'PCA 样本探索…').click()")
+                    until("document.querySelector('dialog[open] .pca-score')?.dataset.ready === 'true'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const operation = [...dialog.querySelectorAll('select')].find(el => [...el.options].some(option => option.value === 'compare'));
+                        operation.value = 'compare';
+                        operation.dispatchEvent(new Event('change'));
+                    """)
+                    for group in ('A', 'B'):
+                        js(f"[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '框选 {group} 区').click()")
+                        bounds = js("""
+                            const box = document.querySelector('dialog[open] .pca-score canvas').getBoundingClientRect();
+                            [box.left + 75, box.top + 28, box.right - 42, box.bottom - 95];
+                        """)
+                        drag(window, bounds)
+                        until(f"[...document.querySelectorAll('dialog[open] button')].some(el => el.textContent.trim() === '重选 {group} 区')")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === 'A/B 变量统计')")
+                    until(ready)
+
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")
@@ -578,6 +605,23 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def drag(window, bounds):
+    from System import Action
+
+    left, top, right, bottom = bounds
+    native = window.native
+    for event, x, y, buttons in (
+        ('mouseMoved', left, top, 0), ('mousePressed', left, top, 1),
+        ('mouseMoved', right, bottom, 1), ('mouseReleased', right, bottom, 0),
+    ):
+        tasks = []
+        payload = json.dumps(dict(type=event, x=x, y=y, buttons=buttons,
+                                  button='none' if event == 'mouseMoved' else 'left', clickCount=1))
+        native.Invoke(Action(lambda: tasks.append(
+            native.webview.CoreWebView2.CallDevToolsProtocolMethodAsync('Input.dispatchMouseEvent', payload))))
+        tasks[0].GetAwaiter().GetResult()
 
 
 def capture(window, filename):

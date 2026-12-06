@@ -241,4 +241,8 @@ def test_local_stdio_workflow(tmp_path):
             projection = await call('analyze', name='Taguchi', method='pca_projection', columns=[])
             assert projection['statistics']['n_components'] == 1
 
+            comparison = await call('analyze', name='Taguchi', method='pca_explore', columns=[],
+                                    parameters={'kind': 'compare', 'selection': '{"A":[0,1],"B":[2,3]}'})
+            assert comparison['statistics']['tables']['groups']['n_a']['0'] == 2
+
     asyncio.run(run())

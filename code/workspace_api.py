@@ -54,7 +54,7 @@ def analysis_catalog():
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
-    from web_pca import PCA, PCA_PROJECTION
+    from web_pca import PCA, PCA_EXPLORATION, PCA_PROJECTION
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
     from web_stat_plots import ANALYSES as stat_plots
@@ -73,6 +73,7 @@ def analysis_catalog():
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
+            'pca_explore': PCA_EXPLORATION,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
@@ -842,6 +843,13 @@ class Workspace:
             raise ValueError('请先建立或加载 PCA 模型。')
         return dict(columns=model.columns, n_components=model.n_components)
 
+    def pca_score_chart(self, name, training, components, missing):
+        from web_pca import exploration_chart
+
+        self.pca_model_options()
+        return exploration_chart(self._pca_model, None if training else self._frame(name),
+                                 dict(components=components, missing=missing))
+
     def load_pca_model(self, filename):
         from pca_analysis import load_pca
 
@@ -1092,6 +1100,13 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+        if method == 'pca_explore':
+            from web_pca import explore
+
+            self.pca_model_options()
+            if columns:
+                raise ValueError('PCA 样本探索使用活动模型，请传入空列列表。')
+            return explore(self._pca_model, self._frame(name), parameters, blocks.append), blocks
         if method == 'pca_projection':
             from web_pca import project
 

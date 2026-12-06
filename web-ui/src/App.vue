@@ -8,6 +8,7 @@ import MixtureModificationDialog from './MixtureModificationDialog.vue'
 import MixtureDesignDialog from './MixtureDesignDialog.vue'
 import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
+import PcaExplorer from './PcaExplorer.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
@@ -27,6 +28,7 @@ const error = ref('')
 const notice = ref('')
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
+const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
@@ -270,6 +272,14 @@ function saveProject() {
 }
 
 function openAnalysis(which: string) {
+  if (which === 'pca_explore') {
+    const name = selected.value!.name
+    void action('正在读取 PCA 模型…', async () => {
+      const model = await (await desktop()).pca_model_info()
+      pcaExplorer.value?.open(name, model)
+    })
+    return
+  }
   if (!columns.value.length) return
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
   if (!option) return
@@ -354,6 +364,21 @@ function openAnalysis(which: string) {
     return
   }
   dialog.value?.showModal()
+}
+
+function runPcaExploration(name: string, options: Record<string, ParameterValue>) {
+  void action('正在计算样本贡献…', async () => {
+    const api = await desktop()
+    const result = await api.analyze(name, 'pca_explore', [], options)
+    if (!result) return
+    report.value = result
+    resultIndex.value = result.result_index
+    resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
+    results.value = await api.result_history()
+    scatter.value = trend.value = undefined
+    resultTitle.value = 'PCA 样本探索'
+    panel.value = 'result'
+  })
 }
 
 function runAnalysis() {
@@ -922,6 +947,7 @@ onMounted(async () => {
                 @create-split="createSplitDesign" />
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
+  <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />

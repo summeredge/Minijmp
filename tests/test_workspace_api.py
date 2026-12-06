@@ -1201,6 +1201,37 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
+    import pandas as pd
+
+    from pca_analysis import fit_pca
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'A': [1, 4, 2, 6, 7, 3], 'B': [5, 4, 7, 1, 2, 8],
+                          'C': [6, 2, 4, 9, 1, 4]})
+    workspace = Workspace()
+    name, = workspace._add({'Training': frame})
+    workspace.analyze(name, 'pca', [0, 1, 2], parameters={'n_components': 2})
+    model = fit_pca(frame, list(frame.columns), n_components=2)
+    chart = workspace.pca_score_chart(name, True, [1, 2], 'error')
+    assert chart['count'] == len(frame)
+    report = workspace.analyze(name, 'pca_explore', [], remember=True,
+                               parameters={'selection': '{"row": 3}', 'statistic': 't2'})
+    assert report['statistics']['tables']['contribution'] == wire_result(model.contributions(2, 't2'))
+    assert report['png']
+    report = workspace.analyze(name, 'pca_explore', [], remember=True,
+                               parameters={'kind': 'compare', 'selection': '{"A":[0,1],"B":[2,3]}'})
+    assert report['statistics']['tables']['groups'] == wire_result(model.compare_groups([0, 1], [2, 3]))
+    assert report['png']
+    scores = model.scores
+    xmin, ymin = scores.min(axis=0) - .1
+    xmax, ymax = scores.max(axis=0) + .1
+    selection = json.dumps({'A': {'bounds': [xmin, xmax, ymin, ymax], 'geometry': 'rectangle'}, 'B': [0, 1]})
+    report = workspace.analyze(name, 'pca_explore', [],
+                               parameters={'kind': 'compare', 'selection': selection})
+    assert report['statistics']['tables']['groups'] == wire_result(model.compare_groups(range(6), [0, 1]))
+
+
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
     import pandas as pd
 
