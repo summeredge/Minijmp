@@ -149,18 +149,26 @@ class Desktop:
 
     def _clipboard(self, text=None):
         from System import Action
-        from System.Windows.Forms import Clipboard
+        from System.Runtime.InteropServices import ExternalException
+        from System.Windows.Forms import Clipboard, DataFormats
 
         result = []
 
         def access():
             if text is None:
-                result.append(Clipboard.GetText() if Clipboard.ContainsText() else None)
+                data = Clipboard.GetDataObject()
+                value = data.GetData(DataFormats.UnicodeText) if data is not None else None
+                result.append(value if isinstance(value, str) else None)
             else:
                 Clipboard.SetText(text)
 
         # Windows clipboard access runs on the WebView2 window's STA thread.
-        self._window.native.Invoke(Action(access))
+        try:
+            self._window.native.Invoke(Action(access))
+        except ExternalException as exc:
+            if exc.ErrorCode & 0xffffffff not in (0x800401D0, 0x80070005):
+                raise
+            raise ValueError('Windows 剪贴板暂时无法访问。请检查当前会话的剪贴板权限，或稍后重试。') from exc
         return result[0] if result else None
 
     def find_cells(self, name, query, case_sensitive, offset, limit):

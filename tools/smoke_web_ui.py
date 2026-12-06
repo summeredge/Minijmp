@@ -14,13 +14,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def run(screenshot, large_scatter, large_trend=False):
+def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=False):
     imports_started = perf_counter()
     import webview
     import start_web
     import_seconds = perf_counter() - imports_started
 
-    elapsed = {}
+    elapsed = {'system_clipboard_skipped': skip_system_clipboard}
     failures = []
     real_start = webview.start
     with tempfile.TemporaryDirectory() as folder:
@@ -172,7 +172,8 @@ def run(screenshot, large_scatter, large_trend=False):
                         capture(window, screenshot)
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'multivariate'")
-                    clipboard_roundtrip(window, js, until, ready)
+                    if not skip_system_clipboard:
+                        clipboard_roundtrip(window, js, until, ready)
                     find_replace_roundtrip(js, click, until, ready)
                     advanced_query_roundtrip(js, click, until, ready)
                     worksheet_probability_roundtrip(js, click, until, ready)
@@ -927,5 +928,8 @@ if __name__ == '__main__':
     parser.add_argument('--screenshot', type=Path)
     parser.add_argument('--large-scatter', action='store_true')
     parser.add_argument('--large-trend', action='store_true')
+    parser.add_argument('--skip-system-clipboard', action='store_true',
+                        help='单独隔离系统剪贴板测试，其余 WebView2 测试照常运行')
     args = parser.parse_args()
-    run(args.screenshot, args.large_scatter, args.large_trend)
+    run(args.screenshot, args.large_scatter, args.large_trend,
+        skip_system_clipboard=args.skip_system_clipboard)
