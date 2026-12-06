@@ -519,6 +519,28 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("document.querySelector('h1')?.textContent === '混料设计'")
                     until("document.querySelector('footer .shape')?.textContent.includes('6 行')")
+                    until(ready)
+                    js("""
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const columns = await api.schema('混料设计');
+                          const response = columns.findIndex(col => col.name === '响应_Y');
+                          for (let row = 0; row < 6; row++) {
+                            await api.edit_cell('混料设计', row, response, String(10 + row));
+                          }
+                          window.mixtureReady = true;
+                        })()""")
+                    until("window.mixtureReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '分析混料设计…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '分析混料设计'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '拟合与残差')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '混料响应预测…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '混料响应预测'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '预测区间')")
+                    until(ready)
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

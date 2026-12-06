@@ -879,6 +879,35 @@ def test_workspace_mixture_design_roundtrip(tmp_path, design_type):
     assert record['meta']['mixture']['spec']['construction_version'] == 'v2'
 
 
+def test_workspace_mixture_fit_and_saved_model_prediction(tmp_path):
+    from doe_mixture_predict import predict_mixture
+
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    name = workspace.create_mixture_design(components, ['Y'], replicates=2)
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    for row in range(12):
+        workspace.edit_cell(name, row, response, 20 + row % 7)
+    fit = workspace.analyze(name, 'doe_mixture_fit', [response], remember=True,
+                            parameters={'degree': 1, 'terms': 'A;B;C'})
+    assert fit['statistics']['rank'] == 3
+    path = tmp_path / 'mixture-fit.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    options = reopened.design_analysis_options(name, 'mixture')
+    assert options['mixture_model'] == dict(response='响应_Y', degree=1, terms='A;B;C')
+    record = reopened._project[name]
+    target = dict(A=.5, B=.25, C=.25)
+    expected = predict_mixture(record['table'], record['meta']['mixture'], 'Y', target,
+                               terms=('A', 'B', 'C'), degree=1, doe_metadata=record['meta']['doe'])
+    actual = reopened.analyze(name, 'doe_mixture_prediction', [response],
+                              parameters={'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}'})
+    assert actual['statistics']['prediction'] == expected['prediction']
+    assert actual['statistics']['intervals']['pi_high'] == expected['intervals']['pi_high']
+
+
 def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     from doe_core import restore_design_result
     from worksheet_io import read_project_file

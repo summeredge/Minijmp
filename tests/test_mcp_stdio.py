@@ -191,4 +191,17 @@ def test_local_stdio_workflow(tmp_path):
             mixture = await call('create_mixture_design', components=components, responses=['Y'])
             assert mixture['name'] == '混料设计'
 
+            columns = (await call('dataset_schema', name=mixture['name']))['result']
+            response = next(index for index, column in enumerate(columns) if column['name'] == '响应_Y')
+            for row in range(6):
+                await call('edit_cell', name=mixture['name'], row=row, column=response, value=str(row + 10))
+            fit = await call('analyze', name=mixture['name'], method='doe_mixture_fit',
+                             columns=[response], parameters={'degree': 1})
+            assert fit['statistics']['rank'] == 3
+            prediction = await call('analyze', name=mixture['name'], method='doe_mixture_prediction',
+                                    columns=[response], parameters={
+                                        'degree': 1, 'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}',
+                                    })
+            assert prediction['statistics']['intervals']['status'] == '可用'
+
     asyncio.run(run())

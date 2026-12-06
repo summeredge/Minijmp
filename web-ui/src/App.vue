@@ -63,6 +63,8 @@ const factorPlotFamilies: Record<string, string> = {
   doe_taguchi_noise_model: 'taguchi',
   doe_taguchi_best: 'taguchi',
   doe_taguchi_prediction: 'taguchi',
+  doe_mixture_fit: 'mixture',
+  doe_mixture_prediction: 'mixture',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -261,6 +263,17 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
+      if (family === 'mixture') {
+        predictionFactors.value = options.prediction_factors ?? []
+        predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
+        const saved = options.mixture_model
+        const response = saved?.response ?? options.responses[0]
+        analysisColumns.value = [columns.value.findIndex(column => column.name === response)]
+        if (saved && which === 'doe_mixture_fit') {
+          parameters.value.degree = saved.degree
+          parameters.value.terms = saved.terms
+        }
+      }
       if (family === 'taguchi') {
         taguchiInteractions.value = options.taguchi_interactions ?? []
         selectedTaguchiInteractions.value = []
@@ -310,7 +323,8 @@ function runAnalysis() {
   if (choice.id === 'doe_taguchi_noise_model') {
     parameters.value.interactions = selectedTaguchiInteractions.value.join(';')
   }
-  if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction' || choice.id === 'doe_taguchi_prediction') {
+  if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction' || choice.id === 'doe_taguchi_prediction'
+      || choice.id === 'doe_mixture_prediction') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
   }
   if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
@@ -868,7 +882,7 @@ onMounted(async () => {
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
         <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
-                   || method?.id === 'doe_taguchi_prediction')
+                   || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction')
                    && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}

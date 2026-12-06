@@ -45,6 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
+    from web_mixture import MIXTURE_FIT, MIXTURE_PREDICTION
     from web_taguchi import (TAGUCHI_BEST, TAGUCHI_DYNAMIC, TAGUCHI_NOISE,
                              TAGUCHI_NOISE_MODEL, TAGUCHI_PREDICTION, TAGUCHI_STATIC)
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
@@ -80,7 +81,8 @@ def analysis_catalog():
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
             'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
             'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL,
-            'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION}
+            'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION,
+            'doe_mixture_fit': MIXTURE_FIT, 'doe_mixture_prediction': MIXTURE_PREDICTION}
 
 
 def analysis_options():
@@ -342,6 +344,37 @@ class Workspace:
         return name
 
     def design_analysis_options(self, name, family):
+        if family == 'mixture':
+            from doe_mixture import restore_mixture_model
+
+            result = self._design_options(name, (family,))
+            record = self._project[name]
+            metadata = record['meta']
+            spec = metadata['mixture']['spec']
+            saved = metadata.get('mixture_model')
+            if saved:
+                try:
+                    response, degree, terms = restore_mixture_model(
+                        record['table'], metadata['mixture'], saved, metadata['doe'])
+                except ValueError:
+                    pass
+                else:
+                    result['mixture_model'] = dict(response=metadata['doe']['column_map']['responses'][response],
+                                                   degree=degree, terms=';'.join(terms))
+            components = spec['components']
+            defaults = [1 / len(components)] * (len(components) - 1)
+            defaults.append(1 - sum(defaults))
+            result['prediction_factors'] = [
+                dict(id=item['component_id'], name=item['name'], unit=item['unit'], levels=[],
+                     low=item['lower'], high=item['upper'], default=value)
+                for item, value in zip(components, defaults)
+            ] + [
+                dict(id=item['variable_id'], name=item['name'], unit=item['unit'], levels=[],
+                     low=item['low'], high=item['high'],
+                     default=spec['amount_settings'].get(item['variable_id'], (item['low'] + item['high']) / 2))
+                for key in ('process_variables', 'amount_variables') for item in spec[key]
+            ]
+            return result
         if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction',
                       'continuous_rsm_optimization'):
             from doe_binary_analysis import BINARY_FAMILIES
@@ -621,8 +654,9 @@ class Workspace:
         label = frame.columns[column]
         design = meta.get('doe')
         if meta.get('mixture'):
-            raise ValueError('试验设计工作表只允许修改响应列。')
-        if design:
+            if label not in design['column_map']['responses'].values():
+                raise ValueError('混料设计工作表只允许修改响应列。')
+        elif design:
             column_map = design['column_map']
             if label not in column_map['responses'].values() and label not in column_map['measured_levels'].values():
                 raise ValueError('试验设计工作表只允许修改响应列和实测水平列。')
@@ -742,6 +776,14 @@ class Workspace:
         if method == 'doe_taguchi_best' and result['best'] is not None:
             response['confirmation_snapshot'] = result['source_snapshot_id']
         if remember:
+            if method == 'doe_mixture_fit':
+                from doe_mixture import mixture_model_config
+
+                record = self._project[name]
+                metadata = record['meta']
+                metadata['mixture_model'] = mixture_model_config(
+                    record['table'], metadata['mixture'], result['response'],
+                    result['model'].degree, result['terms'], metadata['doe'])
             if method in ('doe_taguchi_static', 'doe_taguchi_dynamic'):
                 from doe_core import validate_worksheet_metadata
 
@@ -930,6 +972,15 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+        if method in ('doe_mixture_fit', 'doe_mixture_prediction'):
+            from web_mixture import mixture_analysis
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta']
+            if 'mixture' not in metadata or len(columns) != 1:
+                raise ValueError('请选择混料工作表和一个响应列。')
+            return mixture_analysis(record['table'], metadata, self._series(name, columns[0]).name,
+                                    parameters, blocks.append, method), blocks
         if method in ('doe_taguchi_static', 'doe_taguchi_dynamic',
                       'doe_taguchi_noise', 'doe_taguchi_noise_model',
                       'doe_taguchi_best', 'doe_taguchi_prediction'):

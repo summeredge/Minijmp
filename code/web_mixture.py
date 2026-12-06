@@ -1,0 +1,73 @@
+"""混料试验的工作区建模和预测。"""
+
+import json
+
+from web_doe import response_id
+
+
+def mixture_analysis(frame, metadata, column, options, emit, method):
+    from doe_mixture import restore_mixture_model
+    from doe_mixture_analysis import analyze_mixture
+    from doe_mixture_predict import predict_mixture
+    from doe_mixture_report import show_mixture_fit, show_mixture_prediction
+    from stat_table import StatTable
+
+    doe, mixture = metadata['doe'], metadata['mixture']
+    response = response_id(doe, column)
+    degree = options.get('degree')
+    terms_text = options.get('terms')
+    terms = tuple(item.strip() for item in (terms_text or '').split(';') if item.strip()) or None
+
+    def show_table(title, headers, values):
+        emit(StatTable(title=title, headers=headers, values=values))
+
+    if degree is not None:
+        if degree not in (1, 2, 3):
+            raise ValueError('模型阶次须为 1、2 或 3。')
+        degree = int(degree)
+    if method == 'doe_mixture_prediction':
+        saved = metadata.get('mixture_model')
+        if saved and degree is None and terms_text is None:
+            _, degree, terms = restore_mixture_model(frame, mixture, saved, doe)
+        spec = mixture['spec']
+        settings = json.loads(options['settings'])
+        expected = {item['component_id'] for item in spec['components']} | {
+            item['variable_id'] for role in ('process_variables', 'amount_variables') for item in spec[role]
+        }
+        if not isinstance(settings, dict) or settings.keys() != expected:
+            raise ValueError('预测设置必须包含全部组分、过程和总量变量。')
+        proportions = {item['component_id']: settings[item['component_id']] for item in spec['components']}
+        process = {item['variable_id']: settings[item['variable_id']] for item in spec['process_variables']}
+        amount = {item['variable_id']: settings[item['variable_id']] for item in spec['amount_variables']}
+        result = predict_mixture(frame, mixture, response, proportions, process, amount,
+                                 terms, degree if degree is not None else 2, doe_metadata=doe,
+                                 confidence=options['confidence'])
+        emit(result['note'] + '；' + result['status'])
+        show_mixture_prediction(result, show_table)
+        return result
+
+    result = analyze_mixture(frame, mixture, response, terms, int(degree), doe_metadata=doe)
+    emit(f"响应 {result['response']}，{result['n']} 行；{result['status']}；"
+         '项平方和为删除项条件检验，混料组分主项不报告独立主效应 p 值；'
+         + result['assumption'])
+    show_mixture_fit(result, show_table)
+    return result
+
+
+def fit_statistics(result):
+    return {key: value for key, value in result.items()
+            if key not in {'spec', 'design', 'model', 'term_model', 'rows', 'row_space'}}
+
+
+MIXTURE_FIT = dict(
+    label='分析混料设计', columns=['响应列'], statistics=fit_statistics,
+    parameters=[dict(id='degree', label='模型阶次', type='number', default=2),
+                dict(id='terms', label='模型项（分号分隔）', type='text', default='')],
+)
+MIXTURE_PREDICTION = dict(
+    label='混料响应预测', columns=['响应列'], statistics=fit_statistics,
+    parameters=[dict(id='settings', label='实际条件', type='text', default='{}'),
+                dict(id='degree', label='模型阶次', type='number', default=None),
+                dict(id='terms', label='模型项（分号分隔）', type='text', default=None),
+                dict(id='confidence', label='置信水平', type='number', default=.95)],
+)
