@@ -158,6 +158,8 @@ V1.5.0 正式发布后把标签 `v1.5.0`（`6572719`）合入 `next/web-ui`。�
 
 ## Phase 7 · Windows 预览包
 
+最新本地 Windows x64 onedir 预览包为 `WebPreview-7bdb8bc`，源码提交 `7bdb8bc880137b3e51a71e7d6b660a3e4ff3dedb`。运行 ZIP 为 126,309,514 字节，SHA-256 为 `DF42D54603ADE076B14B24F5E97BED61C92580125D31D1D00E2D2495A4D799C1`。同目录包含源码 ZIP、散列清单和 SBOM。归档校验器验证了 2,280 个运行文件、CRC、EXE 条目散列、内嵌前端和 PI SDK 排除。中等完整性本机 Windows 会话实测 Web 入口从构建目录和解压目录均约 2 秒就绪，构建目录的 `--tk` 入口约 3 秒启动。此包是当前迁移检查点，实际企业部署、包内完整业务工作流、原生剪贴板与真实 PI 联调仍待验证。
+
 `cf02481` 已生成 Windows x64 onedir 便携 ZIP、对应源码 ZIP、SHA-256 清单和 CycloneDX SBOM。校验器检查了归档 CRC、可执行文件哈希、版本、离线前端嵌入及 PI SDK 排除项。Web 工作区在本机开发会话下分别从构建目录及解压目录约 3 秒与 4 秒就绪。构建目录的 `MiniJMP.exe --tk` 也通过启动验证。包以构建提交为边界，之后的分析功能提交须重建才会进入二进制。
 
 运行需要系统 WebView2 Runtime，前端资源已离线内嵌。保留固定的 PIReader 及现有配置路径。目标办公电脑的 Defender、TsdEncrypt、普通用户权限下的真实部署流程和实际 PI Server 尚待现场验证。
