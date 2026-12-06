@@ -532,7 +532,8 @@ foreach ($file in Get-ChildItem -LiteralPath $releaseDir -File -Recurse) {
 $sourceStage = Join-Path $env:TEMP ('MiniJMP-source-' + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path $sourceStage -Force | Out-Null
-    $sourceArgs = if ($WebPreview) { @('--web-preview') } else { @() }
+    $sourceArgs = @()
+    if ($WebPreview) { $sourceArgs += '--web-preview' }
     $staged = & $python $makeZip 'stage-source' $root $sourceStage @sourceArgs
     if ($LASTEXITCODE -ne 0) { throw 'Staging corresponding sources failed.' }
     Write-Output $staged
