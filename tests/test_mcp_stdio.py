@@ -68,6 +68,10 @@ def test_local_stdio_workflow(tmp_path):
             rate = await call('analyze', name='demo', method='poisson_rates_1', columns=[],
                               parameters={'events_1': 30, 'exposure_1': 15, 'null': 2})
             assert rate['statistics']['rates'] == [2]
+            spread = await call('analyze', name='demo', method='variance_ratio', columns=[],
+                                parameters={'input_mode': '汇总', 'n_1': 8, 'n_2': 9, 'value_1': 3, 'value_2': 2})
+            assert spread['statistics']['estimate'] == pytest.approx(2.25)
+            assert any(block.get('title') == '样本离散度' for block in spread['report'])
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

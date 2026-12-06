@@ -867,6 +867,30 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     click('dialog[open] .primary')
                     until("document.querySelector('.results')?.textContent.includes('2 事件/小时')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '双样本离散度检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '双样本离散度检验'")
+                    js("""
+                        const selects = document.querySelectorAll('dialog[open] select');
+                        for (const [index, value] of ['0', '1', '数值列和分组列'].entries()) {
+                            selects[index].value = value;
+                            selects[index].dispatchEvent(new Event('change'));
+                        }
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '样本离散度')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '多样本标准差检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '多样本标准差检验'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const list = dialog.querySelector('select[multiple]');
+                        for (const option of list.options) option.selected = ['2', '3'].includes(option.value);
+                        list.dispatchEvent(new Event('change'));
+                        const comparison = [...dialog.querySelectorAll('label')]
+                            .find(el => el.textContent.trim().startsWith('附加图形多重比较')).querySelector('input');
+                        comparison.click();
+                    """)
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image[alt=多样本标准差检验]')?.naturalWidth > 0")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

@@ -482,28 +482,17 @@ class MultiVarDialog(Dialogs):
         if len(data) < 2 or any(len(group) < 3 for group in data):
             self.error('请选择至少两组，每组至少三个有效观测。')
             return
-        if self.bartlett.get():
-            from scipy.stats import bartlett
-            from statistics import variance
-            if any(variance(group) <= 0 for group in data):
-                self.error('Bartlett 检验需要所有组的样本方差均为正。')
-                return
-            result = bartlett(*data)
-            self.app.print(f'Bartlett 全局方差检验（假设独立正态总体）\n'
-                           f'χ² = {result.statistic:.6g}，df = {len(data)-1}，p = {result.pvalue:.6g}')
-        if self.mc.get():
-            from chi_sq import equal_variances_mc
-            from stat_table import StatTable
-            try:
-                pvalue, intervals = equal_variances_mc(data, alpha)
-            except ValueError as exc:
-                self.error(str(exc))
-                return
-            self.app.print(f'Banga–Fox 图形多重比较的全局 p = {pvalue:.6g}。区间用于组间比较。')
-            self.app.print(StatTable(title='标准差多重比较区间',
-                                    headers=['组别', '下界', '上界'],
-                                    values=[(label, *bounds) for label,bounds in zip(self.grpcols,intervals)]))
-            self._plot_mc(intervals)
+        from variance_report import emit_variance_comparisons
+
+        try:
+            comparisons = emit_variance_comparisons(
+                data, self.grpcols, alpha, self.app.print,
+                include_bartlett=self.bartlett.get(), include_mc=self.mc.get())
+        except ValueError as exc:
+            self.error(str(exc))
+            return
+        if "Banga–Fox" in comparisons:
+            self._plot_mc(comparisons["Banga–Fox"]["intervals"])
         multi_pop_var_test(data, self.grpcols, print_out=True,
                            print_port=self.app.print,
                            alpha=alpha)
@@ -511,18 +500,11 @@ class MultiVarDialog(Dialogs):
         return
 
     def _plot_mc(self, intervals):
-        from chart_style import style_axes
+        from variance_report import plot_variance_intervals
 
         viewer = self.app.showPlotViewer(deferred=True)
         try:
-            ax = viewer.fig.add_subplot(111)
-            positions = range(len(self.grpcols))
-            ax.hlines(positions, intervals[:, 0], intervals[:, 1])
-            ax.plot(intervals.ravel(), [i for i in positions for _ in range(2)], '|')
-            ax.set(yticks=list(positions), yticklabels=self.grpcols,
-                   xlabel='标准差', title='标准差多重比较区间')
-            ax.invert_yaxis()
-            style_axes(ax)
+            plot_variance_intervals(viewer.fig, self.grpcols, intervals)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()
@@ -963,7 +945,7 @@ class VarianceRatioDialog(Dialogs):
 
     def apply(self):
         from chi_sq import variance_ratio_test
-        from stat_table import StatTable
+        from variance_report import emit_variance_ratio
 
         mode = self.input_mode.get()
         method = self.method.get().replace("经典 ", "")
@@ -1002,23 +984,8 @@ class VarianceRatioDialog(Dialogs):
         except (ValueError, TypeError, OverflowError) as error:
             self.error(str(error))
             return False
-        self.app.print("\n---- 双样本离散度检验 ----")
-        notes = {
-            "F": "经典 F 检验假设两总体正态且样本独立。",
-            "Bonett": "Bonett 使用假设比值下的合并峰度，适用于等样本量、分布形状相近的独立样本。",
-            "Levene": "Levene 使用组中位数绝对偏差并按假设比调整；比值推断要求组分布形状相近。",
-        }
-        self.app.print(notes[method])
-        self.app.print(StatTable(title="样本离散度", headers=("样本", "N", "方差", "标准差"),
-                                 values=[(name, n, v, v**.5)
-                                         for name, n, v in zip(names, res["n"], res["variances"])]))
-        low, high = res["interval"]
-        self.app.print(StatTable(
-            title="双样本离散度检验",
-            headers=("方法", "尺度", "备择", "估计比值", "假设比值", "统计量", "p 值", "置信区间"),
-            values=[(method, self.scale.get(), self.direction.get(), res["estimate"], target,
-                     res["statistic"], res["pvalue"], f"{1-alpha:.1%} [{low:.6g}, {high:.6g}]")],
-        ))
+        emit_variance_ratio(res, names, method, self.scale.get(), self.direction.get(),
+                            target, alpha, self.app.print)
         self.remember_columns()
         return True
 

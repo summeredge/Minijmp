@@ -129,6 +129,75 @@ def _one_way_anova(
     return result
 
 
+def _variance_ratio(series, options, emit):
+    from chi_sq import variance_ratio_test
+    from variance_report import emit_variance_ratio
+
+    mode = options["input_mode"]
+    samples = summary = None
+    names = ["样本 1", "样本 2"]
+    if mode == "汇总":
+        values = [options[key] for key in ("value_1", "value_2")]
+        sizes = [options[key] for key in ("n_1", "n_2")]
+        if None in (*values, *sizes) or min(values) <= 0:
+            raise ValueError("请输入两组样本量和正的汇总离散度。")
+        if options["summary_scale"] == "标准差":
+            values = [value**2 for value in values]
+        summary = list(zip(sizes, values))
+    else:
+        if len(series) != 2 or series[0].name == series[1].name:
+            raise ValueError("请选择所需的两列不同数据。")
+        numeric = series[:1] if mode == "数值列和分组列" else series
+        if any(not is_numeric_dtype(column.dtype) or is_bool_dtype(column.dtype) for column in numeric):
+            raise ValueError("样本列必须为数值列。")
+        if mode == "数值列和分组列":
+            rows = list(series[0].groupby(series[1], sort=False, observed=True))
+            if len(rows) != 2:
+                raise ValueError("分组列必须恰有两个组。")
+            names = [str(label) for label, _ in rows]
+            samples = [values.to_numpy(dtype=float, na_value=float("nan")) for _, values in rows]
+        else:
+            names = [_column_name(column, fallback) for column, fallback in zip(series, names)]
+            samples = [column.to_numpy(dtype=float, na_value=float("nan")) for column in series]
+    method = options["method"].replace("经典 ", "")
+    direction = options["direction"]
+    scale_label = options["scale"]
+    target, alpha = options["target"], _alpha(options)
+    result = variance_ratio_test(samples, summary=summary, method=method, target=target, alpha=alpha,
+                                 scale="std" if scale_label == "标准差比" else "variance",
+                                 alternative={"双侧": "two-sided", "左侧": "less", "右侧": "greater"}[direction])
+    emit_variance_ratio(result, names, method, scale_label, direction, target, alpha, emit)
+    return result
+
+
+def _multi_variance(series, options, emit):
+    from chi_sq import multi_pop_var_test
+    from utilities import number_list
+    from variance_report import emit_variance_comparisons
+
+    labels = [_column_name(column, str(index + 1)) for index, column in enumerate(series)]
+    data = [number_list(column, col_name=label, print_out=True, print_port=emit)
+            for column, label in zip(series, labels)]
+    if len(data) < 2 or any(len(group) < 3 for group in data):
+        raise ValueError("请选择至少两组，每组至少三个有效观测。")
+    alpha = _alpha(options)
+    extra = emit_variance_comparisons(data, labels, alpha, emit,
+                                      include_bartlett=options["bartlett"], include_mc=options["mc"])
+    return multi_pop_var_test(data, labels, print_out=True, print_port=emit, alpha=alpha) | extra
+
+
+def _plot_multi_variance(result, _options):
+    from matplotlib.figure import Figure
+    from variance_report import plot_variance_intervals
+
+    if "Banga–Fox" not in result:
+        return None
+    comparison = result["Banga–Fox"]
+    figure = Figure(figsize=(8, 4), layout="constrained")
+    plot_variance_intervals(figure, comparison["labels"], comparison["intervals"])
+    return figure
+
+
 def _run_proportion(frame, _columns, options, emit, *, groups):
     from proportion_test import integer_count, prop_2sample, prop_test_1sample
     from utilities import event_count
@@ -330,6 +399,31 @@ for method, kind, label, fields in (
 ):
     ANALYSES[method] = dict(label=label, columns=["数据列"], optional_columns=1,
                             parameters=[*fields, _SAMPLE_N, _ALPHA], run=partial(_single_sample, kind=kind))
+
+
+ANALYSES["variance_ratio"] = dict(
+    label="双样本离散度检验", columns=["第一样本／数值列", "第二样本／分组列"],
+    optional_columns=2, run=_variance_ratio, parameters=[
+        dict(id="input_mode", label="输入方式", type="select", default="两个样本列",
+             choices=["两个样本列", "数值列和分组列", "汇总"]),
+        dict(id="summary_scale", label="汇总离散度", type="select", default="标准差", choices=["标准差", "方差"]),
+        dict(id="n_1", label="样本 1 数量", type="number", default=None),
+        dict(id="value_1", label="样本 1 离散度", type="number", default=None),
+        dict(id="n_2", label="样本 2 数量", type="number", default=None),
+        dict(id="value_2", label="样本 2 离散度", type="number", default=None),
+        dict(id="method", label="方法", type="select", default="经典 F", choices=["经典 F", "Bonett", "Levene"]),
+        dict(id="scale", label="比较尺度", type="select", default="方差比", choices=["方差比", "标准差比"]),
+        dict(id="target", label="假设比值", type="number", default=1),
+        dict(id="direction", label="备择方向", type="select", default="双侧", choices=["双侧", "左侧", "右侧"]),
+        _ALPHA,
+    ])
+ANALYSES["multi_variance"] = dict(
+    label="多样本标准差检验", columns=["第一组", "其他组"], multiple_columns=True,
+    run=_multi_variance, plot=_plot_multi_variance, parameters=[
+        dict(id="bartlett", label="附加 Bartlett 全局检验", type="boolean", default=False),
+        dict(id="mc", label="附加图形多重比较（至少三组）", type="boolean", default=False),
+        _ALPHA,
+    ])
 
 
 for groups, prefix in ((1, "单样本"), (2, "双样本")):

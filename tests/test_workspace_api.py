@@ -2066,3 +2066,43 @@ def test_poisson_rate_adapters_preserve_direction_method_and_units(groups, metho
                             method='exact' if groups == 1 else 'normal')
     assert result['statistics'] == wire_result(expected)
     assert '事件/小时' in str(result['report'])
+
+
+def test_variance_ratio_keeps_group_order_and_summary_scale():
+    import pandas as pd
+    from chi_sq import variance_ratio_test
+    from workspace_api import wire_result
+
+    first, second = [3, 5, 9, 12, 13, 15], [10, 11, 13, 14, 15, 16]
+    source = pd.DataFrame({'响应': first + second, '组': ['Z'] * 6 + ['A'] * 6})
+    workspace = Workspace()
+    name, = workspace._add({'质量': source})
+    grouped = workspace.analyze(name, 'variance_ratio', [0, 1], parameters={
+        'input_mode': '数值列和分组列', 'method': 'Bonett', 'scale': '标准差比', 'direction': '右侧'})
+    assert grouped['statistics'] == wire_result(
+        variance_ratio_test([first, second], method='Bonett', scale='std', alternative='greater'))
+    table = next(block for block in grouped['report'] if block.get('title') == '样本离散度')
+    assert [row[0] for row in table['rows']] == ['Z', 'A']
+    summary = workspace.analyze(name, 'variance_ratio', [], parameters={
+        'input_mode': '汇总', 'n_1': 7, 'n_2': 10, 'value_1': 3, 'value_2': 2})
+    assert summary['statistics'] == wire_result(variance_ratio_test(summary=[(7, 9), (10, 4)]))
+
+
+def test_multiple_variance_adapters_return_legacy_comparisons_and_render_intervals():
+    import pandas as pd
+    from chi_sq import equal_variances_mc, multi_pop_var_test
+    from workspace_api import wire_result
+
+    groups = [[1, 2, 3, 7, 8], [1, 2, 3, 4, 6], [2, 6, 8, 10, 12]]
+    names = ['A', 'B', 'C']
+    api = Workspace()
+    name, = api._add({'质量': pd.DataFrame(dict(zip(names, groups)))})
+    result = api.analyze(name, 'multi_variance', [0, 1, 2], parameters={'mc': True, 'bartlett': True},
+                         remember=True)
+    stats = result['statistics']
+    expected = wire_result(multi_pop_var_test(groups, names))
+    assert {key: stats[key] for key in expected} == expected
+    pvalue, intervals = equal_variances_mc(groups, .05)
+    assert stats['Banga–Fox'] == wire_result(dict(p=pvalue, labels=names, intervals=intervals))
+    assert stats['Bartlett']['df'] == 2
+    assert result['png'].startswith('iVBOR')
