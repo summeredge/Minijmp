@@ -1232,6 +1232,30 @@ def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
     assert report['statistics']['tables']['groups'] == wire_result(model.compare_groups(range(6), [0, 1]))
 
 
+@pytest.mark.parametrize('method', ['lda', 'qda'])
+def test_workspace_discriminant_fit_and_mapping(method):
+    from discriminant_analysis import fit_discriminant
+    from test_discriminant_analysis import training_frame
+
+    frame = training_frame()
+    sample = frame[['y', 'x']].iloc[:4].rename(columns={'x': 'new X', 'y': 'new Y'}).copy()
+    sample.iloc[1, 0] = float('nan')
+    workspace = Workspace()
+    train, test = workspace._add({'Train': frame, 'Predict': sample})
+    options = dict(method=method, prior='empirical', loo=True)
+    fit = workspace.analyze(train, 'discriminant_analysis', [2, 0, 1], parameters=options, remember=True)
+    assert fit['png']
+    model_info = workspace.discriminant_model_options()
+    assert model_info == dict(method=method, columns=['x', 'y'])
+    expected = fit_discriminant(frame, '状态', ['x', 'y'], **options)
+    assert fit['statistics']['cross_validation']['predicted'] == expected.cross_validation.predicted.tolist()
+    result = workspace.analyze(test, 'discriminant_prediction', [1, 0])
+    prediction = expected.model.predict(sample, ['new X', 'new Y'])
+    assert result['statistics']['predicted'] == prediction.predicted.tolist()
+    assert result['statistics']['valid'] == [True, False, True, True]
+    assert result['report'][0]['rows'][1] == [2, None, None, None, None]
+
+
 def test_workspace_factor_scores_and_correspondence_details(tmp_path):
     import pandas as pd
 

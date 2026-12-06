@@ -52,6 +52,10 @@ class Desktop:
             self._dirty = False
             return True
 
+    def discriminant_model_info(self):
+        with self._lock:
+            return self._workspace.discriminant_model_options()
+
     def pca_model_info(self):
         with self._lock:
             return self._workspace.pca_model_options()

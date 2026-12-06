@@ -424,6 +424,12 @@ async def optimize_doe_binary_response(
 
 
 @server.tool()
+async def discriminant_model_info() -> dict[str, JsonValue]:
+    """查询当前判别模型类别方法和按训练顺序排列的变量。"""
+    return workspace.discriminant_model_options()
+
+
+@server.tool()
 async def pca_model_info() -> dict[str, JsonValue]:
     """查询当前 PCA 模型需要的变量和保留的主成分数。"""
     return workspace.pca_model_options()

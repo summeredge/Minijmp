@@ -260,6 +260,25 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '有效频数列联表')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
                     until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '判别分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '判别分析'")
+                    js("""
+                        const dialog = document.querySelector('dialog[open]');
+                        const response = dialog.querySelector('select');
+                        response.value = [...response.options].find(option => option.textContent === 'K-means 聚类编号').value;
+                        response.dispatchEvent(new Event('change'));
+                        const predictors = dialog.querySelector('select[multiple]');
+                        for (const option of predictors.options) option.selected = ['A','B'].includes(option.textContent);
+                        predictors.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '回代混淆矩阵')")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '判别分析新观测预测…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '判别分析新观测预测'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '判别分析新观测预测')")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")

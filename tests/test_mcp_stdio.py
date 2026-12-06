@@ -264,4 +264,11 @@ def test_local_stdio_workflow(tmp_path):
             await call('export_mca_details', name='cluster-input', columns=[0, 1], filename=str(details))
             assert '主坐标' in details.read_text(encoding='utf-8-sig')
 
+            fitted = await call('analyze', name='cluster-input', method='discriminant_analysis', columns=[2, 0, 1])
+            assert sorted(fitted['statistics']['classes']) == [1, 2]
+            model = await call('discriminant_model_info')
+            assert model == {'method': 'lda', 'columns': ['X', 'Y']}
+            predicted = await call('analyze', name='cluster-input', method='discriminant_prediction', columns=[0, 1])
+            assert len(predicted['statistics']['posterior']) == 4
+
     asyncio.run(run())

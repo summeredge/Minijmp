@@ -32,6 +32,7 @@ const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
+const discriminantPredictors = ref<string[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const taguchiInteractions = ref<[string, string][]>([])
 const selectedTaguchiInteractions = ref<string[]>([])
@@ -80,7 +81,7 @@ const surfaceFixedFactors = computed(() => {
 })
 const optimizationLabels: Record<string, string> = {
   categories: '分类变量', frequencies: '频数列联表', pa: '主轴因子法', ml: '最大似然因子法',
-  varimax: 'Varimax',
+  varimax: 'Varimax', lda: '线性判别', qda: '二次判别', equal: '相等', empirical: '样本比例',
   maximize: '最大化', minimize: '最小化', target: '目标值', probability: '概率', desirability: '满意度',
 }
 const selectionLabels: Record<string, string> = {
@@ -177,6 +178,9 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'discriminant_prediction') {
+    return chosen.length === discriminantPredictors.value.length && new Set(chosen).size === chosen.length
+  }
   const minimum = (method.value?.columns.length ?? 0) - (method.value?.optional_columns ?? 0)
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
@@ -296,6 +300,16 @@ function openAnalysis(which: string) {
   analysisColumns.value = fixed.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
+  if (which === 'discriminant_prediction') {
+    void action('正在读取判别模型…', async () => {
+      const model = await (await desktop()).discriminant_model_info()
+      discriminantPredictors.value = model.columns
+      analysisColumns.value = model.columns.map(name => columns.value.findIndex(column => column.name === name))
+      analysisMultiple.value = []
+      dialog.value?.showModal()
+    })
+    return
+  }
   const family = factorPlotFamilies[which]
   if (family) {
     const name = selected.value!.name
@@ -1000,9 +1014,18 @@ onMounted(async () => {
           </template>
         </select>
       </label>
-      <label v-if="method?.multiple_columns">{{ method.columns.at(-1) }}
+      <template v-if="method?.id === 'discriminant_prediction'">
+        <label v-for="(predictor, index) in discriminantPredictors" :key="predictor">{{ predictor }}
+          <select v-model="analysisColumns[index]">
+            <option :value="-1" disabled>请选择对应列</option>
+            <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
+          </select>
+        </label>
+      </template>
+      <label v-else-if="method?.multiple_columns">{{ method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
-          <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
+          <option v-for="(column, i) in columns" :key="i" :value="i"
+                  :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i">{{ column.name }}</option>
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">

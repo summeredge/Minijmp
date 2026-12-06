@@ -55,7 +55,7 @@ def analysis_catalog():
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
     from web_cluster import KMEANS, OBSERVATIONS, VARIABLES
-    from web_multivariate import CA, FACTOR, MCA
+    from web_multivariate import CA, DISCRIMINANT, DISCRIMINANT_PREDICTION, FACTOR, MCA
     from web_pca import PCA, PCA_EXPLORATION, PCA_PROJECTION
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
@@ -78,6 +78,7 @@ def analysis_catalog():
             'pca_explore': PCA_EXPLORATION, 'cluster_observations': OBSERVATIONS,
             'cluster_variables': VARIABLES, 'kmeans': KMEANS,
             'factor_analysis': FACTOR, 'correspondence': CA, 'multiple_correspondence': MCA,
+            'discriminant_analysis': DISCRIMINANT, 'discriminant_prediction': DISCRIMINANT_PREDICTION,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
@@ -112,6 +113,7 @@ class Workspace:
     def __init__(self):
         self._project = {'meta': {}}
         self._pca_model = None
+        self._discriminant = None
         self._views = {}
         self._undo = {}
         self._redo = {}
@@ -672,6 +674,7 @@ class Workspace:
             model = decode_pca(encoded)
         self._project = project
         self._pca_model = model
+        self._discriminant = None
         self._views.clear()
         self._undo.clear()
         self._redo.clear()
@@ -854,6 +857,12 @@ class Workspace:
         return exploration_chart(self._pca_model, None if training else self._frame(name),
                                  dict(components=components, missing=missing))
 
+    def discriminant_model_options(self):
+        if self._discriminant is None:
+            raise ValueError('请先运行判别分析。')
+        model, columns = self._discriminant
+        return dict(columns=columns, method=model.method)
+
     def load_pca_model(self, filename):
         from pca_analysis import load_pca
 
@@ -950,6 +959,8 @@ class Workspace:
             response['png'] = b64encode(plot).decode('ascii') if plot else None
         if method == 'pca':
             self._pca_model = result
+        if method == 'discriminant_analysis':
+            self._discriminant = result['result'].model, result['columns']
         return response
 
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
@@ -1213,6 +1224,15 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+        if method == 'discriminant_prediction':
+            from web_multivariate import discriminant_prediction
+
+            self.discriminant_model_options()
+            model, predictors = self._discriminant
+            if len(columns) != len(predictors):
+                raise ValueError('请选择各训练变量的对应列。')
+            labels = [self._series(name, index).name for index in columns]
+            return discriminant_prediction(model, self._frame(name), labels, blocks.append), blocks
         if method == 'pca_explore':
             from web_pca import explore
 

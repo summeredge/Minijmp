@@ -82,6 +82,7 @@ export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
   datasets(): Promise<Dataset[]>
+  discriminant_model_info(): Promise<{ columns: string[]; method: string }>
   pca_model_info(): Promise<{ columns: string[]; n_components: number }>
   pca_score_chart(name: string, training: boolean, components: number[], missing: string): Promise<ChartData>
   load_pca_model(): Promise<{ columns: string[]; n_components: number } | null>

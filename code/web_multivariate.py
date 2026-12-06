@@ -96,3 +96,53 @@ CA = dict(label='简单对应分析', columns=['第一列', '第二列及其他�
           ])
 MCA = dict(label='多重对应分析', columns=['分类变量'], multiple_columns=True, run_frame=mca,
            statistics=statistics, plot=correspondence_plot, parameters=[])
+
+
+def discriminant(frame, columns, options, emit):
+    from discriminant_analysis import fit_discriminant
+    from discriminant_report import confusion_matrices, report_discriminant
+
+    response, *predictors = columns
+    result = fit_discriminant(frame, response, predictors, method=options['method'],
+                              prior=options['prior'], loo=options['loo'])
+    matrices = confusion_matrices(result)
+    names = list(map(str, predictors))
+    parameters = {'模型': options['method'].upper(), '先验': options['prior'],
+                  '验证': '留一' if options['loo'] else '回代'}
+    report_discriminant(result, names, parameters, matrices, emit)
+    return dict(result=result, columns=names, matrices=matrices)
+
+
+def discriminant_plot(result, _):
+    from matplotlib.figure import Figure
+    from discriminant_report import render_discriminant
+
+    figure = Figure(figsize=(10, 7), layout='constrained')
+    render_discriminant(figure, **result)
+    return figure
+
+
+def discriminant_statistics(result):
+    fit = result['result']
+    return dict(classes=fit.model.classes, counts=fit.model.counts, priors=fit.model.priors,
+                coefficients=fit.model.coefficients(), training=vars(fit.training),
+                cross_validation=None if fit.cross_validation is None else vars(fit.cross_validation),
+                confusion={label: matrix for label, _, matrix in result['matrices']})
+
+
+def discriminant_prediction(model, frame, columns, emit):
+    from discriminant_report import report_prediction
+
+    prediction = model.predict(frame, columns)
+    report_prediction(prediction, model.classes, emit)
+    return dict(classes=model.classes, **vars(prediction))
+
+
+DISCRIMINANT = dict(label='判别分析', columns=['分类响应', '预测变量'], multiple_columns=True,
+                    run_frame=discriminant, statistics=discriminant_statistics, plot=discriminant_plot,
+                    parameters=[
+                        dict(id='method', label='模型', type='select', default='lda', choices=['lda', 'qda']),
+                        dict(id='prior', label='类别先验', type='select', default='equal', choices=['equal', 'empirical']),
+                        dict(id='loo', label='留一交叉验证', type='boolean', default=False),
+                    ])
+DISCRIMINANT_PREDICTION = dict(label='判别分析新观测预测', columns=['预测变量'], multiple_columns=True, parameters=[])
