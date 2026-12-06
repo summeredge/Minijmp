@@ -360,6 +360,73 @@ GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析', 'plot': plot_gen
                           INTERACTION_FACTOR]}
 
 
+def analyze_custom(frame, metadata, response, options, emit):
+    from doe_custom_analysis import analyze_custom as fit
+    from doe_diagnostics import contract
+    from stat_table import StatTable
+
+    kind = metadata['design']['design_type']
+    if kind not in ('custom_factorial', 'custom_screening'):
+        raise ValueError('请选择自定义因子或筛选设计工作表。')
+    factor_count = len(metadata['design']['factors'])
+    order = options.get('order') or min(2, factor_count)
+    if int(order) != order or not 1 <= order <= factor_count:
+        raise ValueError('最高交互阶数必须为 1 到因子数之间的整数。')
+    response = response_id(metadata, response)
+    result = fit(frame, metadata, response, int(order))
+    emit(StatTable(title='诊断合同', headers=['项目', '值', '说明'], values=[
+        [row['item'], row['value'], row['note']] for row in contract(result, kind)['rows']
+    ]))
+    fields = [('运行数', 'n'), ('项数', 'p'), ('秩', 'rank'), ('残差自由度', 'df'), ('SSE', 'sse')]
+    if kind == 'custom_factorial':
+        fields += [('纯误差自由度', 'pure_error_df'), ('失拟自由度', 'lack_of_fit_df'), ('条件数', 'condition')]
+    emit(StatTable(title='模型', headers=[label for label, _ in fields],
+                   values=[[result[key] for _, key in fields]]))
+    inference = result['inference']
+    columns = ['项', '系数', '效应']
+    values = [[name, coef, effect] for name, coef, effect
+              in zip(result['names'], result['coefficients'], result['effects'])]
+    if kind == 'custom_factorial':
+        columns += ['SE', 't', 'p']
+        for i, row in enumerate(values):
+            row.extend(inference[key][i] if inference else None for key in ('se', 't', 'p'))
+    emit(StatTable(title='系数与效应', headers=columns, values=values))
+    if result.get('anova'):
+        emit(StatTable(title='项平方和', headers=['来源', '平方和', '自由度', '均方', 'F', 'p'], values=[
+            [row.get('source', row.get('term')), row['ss'], row['df'], row['ms'], row['f'], row['p']]
+            for row in result['anova']
+        ]))
+    emit(StatTable(title='拟合与残差', headers=['运行ID', '响应', '拟合值', '残差'], values=[
+        [run.run_id, run.responses[response], fitted, residual]
+        for run, fitted, residual in zip(result['design'].runs, result['fitted'], result['residuals'])
+    ]))
+    return result
+
+
+def plot_custom(result, options):
+    from matplotlib.figure import Figure
+
+    from doe_residual_plot import plot_custom_screening, plot_factorial
+
+    figure = Figure(figsize=(12, 8))
+    spec = result['design'].spec
+    if spec.design_type == 'custom_factorial':
+        if len(spec.factors) == 1:
+            return plot(result, options)
+        plot_factorial(figure, result, *plot_factors(result, options), '')
+        return figure
+    plot_custom_screening(figure, result)
+    return figure
+
+
+CUSTOM_FACTORIAL = dict(label='自定义因子设计分析', columns=['响应列'], statistics=statistics,
+                        plot=plot_custom, parameters=[
+                            dict(id='order', label='最高交互阶数（0 使用默认值）', type='number', default=0),
+                            MAIN_FACTOR, INTERACTION_FACTOR])
+CUSTOM_SCREENING = dict(label='自定义筛选设计分析', columns=['响应列'], statistics=statistics,
+                        plot=plot_custom, parameters=[])
+
+
 def plot_plackett_burman(result, options):
     from matplotlib.figure import Figure
 

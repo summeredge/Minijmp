@@ -145,7 +145,7 @@ export type CustomDesign = {
   model_terms: string[]
 }
 export type CustomDesignSummary = {
-  n: number; factor_count: number; rank: number; p: number; terms?: string[]
+  n: number; factor_count: number; rank?: number; p?: number; terms?: string[]
 }
 
 export type FoldoverPreview = {

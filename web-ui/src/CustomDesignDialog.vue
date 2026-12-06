@@ -132,7 +132,7 @@ defineExpose({ open })
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <div v-if="summary" role="status">
-        <div>运行数 {{ summary.n }}　因子数 {{ summary.factor_count }}　矩阵秩 {{ summary.rank }} / {{ summary.p }}</div>
+        <div>运行数 {{ summary.n }}　因子数 {{ summary.factor_count }}<span v-if="summary.rank !== undefined">　矩阵秩 {{ summary.rank }} / {{ summary.p }}</span></div>
         <div v-if="summary.terms?.length">模型项 {{ summary.terms.join('；') }}</div>
         <template v-for="(value, key) in summary" :key="key">
           <div v-if="summaryLabels[key]">{{ summaryLabels[key] }}　{{ typeof value === 'boolean' ? value ? '是' : '否' : value }}</div>

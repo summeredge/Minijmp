@@ -68,6 +68,8 @@ type ResponseObjective = {
 const responseObjectives = ref<Record<string, ResponseObjective>>({})
 const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
+  doe_custom_factorial: 'custom_factorial',
+  doe_custom_screening: 'custom_screening',
   doe_plackett_burman: 'plackett_burman',
   doe_definitive_screening: 'definitive_screening',
   doe_dsd_selection: 'definitive_screening',

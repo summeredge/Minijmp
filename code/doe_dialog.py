@@ -1364,34 +1364,11 @@ class AnalyzeDOE:
         self.result = result
 
     def plot_custom_screening(self, result):
-        from chart_style import font_families
-        font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
+        from doe_residual_plot import plot_custom_screening
+
         viewer = self.app.showPlotViewer(deferred=True, figsize=(12, 8))
         try:
-            axes = viewer.fig.subplots(2, 3)
-            names, values = [], []
-            for index, name in enumerate(result['names'][1:], 1):
-                effect = result['effects'][index]
-                if effect is None:
-                    continue
-                names.append(name)
-                values.append(abs(effect))
-            axes[0, 0].barh(names, values)
-            axes[0, 0].set_title('主效应绝对值 Pareto 图')
-            axes[0, 0].set_xlabel('|效应|')
-            properties = result['properties']
-            axes[0, 1].axis('off')
-            axes[0, 1].text(.02, .98,
-                            f"主效应正交：{'是' if properties['main_orthogonal'] else '否'}\n"
-                            f"主效应×二因子交互正交："
-                            f"{'是' if properties['main_two_factor_orthogonal'] else '否'}\n"
-                            f"含中心水平：{'是' if properties['has_zeros'] else '否'}",
-                            va='top', fontproperties=font)
-            self.plot_factorial_residuals([axes[1, 0], axes[1, 1], axes[1, 2]],
-                                          result)
-            axes[0, 2].axis('off')
-            viewer.fig.suptitle('自定义筛选设计（按实际矩阵）', fontproperties=font)
-            viewer.fig.tight_layout()
+            plot_custom_screening(viewer.fig, result)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

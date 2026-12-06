@@ -2379,7 +2379,8 @@ def test_clean_dataset_preview_apply_and_undo_keep_text_and_missing_values(tmp_p
     assert reopened.page(name) == api.page(name)
 
 
-def test_define_custom_design_preview_and_project_round_trip(tmp_path):
+@pytest.mark.parametrize("kind", ["custom_factorial", "custom_screening"])
+def test_define_custom_design_preview_and_project_round_trip(tmp_path, kind):
     source = tmp_path / "source.csv"
     source.write_text(
         "ID,Standard,Order,Point,Repeat,A,B,Y\n"
@@ -2389,6 +2390,11 @@ def test_define_custom_design_preview_and_project_round_trip(tmp_path):
         "R4,4,4,factorial,1,high,high,20\n",
         encoding="utf-8",
     )
+    expected = [10, 14, 12, 20]
+    if kind == "custom_screening":
+        content = source.read_text(encoding="utf-8").replace("low", "-1").replace("high", "1")
+        source.write_text(content + "R5,5,5,center,1,0,0,14\n", encoding="utf-8")
+        expected.append(14)
     workspace = Workspace()
     name, = workspace.import_file(source)
     factors = [
@@ -2396,16 +2402,32 @@ def test_define_custom_design_preview_and_project_round_trip(tmp_path):
              factor_type="categorical", levels=["low", "high"], level_type="text")
         for key in ("A", "B")
     ]
+    if kind == "custom_screening":
+        factors = [dict(factor_id=key, name=key, column=key, low=-1, high=1) for key in ("A", "B")]
     columns = dict(run_id="ID", standard_order="Standard", run_order="Order",
                    point_type="Point", replicate="Repeat")
-    preview = workspace.define_custom_design(name, "custom_factorial", factors, "Y", columns, preview=True)
-    assert (preview["n"], preview["rank"], preview["p"]) == (4, 3, 3)
+    preview = workspace.define_custom_design(name, kind, factors, "Y", columns, preview=True)
+    assert preview["n"] == len(expected)
+    if kind == "custom_factorial":
+        assert (preview["rank"], preview["p"]) == (3, 3)
+    else:
+        assert preview["has_zeros"] is True
     assert len(workspace.list_datasets()) == 1
-    target = workspace.define_custom_design(name, "custom_factorial", factors, "Y", columns)
+    target = workspace.define_custom_design(name, kind, factors, "Y", columns)
     project = tmp_path / "custom.dexpl"
     workspace.save_project(project)
     reopened = Workspace()
     reopened.open_project(project)
     record = reopened._unfiltered_record(target)
-    assert record["meta"]["doe"]["design"]["design_type"] == "custom_factorial"
-    assert record["table"]["Y"].tolist() == [10, 14, 12, 20]
+    assert record["meta"]["doe"]["design"]["design_type"] == kind
+    assert record["table"]["Y"].tolist() == expected
+    response = next(i for i, column in enumerate(reopened.schema(target)) if column["name"] == "Y")
+    method = f"doe_{kind}"
+    parameters = {"order": 1} if kind == "custom_factorial" else {}
+    report = reopened.analyze(target, method, [response], parameters=parameters)
+    assert report["statistics"]["coefficients"] == pytest.approx([14, 3, 2])
+    assert any(block.get("title") == "拟合与残差" for block in report["report"])
+
+    chart = tmp_path / "custom.png"
+    reopened.export_analysis_chart(target, method, [response], chart, parameters=parameters)
+    assert chart.read_bytes().startswith(b"\x89PNG")

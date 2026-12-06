@@ -374,3 +374,33 @@ def show_split_plot_tables(result, show_table):
          result['subplot_residual_contribution'][index],
          result['residuals'][index]]
         for index, run in enumerate(design.runs)])
+
+
+def plot_custom_screening(figure, result):
+    from matplotlib.font_manager import FontProperties
+
+    from chart_style import font_families
+
+    font = FontProperties(family=font_families('Microsoft YaHei'))
+    axes = figure.subplots(2, 3)
+    effects = [(name, abs(effect)) for name, effect in zip(result['names'], result['effects'])
+               if effect is not None]
+    axes[0, 0].barh([name for name, _ in effects], [effect for _, effect in effects])
+    axes[0, 0].set_title('主效应绝对值 Pareto 图')
+    axes[0, 0].set_xlabel('|效应|')
+    axes[0, 1].axis('off')
+    axes[0, 2].axis('off')
+    properties = result['properties']
+    labels = [('主效应正交', 'main_orthogonal'), ('主效应×二因子交互正交', 'main_two_factor_orthogonal'),
+              ('含中心水平', 'has_zeros')]
+    axes[0, 1].text(.02, .98, '\n'.join(f"{label}：{'是' if properties[key] else '否'}"
+                                         for label, key in labels), va='top', fontproperties=font)
+    plot_residuals(axes[1], result)
+    figure.suptitle('自定义筛选设计（按实际矩阵）', fontproperties=font)
+    for axis in axes.flat:
+        axis.title.set_fontproperties(font)
+        axis.xaxis.label.set_fontproperties(font)
+        axis.yaxis.label.set_fontproperties(font)
+        for label in axis.get_yticklabels():
+            label.set_fontproperties(font)
+    figure.tight_layout()

@@ -50,7 +50,8 @@ def analysis_catalog():
                              TAGUCHI_NOISE_MODEL, TAGUCHI_PREDICTION, TAGUCHI_STATIC)
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
-                         DSD_SELECTION, GENERAL, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
+                         CUSTOM_FACTORIAL, CUSTOM_SCREENING, DSD_SELECTION, GENERAL,
+                         PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
     from web_doe import POWER
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
@@ -77,6 +78,7 @@ def analysis_catalog():
             'factor_analysis': FACTOR, 'correspondence': CA, 'multiple_correspondence': MCA,
             'discriminant_analysis': DISCRIMINANT, 'discriminant_prediction': DISCRIMINANT_PREDICTION,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
+            'doe_custom_factorial': CUSTOM_FACTORIAL, 'doe_custom_screening': CUSTOM_SCREENING,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
@@ -1967,8 +1969,10 @@ class Workspace:
             return analyze_power(record['table'], metadata, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
-                      'doe_continuous_rsm_prediction', 'doe_split_plot'):
-            from web_doe import (analyze, analyze_continuous_rsm, analyze_definitive_screening, analyze_general,
+                      'doe_continuous_rsm_prediction', 'doe_split_plot',
+                      'doe_custom_factorial', 'doe_custom_screening'):
+            from web_doe import (analyze, analyze_continuous_rsm, analyze_custom,
+                                 analyze_definitive_screening, analyze_general,
                                  analyze_plackett_burman, analyze_split_plot, predict_continuous_rsm)
 
             self._unfiltered_record(name)
@@ -1977,11 +1981,14 @@ class Workspace:
                 raise ValueError('请选择设计工作表和一个响应列。')
             calculation = {'doe_two_level': analyze, 'doe_general_factorial': analyze_general,
                            'doe_plackett_burman': analyze_plackett_burman,
+                           'doe_custom_factorial': analyze_custom, 'doe_custom_screening': analyze_custom,
                            'doe_definitive_screening': analyze_definitive_screening,
                            'doe_dsd_selection': analyze_definitive_screening,
                            'doe_continuous_rsm': analyze_continuous_rsm,
                            'doe_continuous_rsm_prediction': predict_continuous_rsm,
                            'doe_split_plot': analyze_split_plot}[method]
+            if method in ('doe_custom_factorial', 'doe_custom_screening') and metadata['design']['design_type'] != method[4:]:
+                raise ValueError('请选择与分析方法匹配的自定义设计工作表。')
             return calculation(self._frame(name), metadata, self._series(name, columns[0]).name,
                                parameters, blocks.append), blocks
         if 'run' in spec or 'run_frame' in spec:
