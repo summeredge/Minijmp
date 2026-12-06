@@ -7,6 +7,30 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize('split', ['stage', 'time'])
+def test_capability_comparison_workspace_matches_core(tmp_path, split):
+    import pandas as pd
+
+    from capability_compare import analyze_capability_comparison
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'X': [1, 3, 2, 5, 4, 3, 4, 5, 2, 4, 3, 5],
+                          'stage': ['前'] * 6 + ['后'] * 6, 'time': range(12),
+                          'batch': [i // 2 for i in range(12)]})
+    path = tmp_path / 'comparison.csv'
+    frame.to_csv(path, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    options = dict(lsl=0, usl=6, **({'cutoff': '6'} if split == 'time' else {}))
+    result = workspace.analyze(name, f'capability_compare_{split}',
+                               [0, frame.columns.get_loc(split), 3],
+                               parameters=options, remember=True)
+    expected = analyze_capability_comparison(frame, 'X', split=split, subgroup_ids=frame['batch'],
+                                             **{split: split}, **options)
+    assert result['statistics']['tables'] == wire_result(expected.tables)
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 @pytest.mark.parametrize('poisson', [False, True])
 def test_discrete_capability_workspace_matches_core(tmp_path, poisson):
     from capability import analyze_binomial_capability, analyze_poisson_capability

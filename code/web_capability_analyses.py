@@ -1,4 +1,5 @@
 """工作区过程能力入口，沿用统计核心、诊断和报告。"""
+from functools import partial
 
 
 def _continuous(series, parameters, emit):
@@ -64,8 +65,6 @@ def _plot_discrete(result, parameters, *, poisson):
 
 
 def _discrete_spec(*, poisson):
-    from functools import partial
-
     size_label = '检验单位数' if poisson else '检验总数'
     parameters = [
         {'id': 'fixed', 'label': '固定' + size_label, 'type': 'number', 'default': None},
@@ -77,6 +76,37 @@ def _discrete_spec(*, poisson):
                 columns=['缺陷数列' if poisson else '不合格品数列', size_label + '列'],
                 optional_columns=1, parameters=parameters, run=partial(_discrete, poisson=poisson),
                 plot=partial(_plot_discrete, poisson=poisson))
+
+
+def _compare(series, parameters, emit, *, split):
+    import pandas as pd
+
+    from capability_compare import analyze_capability_comparison, print_report
+
+    measurement, boundary = series[:2]
+    options = dict(parameters)
+    size = options['subgroup_size']
+    if len(series) == 3:
+        options.update(subgroup_size=1, subgroup_ids=series[2])
+    elif size < 1 or int(size) != size:
+        raise ValueError('子组大小须为正整数。')
+    else:
+        options['subgroup_size'] = int(size)
+    frame = pd.concat([measurement, boundary], axis=1)
+    result = analyze_capability_comparison(frame, measurement.name, split=split,
+                                           **{split: boundary.name}, **options)
+    print_report(result, emit)
+    return result
+
+
+def _compare_statistics(result):
+    return {'tables': result.tables, 'notes': result.notes, 'diagnostics': result.plot['diagnostics']}
+
+
+def _compare_plot(result, _parameters):
+    from capability_plots import plot_capability_comparison
+
+    return plot_capability_comparison(result)
 
 
 ANALYSES = {
@@ -107,3 +137,16 @@ ANALYSES = {
         'plot': _plot_continuous,
     },
 }
+
+comparison_fields = [field for field in ANALYSES['process_capability']['parameters']
+                     if field['id'] in {'lsl', 'usl', 'target', 'subgroup_size',
+                                        'distribution', 'confidence', 'k', 'missing'}]
+for split, label in [('stage', '阶段列'), ('time', '时间列')]:
+    fields = comparison_fields
+    if split == 'time':
+        fields = [{'id': 'cutoff', 'label': '时间分界点', 'type': 'text',
+                   'default': None, 'required': True}, *fields]
+    ANALYSES[f'capability_compare_{split}'] = dict(
+        label=f'改善前后能力对比（{label}）', columns=['测量列', label, '子组标识列'],
+        optional_columns=1, parameters=fields, run=partial(_compare, split=split),
+        statistics=_compare_statistics, plot=_compare_plot)
