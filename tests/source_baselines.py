@@ -102,8 +102,8 @@ def normalize_f2_f3_approved(tree, module, baseline):
     """匹配已验收提交中的完整节点，再与原冻结基线比较其余源码。"""
     hashes = {
         'qc_dialog.py': {
-            # 1791ce4
-            'Type1GageDialog': 'a2318ba04046288b2a9f9922ad20807bcf123fb0d841be2cb17b76156c9ea24f',
+            # 7ccd961：保持统计入口，绘图委派给共享 gage_plots。
+            'Type1GageDialog': 'ce72a8a261ae8ee465b018d996548665a62088aff9e51ae8e231c9eff596620b',
             'GageLinearityDialog': 'd79415821220ca20fc2959a411d07ffd65c4050813f3fc0e47a2e3cc3d95c8dd',
         },
         'utilities.py': {

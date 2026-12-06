@@ -407,19 +407,19 @@ def test_grr_zero_variance_and_zero_optional_denominators(study):
 
 @pytest.mark.parametrize('kind', ['Excel', 'PNG'])
 def test_export_cancel_and_failure_stay_with_shared_component(viewer, monkeypatch, tmp_path, kind):
-    import stat_table
+    import stat_table_view
     from unittest.mock import Mock
     viewer.add_table(StatTable(title='指标', headers=['值'], values=[[1.]]))
     block = viewer.table_blocks[0]
     exporter = Mock(side_effect=OSError('磁盘不可写'))
-    monkeypatch.setattr(stat_table, 'export_excel' if kind == 'Excel' else 'export_png', exporter)
+    monkeypatch.setattr(stat_table_view, 'export_excel' if kind == 'Excel' else 'export_png', exporter)
     error = Mock()
-    monkeypatch.setattr(stat_table.messagebox, 'showerror', error)
-    monkeypatch.setattr(stat_table.filedialog, 'asksaveasfilename', lambda **kw: '')
+    monkeypatch.setattr(stat_table_view.messagebox, 'showerror', error)
+    monkeypatch.setattr(stat_table_view.filedialog, 'asksaveasfilename', lambda **kw: '')
     block.export(kind)
     exporter.assert_not_called()
     error.assert_not_called()
-    monkeypatch.setattr(stat_table.filedialog, 'asksaveasfilename', lambda **kw: str(tmp_path/'结果'))
+    monkeypatch.setattr(stat_table_view.filedialog, 'asksaveasfilename', lambda **kw: str(tmp_path/'结果'))
     block.export(kind)
     exporter.assert_called_once()
     error.assert_called_once_with('导出失败', '磁盘不可写', parent=block)

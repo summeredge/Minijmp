@@ -7,6 +7,29 @@ import pytest
 from workspace_api import Workspace
 
 
+def test_crossed_and_nested_grr_workspace_reuse_core(tmp_path):
+    import pandas as pd
+    from GRR import grr_master, grr_nested
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    crossed = [(i * 1.9 + j * .2 + k * .12 + i * j * .04, f'P{i}', f'O{j}')
+               for j in range(2) for i in range(3) for k in range(3)]
+    nested = [(i * 1.9 + j * .2 + k * .12 + i * j * .04, f'P{j}{i}', f'O{j}')
+              for j in range(2) for i in range(3) for k in range(3)]
+    for method, rows, core in [('crossed', crossed, grr_master), ('nested', nested, grr_nested)]:
+        path = tmp_path / (method + '.csv')
+        pd.DataFrame(rows, columns=['Y', 'part', 'op']).to_csv(path, index=False)
+        name, = workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+        y, part, op = zip(*workspace.page(name))
+        expected = core(y=list(y), part=list(part), op=list(op))
+        result = workspace.analyze(name, f'gage_rr_{method}', [0, 1, 2], remember=True)
+        assert result['statistics'] == wire_result(expected)
+        assert any(block['kind'] == 'table' for block in result['report'])
+        if method == 'crossed':
+            assert result['png'].startswith('iVBORw0KGgo')
+
+
 def test_advanced_and_rare_spc_match_existing_core(tmp_path):
     import pandas as pd
 

@@ -27,7 +27,13 @@ def _run_pareto(series: list[pd.Series], parameters: dict, emit: Callable, *, gr
     return result
 
 
-def _run_type1_gage(series: list[pd.Series], parameters: dict, emit: Callable) -> tuple:
+class Type1GageResult(dict):
+    def __init__(self, statistics, observations):
+        super().__init__(statistics)
+        self.observations = observations
+
+
+def _run_type1_gage(series: list[pd.Series], parameters: dict, emit: Callable) -> dict:
     if len(series) != 1:
         raise ValueError('1 型量具研究需要一个测量列。')
 
@@ -60,16 +66,15 @@ def _run_type1_gage(series: list[pd.Series], parameters: dict, emit: Callable) -
         headers=['统计量', '数值'],
         values=list(zip(labels, result.values())),
     ))
-    return result, series[0]
+    return Type1GageResult(result, series[0])
 
 
 def _plot_type1(result, _parameters):
     from gage_plots import plot_type1_gage
     from matplotlib.figure import Figure
 
-    statistics, values = result
     figure = Figure(figsize=(9, 5), layout='constrained')
-    plot_type1_gage(figure.add_subplot(), values, statistics)
+    plot_type1_gage(figure.add_subplot(), result.observations, result)
     return figure
 
 
@@ -105,6 +110,39 @@ def _plot_linearity(result, parameters):
     return figure
 
 
+def _run_grr(series, parameters, emit, *, nested=False):
+    from GRR import grr_master, grr_nested, prepare_grr_measurements
+
+    measurements, parts, operators = prepare_grr_measurements(*series)
+    emit(f'分析变量：{series[0].name}；零件列：{series[1].name}；'
+         f'操作者列：{series[2].name if operators is not None else "未提供"}。')
+    options = dict(parameters)
+    label = options.pop('ylabel', '') or str(series[0].name)
+    if not nested:
+        for name in ('hist_std', 'spec_gap'):
+            if options[name] is not None and options[name] < 0:
+                options[name] = None
+        if options['alpha'] > .5:
+            options['alpha'] = .05
+    core = grr_nested if nested else grr_master
+    result = core(y=measurements, part=parts, op=operators, print_out=True, print_port=emit, **options)
+    return result, (measurements, parts, operators, label)
+
+
+def _plot_grr(result, _parameters):
+    from grr_plot import grr_plot
+    from matplotlib.figure import Figure
+
+    measurements, parts, operators, label = result[1]
+    figure = Figure(figsize=(11, 6), layout='constrained')
+    grr_plot(measurements, parts, operators, ax=figure.add_subplot(), ylabel=label)
+    return figure
+
+
+_GRR_COLUMNS = ['测量列', '部件列', '操作员列']
+_HISTORICAL_STD = dict(id='hist_std', label='历史标准差', type='number', default=None)
+
+
 ANALYSES = {
     'pareto': {
         'label': '帕累托图',
@@ -127,7 +165,6 @@ ANALYSES = {
             {'id': 'alpha', 'label': '显著性水平（α）', 'type': 'number', 'default': .05, 'required': False},
         ],
         'run': _run_type1_gage,
-        'statistics': lambda result: result[0],
         'plot': _plot_type1,
     },
     'gage_linearity': {
@@ -138,6 +175,21 @@ ANALYSES = {
         'statistics': _linearity_stats,
         'plot': _plot_linearity,
     },
+    'gage_rr_crossed': dict(
+        label='量具 R&R（交叉）', columns=_GRR_COLUMNS, optional_columns=1,
+        parameters=[
+            dict(id='mode', label='分析方法', type='select', default='AIAG (ANOVA)',
+                 choices=['AIAG (ANOVA)', 'EMP (ANOVA)', 'XBAR/R']),
+            dict(id='inter', label='交互作用', type='select', default='Auto', choices=['Auto', 'On', 'Off']),
+            _HISTORICAL_STD,
+            dict(id='spec_gap', label='规格宽度', type='number', default=None),
+            dict(id='alpha', label='交互作用筛选显著性水平', type='number', default=.05),
+            dict(id='ylabel', label='纵轴名称', type='text', default=''),
+        ],
+        run=_run_grr, statistics=lambda result: result[0], plot=_plot_grr),
+    'gage_rr_nested': dict(
+        label='量具 R&R（嵌套）', columns=_GRR_COLUMNS, parameters=[_HISTORICAL_STD],
+        run=lambda series, parameters, emit: _run_grr(series, parameters, emit, nested=True)[0]),
 }
 
 ANALYSES['pareto_grouped'] = {

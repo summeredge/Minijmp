@@ -376,6 +376,20 @@ def grr_anova_AIAG(y=None, op=None, part=None, inter=True,
     return res
 
 
+def prepare_grr_measurements(measurements, parts, operators=None):
+    """保留测量、部件和操作者均有效的观测，维持工作表顺序。"""
+    from itertools import repeat
+    from utilities import is_number, is_void
+
+    values, part_ids, operator_ids = [], [], []
+    for value, part, operator in zip(measurements, parts, repeat(1) if operators is None else operators):
+        if is_number(value) and not is_void(part) and not is_void(operator):
+            values.append(float(value))
+            part_ids.append(part)
+            operator_ids.append(operator)
+    return values, part_ids, operator_ids if operators is not None else None
+
+
 def grr_master(y=None, op=None, part=None, mode="aiag", alpha=0.05,
                hist_std=None, use_hist=False, spec_gap=None,
                inter="auto", print_out=False, print_port=print):
