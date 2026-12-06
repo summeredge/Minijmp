@@ -11,6 +11,8 @@ export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[] }
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartData = { x_label: string; y_label: string; points: string; count: number }
+export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
+  legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
@@ -53,6 +55,8 @@ interface DesktopApi {
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis>
   scatter(name: string, x: number, y: number): Promise<ChartData>
   save_scatter(name: string, x: number, y: number, png: string): Promise<number>
+  time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
+  save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   result_history(): Promise<ResultItem[]>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>

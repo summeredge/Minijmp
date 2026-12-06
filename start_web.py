@@ -238,6 +238,16 @@ class Desktop:
             self._dirty = True
             return index
 
+    def time_trend(self, name, columns, parameters):
+        with self._lock:
+            return self._workspace.time_trend_data(name, columns, parameters)
+
+    def save_time_trend(self, name, columns, parameters, png):
+        with self._lock:
+            index = self._workspace.save_plot_snapshot(name, 'time_trend', columns, parameters, png)
+            self._dirty = True
+            return index
+
     def export_result(self, index, image):
         with self._lock:
             path = (self._file('PNG 图形 (*.png)', save_as='图形.png') if image

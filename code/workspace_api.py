@@ -697,14 +697,23 @@ class Workspace:
         x, y = number_2lists(x_series, y_series)
         return dict(x_label=str(x_series.name), y_label=str(y_series.name), x=x, y=y)
 
-    def save_scatter_snapshot(self, name, x, y, encoded):
+    def time_trend_data(self, name, columns, options):
+        from web_basic_plots import trend_chart_data
+
+        result, _ = self._analyze(name, 'time_trend', columns, options)
+        return trend_chart_data(result)
+
+    def save_plot_snapshot(self, name, method, columns, options, encoded):
         from project_results import png_image
 
         if len(encoded) > 16 * 1024**2:
             raise ValueError('图形快照超过大小限制。')
         data = b64decode(encoded, validate=True)
         png_image(data, verify=True)
-        return self._record_result(name, 'scatter', [x, y], [], parameters={}, png=data)
+        return self._record_result(name, method, columns, [], parameters=options, png=data)
+
+    def save_scatter_snapshot(self, name, x, y, encoded):
+        return self.save_plot_snapshot(name, 'scatter', [x, y], {}, encoded)
 
     def export_scatter(self, name, x_column, y_column, filename):
         from matplotlib.figure import Figure

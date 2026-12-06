@@ -299,6 +299,34 @@ def _trend_statistics(result):
                 readings=readings, gaps=result['gaps'], axes=result['assignments'])
 
 
+def trend_chart_data(result):
+    from base64 import b64encode
+
+    import numpy as np
+    import pandas as pd
+
+    x, readings = result['prepared']
+    dated = result['time_column'] is not None
+    if dated:
+        times = pd.DatetimeIndex(x)
+        factors = {'s': 1000., 'ms': 1., 'us': .001, 'ns': .000001}
+        x = times.asi8.astype(float) * factors[times.unit]
+    columns = result['columns']
+    assigned = result['assignments']
+    used = sorted(set(assigned.values()))
+    points = np.empty((len(x), len(columns) + 1), dtype='<f8')
+    points[:, 0] = x
+    for i, column in enumerate(columns, start=1):
+        points[:, i] = pd.Series(readings[column], copy=False).to_numpy(dtype=float, na_value=np.nan)
+    return dict(data=b64encode(points.tobytes()).decode('ascii'), count=len(x), dated=dated,
+                title=result['title'], xlabel=result['xlabel'] or
+                (str(result['time_column']) if dated else '样本序号'),
+                legend=result['legend'], grid=result['grid'],
+                series=[dict(name=str(column), axis=used.index(assigned[column])) for column in columns],
+                axes=[result['ylabels'].get(axis) or ', '.join(str(column) for column in columns
+                                                              if assigned[column] == axis) for axis in used])
+
+
 ANALYSES['time_trend'] = dict(
     label='时间序列图', columns=['Y 数值列'], multiple_columns=True,
     run_frame=_trend, statistics=_trend_statistics, plot=_trend_plot, parameters=[

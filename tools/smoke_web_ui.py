@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def run(screenshot, large_scatter):
+def run(screenshot, large_scatter, large_trend=False):
     imports_started = perf_counter()
     import webview
     import start_web
@@ -96,6 +96,19 @@ def run(screenshot, large_scatter):
                     elapsed['filter_to_values_ms'] = round((perf_counter() - tick) * 1_000, 2)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '清除筛选').click()")
                     until(first_cell + " === '1'")
+                    if large_trend:
+                        js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列图…').click()")
+                        js("const form = document.querySelector('dialog[open]'); "
+                           "const list = form.querySelector('select[multiple]'); "
+                           "list.options[3].selected = true; list.dispatchEvent(new Event('change')); "
+                           "[...form.querySelectorAll('label')].find(el => el.textContent.trim() === '使用样本序号').querySelector('input').click();")
+                        tick = perf_counter()
+                        click('dialog[open] .primary')
+                        until("document.querySelector('.trend-plot')?.dataset.ready === 'true'")
+                        elapsed['large_trend_to_ready_ms'] = round((perf_counter() - tick) * 1_000, 2)
+                        elapsed['large_trend_memory_mib'] = memory(window)
+                        click('.pane-tabs button:first-child')
+                        until(first_cell + " === '1'")
                     click('.toolbar button:nth-of-type(4)')
                     tick = perf_counter()
                     click('dialog[open] .primary')
@@ -205,6 +218,20 @@ def run(screenshot, large_scatter):
                     click('dialog[open] .primary')
                     until("document.querySelector('h1').textContent === 'time-processing 时序'")
                     until("document.querySelector('footer .shape')?.textContent.includes('4 行 · 3 列')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列图…').click()")
+                    js("const list = document.querySelector('dialog[open] select[multiple]'); "
+                       "for (const [i, option] of Array.from(list.options).entries()) option.selected = i > 0; "
+                       "list.dispatchEvent(new Event('change'));")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.trend-plot')?.dataset.ready === 'true'")
+                    js("""const canvas = document.querySelector('.trend-plot canvas');
+                        window.trendBefore = canvas.toDataURL();
+                        const box = canvas.getBoundingClientRect();
+                        canvas.dispatchEvent(new WheelEvent('wheel', {deltaY: -120, clientX: box.x + box.width / 2,
+                          clientY: box.y + box.height / 2, bubbles: true, cancelable: true}));""")
+                    until("document.querySelector('.trend-plot canvas').toDataURL() !== window.trendBefore")
+                    click('.result-heading button')
+                    until("document.querySelector('.result-heading button:last-child')?.textContent === '导出图形'")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
@@ -254,5 +281,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--screenshot', type=Path)
     parser.add_argument('--large-scatter', action='store_true')
+    parser.add_argument('--large-trend', action='store_true')
     args = parser.parse_args()
-    run(args.screenshot, args.large_scatter)
+    run(args.screenshot, args.large_scatter, args.large_trend)

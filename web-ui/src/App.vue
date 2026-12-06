@@ -4,10 +4,12 @@ import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
+import TrendPlot from './TrendPlot.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import { desktop, type Analysis, type Block, type ChartData, type Column,
-  type Cell, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue, type NewSheet, type ResultItem } from './bridge'
+  type Cell, type ContinuousFactor, type CsvOptions, type Dataset, type AnalysisOption, type ParameterValue,
+  type NewSheet, type ResultItem, type TrendData } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -31,6 +33,10 @@ const report = shallowRef<Pick<Analysis, 'report'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
+const trend = shallowRef<TrendData>()
+const trendRevision = ref(0)
+const trendPlot = ref<InstanceType<typeof TrendPlot>>()
+const trendRequest = shallowRef<{ name: string; columns: number[]; parameters: Record<string, ParameterValue> }>()
 const resultTitle = ref('')
 const resultSource = ref('')
 const results = ref<ResultItem[]>([])
@@ -64,7 +70,7 @@ const tagMask = ref('')
 const foundTags = ref<string[]>([])
 const tagStatus = ref('')
 const title = computed(() => selected.value?.name ?? '工作区')
-const hasResults = computed(() => Boolean(report.value || scatter.value || resultImage.value))
+const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value, ...analysisMultiple.value].filter(index => index >= 0))
 const validColumns = computed(() => {
@@ -142,6 +148,7 @@ function openProject() {
     if (items) {
       await replace(items)
       report.value = scatter.value = undefined
+      trend.value = undefined
       resultImage.value = ''
       resultIndex.value = undefined
       results.value = await (await desktop()).result_history()
@@ -177,7 +184,16 @@ function runAnalysis() {
       const [x, y] = indices
       scatter.value = await api.scatter(name, x, y)
       scatterRequest.value = { name, x, y }
+      trend.value = undefined
       report.value = undefined
+      resultIndex.value = undefined
+      resultImage.value = ''
+    } else if (choice.id === 'time_trend') {
+      const request = { name, columns: indices, parameters: { ...parameters.value } }
+      trend.value = await api.time_trend(request.name, request.columns, request.parameters)
+      trendRevision.value++
+      trendRequest.value = request
+      scatter.value = report.value = undefined
       resultIndex.value = undefined
       resultImage.value = ''
     } else {
@@ -187,6 +203,7 @@ function runAnalysis() {
       resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
       results.value = await api.result_history()
       scatter.value = undefined
+      trend.value = undefined
     }
     resultTitle.value = choice.label
     resultSource.value = name
@@ -215,11 +232,23 @@ function saveScatter() {
   })
 }
 
+function saveTrend() {
+  const png = trendPlot.value?.snapshot()
+  const request = trendRequest.value
+  if (!png || !request) return
+  void action('正在保存图形快照…', async () => {
+    const api = await desktop()
+    resultIndex.value = await api.save_time_trend(request.name, request.columns, request.parameters, png)
+    results.value = await api.result_history()
+  })
+}
+
 function showResult(index: number) {
   void action('正在读取工程结果…', async () => {
     const snapshot = await (await desktop()).result_snapshot(index)
     report.value = snapshot
     scatter.value = undefined
+    trend.value = undefined
     resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
     resultTitle.value = snapshot.title
     resultSource.value = snapshot.source
@@ -500,13 +529,15 @@ onMounted(async () => {
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
-          <div class="result-actions" v-if="resultIndex !== undefined || scatter">
+          <div class="result-actions" v-if="resultIndex !== undefined || scatter || trend">
             <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
+            <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
-            <button v-if="resultImage" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
+            <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
           </div>
         </div>
         <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter" />
+        <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend" />
         <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle">
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
