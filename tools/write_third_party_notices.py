@@ -64,9 +64,10 @@ def _license_files(distribution):
     return files
 
 
-def _runtime_dependencies(plotly_pilot=False):
-    pending = [Requirement(line) for line in
-               (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+def _runtime_dependencies(plotly_pilot=False, web_preview=False):
+    files = ['requirements.txt', 'requirements-web.txt'] if web_preview else ['requirements.txt']
+    pending = [Requirement(line) for filename in files
+               for line in (ROOT / filename).read_text(encoding='utf-8').splitlines()
                if line.strip() and not line.lstrip().startswith('#')]
     distributions = {}
     while pending:
@@ -101,13 +102,15 @@ def _license_summary(distribution):
     return 'See the included upstream license text.'
 
 
-def generate(destination, public=False, plotly_pilot=False):
+def generate(destination, public=False, plotly_pilot=False, web_preview=False):
     destination = Path(destination)
     license_dir = destination / 'THIRD-PARTY-LICENSES'
     license_dir.mkdir(parents=True, exist_ok=True)
 
     rows = []
-    for distribution in _runtime_dependencies(plotly_pilot):
+    distributions = (_runtime_dependencies(plotly_pilot, web_preview=True) if web_preview
+                     else _runtime_dependencies(plotly_pilot))
+    for distribution in distributions:
         package = distribution.metadata['Name']
         version = distribution.version
         copied = []
@@ -183,4 +186,5 @@ if __name__ == '__main__':
     parser.add_argument('destination')
     parser.add_argument('--public', action='store_true')
     parser.add_argument('--plotly-pilot', action='store_true')
+    parser.add_argument('--web-preview', action='store_true')
     generate(**vars(parser.parse_args()))

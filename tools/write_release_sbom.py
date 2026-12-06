@@ -169,7 +169,7 @@ def minijmp_runtime_component(path):
     return item
 
 
-def generate(runtime, destination, build, *, tag=None):
+def generate(runtime, destination, build, *, tag=None, web_preview=False):
     runtime, destination, build = Path(runtime), Path(destination), Path(build)
     product = product_version()
     tag = tag or product
@@ -195,7 +195,8 @@ def generate(runtime, destination, build, *, tag=None):
         if distributions[name].version != version:
             raise ValueError(f'Lock drift: {name}')
     refs = {}
-    runtime_names = {canonicalize_name(d.metadata['Name']) for d in _runtime_dependencies()}
+    runtime_names = {canonicalize_name(d.metadata['Name'])
+                     for d in (_runtime_dependencies(web_preview=True) if web_preview else _runtime_dependencies())}
     runtime_names.discard('pyinstaller')
     test_names = dependency_closure(('pytest',), distributions)
     for key, dist in sorted(distributions.items()):
@@ -264,6 +265,16 @@ def generate(runtime, destination, build, *, tag=None):
     for args in embedded:
         name, version, url, license_name, spdx, shipped, source = args
         components.append(component(name, version, url, license_name, spdx, shipped, source))
+    if web_preview:
+        license_file = runtime / 'WEB-THIRD-PARTY-LICENSES.md'
+        packages = re.findall(r'^## (.+?) - (\S+) \(([^\n]+)\)$', license_file.read_text(encoding='utf-8'), re.M)
+        if not packages:
+            raise ValueError('找不到 Web 前端的运行时依赖清单。')
+        for name, version, license_id in packages:
+            item = component(name, version, f'https://www.npmjs.com/package/{name}', license_id,
+                             license_id, True, '内嵌前端产物，见 WEB-THIRD-PARTY-LICENSES.md')
+            item['purl'] = f'pkg:npm/{name.replace("@", "%40")}@{version}'
+            components.append(item)
     components.extend(pi_runtime_components(runtime))
     if (runtime / 'MiniJMP.exe').is_file() and 'pyinstaller' in distributions:
         dist = distributions['pyinstaller']
@@ -359,5 +370,7 @@ if __name__ == '__main__':
     parser.add_argument('audit_directory')
     parser.add_argument('pyinstaller_work_directory')
     parser.add_argument('--tag', help='version tag recorded in the SBOM; use unreleased for an untagged candidate')
+    parser.add_argument('--web-preview', action='store_true')
     args = parser.parse_args()
-    generate(args.runtime_directory, args.audit_directory, args.pyinstaller_work_directory, tag=args.tag)
+    generate(args.runtime_directory, args.audit_directory, args.pyinstaller_work_directory,
+             tag=args.tag, web_preview=args.web_preview)

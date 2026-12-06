@@ -92,7 +92,7 @@ def window_titles(process_id):
     return titles
 
 
-def wait_for_window(process, timeout, titles=window_titles, sleep=time.sleep):
+def wait_for_window(process, timeout, titles=window_titles, sleep=time.sleep, matches=is_app_window):
     started = time.monotonic()
     seen = []
     while time.monotonic() - started < timeout:
@@ -100,7 +100,7 @@ def wait_for_window(process, timeout, titles=window_titles, sleep=time.sleep):
             raise RuntimeError(
                 f'Process exited with code {process.returncode} before showing a window')
         seen = titles(process.pid)
-        found = [title for title in seen if is_app_window(title)]
+        found = [title for title in seen if matches(title)]
         if found:
             if process.poll() is not None:
                 raise RuntimeError(
@@ -122,21 +122,25 @@ def printable(stream):
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    import argparse
+
     printable(sys.stdout)
     printable(sys.stderr)
-    if len(argv) not in (1, 2):
-        print('Usage: smoke_launch.py EXE [TIMEOUT_SECONDS]', file=sys.stderr)
-        return 2
-    executable = Path(argv[0])
-    timeout = float(argv[1]) if len(argv) == 2 else 90.0
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('executable', type=Path)
+    parser.add_argument('timeout', type=float, nargs='?', default=90.0)
+    parser.add_argument('--ready-title')
+    parser.add_argument('--app-arg', action='append', default=[])
+    args = parser.parse_args(argv)
+    executable = args.executable
     if not executable.is_file():
         print(f'ERROR: not found: {executable}', file=sys.stderr)
         return 2
 
-    process = subprocess.Popen([str(executable)], cwd=executable.parent)
+    process = subprocess.Popen([str(executable), *args.app_arg], cwd=executable.parent)
+    matches = (lambda title: title == args.ready_title) if args.ready_title else is_app_window
     try:
-        found, elapsed, seen = wait_for_window(process, timeout)
+        found, elapsed, seen = wait_for_window(process, args.timeout, matches=matches)
     except RuntimeError as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 1

@@ -121,3 +121,14 @@ V1.2 导入资源与路径要求
 增量 CSV、Excel XML 预检及 Parquet 批次解析设 60 秒协作式时间预算；在下一记录/批次检查并拒绝。底层 pandas、xlrd、Arrow 的单次调用无法在同步入口中强制中断，不保证严格的 60 秒进程级超时；文件/展开尺寸和批次资源限制用于减少大文件阻塞。
 
 MiniJMP V1.2 Windows 发布包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。
+## Web 桌面开发预览
+
+在 `next/web-ui` 的干净工作区使用项目 Python 3.11 安装 `requirements-web.txt`，并用开发机 Node.js 22.12 或更高兼容版本构建。沿用 PyInstaller onedir、现有验证工具和已校验的 PIReader 二进制。
+
+```powershell
+$python = (Resolve-Path '.venv/Scripts/python.exe').Path
+uv pip install --python $python -r requirements-web.txt
+& .\tools\build_windows_release.ps1 -WebPreview -PythonPath $python
+```
+
+构建产物位于 `dist/MiniJMP-WebPreview-<提交短哈希>-Release`。便携包中默认启动 WebView2 工作区，`MiniJMP.exe --tk` 启动原工作区。所有版本标识沿用 V1.4.4，归档名标明 Web 预览。程序需要本机预装 Microsoft Edge WebView2 Runtime，应用本体离线运行，前端 HTML、脚本和样式随 PyInstaller 封装，最终用户无需 Node.js。MCP 服务的源码启动与客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
