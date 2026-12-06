@@ -150,6 +150,17 @@ class Workspace:
         self._project[name]['meta']['doe'] = metadata
         return name
 
+    def general_factorial_options(self, name):
+        record = self._unfiltered_record(name)
+        metadata = record['meta'].get('doe')
+        if metadata is None or metadata['design']['design_type'] != 'general_full_factorial':
+            raise ValueError('请选择一般全因子试验工作表。')
+        return {
+            'factors': [{'id': factor['factor_id'], 'name': factor['name']}
+                        for factor in metadata['design']['factors']],
+            'responses': list(metadata['column_map']['responses'].values()),
+        }
+
     def time_processing_options(self, name):
         from industrial_filter import DEFAULT_PARAMS, METHOD_LABELS, METHODS
         from industrial_time import AGGREGATIONS, PRESET_RULES, detect_time_column

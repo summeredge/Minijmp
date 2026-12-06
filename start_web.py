@@ -150,6 +150,10 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def general_factorial_options(self, name):
+        with self._lock:
+            return self._workspace.general_factorial_options(name)
+
     def time_processing_options(self, name):
         with self._lock:
             return self._workspace.time_processing_options(name)

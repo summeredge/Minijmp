@@ -225,9 +225,9 @@ def run(screenshot, large_scatter, large_trend=False):
                         })()""")
                     until("window.generalReady")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '一般全因子试验分析…').click()")
-                    js("const select = document.querySelector('dialog[open] select'); "
-                       "select.selectedIndex = [...select.options].findIndex(option => option.textContent === '响应_Y'); "
-                       "select.dispatchEvent(new Event('change'))")
+                    until("document.querySelector('dialog[open] select')?.selectedOptions[0]?.textContent === '响应_Y'")
+                    js("const label = [...document.querySelectorAll('dialog[open] label')].find(el => el.textContent.includes('主效应因子 ID')); "
+                       "const select = label.querySelector('select'); select.value = 'B'; select.dispatchEvent(new Event('change'))")
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '边际均值')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")

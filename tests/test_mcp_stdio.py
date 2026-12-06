@@ -64,5 +64,11 @@ def test_local_stdio_workflow(tmp_path):
                 await call('edit_cell', name=name, row=row, column=response, value=str(row + 1))
             analysis = await call('analyze', name=name, method='doe_general_factorial', columns=[response])
             assert analysis['statistics']['n'] == 6
+            assert analysis['statistics']['plot_factors'] == ['A', 'B']
+            effects = tmp_path / 'effects.pdf'
+            await call('export_analysis_chart', name=name, method='doe_general_factorial',
+                       columns=[response], filename=str(effects),
+                       parameters={'main_factor': 'B', 'interaction_plot': False})
+            assert effects.read_bytes().startswith(b'%PDF')
 
     asyncio.run(run())

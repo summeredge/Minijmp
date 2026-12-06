@@ -80,6 +80,16 @@ def analyze_general(frame, metadata, column, options, emit):
     if int(order) != order:
         raise ValueError('最高交互阶数必须是整数。')
     result = analyze_general_factorial(frame, metadata, response, int(order), options['ss_type'])
+    factor_ids = [factor.factor_id for factor in result['design'].spec.factors]
+    first = options['main_factor'].strip() or factor_ids[0]
+    second = None
+    if options['interaction_plot']:
+        second = options['interaction_factor'].strip() or next(factor for factor in factor_ids if factor != first)
+    if first not in factor_ids:
+        raise ValueError('请选择主效应因子。')
+    if second is not None and (second not in factor_ids or second == first):
+        raise ValueError('交互图需要选择两个不同的因子。')
+    result['plot_factors'] = [first, second]
     emit(result['status'])
     emit(result['assumption'])
     emit(result['ss_method'])
@@ -124,4 +134,18 @@ TWO_LEVEL = dict(label='两水平因子试验分析', columns=['响应列'], sta
                      dict(id='order', label='最高交互阶数', type='number', default=2),
                      dict(id='ss_type', label='平方和类型', type='select', default='I', choices=['I', 'III']),
                  ])
-GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析'}
+def plot_general(result, _):
+    from matplotlib.figure import Figure
+
+    from doe_residual_plot import plot_general_factorial
+
+    figure = Figure(figsize=(12, 8))
+    plot_general_factorial(figure, result, *result['plot_factors'])
+    return figure
+
+
+GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析', 'plot': plot_general,
+           'parameters': [*TWO_LEVEL['parameters'],
+                          dict(id='main_factor', label='主效应因子 ID', type='text', default=''),
+                          dict(id='interaction_plot', label='绘制交互作用图', type='boolean', default=True),
+                          dict(id='interaction_factor', label='交互因子 ID', type='text', default='')]}

@@ -542,11 +542,18 @@ def test_workspace_general_factorial_matches_core_after_project_reopen(tmp_path,
     expected = analyze_general_factorial(record['table'], record['meta']['doe'], 'Y', ss_type=ss_type)
     reopened = Workspace()
     reopened.open_project(path)
+    options = reopened.general_factorial_options(name)
+    assert options['factors'] == [{'id': 'A', 'name': '温度'}, {'id': 'B', 'name': '工艺'}]
+    assert options['responses'] == ['响应_Y']
     actual = reopened.analyze(name, 'doe_general_factorial', [response],
-                              parameters={'ss_type': ss_type}, remember=True)
+                              parameters={'ss_type': ss_type, 'main_factor': 'B'}, remember=True)
     for key in ('anova', 'marginal_means', 'cell_means', 'residuals'):
         assert actual['statistics'][key] == wire_result(expected[key])
     assert actual['png'].startswith('iVBORw0KGgo')
+    assert actual['statistics']['plot_factors'] == ['B', 'A']
+    with pytest.raises(ValueError, match='两个不同的因子'):
+        reopened.analyze(name, 'doe_general_factorial', [response],
+                         parameters={'main_factor': 'B', 'interaction_factor': 'B'})
 
 
 def test_workspace_pca_uses_original_model_and_report(tmp_path):

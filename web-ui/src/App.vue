@@ -24,6 +24,7 @@ const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
+const designFactors = ref<{ id: string; name: string }[]>([])
 const methods = shallowRef<AnalysisOption[]>([])
 const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
@@ -170,6 +171,16 @@ function openAnalysis(which: string) {
   analysisColumns.value = fixed.map((_, i) => i < required ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
   parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
+  if (which === 'doe_general_factorial') {
+    const name = selected.value!.name
+    void action('正在读取试验设计…', async () => {
+      const options = await (await desktop()).general_factorial_options(name)
+      designFactors.value = options.factors
+      analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
+      dialog.value?.showModal()
+    })
+    return
+  }
   dialog.value?.showModal()
 }
 
@@ -592,6 +603,13 @@ onMounted(async () => {
         <label v-else-if="field.type === 'select'">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'doe_general_factorial' && (field.id === 'main_factor' || field.id === 'interaction_factor')"
+               v-show="field.id === 'main_factor' || parameters.interaction_plot">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option value="">自动</option>
+            <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">{{ factor.name }} ({{ factor.id }})</option>
           </select>
         </label>
         <label v-else-if="field.type === 'text'">{{ field.label }}

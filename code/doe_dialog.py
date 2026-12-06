@@ -1873,65 +1873,11 @@ class AnalyzeDOE:
         plot_residuals(axes, result)
 
     def plot_general_factorial(self, result):
-        factors = result['design'].spec.factors
-        factor_by_id = {factor.factor_id: factor for factor in factors}
-        first_id, second_id = self.factor_x.get(), self.factor_y.get()
-        if first_id not in factor_by_id:
-            raise ValueError('请选择主效应因子。')
-        if second_id and (second_id not in factor_by_id or second_id == first_id):
-            raise ValueError('交互图需要选择两个不同的因子。')
+        from doe_residual_plot import plot_general_factorial
+
         viewer = self.app.showPlotViewer(deferred=True, figsize=(12, 8))
         try:
-            from chart_style import font_families
-            font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
-            axes = viewer.fig.subplots(2, 3)
-            first = factor_by_id[first_id]
-            first_means = [next(item['mean'] for item in result['marginal_means']
-                                if item['factor_id'] == first_id and
-                                item['level'] == level)
-                           for level in first.levels]
-            positions = list(range(len(first.levels)))
-            axes[0, 0].plot(positions, first_means, marker='o')
-            axes[0, 0].set_xticks(positions, [str(level) for level in first.levels])
-            axes[0, 0].set_title(f'{first.name} 主效应图')
-            axes[0, 0].set_xlabel('分类水平')
-            axes[0, 0].set_ylabel('响应边际均值')
-
-            if second_id:
-                second = factor_by_id[second_id]
-                cell_means = result['cell_means']
-                for second_level in second.levels:
-                    means = []
-                    for first_level in first.levels:
-                        selected = [item['mean'] for item in cell_means
-                                    if item['levels'][first_id] == first_level
-                                    and item['levels'][second_id] == second_level]
-                        means.append(float(np.mean(selected)))
-                    axes[0, 1].plot(positions, means, marker='o',
-                                    label=f'{second.name}={second_level}')
-                axes[0, 1].set_xticks(positions, [str(level) for level in first.levels])
-                axes[0, 1].set_title(f'{first.name} × {second.name} 交互作用图')
-                axes[0, 1].set_xlabel(first.name)
-                axes[0, 1].set_ylabel('响应均值')
-                axes[0, 1].legend(prop=font)
-            else:
-                axes[0, 1].axis('off')
-
-            effects = [row for row in result['anova']
-                       if row['term'] not in ('区组', '误差', '总计')]
-            effects.sort(key=lambda row: row['ss'])
-            axes[0, 2].barh([row['term'] for row in effects], [row['ss'] for row in effects])
-            axes[0, 2].set_title('模型项偏平方和')
-            axes[0, 2].set_xlabel('偏平方和')
-            self.plot_factorial_residuals(axes[1], result)
-            viewer.fig.suptitle('一般全因子分类模型', fontproperties=font)
-            for axis in axes.flat:
-                axis.title.set_fontproperties(font)
-                axis.xaxis.label.set_fontproperties(font)
-                axis.yaxis.label.set_fontproperties(font)
-                for label in (*axis.get_xticklabels(), *axis.get_yticklabels()):
-                    label.set_fontproperties(font)
-            viewer.fig.tight_layout()
+            plot_general_factorial(viewer.fig, result, self.factor_x.get(), self.factor_y.get())
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

@@ -44,6 +44,7 @@ interface DesktopApi {
                           centerPoints: number, generators: string[]): Promise<NewSheet>
   create_general_factorial_design(factors: CategoricalFactor[], responses: string[], seed: number,
                                   replicates: number, blockReplicates: boolean): Promise<NewSheet>
+  general_factorial_options(name: string): Promise<{ factors: { id: string; name: string }[]; responses: string[] }>
   time_processing_options(name: string): Promise<TimeOptions>
   inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
   preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,
