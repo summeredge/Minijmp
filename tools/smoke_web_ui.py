@@ -187,6 +187,21 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('.grid-row .grid-cell:nth-of-type(3)')?.textContent.trim() === '35'")
                     click('.sheet[title="multivariate"]')
                     until("document.querySelector('h1').textContent === 'multivariate'")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '合并或拼接表…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '合并或拼接表'")
+                    js("""
+                        const fields = document.querySelectorAll('dialog[open] select');
+                        fields[0].value = '取值计数';
+                        fields[0].dispatchEvent(new Event('change'));
+                        fields[1].value = 'concat';
+                        fields[1].dispatchEvent(new Event('change'));
+                    """)
+                    until("!document.querySelector('dialog[open] .primary')?.disabled")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === '拼接结果'")
+                    until("document.querySelector('footer .shape')?.textContent.includes('211 行')")
+                    click('.sheet[title="multivariate"]')
+                    until("document.querySelector('h1').textContent === 'multivariate'")
                     until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '拆分数据列…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '拆分数据列'")

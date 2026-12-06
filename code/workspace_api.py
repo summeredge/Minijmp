@@ -759,6 +759,28 @@ class Workspace:
                                           keys=keys, how=how, existing_cells=cells)
         return self._add({'合并结果': result})[0], counts
 
+    def combine_datasets(self, left, right, *, method='merge', left_keys=(), right_keys=(),
+                         suffixes=('_1', '_2'), how='inner', ignore_index=False,
+                         verify_integrity=False, replace_left=False):
+        from worksheet_merge import combine_tables
+
+        if left == right:
+            raise ValueError('请选择两张不同的工作表。')
+        left_frame, right_frame = self._frame(left), self._frame(right)
+        record = self._editable_record(left) if replace_left else None
+        if method == 'merge' and len(left_keys) != len(right_keys):
+            raise ValueError('两侧必须选择相同数量的匹配键。')
+        result = combine_tables(
+            left_frame, right_frame, method=method, suffixes=tuple(suffixes), how=how,
+            left_on=[self._series(left, key).name for key in left_keys] or None,
+            right_on=[self._series(right, key).name for key in right_keys] or None,
+            ignore_index=ignore_index, verify_integrity=verify_integrity)
+        result.attrs.clear()
+        if record is not None:
+            self._replace_frame(left, record, result, {})
+            return left
+        return self._add({'合并结果' if method == 'merge' else '拼接结果': result})[0]
+
     def import_file(self, filename, *, csv_options=None):
         path = Path(filename)
         suffix = path.suffix.lower()

@@ -134,3 +134,17 @@ def test_merge_dialog_rechecks_project_budget_before_confirm(tk_root, monkeypatc
         app.addSheet.assert_not_called()
     finally:
         dialog.main.destroy()
+
+
+def test_legacy_combine_rejects_large_null_key_expansion(monkeypatch):
+    from pandastable_local import import_limits
+    from worksheet_merge import combine_tables
+
+    left = pd.DataFrame({'key': [None] * 12, 'left': range(12)})
+    right = pd.DataFrame({'key': [None] * 14, 'right': range(14)})
+    monkeypatch.setattr(import_limits, 'MAX_CELLS', 500)
+    with pytest.raises(ValueError, match='超过导入上限'):
+        combine_tables(left, right)
+    monkeypatch.setattr(import_limits, 'MAX_CELLS', 504)
+    output = combine_tables(left, right)
+    assert output.shape == (168, 3)

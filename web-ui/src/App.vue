@@ -944,6 +944,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
           <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
+          <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('combine')">合并或拼接表…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); worksheetCalculation?.show('unstack')">逆堆叠列…</button>
           <button :disabled="!!busy || columns.length < 2 || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('split_column')">拆分数据列…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('stack_columns')">堆叠所选列…</button>

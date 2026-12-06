@@ -396,6 +396,26 @@ async def inspect_time_column(name: str, column: int | None) -> TimeInspection:
     return workspace.inspect_time_column(name, column)
 
 
+class WorksheetCombineOptions(TypedDict, total=False):
+    method: Literal['merge', 'concat']
+    left_keys: list[int]
+    right_keys: list[int]
+    suffixes: tuple[str, str]
+    how: Literal['inner', 'outer', 'left', 'right']
+    ignore_index: bool
+    verify_integrity: bool
+    replace_left: bool
+
+
+@server.tool()
+async def combine_datasets(left: str, right: str, options: WorksheetCombineOptions) -> str:
+    """按键合并或纵向拼接两个工作表。left_keys 和 right_keys 使用零起始列索引。
+    纵向拼接使用 inner 或 outer，按需重建索引或检查重复索引。
+    默认创建新工作表。replace_left 为真时替换左表，可撤销。
+    返回结果工作表名称。"""
+    return workspace.combine_datasets(left, right, **options)
+
+
 class WorksheetReshapeOptions(TypedDict, total=False):
     rows: list[int]
     columns: list[int]

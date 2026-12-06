@@ -1698,3 +1698,31 @@ def test_worksheet_reshape_persists_group_labels_and_results(tmp_path):
     restored = Workspace()
     restored.open_project(path)
     assert restored.page(pivot) == api.page(pivot)
+
+
+def test_combine_datasets_supports_legacy_merge_concat_and_undo(tmp_path):
+    left_path = tmp_path / 'left.csv'
+    right_path = tmp_path / 'right.csv'
+    left_path.write_text('ID,Value,L\n1,1152921504606846977,a\n2,5,b\n', encoding='utf-8')
+    right_path.write_text('Key,Value,R\n1,7,c\n3,9,d\n', encoding='utf-8')
+    api = Workspace()
+    left, = api.import_file(left_path)
+    right, = api.import_file(right_path)
+    original = api.page(left)
+    exact = '1152921504606846977'
+
+    merged = api.combine_datasets(left, right, left_keys=[0], right_keys=[0],
+                                  suffixes=('_left', '_right'), how='outer')
+    assert [item['name'] for item in api.schema(merged)] == ['ID', 'Value_left', 'L', 'Key', 'Value_right', 'R']
+    assert api.page(merged) == [[1, exact, 'a', 1, 7, 'c'], [2, '5', 'b', None, None, None],
+                                [None, None, None, 3, 9, 'd']]
+
+    with pytest.raises(ValueError, match='overlapping'):
+        api.combine_datasets(left, right, method='concat', verify_integrity=True, replace_left=True)
+    assert api.page(left) == original
+    assert api.combine_datasets(left, right, method='concat', how='outer', ignore_index=True,
+                                verify_integrity=True, replace_left=True) == left
+    assert api.page(left)[0] == [1, exact, 'a', None, None]
+    assert api.page(left)[-1] == [None, 9, None, 3, 'd']
+    api.edit_history(left)
+    assert api.page(left) == original

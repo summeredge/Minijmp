@@ -66,6 +66,16 @@ export type ReshapeOptions = {
   margins: boolean
   variable: string
 }
+export type CombineOptions = {
+  method: 'merge' | 'concat'
+  left_keys: number[]
+  right_keys: number[]
+  suffixes: [string, string]
+  how: 'inner' | 'outer' | 'left' | 'right'
+  ignore_index: boolean
+  verify_integrity: boolean
+  replace_left: boolean
+}
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -200,6 +210,7 @@ interface DesktopApi {
   reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>
+  combine_datasets(left: string, right: string, options: CombineOptions): Promise<NewSheet>
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>

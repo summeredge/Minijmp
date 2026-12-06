@@ -422,6 +422,12 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets(), 'counts': counts}
 
+    def combine_datasets(self, left, right, options):
+        with self._lock:
+            name = self._workspace.combine_datasets(left, right, **options)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def page(self, name, row, rows, col, cols):
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)

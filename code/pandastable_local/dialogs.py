@@ -1005,14 +1005,18 @@ class CombineDialog(Frame):
                 val=None
             kwds[i] = val
         #print (kwds)
-        if method == 'merge':
-            s=(kwds['suffix1'],kwds['suffix2'])
-            del kwds['suffix1']
-            del kwds['suffix2']
-            m = pd.merge(self.df1,self.df2,on=None,suffixes=s, **kwds)
-        elif method == 'concat':
-            m = pd.concat([self.df1,self.df2], **kwds)
-        print (m)
+        from worksheet_merge import combine_tables
+
+        try:
+            if method == 'merge':
+                m = combine_tables(self.df1, self.df2, left_on=kwds['left_on'], right_on=kwds['right_on'],
+                                   suffixes=(kwds['suffix1'], kwds['suffix2']), how=kwds['how'])
+            else:
+                m = combine_tables(self.df1, self.df2, method='concat', how=kwds['join'],
+                                   ignore_index=kwds['ignore_index'], verify_integrity=kwds['verify_integrity'])
+        except (ValueError, TypeError, KeyError) as exc:
+            messagebox.showerror('合并或拼接工作表', str(exc), parent=self.main)
+            return
         #if successful ask user to replace table and close
         if len(m) > 0:
             self.getResult(m)

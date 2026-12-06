@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { desktop, type Column, type Dataset, type NewSheet, type SubsetCondition } from './bridge'
+import { desktop, type Column, type CombineOptions, type Dataset, type NewSheet, type SubsetCondition } from './bridge'
 
-type Tool = 'subset' | 'split' | 'merge'
+type Tool = 'subset' | 'split' | 'merge' | 'combine'
 const props = defineProps<{ datasets: Dataset[]; active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
-const names = { subset: '子集化工作表', split: '拆分工作表', merge: '合并工作表' }
+const names = { subset: '子集化工作表', split: '拆分工作表', merge: '合并工作表', combine: '合并或拼接表' }
 const dialog = ref<HTMLDialogElement>()
 const mode = ref<Tool>('subset')
 const rows = ref('')
@@ -20,6 +20,11 @@ const otherSelected = ref<number[]>([])
 const join = ref('outer')
 const byKey = ref(true)
 const keys = ref<[number[], number[]]>([[], []])
+const defaults = (): CombineOptions => ({
+  method: 'merge', how: 'inner', left_keys: [], right_keys: [], suffixes: ['_1', '_2'],
+  ignore_index: false, verify_integrity: false, replace_left: false,
+})
+const combine = ref(defaults())
 const error = ref('')
 const working = ref(false)
 
@@ -46,7 +51,8 @@ function show(tool: Tool) {
   conditions.value = [[0, '=', '', '']]
   selected.value = tool === 'split' ? [] : props.columns.map((_, i) => i)
   error.value = ''
-  if (tool === 'merge') {
+  if (tool === 'merge' || tool === 'combine') {
+    combine.value = defaults()
     otherName.value = props.datasets.find(item => item.name !== props.active.name)?.name ?? ''
     join.value = 'outer'
     byKey.value = true
@@ -67,6 +73,10 @@ async function apply() {
     } else if (mode.value === 'subset') {
       result = await api.subset_sheet(props.active.name, selected.value, byRows.value ? rows.value : null,
         conditions.value, matchAll.value, exclude.value)
+    } else if (mode.value === 'combine') {
+      result = await api.combine_datasets(props.active.name, otherName.value, {
+        ...combine.value, left_keys: keys.value[0], right_keys: keys.value[1],
+      })
     } else {
       result = await api.merge_sheets(props.active.name, otherName.value, selected.value, otherSelected.value,
         byKey.value ? keys.value : null, join.value)
@@ -87,21 +97,43 @@ defineExpose({ show })
   <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
       <h2>{{ names[mode] }}</h2>
-      <template v-if="mode === 'merge'">
+      <template v-if="mode === 'merge' || mode === 'combine'">
         <label>右表<select v-model="otherName" :disabled="working" @change="readOther">
           <option v-for="item in datasets.filter(item => item.name !== active.name)" :key="item.name">{{ item.name }}</option>
         </select></label>
-        <label class="checkbox"><input v-model="byKey" type="checkbox">按键匹配</label>
-        <template v-if="byKey">
-          <label>连接方式<select v-model="join">
+        <template v-if="mode === 'combine'">
+          <label>操作<select v-model="combine.method" @change="combine.how = 'inner'; keys = [[], []]">
+            <option value="merge">按键合并</option><option value="concat">纵向拼接</option>
+          </select></label>
+          <label>连接方式<select v-model="combine.how">
+            <option value="inner">内连接</option><option value="outer">全外连接</option>
+            <option v-if="combine.method === 'merge'" value="left">左连接</option>
+            <option v-if="combine.method === 'merge'" value="right">右连接</option>
+          </select></label>
+          <div v-if="combine.method === 'merge'" class="paired-fields">
+            <label>左表同名列后缀<input v-model="combine.suffixes[0]"></label>
+            <label>右表同名列后缀<input v-model="combine.suffixes[1]"></label>
+          </div>
+          <template v-else>
+            <label class="checkbox"><input v-model="combine.ignore_index" type="checkbox">重建连续索引</label>
+            <label class="checkbox"><input v-model="combine.verify_integrity" type="checkbox">检查重复索引</label>
+          </template>
+          <label>输出位置<select v-model="combine.replace_left">
+            <option :value="false">新工作表</option>
+            <option :value="true" :disabled="active.filtered">替换当前工作表</option>
+          </select></label>
+        </template>
+        <label v-else class="checkbox"><input v-model="byKey" type="checkbox">按键匹配</label>
+        <template v-if="mode === 'merge' ? byKey : combine.method === 'merge'">
+          <label v-if="mode === 'merge'">连接方式<select v-model="join">
             <option value="outer">全外连接</option><option value="inner">内连接</option>
             <option value="left">左连接</option><option value="right">右连接</option>
           </select></label>
           <div class="paired-fields">
-            <label>左表匹配键<select v-model="keys[0]" multiple required>
+            <label>左表匹配键<select v-model="keys[0]" multiple :required="mode === 'merge'">
               <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
             </select></label>
-            <label>右表匹配键<select v-model="keys[1]" multiple required>
+            <label>右表匹配键<select v-model="keys[1]" multiple :required="mode === 'merge'">
               <option v-for="(col, i) in otherColumns" :key="i" :value="i">{{ col.name }}</option>
             </select></label>
           </div>
@@ -131,7 +163,7 @@ defineExpose({ show })
         </template>
         <label class="checkbox"><input v-model="exclude" type="checkbox">排除匹配行</label>
       </template>
-      <div class="paired-fields">
+      <div v-if="mode !== 'combine'" class="paired-fields">
         <label>{{ mode === 'split' ? '分类列' : mode === 'merge' ? '左表输出列' : '输出列' }}
           <select v-model="selected" multiple :required="mode !== 'merge'">
             <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
@@ -144,7 +176,7 @@ defineExpose({ show })
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" :disabled="working" @click="dialog?.close()">取消</button>
-        <button class="primary" :disabled="working">{{ working ? '处理中…' : '创建工作表' }}</button>
+        <button class="primary" :disabled="working">{{ working ? '处理中…' : mode === 'combine' && combine.replace_left ? '替换当前工作表' : '创建工作表' }}</button>
       </div>
     </form>
   </dialog>

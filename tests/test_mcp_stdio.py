@@ -55,6 +55,10 @@ def test_local_stdio_workflow(tmp_path):
             samples.write_text('time,value\n2026-03-01 00:00:00,2\n2026-03-01 00:01:00,4\n', encoding='utf-8')
             await call('import_dataset', filename=str(samples),
                        csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            combined = await call('combine_datasets', left='demo', right='samples',
+                                  options={'method': 'concat', 'how': 'outer', 'ignore_index': True})
+            assert await call('dataset_page', name=combined['result'], offset=5) == {
+                'result': [[None, None, '2026-03-01 00:01:00', 4]]}
             inspection = await call('inspect_time_column', name='samples', column=0)
             assert inspection['numeric_columns'] == [1]
             transformed = await call('process_time_dataset', name='samples', column=0, rule='2min',
