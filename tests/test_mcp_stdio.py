@@ -82,5 +82,9 @@ def test_local_stdio_workflow(tmp_path):
             pb_result = await call('analyze', name=pb_name, method='doe_plackett_burman', columns=[pb_response])
             assert pb_result['statistics']['n'] == 14
             assert pb_result['statistics']['curvature'] is not None
+            fold = await call('preview_design_foldover', name=pb_name, factors=['F1'])
+            assert fold['rows'] == [14, 28]
+            folded = await call('foldover_design', name=pb_name, factors=['F1'])
+            assert folded['result'] == f'{pb_name} Foldover'
 
     asyncio.run(run())

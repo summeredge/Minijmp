@@ -14,6 +14,15 @@ export type ChartData = { x_label: string; y_label: string; points: string; coun
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type NewSheet = { name: string; datasets: Dataset[] }
+export type DesignFactor = { id: string; name: string }
+export type FoldoverPreview = {
+  rows: number[]; source_run: string; added_run: string
+  settings: { factor: string; before: Cell; after: Cell }[]
+  resolution?: (number | null)[]; rank?: number[]; blocks?: number[]
+  main_rank?: number[]; joint_rank?: number[]; confounding_reduced?: boolean
+  complete?: number[]; partial?: number[]; estimable?: number[]; unestimable?: number[]
+  removed_aliases?: string[]; added_aliases?: string[]
+}
 export type ContinuousFactor = { factor_id: string; name: string; low: number; high: number }
 export type CategoricalFactor = {
   factor_id: string; name: string; level_type: 'text' | 'numeric'; levels: (string | number)[]
@@ -47,7 +56,10 @@ interface DesktopApi {
   create_plackett_burman_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
                                runCount: number, seed: number, replicates: number, centerPoints: number,
                                blockReplicates: boolean): Promise<NewSheet>
-  design_analysis_options(name: string, family: string): Promise<{ factors: { id: string; name: string }[]; responses: string[] }>
+  design_analysis_options(name: string, family: string): Promise<{ factors: DesignFactor[]; responses: string[] }>
+  foldover_options(name: string): Promise<DesignFactor[]>
+  foldover_preview(name: string, factors: string[]): Promise<FoldoverPreview>
+  foldover_design(name: string, factors: string[]): Promise<NewSheet>
   time_processing_options(name: string): Promise<TimeOptions>
   inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
   preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,

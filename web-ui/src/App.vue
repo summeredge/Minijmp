@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DataGrid from './DataGrid.vue'
 import DesignDialog from './DesignDialog.vue'
+import FoldoverDialog from './FoldoverDialog.vue'
 import ReportTable from './ReportTable.vue'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
@@ -49,6 +50,7 @@ const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetTools = ref<InstanceType<typeof WorksheetTools>>()
 const designDialog = ref<InstanceType<typeof DesignDialog>>()
+const foldoverDialog = ref<InstanceType<typeof FoldoverDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
 const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
@@ -339,6 +341,20 @@ function createPBDesign(factors: (ContinuousFactor | CategoricalFactor)[], respo
   })
 }
 
+function openFoldover() {
+  const name = selected.value!.name
+  void action('正在读取试验设计…', async () => {
+    foldoverDialog.value?.open(name, await (await desktop()).foldover_options(name))
+  })
+}
+
+function createFoldover(name: string, factors: string[]) {
+  void action('正在创建折叠工作表…', async () => {
+    const result = await (await desktop()).foldover_design(name, factors)
+    await updateDataset(result.datasets, result.name)
+  })
+}
+
 function applyTableAction() {
   const name = selected.value!.name
   tableDialog.value?.close()
@@ -495,6 +511,7 @@ onMounted(async () => {
         <summary>分析</summary>
         <div class="menu">
           <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
+          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
           <button v-for="option in analysisMenu" :key="option.id"
                   :disabled="!!busy || columns.length < option.columns.length - (option.optional_columns ?? 0)"
                   @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
@@ -588,6 +605,7 @@ onMounted(async () => {
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
   <DesignDialog ref="designDialog" @create="createDesign" @create-general="createGeneralDesign" @create-pb="createPBDesign" />
+  <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 

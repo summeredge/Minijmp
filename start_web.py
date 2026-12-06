@@ -162,6 +162,20 @@ class Desktop:
         with self._lock:
             return self._workspace.design_analysis_options(name, family)
 
+    def foldover_options(self, name):
+        with self._lock:
+            return self._workspace.foldover_options(name)
+
+    def foldover_preview(self, name, factors):
+        with self._lock:
+            return self._workspace.foldover_design(name, factors, preview=True)
+
+    def foldover_design(self, name, factors):
+        with self._lock:
+            target = self._workspace.foldover_design(name, factors)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
+
     def time_processing_options(self, name):
         with self._lock:
             return self._workspace.time_processing_options(name)

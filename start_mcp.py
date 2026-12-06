@@ -156,6 +156,18 @@ async def create_plackett_burman_design(factors: list[ContinuousFactor | Categor
 
 
 @server.tool()
+async def preview_design_foldover(name: str, factors: list[str] | None = None) -> dict[str, JsonValue]:
+    """预览正规部分因子、Plackett–Burman 或裂区设计折叠。不传因子 ID 时折叠全部因子。"""
+    return workspace.foldover_design(name, factors, preview=True)
+
+
+@server.tool()
+async def foldover_design(name: str, factors: list[str] | None = None) -> str:
+    """折叠试验设计并返回新增工作表名称。原有观测保留，新增运行响应留空。"""
+    return workspace.foldover_design(name, factors)
+
+
+@server.tool()
 async def edit_cell(name: str, row: int, column: int, value: str) -> bool:
     """修改指定工作表单元格，行列均从零开始。试验设计表仅允许修改响应列。"""
     workspace.edit_cell(name, row, column, value)

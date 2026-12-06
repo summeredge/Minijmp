@@ -145,10 +145,20 @@ class Workspace:
 
         return self._add_design(*create_general(factors, responses, seed, replicates, block_replicates))
 
-    def _add_design(self, frame, metadata):
-        name, = self._add({'DOE': frame})
+    def _add_design(self, frame, metadata, name='DOE'):
+        name, = self._add({name: frame})
         self._project[name]['meta']['doe'] = metadata
         return name
+
+    def foldover_design(self, name, factors=None, *, preview=False):
+        from web_doe import fold_design
+
+        record = self._unfiltered_record(name)
+        metadata = record['meta'].get('doe')
+        if not metadata:
+            raise ValueError('请选择试验设计工作表。')
+        result = fold_design(record['table'], metadata, factors, preview)
+        return wire_result(result) if preview else self._add_design(*result, name=f'{name} Foldover')
 
     def create_plackett_burman_design(self, factors, responses, run_count=12, seed=0, replicates=1,
                                      center_points=0, block_replicates=False):
@@ -158,9 +168,15 @@ class Workspace:
             factors, responses, run_count, seed, replicates, center_points, block_replicates))
 
     def design_analysis_options(self, name, family):
+        return self._design_options(name, (family,))
+
+    def foldover_options(self, name):
+        return self._design_options(name, ('two_level_fractional', 'plackett_burman', 'split_plot'))['factors']
+
+    def _design_options(self, name, families):
         record = self._unfiltered_record(name)
         metadata = record['meta'].get('doe')
-        if metadata is None or metadata['design']['design_type'] != family:
+        if metadata is None or metadata['design']['design_type'] not in families:
             raise ValueError('请选择与分析类型匹配的试验工作表。')
         return {
             'factors': [{'id': factor['factor_id'], 'name': factor['name']}

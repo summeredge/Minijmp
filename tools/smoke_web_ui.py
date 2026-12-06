@@ -243,6 +243,7 @@ def run(screenshot, large_scatter, large_trend=False):
                           const columns = await api.schema(name);
                           const idx = columns.findIndex(col => col.name === '响应_Y');
                           const shape = (await api.datasets()).find(sheet => sheet.name === name);
+                          window.pbRows = shape.rows;
                           for (let row = 0; row < shape.rows; row++) {
                             await api.edit_cell(name, row, idx, String(row % 7 + 4));
                           }
@@ -254,6 +255,14 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '纯误差与曲率')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '折叠试验设计…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '折叠试验设计'")
+                    js("const select = document.querySelector('dialog[open] select'); select.options[1].selected = false; "
+                       "select.dispatchEvent(new Event('change')); "
+                       "[...document.querySelectorAll('dialog[open] button')].find(button => button.textContent.trim() === '预览').click()")
+                    until("document.querySelector('dialog[open]')?.textContent.includes(`${window.pbRows} → ${window.pbRows * 2}`)")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'DOE (3) Foldover'")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")

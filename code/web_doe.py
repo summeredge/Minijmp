@@ -107,6 +107,55 @@ def response_id(metadata, column):
     raise ValueError('请选择设计定义中的响应列。')
 
 
+def fold_design(frame, metadata, factors, preview):
+    from doe_foldover import create_foldover, foldover_summary
+
+    family = metadata['design']['design_type']
+    details = {}
+    if family == 'two_level_fractional':
+        folded, updated = create_foldover(frame, metadata, factors)
+        if preview:
+            before = foldover_summary(frame, metadata)
+            after = foldover_summary(folded, updated)
+            old_aliases = {group['label'] for group in before['alias_groups']}
+            new_aliases = {group['label'] for group in after['alias_groups']}
+            details = dict(resolution=[before['resolution'], after['resolution']],
+                           rank=[before['model_rank'], after['model_rank']],
+                           removed_aliases=sorted(old_aliases - new_aliases),
+                           added_aliases=sorted(new_aliases - old_aliases))
+    elif family == 'plackett_burman':
+        from doe_pb_foldover import create_pb_foldover
+
+        folded, updated, summary = create_pb_foldover(frame, metadata, factors)
+        before, after = summary['before'], summary['after']
+        details = dict(main_rank=[before['main_rank'], after['main_rank']],
+                       joint_rank=[before['joint_rank'], after['joint_rank']],
+                       confounding_reduced=summary['confounding_reduced'])
+        for key in ('complete', 'partial', 'estimable', 'unestimable'):
+            details[key] = [len(before[key]), len(after[key])]
+    elif family == 'split_plot':
+        from doe_splitplot import create_split_plot_foldover
+
+        folded, updated = create_split_plot_foldover(frame, metadata, factors)
+        rank = 1 << len(metadata['design']['factors'])
+        details = dict(blocks=[metadata['design']['block_count'], updated['design']['block_count']],
+                       rank=[rank, rank])
+    else:
+        raise ValueError('请选择正规两水平部分因子、Plackett–Burman 或裂区设计。')
+    if preview:
+        lineage = updated['design']['foldover_lineage']
+        source_id, added_id = lineage['run_map'][0]
+        columns = metadata['column_map']
+        run_column = columns['run_id']
+        source = frame.loc[frame[run_column] == source_id].iloc[0]
+        added = folded.loc[folded[run_column] == added_id].iloc[0]
+        return dict(rows=[len(frame), len(folded)], source_run=source_id, added_run=added_id,
+                    settings=[dict(factor=key, before=source[column], after=added[column])
+                              for key, column in columns['factors'].items() if key in lineage['folded_factors']],
+                    **details)
+    return folded, updated
+
+
 def plot_factors(result, options, interaction=True):
     factor_ids = [factor.factor_id for factor in result['design'].spec.factors]
     first = options['main_factor'].strip() or factor_ids[0]

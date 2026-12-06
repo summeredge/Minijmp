@@ -590,6 +590,51 @@ def test_workspace_plackett_burman_matches_core_after_project_reopen(tmp_path):
     assert heatmap.read_bytes().startswith(b'\x89PNG')
 
 
+@pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])
+def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, family):
+    from doe_core import DesignSpec, FactorSpec, restore_design_result
+    from doe_splitplot import create_split_plot
+    from worksheet_io import read_project_file, write_project_file
+
+    workspace = Workspace()
+    factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in 'ABCD']
+    if family == 'pb':
+        name = workspace.create_plackett_burman_design(factors, ['Y'])
+    elif family == 'fractional':
+        name = workspace.create_two_level_design(factors, ['Y'], generators=['D=ABC'])
+    else:
+        spec = DesignSpec('split', (
+            FactorSpec('A', 'A', -1, 1, randomization_role='hard_to_change'),
+            FactorSpec('B', 'B', -1, 1, randomization_role='easy_to_change'),
+        ), ('Y',), seed=42, design_type='split_plot', block_count=3, construction_version='v2',
+            randomization_unit='whole_plot', error_structure='split_plot')
+        frame, metadata = create_split_plot(spec)
+        name = '裂区'
+        path = tmp_path / 'source.dexpl'
+        write_project_file(path, {'meta': {}, name: {'table': frame, 'meta': {'doe': metadata}}})
+        workspace.open_project(path)
+    response = next(i for i, column in enumerate(workspace.schema(name)) if column['name'] == '响应_Y')
+    workspace.edit_cell(name, 0, response, '42')
+    before = workspace.page(name)
+    factors = ['A']
+    preview = workspace.foldover_design(name, factors, preview=True)
+    assert preview['rows'] == [len(before), len(before) * 2]
+    assert preview['settings'][0]['factor'] == 'A'
+    assert preview['settings'][0]['before'] == -preview['settings'][0]['after']
+    assert len(workspace.list_datasets()) == 1
+    folded = workspace.foldover_design(name, factors)
+    assert workspace.page(name) == before
+    path = tmp_path / 'folded.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[folded]
+    result = restore_design_result(record['table'], record['meta']['doe'])
+    lineage = result.spec.foldover_lineage
+    assert lineage['folded_factors'] == ('A',)
+    runs = {run.run_id: run for run in result.runs}
+    assert runs[before[0][0]].responses['Y'] == 42
+    assert all(runs[added].responses['Y'] is None for _, added in lineage['run_map'])
+
+
 def test_workspace_pca_uses_original_model_and_report(tmp_path):
     import pandas as pd
 
