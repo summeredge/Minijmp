@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_mixture import MIXTURE_FIT, MIXTURE_OPTIMIZATION, MIXTURE_PREDICTION
+    from web_mixture import MIXTURE_FIT, MIXTURE_OPTIMIZATION, MIXTURE_PLOT, MIXTURE_PREDICTION
     from web_taguchi import (TAGUCHI_BEST, TAGUCHI_DYNAMIC, TAGUCHI_NOISE,
                              TAGUCHI_NOISE_MODEL, TAGUCHI_PREDICTION, TAGUCHI_STATIC)
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
@@ -83,7 +83,7 @@ def analysis_catalog():
             'doe_taguchi_noise': TAGUCHI_NOISE, 'doe_taguchi_noise_model': TAGUCHI_NOISE_MODEL,
             'doe_taguchi_best': TAGUCHI_BEST, 'doe_taguchi_prediction': TAGUCHI_PREDICTION,
             'doe_mixture_fit': MIXTURE_FIT, 'doe_mixture_prediction': MIXTURE_PREDICTION,
-            'doe_mixture_optimization': MIXTURE_OPTIMIZATION}
+            'doe_mixture_optimization': MIXTURE_OPTIMIZATION, 'doe_mixture_plot': MIXTURE_PLOT}
 
 
 def analysis_options():
@@ -345,7 +345,7 @@ class Workspace:
         return name
 
     def design_analysis_options(self, name, family):
-        if family in ('mixture', 'mixture_optimization'):
+        if family in ('mixture', 'mixture_optimization', 'mixture_plot'):
             from doe_mixture import restore_mixture_model
 
             result = self._design_options(name, ('mixture',))
@@ -362,21 +362,23 @@ class Workspace:
                 else:
                     result['mixture_model'] = dict(response=metadata['doe']['column_map']['responses'][response],
                                                    degree=degree, terms=';'.join(terms))
-            if family == 'mixture_optimization':
+            if family in ('mixture_optimization', 'mixture_plot'):
                 result['mixture_objectives'] = {}
                 for response, label in metadata['doe']['column_map']['responses'].items():
                     values = pd.to_numeric(record['table'][label], errors='coerce').dropna()
                     low, high = (float(values.min()), float(values.max())) if len(values) else (0., 1.)
-                    if low == high:
+                    if low == high and family == 'mixture_optimization':
                         low, high = low - 1, high + 1
                     result['mixture_objectives'][response] = [low, high]
             components = spec['components']
+            if family == 'mixture_plot':
+                result['mixture_components'] = [item['component_id'] for item in components]
             defaults = [1 / len(components)] * (len(components) - 1)
             defaults.append(1 - sum(defaults))
             result['prediction_factors'] = [
                 dict(id=item['component_id'], name=item['name'], unit=item['unit'], levels=[],
                      low=item['lower'], high=item['upper'], default=value)
-                for item, value in zip(components, defaults) if family == 'mixture'
+                for item, value in zip(components, defaults) if family != 'mixture_optimization'
             ] + [
                 dict(id=item['variable_id'], name=item['name'], unit=item['unit'], levels=[],
                      low=item['low'], high=item['high'],
@@ -981,7 +983,7 @@ class Workspace:
                 return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
-        if method in ('doe_mixture_fit', 'doe_mixture_prediction', 'doe_mixture_optimization'):
+        if method in ('doe_mixture_fit', 'doe_mixture_prediction', 'doe_mixture_optimization', 'doe_mixture_plot'):
             from web_mixture import mixture_analysis
 
             record = self._unfiltered_record(name)

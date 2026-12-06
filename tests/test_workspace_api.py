@@ -934,6 +934,21 @@ def test_workspace_mixture_multiresponse_optimization():
     assert result['statistics']['aggregate_desirability'] == pytest.approx(expected['aggregate_desirability'])
 
 
+@pytest.mark.parametrize('kind', ['Trace', '等高线', '曲面', '叠加等高线'])
+def test_workspace_mixture_chart_export(tmp_path, kind):
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    name = workspace.create_mixture_design(components, ['Y'])
+    response = [column['name'] for column in workspace.schema(name)].index('响应_Y')
+    for row in range(6):
+        workspace.edit_cell(name, row, response, row + 10)
+    path = tmp_path / 'mixture.png'
+    workspace.export_analysis_chart(name, 'doe_mixture_plot', [response], path,
+                                    parameters={'kind': kind, 'degree': 1, 'limits': '{"Y": [0, 30]}',
+                                                'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}'})
+    assert path.read_bytes().startswith(bytes.fromhex('89504e470d0a1a0a'))
+
+
 def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     from doe_core import restore_design_result
     from worksheet_io import read_project_file

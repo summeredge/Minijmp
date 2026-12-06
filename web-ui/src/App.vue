@@ -66,6 +66,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_mixture_fit: 'mixture',
   doe_mixture_prediction: 'mixture',
   doe_mixture_optimization: 'mixture_optimization',
+  doe_mixture_plot: 'mixture_plot',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
@@ -81,6 +82,13 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_mixture_plot') {
+    if (field.id === 'component') return parameters.value.kind === 'Trace'
+    if (field.id === 'axis_first' || field.id === 'axis_second') {
+      return parameters.value.kind !== 'Trace' && designFactors.value.length > 3
+    }
+    if (field.id === 'limits') return parameters.value.kind === '叠加等高线'
+  }
   if (method.value?.id === 'doe_continuous_rsm_prediction' && (field.id === 'confidence' || field.id === 'side')) {
     return parameters.value.show_intervals
   }
@@ -264,18 +272,26 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
-      if (family === 'mixture' || family === 'mixture_optimization') {
+      if (family === 'mixture' || family === 'mixture_optimization' || family === 'mixture_plot') {
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         const saved = options.mixture_model
         const response = saved?.response ?? options.responses[0]
-        if (family === 'mixture_optimization') {
+        if (family === 'mixture_plot') {
+          const components = options.mixture_components ?? []
+          designFactors.value = options.factors.filter(factor => components.includes(factor.id))
+          parameters.value.component = components[0] ?? ''
+          parameters.value.axis_first = components[0] ?? ''
+          parameters.value.axis_second = components[1] ?? ''
+        }
+        if (family === 'mixture_optimization' || family === 'mixture_plot') {
           responseObjectives.value = Object.fromEntries(Object.entries(options.mixture_objectives ?? {})
             .map(([id, [low, high]], index) => [id, {
               enabled: index === 0, mode: 'maximize', low, high, target: (low + high) / 2,
               power_low: 1, power_high: 1, weight: 1,
             }]))
-        } else {
+        }
+        if (family !== 'mixture_optimization') {
           analysisColumns.value = [columns.value.findIndex(column => column.name === response)]
         }
         if (saved && which === 'doe_mixture_fit') {
@@ -304,7 +320,7 @@ function openAnalysis(which: string) {
             .map(factor => [factor.id, [...factor.levels]]))
           optimizationStart.value = {}
         }
-      } else if (family !== 'mixture' && family !== 'mixture_optimization' && family !== 'taguchi') {
+      } else if (family !== 'mixture' && family !== 'mixture_optimization' && family !== 'mixture_plot' && family !== 'taguchi') {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
         if (['continuous_rsm', 'continuous_rsm_prediction', 'continuous_rsm_optimization'].includes(family)) {
           predictionFactors.value = options.prediction_factors ?? []
@@ -335,6 +351,11 @@ function runAnalysis() {
   if (choice.id === 'doe_binary_prediction' || choice.id === 'doe_continuous_rsm_prediction' || choice.id === 'doe_taguchi_prediction'
       || choice.id === 'doe_mixture_prediction') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
+  }
+  if (choice.id === 'doe_mixture_plot') {
+    parameters.value.settings = JSON.stringify(predictionSettings.value)
+    parameters.value.limits = JSON.stringify(Object.fromEntries(
+      Object.entries(responseObjectives.value).map(([name, objective]) => [name, [objective.low, objective.high]])))
   }
   if (choice.id === 'doe_mixture_optimization') {
     parameters.value.settings = JSON.stringify(predictionSettings.value)
@@ -899,8 +920,8 @@ onMounted(async () => {
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
         <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
-                   || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction' || method?.id === 'doe_mixture_optimization')
-                   && field.id === 'settings'" class="paired-fields">
+                   || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction' || method?.id === 'doe_mixture_optimization'
+                   || method?.id === 'doe_mixture_plot') && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.unit ? ` · ${factor.unit}` : '' }}
             <select v-if="factor.levels.length" v-model="predictionSettings[factor.id]">
@@ -910,6 +931,20 @@ onMounted(async () => {
                    :min="factor.low ?? undefined" :max="factor.high ?? undefined" required>
           </label>
         </div>
+        <label v-else-if="method?.id === 'doe_mixture_plot' && ['component', 'axis_first', 'axis_second'].includes(field.id)">
+          {{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">{{ factor.name }}</option>
+          </select>
+        </label>
+        <fieldset v-else-if="method?.id === 'doe_mixture_plot' && field.id === 'limits'">
+          <legend>响应上下限</legend>
+          <div v-for="(objective, name) in responseObjectives" :key="name" class="paired-fields">
+            <strong>{{ name }}</strong>
+            <label>下限 <input v-model.number="objective.low" type="number" step="any" required></label>
+            <label>上限 <input v-model.number="objective.high" type="number" step="any" required></label>
+          </div>
+        </fieldset>
         <div v-else-if="method?.id === 'doe_continuous_rsm' && field.id === 'fixed'" class="paired-fields">
           <label v-for="factor in surfaceFixedFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.levels.length ? '' : ' 编码值' }}
@@ -971,7 +1006,9 @@ onMounted(async () => {
         </label>
         <label v-else-if="field.type === 'select'">{{ field.label }}
           <select v-model="parameters[field.id]">
-            <option v-for="choice in field.choices" :key="choice" :value="choice">
+            <option v-for="choice in field.choices" :key="choice" :value="choice"
+                    :disabled="method?.id === 'doe_mixture_plot' && field.id === 'kind'
+                      && designFactors.length < 3 && choice !== 'Trace'">
               {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice
                 : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
             </option>

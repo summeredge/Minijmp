@@ -212,4 +212,11 @@ def test_local_stdio_workflow(tmp_path):
             assert optimum['statistics']['feasible']
             assert sum(optimum['statistics']['components'].values()) == pytest.approx(1)
 
+            chart = tmp_path / 'mixture-trace.png'
+            await call('export_analysis_chart', name=mixture['name'], method='doe_mixture_plot',
+                       columns=[response], filename=str(chart), parameters={
+                           'degree': 1, 'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}',
+                       })
+            assert chart.stat().st_size > 0
+
     asyncio.run(run())

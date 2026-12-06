@@ -244,14 +244,16 @@ def test_mixture_v2_gui_lifecycle_uses_saved_model_and_actual_amounts(
                for tab in optimizer.tabs.tabs())
     optimizer.main.destroy()
 
-    original_analyze = mixture_dialog.analyze_mixture
+    import doe_mixture_render
+
+    original_analyze = doe_mixture_render.analyze_mixture
     plot_calls = []
 
     def checked_analyze(*args, **kwargs):
         plot_calls.append((kwargs.get('terms'), kwargs.get('degree')))
         return original_analyze(*args, **kwargs)
 
-    monkeypatch.setattr(mixture_dialog, 'analyze_mixture', checked_analyze)
+    monkeypatch.setattr(doe_mixture_render, 'analyze_mixture', checked_analyze)
     plots = MixturePlots(app)
     plots.entries['T'].delete(0, 'end')
     plots.entries['T'].insert(0, '175')

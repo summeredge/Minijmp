@@ -546,6 +546,11 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '最优组分')")
                     until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '混料响应图形…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '混料响应图形'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    until(ready)
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

@@ -26,7 +26,7 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
         if degree not in (1, 2, 3):
             raise ValueError('模型阶次须为 1、2 或 3。')
         degree = int(degree)
-    if method in ('doe_mixture_prediction', 'doe_mixture_optimization'):
+    if method in ('doe_mixture_prediction', 'doe_mixture_optimization', 'doe_mixture_plot'):
         saved = metadata.get('mixture_model')
         if saved and degree is None and terms_text is None:
             _, degree, terms = restore_mixture_model(frame, mixture, saved, doe)
@@ -44,7 +44,7 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
         show_mixture_optimization(result, show_table)
         return result
 
-    if method == 'doe_mixture_prediction':
+    if method in ('doe_mixture_prediction', 'doe_mixture_plot'):
         spec = mixture['spec']
         settings = json.loads(options['settings'])
         expected = {item['component_id'] for item in spec['components']} | {
@@ -55,6 +55,23 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
         proportions = {item['component_id']: settings[item['component_id']] for item in spec['components']}
         process = {item['variable_id']: settings[item['variable_id']] for item in spec['process_variables']}
         amount = {item['variable_id']: settings[item['variable_id']] for item in spec['amount_variables']}
+        if method == 'doe_mixture_plot':
+            from matplotlib.figure import Figure
+            from doe_mixture_render import plot_mixture
+
+            kind = options['kind']
+            limits = []
+            if kind == '叠加等高线':
+                configured = json.loads(options['limits'])
+                if not isinstance(configured, dict) or set(configured) != set(spec['response_names']):
+                    raise ValueError('请填写全部响应的上下限。')
+                limits = [configured[name] for name in spec['response_names']]
+            figure = Figure(figsize=(11, 8))
+            status = plot_mixture(figure, frame, mixture, doe, response, kind, proportions,
+                                  process | amount, degree if degree is not None else 2, terms,
+                                  options['component'], (options['axis_first'], options['axis_second']), limits)
+            emit(status or f'Trace · {response}')
+            return {'figure': figure, 'kind': kind, 'response': response, 'status': status}
         result = predict_mixture(frame, mixture, response, proportions, process, amount,
                                  terms, degree if degree is not None else 2, doe_metadata=doe,
                                  confidence=options['confidence'])
@@ -72,7 +89,7 @@ def mixture_analysis(frame, metadata, column, options, emit, method):
 
 def fit_statistics(result):
     return {key: value for key, value in result.items()
-            if key not in {'spec', 'design', 'model', 'term_model', 'rows', 'row_space'}}
+            if key not in {'spec', 'design', 'model', 'term_model', 'rows', 'row_space', 'figure'}}
 
 
 MIXTURE_FIT = dict(
@@ -92,4 +109,17 @@ MIXTURE_OPTIMIZATION = dict(
     label='优化混料响应', columns=[],
     parameters=[dict(id='objectives', label='响应目标', type='text', default='[]'),
                 *MIXTURE_PREDICTION['parameters']],
+)
+
+MIXTURE_PLOT = dict(
+    label='混料响应图形', columns=['响应列'], menu='plot', statistics=fit_statistics,
+    plot=lambda result, _: result['figure'],
+    parameters=[
+        dict(id='kind', label='图形', type='select', default='Trace', choices=['Trace', '等高线', '曲面', '叠加等高线']),
+        dict(id='component', label='追踪组分', type='text', default=''),
+        dict(id='axis_first', label='横轴组分', type='text', default=''),
+        dict(id='axis_second', label='纵轴组分', type='text', default=''),
+        dict(id='limits', label='响应上下限', type='text', default='{}'),
+        *MIXTURE_PREDICTION['parameters'][:3],
+    ],
 )

@@ -110,6 +110,7 @@ interface DesktopApi {
                               snapshot: string): Promise<NewSheet>
   design_analysis_options(name: string, family: string): Promise<{
     factors: DesignFactor[]; responses: string[]; design_type?: string; prediction_factors?: PredictionFactor[]
+    mixture_components?: string[]
     mixture_objectives?: Record<string, [number, number]>
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
