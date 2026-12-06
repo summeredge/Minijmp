@@ -119,7 +119,7 @@ def test_k_scan_is_rejected_before_any_fit(tk_root, monkeypatch, limit, starts, 
     showerror = Mock()
     fit = Mock()
     monkeypatch.setattr('kmeans_dialog.messagebox.showerror', showerror)
-    monkeypatch.setattr('kmeans_dialog.kmeans_cluster', fit)
+    monkeypatch.setattr('cluster_report.kmeans_cluster', fit)
     previous = set(tk_root.winfo_children())
     app = Minijmp(parent=tk_root)
     table = app.getCurrentTable()

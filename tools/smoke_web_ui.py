@@ -239,6 +239,21 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === 'A/B 变量统计')")
                     until(ready)
 
+                    js("[...document.querySelectorAll('aside button')].find(el => el.textContent.trim() === 'multivariate').click()")
+                    until("document.querySelector('h1')?.textContent === 'multivariate'")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'K-means 聚类…').click()")
+                    js("""
+                        const choices = document.querySelector('dialog[open] select[multiple]');
+                        for (const option of choices.options) option.selected = true;
+                        choices.dispatchEvent(new Event('change'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '聚类归属')")
+                    until(ready)
+                    js("[...document.querySelectorAll('.result-actions button')].find(el => el.textContent.trim() === '写回聚类归属').click()")
+                    until("document.querySelector('footer .shape')?.textContent.includes('5 列')")
+                    until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const input = document.querySelector('dialog[open] input[type=number][min=\"1\"]'); "
                        "input.value='2'; input.dispatchEvent(new Event('input'))")

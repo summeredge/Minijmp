@@ -245,4 +245,17 @@ def test_local_stdio_workflow(tmp_path):
                                     parameters={'kind': 'compare', 'selection': '{"A":[0,1],"B":[2,3]}'})
             assert comparison['statistics']['tables']['groups']['n_a']['0'] == 2
 
+            cluster_file = tmp_path / 'cluster-input.csv'
+            cluster_file.write_bytes(source.read_bytes())
+            await call('import_dataset', filename=str(cluster_file),
+                       csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+            cluster = await call('analyze', name='cluster-input', method='kmeans', columns=[0, 1],
+                                 parameters={'seed': 7}, remember=True)
+            assert cluster['cluster_writeback']
+            await call('write_cluster_assignments', index=cluster['result_index'])
+            updated = await call('dataset_schema', name='cluster-input')
+            assert [column['name'] for column in updated['result'][-2:]] == [
+                'K-means 聚类编号', 'K-means 中心距离',
+            ]
+
     asyncio.run(run())

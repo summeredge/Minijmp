@@ -146,6 +146,8 @@ class Analysis(TypedDict):
     statistics: dict[str, JsonValue]
     report: list[ReportText | ReportTable]
     confirmation_snapshot: NotRequired[str]
+    result_index: NotRequired[int]
+    cluster_writeback: NotRequired[bool]
 
 
 class Parameter(TypedDict, total=False):
@@ -466,9 +468,17 @@ async def list_analyses() -> list[AnalysisOption]:
 
 @server.tool()
 async def analyze(name: str, method: str, columns: list[int],
-                  parameters: dict[str, float | bool | str | None] | None = None) -> Analysis:
-    """运行 list_analyses 中列出的统计方法。按列角色顺序传入零基列索引。"""
-    return workspace.analyze(name, method, columns, parameters=parameters)
+                  parameters: dict[str, float | bool | str | None] | None = None, remember: bool = False) -> Analysis:
+    """运行统计方法。按列角色顺序传入零基列索引。remember 可保存工程结果以供聚类写回。"""
+    result = workspace.analyze(name, method, columns, parameters=parameters, remember=remember)
+    result.pop('png', None)
+    return result
+
+
+@server.tool()
+async def write_cluster_assignments(index: int) -> dict[str, str]:
+    """将已保存聚类结果的编号及中心距离写回与分析时一致的来源工作表。"""
+    return {'name': workspace.write_cluster_assignments(index)}
 
 
 @server.tool()

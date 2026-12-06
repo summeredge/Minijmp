@@ -372,6 +372,12 @@ class Desktop:
             cancel.set()
         return cancel is not None
 
+    def write_cluster_assignments(self, index):
+        with self._lock:
+            name = self._workspace.write_cluster_assignments(index)
+            self._dirty = True
+            return {'name': name, 'datasets': self._workspace.list_datasets()}
+
     def result_history(self):
         with self._lock:
             return self._workspace.result_history()

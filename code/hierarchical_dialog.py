@@ -3,15 +3,13 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-import numpy as np
 import pandas as pd
-from scipy.cluster.hierarchy import dendrogram
 
 from help_link import open_help
 from multivariate_cluster import hierarchical_cluster
 from pandastable_local.dialogs import apply_dialog_theme
 from sheet_context import SheetApp
-from stat_table import StatTable
+from cluster_report import render_hierarchical, report_hierarchical
 
 
 class HierarchicalDialog:
@@ -102,21 +100,9 @@ class HierarchicalDialog:
             messagebox.showerror(self.title, str(exc), parent=self.main)
 
     def publish(self, result, columns, parameters, cut):
-        rows = np.flatnonzero(result.valid) + 1
-        observations = self.mode == 'observations'
-        labels = list(map(str, rows if observations else columns))
         viewer = self.app.showPlotViewer(deferred=True)
         try:
-            ax = viewer.fig.add_subplot()
-            dendrogram(result.tree, labels=labels, ax=ax,
-                       leaf_rotation=90, truncate_mode='lastp' if len(labels) > 60 else None,
-                       p=60, color_threshold=cut.get('height', 0))
-            if 'height' in cut:
-                ax.axhline(cut['height'], color='gray', linestyle='--')
-            ax.set(title=self.title + '树状图', ylabel='合并距离',
-                   xlabel=('来源行号' if observations else '变量') +
-                   ('（括号为折叠组成员数）' if len(labels) > 60 else ''))
-            viewer.fig.tight_layout()
+            render_hierarchical(viewer.fig, result, columns, cut, self.mode, self.title)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()
@@ -124,23 +110,7 @@ class HierarchicalDialog:
             viewer.close()
             raise
 
-        summary = {'有效观测数': len(rows), '排除观测数': len(result.valid) - len(rows),
-                   '实际聚类数': len(result.sizes), **parameters}
-        self.app.print(StatTable(title=self.title, headers=['项目', '结果'], values=list(summary.items())))
-        self.app.print(StatTable(title='聚类成员数', headers=['聚类编号', '成员数'],
-                                 values=list(result.sizes.items())))
-        self.app.print(StatTable(title='聚类归属', headers=['来源行号' if observations else '变量', '聚类编号'],
-                                 values=list(zip(rows.tolist() if observations else labels, result.labels.tolist()))))
-        if observations:
-            self.app.print(StatTable(title='聚类均值（原始量纲）', headers=['聚类编号', *map(str, columns)],
-                                     values=list(result.means.itertuples(index=True, name=None))))
-        else:
-            self.app.print(StatTable(title='Pearson 相关矩阵', headers=['变量', *labels],
-                                     values=list(result.correlation.itertuples(index=True, name=None))))
-        self.app.print(StatTable(title='合并过程（叶节点按输入次序编号）',
-                                 headers=['新节点', '左节点', '右节点', '距离', '成员数'],
-                                 values=[(i + len(labels) + 1, int(a) + 1, int(b) + 1, d, int(n))
-                                         for i, (a, b, d, n) in enumerate(result.tree)]))
+        report_hierarchical(result, columns, parameters, self.mode, self.title, self.app.print)
 
     def store(self):
         try:

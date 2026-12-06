@@ -115,7 +115,7 @@ const analysisMenu = computed(() => methods.value.filter(method => method.menu !
 const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = { id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列'], parameters: [] }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot'>>()
+const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback'>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number }>()
@@ -507,6 +507,15 @@ function saveTrend() {
     const api = await desktop()
     resultIndex.value = await api.save_time_trend(request.name, request.columns, request.parameters, png)
     results.value = await api.result_history()
+  })
+}
+
+function writeClusterAssignments() {
+  const index = resultIndex.value
+  if (index === undefined) return
+  void action('正在写回聚类归属…', async () => {
+    const updated = await (await desktop()).write_cluster_assignments(index)
+    await updateDataset(updated.datasets, updated.name)
   })
 }
 
@@ -915,6 +924,7 @@ onMounted(async () => {
             <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
             <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
+            <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
             <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
@@ -1052,6 +1062,13 @@ onMounted(async () => {
             <template v-for="(objective, name) in responseObjectives" :key="name">
               <option v-if="objective.enabled" :value="name">{{ name }}</option>
             </template>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'kmeans' && (field.id === 'x' || field.id === 'y')">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option v-for="(column, index) in selectedAnalysisColumns" :key="column" :value="index + 1">
+              {{ columns[column]?.name }}
+            </option>
           </select>
         </label>
         <label v-else-if="field.type === 'boolean'" class="checkbox">

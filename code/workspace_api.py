@@ -54,6 +54,7 @@ def analysis_catalog():
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
+    from web_cluster import KMEANS, OBSERVATIONS, VARIABLES
     from web_pca import PCA, PCA_EXPLORATION, PCA_PROJECTION
     from web_quality_analyses import ANALYSES as quality
     from web_regression import ANALYSES as regression
@@ -73,7 +74,8 @@ def analysis_catalog():
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
-            'pca_explore': PCA_EXPLORATION,
+            'pca_explore': PCA_EXPLORATION, 'cluster_observations': OBSERVATIONS,
+            'cluster_variables': VARIABLES, 'kmeans': KMEANS,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
@@ -902,6 +904,13 @@ class Workspace:
         if method == 'doe_taguchi_best' and result['best'] is not None:
             response['confirmation_snapshot'] = result['source_snapshot_id']
         if remember:
+            writeback = (method in ('cluster_observations', 'kmeans') and name not in self._views
+                         and not self._project[name]['meta'].get('doe'))
+            if writeback:
+                from doe_predict import snapshot_id
+
+                options = {**options, 'cluster_source_snapshot': snapshot_id(self._frame(name), {})}
+                response['cluster_writeback'] = True
             if method == 'doe_mixture_fit':
                 from doe_mixture import mixture_model_config
 
@@ -1009,6 +1018,7 @@ class Workspace:
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image,
+                    cluster_writeback='cluster_source_snapshot' in record['parameters'] and record['source'] is not None,
                     report=[
                         dict(kind='table', title=block['title'], headers=block['headers'],
                              rows=[[wire_cell(cell) for cell in row] for row in block['values'][:report_limit]],
@@ -1029,6 +1039,41 @@ class Workspace:
         if offset < 0 or not 1 <= limit <= 500:
             raise ValueError('无效的结果分页参数。')
         return self._result_table(index, block_index)['display'][offset:offset + limit]
+
+    def write_cluster_assignments(self, index):
+        from doe_predict import snapshot_id
+
+        result = self._result(index)
+        name = result['source']
+        snapshot = result['parameters'].get('cluster_source_snapshot')
+        if not name or not snapshot:
+            raise ValueError('此结果没有可写回的来源工作表。')
+        record = self._editable_record(name)
+        frame = record['table']
+        if snapshot_id(frame, {}) != snapshot:
+            raise ValueError('来源工作表已更改，请重新聚类。')
+        block = next((block for block in result['blocks'] if block.get('title') == '聚类归属'), None)
+        if block is None or block['headers'] not in (['来源行号', '聚类编号'], ['来源行号', '聚类编号', '中心距离']):
+            raise ValueError('聚类归属结果无效。')
+        updated = frame.copy(deep=False)
+        has_distance = len(block['headers']) == 3
+        labels = pd.array([pd.NA] * len(frame), dtype='Int64')
+        distances = np.full(len(frame), np.nan) if has_distance else None
+        for row, label, *distance in block['values']:
+            if not isinstance(row, Integral) or not 1 <= row <= len(frame) or not isinstance(label, Integral):
+                raise ValueError('聚类归属结果包含无效行号或编号。')
+            labels[row - 1] = label
+            if has_distance:
+                distances[row - 1] = distance[0]
+        columns = [('K-means 聚类编号', labels), ('K-means 中心距离', distances)] if has_distance else [('聚类编号', labels)]
+        for base, values in columns:
+            column, suffix = base, 2
+            while column in updated.columns:
+                column = f'{base}_{suffix}'
+                suffix += 1
+            updated[column] = values
+        self._replace_frame(name, record, updated)
+        return name
 
     def result_table_to_dataset(self, index, block_index):
         block = self._result_table(index, block_index)

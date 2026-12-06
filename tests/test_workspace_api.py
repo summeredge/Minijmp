@@ -1232,6 +1232,39 @@ def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
     assert report['statistics']['tables']['groups'] == wire_result(model.compare_groups(range(6), [0, 1]))
 
 
+def test_workspace_clustering_and_writeback(tmp_path):
+    import pandas as pd
+    from multivariate_cluster import hierarchical_cluster, kmeans_cluster
+
+    frame = pd.DataFrame({'A': [0, 1, 3, 10, 11, 13, None],
+                          'B': [1, 3, 2, 11, 13, 12, 3]})
+    workspace = Workspace()
+    name, = workspace._add({'Cluster': frame})
+    expected = hierarchical_cluster(frame, ['A', 'B'], clusters=2, scale=True)
+    result = workspace.analyze(name, 'cluster_observations', [0, 1], remember=True)
+    assert result['statistics']['labels'] == expected.labels.tolist()
+    assert result['cluster_writeback'] and result['png']
+    variables = workspace.analyze(name, 'cluster_variables', [0, 1], parameters={'threshold': 1})
+    assert variables['statistics']['labels'] == [1, 1]
+    options = dict(seed=18, silhouette=True, elbow=3)
+    kmeans = workspace.analyze(name, 'kmeans', [0, 1], parameters=options, remember=True)
+    expected_kmeans = kmeans_cluster(frame, ['A', 'B'], 2, seed=18, scale=True, silhouette=True)
+    assert kmeans['statistics']['labels'] == expected_kmeans.labels.tolist()
+    assert len(kmeans['statistics']['elbow']) == 3
+    filename = tmp_path / 'cluster.dexpl'
+    workspace.save_project(filename)
+    reopened = Workspace()
+    reopened.open_project(filename)
+    assert reopened.result_snapshot(kmeans['result_index'])['cluster_writeback']
+    reopened.write_cluster_assignments(kmeans['result_index'])
+    output = reopened._frame(name)
+    assert output['K-means 聚类编号'].dropna().tolist() == expected_kmeans.labels.tolist()
+    assert output['K-means 中心距离'].dropna().tolist() == pytest.approx(expected_kmeans.distances)
+    assert pd.isna(output['K-means 聚类编号'].iloc[-1])
+    with pytest.raises(ValueError, match='已更改'):
+        reopened.write_cluster_assignments(kmeans['result_index'])
+
+
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
     import pandas as pd
 
