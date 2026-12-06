@@ -87,9 +87,9 @@ class Desktop:
         with self._lock:
             return self._workspace.schema(name)
 
-    def filter_sheet(self, name, column, text):
+    def filter_sheet(self, name, column, text, operator='包含文本', upper=''):
         with self._lock:
-            self._workspace.filter_dataset(name, column, text)
+            self._workspace.filter_dataset(name, column, text, operator, upper)
             return self._workspace.list_datasets()
 
     def edit_cell(self, name, row, column, value):
@@ -188,8 +188,14 @@ class Desktop:
             return self._workspace.result_snapshot(index)
 
     def scatter(self, name, x, y):
+        from base64 import b64encode
+        import numpy as np
+
         with self._lock:
-            return self._workspace.scatter_data(name, x, y)
+            data = self._workspace.scatter_data(name, x, y)
+            # IEEE 754 little-endian preserves each point without decimal encoding.
+            points = np.column_stack((data.pop('x'), data.pop('y'))).astype('<f8', copy=False)
+            return {**data, 'points': b64encode(points.tobytes()).decode('ascii'), 'count': len(points)}
 
     def save_scatter(self, name, x, y, png):
         with self._lock:

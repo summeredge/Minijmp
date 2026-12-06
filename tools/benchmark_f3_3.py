@@ -108,7 +108,7 @@ class _MemorySample(ctypes.Structure):
     ]
 
 
-def _memory_bytes() -> tuple[int, int]:
+def _memory_bytes(pid=None) -> tuple[int, int]:
     if os.name != "nt":
         raise RuntimeError("此基准需要 Windows 进程内存指标。")
     sample = _MemorySample()
@@ -116,12 +116,21 @@ def _memory_bytes() -> tuple[int, int]:
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     psapi = ctypes.WinDLL("psapi", use_last_error=True)
     kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
     get_memory = psapi.GetProcessMemoryInfo
     get_memory.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MemorySample), ctypes.c_ulong]
     get_memory.restype = ctypes.c_int
-    ok = get_memory(kernel32.GetCurrentProcess(), ctypes.byref(sample), sample.cb)
-    if not ok:
+    process = kernel32.GetCurrentProcess() if pid is None else kernel32.OpenProcess(0x0410, False, pid)
+    if not process:
         raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not get_memory(process, ctypes.byref(sample), sample.cb):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        if pid is not None:
+            kernel32.CloseHandle(process)
     return sample.WorkingSetSize, sample.PrivateUsage
 
 

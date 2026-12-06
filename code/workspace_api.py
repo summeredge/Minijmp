@@ -231,15 +231,20 @@ class Workspace:
             if name in state:
                 state[new_name] = state.pop(name)
 
-    def filter_dataset(self, name, column, text):
+    def filter_dataset(self, name, column, text, operator='包含文本', upper=''):
         self._frame(name)
-        if not text:
+        if not text and operator == '包含文本':
             self._views.pop(name, None)
             return
         original = self._project[name]['table']
         if not 0 <= column < original.shape[1]:
             raise ValueError('无效的筛选列。')
-        mask = original.iloc[:, column].astype('string').str.contains(text, regex=False, na=False)
+        if operator == '包含文本':
+            mask = original.iloc[:, column].astype('string').str.contains(text, regex=False, na=False)
+        else:
+            from pandastable_local.worksheet_selection import subset_row_mask
+
+            mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
         self._views[name] = original.loc[mask]
 
     def _editable_record(self, name):

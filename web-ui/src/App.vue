@@ -39,6 +39,8 @@ const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filt
 const tableColumn = ref(0)
 const tableRow = ref(0)
 const tableText = ref('')
+const filterOperator = ref('包含文本')
+const filterUpper = ref('')
 const formulaColumn = ref('')
 const formulaLink = ref(true)
 const ascending = ref(true)
@@ -54,7 +56,7 @@ const tagMask = ref('')
 const foundTags = ref<string[]>([])
 const tagStatus = ref('')
 const title = computed(() => selected.value?.name ?? '工作区')
-const hasResults = computed(() => Boolean(report.value || scatter.value))
+const hasResults = computed(() => Boolean(report.value || scatter.value || resultImage.value))
 const validColumns = computed(() => {
   const chosen = analysisColumns.value.filter(index => index >= 0)
   return new Set(chosen).size === chosen.length
@@ -218,6 +220,8 @@ function showTableAction(kind: typeof tableAction.value) {
   tableColumn.value = 0
   tableRow.value = 0
   tableText.value = kind === 'rename' ? title.value : ''
+  filterOperator.value = '包含文本'
+  filterUpper.value = ''
   formulaColumn.value = ''
   formulaLink.value = true
   ascending.value = true
@@ -253,7 +257,8 @@ function applyTableAction() {
   void action('正在更新工作表…', async () => {
     const api = await desktop()
     if (tableAction.value === 'filter') {
-      await updateDataset(await api.filter_sheet(name, tableColumn.value, tableText.value), name)
+      await updateDataset(await api.filter_sheet(name, tableColumn.value, tableText.value,
+        filterOperator.value, filterUpper.value), name)
     } else if (tableAction.value === 'sort') {
       await api.sort_sheet(name, tableColumn.value, ascending.value)
       revision.value++
@@ -601,13 +606,17 @@ onMounted(async () => {
       <label v-if="tableAction === 'sort'">顺序<select v-model="ascending">
         <option :value="true">升序</option><option :value="false">降序</option>
       </select></label>
+      <label v-if="tableAction === 'filter'">比较方式<select v-model="filterOperator">
+        <option v-for="op in ['包含文本', '=', '≠', '>', '≥', '<', '≤', '区间', '为空', '非空']" :key="op">{{ op }}</option>
+      </select></label>
       <template v-if="tableAction === 'formula'">
         <label>或新建列<input v-model="formulaColumn"></label>
         <label class="checkbox"><input v-model="formulaLink" type="checkbox">关联公式</label>
       </template>
-      <label v-if="tableAction !== 'sort'">{{ tableAction === 'filter' ? '包含文本' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
+      <label v-if="tableAction !== 'sort' && (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
         <input v-model="tableText" :required="tableAction !== 'edit'">
       </label>
+      <label v-if="tableAction === 'filter' && filterOperator === '区间'">区间上限<input v-model="filterUpper" required></label>
       <div class="dialog-actions">
         <button type="button" @click="tableDialog?.close()">取消</button>
         <button class="primary">应用</button>

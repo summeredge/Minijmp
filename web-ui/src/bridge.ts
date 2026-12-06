@@ -10,7 +10,7 @@ export type Snapshot = { title: string; source: string; png: string | null; repo
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select'; default: ParameterValue; required?: boolean; choices?: string[] }
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number }
-export type ChartData = { x_label: string; y_label: string; x: number[]; y: number[] }
+export type ChartData = { x_label: string; y_label: string; points: string; count: number }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type SubsetCondition = [number, string, string, string]
 
@@ -23,7 +23,7 @@ interface DesktopApi {
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
-  filter_sheet(name: string, column: number, text: string): Promise<Dataset[]>
+  filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
   sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   edit_history(name: string, redo: boolean): Promise<boolean>

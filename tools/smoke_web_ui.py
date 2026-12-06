@@ -7,13 +7,14 @@ import tempfile
 from time import perf_counter, sleep
 import traceback
 
-from benchmark_f3_3 import generate_csv
+from benchmark_f3_3 import generate_csv, _memory_bytes
+from smoke_launch import process_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def run(screenshot):
+def run(screenshot, large_scatter):
     imports_started = perf_counter()
     import webview
     import start_web
@@ -26,9 +27,18 @@ def run(screenshot):
         root = Path(folder)
         data, project, report = (root / name for name in ('demo.csv', 'demo.dexpl', 'report.txt'))
         generate_csv(data, 100_000, 20)
+        paths = [data, report, project, project]
+        if large_scatter:
+            import numpy as np
+            import pandas as pd
+
+            xy = pd.DataFrame({'X': np.arange(250_000), 'Y': np.random.default_rng(20261126).normal(size=250_000)})
+            source = root / 'large-scatter.csv'
+            xy.to_csv(source, index=False)
+            paths.append(source)
         started = perf_counter()
-        paths = iter([data, report, project, project])
-        start_web.Desktop._file = lambda *args, **kwargs: str(next(paths))
+        choices = iter(paths)
+        start_web.Desktop._file = lambda *args, **kwargs: str(next(choices))
         start_web.Desktop._can_discard = lambda self: True
 
         def start(**kwargs):
@@ -54,20 +64,34 @@ def run(screenshot):
                     first_cell = "document.querySelector('.grid-row .grid-cell')?.textContent.trim()"
                     until(ready)
                     elapsed['window_ready_ms'] = round((perf_counter() - started + import_seconds) * 1_000, 2)
+                    elapsed['ready_memory_mib'] = memory(window)
                     assert js("location.href") == 'about:blank'
                     tick = perf_counter()
                     click('.toolbar button:first-child')
                     until(first_cell + " === '1'")
                     elapsed['import_to_grid_ms'] = round((perf_counter() - tick) * 1_000, 2)
+                    elapsed['loaded_memory_mib'] = memory(window)
                     elapsed['rendered_rows'] = js("document.querySelectorAll('.grid-row').length")
                     assert elapsed['rendered_rows'] < 100
                     tick = perf_counter()
                     js("document.querySelector('.grid-scroller').scrollTop = 27000")
                     until(f'Number({first_cell}) > 950')
                     elapsed['scroll_to_values_ms'] = round((perf_counter() - tick) * 1_000, 2)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '筛选…').click()")
+                    js("const dialog = document.querySelector('dialog[open]'); const op = dialog.querySelectorAll('select')[1]; "
+                       "op.value='≥'; op.dispatchEvent(new Event('change')); const input = dialog.querySelector('input'); "
+                       "input.value='50000'; input.dispatchEvent(new Event('input'))")
+                    tick = perf_counter()
+                    click('dialog[open] .primary')
+                    until(first_cell + " === '50000'")
+                    elapsed['filter_to_values_ms'] = round((perf_counter() - tick) * 1_000, 2)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '清除筛选').click()")
+                    until(first_cell + " === '1'")
                     click('.toolbar button:nth-of-type(4)')
+                    tick = perf_counter()
                     click('dialog[open] .primary')
                     until("document.querySelector('.report-table td')?.textContent.trim() === '列1'")
+                    elapsed['describe_to_report_ms'] = round((perf_counter() - tick) * 1_000, 2)
                     click('.result-heading button')
                     until(ready)
                     assert report.stat().st_size > 0
@@ -81,6 +105,18 @@ def run(screenshot):
                     assert project.stat().st_size > 0
                     click('.toolbar button:nth-of-type(2)')
                     until(first_cell + " === '1'")
+                    assert js("document.querySelectorAll('aside .sheet').length === 2")
+                    if large_scatter:
+                        click('.toolbar button:first-child')
+                        until("document.querySelector('h1').textContent === 'large-scatter'")
+                        click('.toolbar button:nth-of-type(5)')
+                        tick = perf_counter()
+                        click('dialog[open] .primary')
+                        until("document.querySelector('.scatter')?.dataset.ready === 'true'")
+                        elapsed['large_scatter_to_ready_ms'] = round((perf_counter() - tick) * 1_000, 2)
+                        elapsed['large_scatter_memory_mib'] = memory(window)
+                        click('.pane-tabs button:first-child')
+                        until(first_cell + " === '0'")
                     window.resize(760, 480)
                     until("innerWidth <= 780")
                     assert js("document.documentElement.scrollWidth === innerWidth")
@@ -116,7 +152,27 @@ def capture(window, filename):
     filename.write_bytes(b64decode(content['data']))
 
 
+def memory(window):
+    from System import Action
+
+    browser_ids = []
+    native = window.native
+    native.Invoke(Action(lambda: browser_ids.append(int(native.webview.CoreWebView2.BrowserProcessId))))
+    app, _ = _memory_bytes()
+    browser = 0
+    for pid in process_tree(browser_ids[0]):
+        try:
+            browser += _memory_bytes(pid)[0]
+        except OSError as error:
+            if error.winerror != 87:
+                raise
+    return {'python': round(app / 2**20, 2), 'webview2': round(browser / 2**20, 2),
+            'total': round((app + browser) / 2**20, 2)}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--screenshot', type=Path)
-    run(parser.parse_args().screenshot)
+    parser.add_argument('--large-scatter', action='store_true')
+    args = parser.parse_args()
+    run(args.screenshot, args.large_scatter)

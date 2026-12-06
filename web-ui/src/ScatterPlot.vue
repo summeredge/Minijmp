@@ -13,12 +13,12 @@ let chart: EChartsType | null = null
 let observer: ResizeObserver | null = null
 onMounted(() => {
   chart = init(container.value!)
-  const { x, y, x_label, y_label } = props.data
-  const points = new Float64Array(x.length * 2)
-  for (let i = 0; i < x.length; i++) {
-    points[i * 2] = x[i]
-    points[i * 2 + 1] = y[i]
-  }
+  chart.on('finished', () => container.value?.setAttribute('data-ready', 'true'))
+  const { points: encoded, count, x_label, y_label } = props.data
+  const raw = atob(encoded)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  const points = new Float64Array(bytes.buffer)
   chart.setOption({
     animation: false,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
@@ -28,8 +28,9 @@ onMounted(() => {
     tooltip: { trigger: 'item', renderMode: 'richText' },
     dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 20 }],
     series: [{
-      type: 'scatter', dimensions: ['X', 'Y'], data: points, large: x.length >= 5000,
-      symbolSize: x.length >= 5000 ? 3 : 7, itemStyle: { color: '#087f74', opacity: 0.64 },
+      type: 'scatter', dimensions: ['X', 'Y'], data: points, large: count >= 5000,
+      progressive: 25_000, symbolSize: count >= 5000 ? 3 : 7,
+      itemStyle: { color: '#087f74', opacity: 0.64 },
     }],
   })
   observer = new ResizeObserver(() => chart?.resize())
