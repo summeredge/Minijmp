@@ -15,7 +15,7 @@ from statsmodels.tools.sm_exceptions import (
 from doe_core import restore_design_result
 
 
-_BINARY_FAMILIES = {
+BINARY_FAMILIES = {
     "screening": {"definitive_screening"},
     "factorial": {"two_level_full", "two_level_fractional",
                   "general_full_factorial", "plackett_burman"},
@@ -471,10 +471,10 @@ def fit_grouped_binomial(x, column_names, term_columns, events, trials, run_ids=
 def analyze_binary_doe(frame, metadata, events_column, trials_column, family,
                        model_order=2, selected_terms=None):
     """Validate the worksheet, build its family-specific matrix, and fit counts."""
-    if family not in _BINARY_FAMILIES:
+    if family not in BINARY_FAMILIES:
         raise ValueError("未知 DOE 二元分析族")
     design = restore_design_result(frame, metadata)
-    if design.spec.design_type not in _BINARY_FAMILIES[family]:
+    if design.spec.design_type not in BINARY_FAMILIES[family]:
         raise ValueError("当前 DOE 设计类型与二元分析入口不匹配")
     response_columns = set(metadata.get("column_map", {}).get("responses", {}).values())
     if events_column not in response_columns or trials_column not in response_columns:

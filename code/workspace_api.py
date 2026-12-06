@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL
+    from web_doe import BINARY, DEFINITIVE_SCREENING, DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
     from web_hypothesis_analyses import ANALYSES as inference
@@ -69,7 +69,8 @@ def analysis_catalog():
             **builtins, **inference, **ranks, **quality, **capability, **time_series,
             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA,
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
-            'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION}
+            'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
+            'doe_binary': BINARY}
 
 
 def analysis_options():
@@ -176,6 +177,18 @@ class Workspace:
                                                              center_points))
 
     def design_analysis_options(self, name, family):
+        if family == 'binary':
+            from doe_binary_analysis import BINARY_FAMILIES
+
+            result = self._design_options(name, tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
+            if len(result['responses']) < 2:
+                raise ValueError('请在创建设计时声明事件数和试验数两个响应列。')
+            design = self._project[name]['meta']['doe']['design']
+            if design['design_type'] in BINARY_FAMILIES['rsm']:
+                continuous = {factor['factor_id'] for factor in design['factors'] if factor['factor_type'] == 'continuous'}
+                result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
+            result['design_type'] = design['design_type']
+            return result
         return self._design_options(name, (family,))
 
     def foldover_options(self, name):
@@ -189,7 +202,8 @@ class Workspace:
         return {
             'factors': [{'id': factor['factor_id'], 'name': factor['name']}
                         for factor in metadata['design']['factors']],
-            'responses': list(metadata['column_map']['responses'].values()),
+            'responses': [metadata['column_map']['responses'][response]
+                          for response in metadata['design']['response_names']],
         }
 
     def time_processing_options(self, name):
@@ -671,6 +685,15 @@ class Workspace:
                 raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
+        if method == 'doe_binary':
+            from web_doe import analyze_binary
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta'].get('doe')
+            if metadata is None or len(columns) != 2:
+                raise ValueError('请选择 DOE 工作表及事件数和试验数列。')
+            names = [self._series(name, column).name for column in columns]
+            return analyze_binary(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection'):
             from web_doe import analyze, analyze_definitive_screening, analyze_general, analyze_plackett_burman

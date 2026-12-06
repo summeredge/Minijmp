@@ -8,11 +8,8 @@ from tkinter import messagebox, ttk
 
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from matplotlib.figure import Figure
-
-from chart_style import style_axes
 from doe_binary_analysis import (
-    analyze_binary_doe, predict_binary_probability, response_surface_probability_grid,
+    BINARY_FAMILIES, analyze_binary_doe, predict_binary_probability,
 )
 from doe_core import restore_design_result
 from doe_dialog import ccd_number
@@ -20,14 +17,6 @@ from doe_optimize import optimize_binary_rsm
 from help_link import open_help
 from sheet_context import SheetApp
 from stat_table import StatTable, TableBlock
-
-
-_FAMILIES = {
-    "screening": {"definitive_screening"},
-    "factorial": {"two_level_full", "two_level_fractional",
-                  "general_full_factorial", "plackett_burman"},
-    "rsm": {"central_composite", "box_behnken", "custom_rsm"},
-}
 
 
 class BinaryAnalysisDialog:
@@ -44,7 +33,7 @@ class BinaryAnalysisDialog:
                 raise ValueError("当前工作表没有 DOE 元数据")
             metadata = copy.deepcopy(metadata)
             design = restore_design_result(frame, metadata)
-            if family not in _FAMILIES or design.spec.design_type not in _FAMILIES[family]:
+            if family not in BINARY_FAMILIES or design.spec.design_type not in BINARY_FAMILIES[family]:
                 raise ValueError("当前 DOE 设计类型与分析入口不匹配")
             response_map = metadata["column_map"]["responses"]
             self.response_columns = list(response_map.values())
@@ -316,30 +305,8 @@ class BinaryAnalysisDialog:
 
     def _show_result(self, result):
         self._clear_tabs()
-        self._add_table("模型", ["统计量", "值"], [
-            ["方法", "二项 Logistic（logit）"],
-            ["设计行数", result["n_runs"]], ["总试验数", result["n_trials"]],
-            ["模型自由度", result["model_df"]], ["残差自由度", result["residual_df"]],
-            ["模型 LR χ²", result["model_lr"]], ["模型 p", result["model_p"]],
-            ["Deviance", result["deviance"]], ["Deviance p", result["deviance_p"]],
-            ["Pearson χ²", result["pearson_chi_square"]],
-            ["Pearson p", result["pearson_p"]],
-        ])
-        self._add_table("系数", ["项", "估计", "标准误", "Wald z", "p"], [
-            [row["term"], row["coefficient"], row["se"], row["z"], row["p"]]
-            for row in result["coefficients"]
-        ])
-        self._add_table("项检验", ["项", "df", "LR χ²", "p", "状态"], [
-            [row["term"], row["df"], row["lr"], row["p"], row["status"]]
-            for row in result["terms"]
-        ])
-        self._add_table("运行概率", ["运行ID", "事件数", "试验数", "观测概率",
-                                     "拟合概率", "Pearson 残差"], [
-            [row["run_id"], row["events"], row["trials"],
-             row["observed_probability"], row["predicted_probability"],
-             row["pearson_residual"]]
-            for row in result["rows"]
-        ])
+        from doe_binary_report import show_binary_tables
+        show_binary_tables(result, self._add_table)
 
     def plot(self):
         if self.result is None or self.plot_factors is None:
@@ -356,23 +323,12 @@ class BinaryAnalysisDialog:
                 self.tabs.forget(self.plot_tab)
                 self.plot_tab.destroy()
             factor_x, factor_y = self.factor_x.get(), self.factor_y.get()
-            x_values, y_values, probability = response_surface_probability_grid(
-                self.result, factor_x, factor_y)
+            from doe_binary_report import plot_binary_probability
+
+            figure = plot_binary_probability(self.result, factor_x, factor_y)
             tab = ttk.Frame(self.tabs)
             self.tabs.add(tab, text="概率图")
             self.plot_tab = tab
-            figure = Figure(figsize=(6, 4), dpi=100)
-            axis = figure.add_subplot(111)
-            filled = axis.contourf(x_values, y_values, probability,
-                                   levels=np.linspace(0, 1, 11), cmap="cividis",
-                                   vmin=0, vmax=1)
-            colorbar = figure.colorbar(filled, ax=axis, label="事件概率")
-            axis.set_xlabel(f"{factor_x} 编码值")
-            axis.set_ylabel(f"{factor_y} 编码值")
-            axis.set_title("二元响应概率")
-            style_axes(axis)
-            style_axes(colorbar.ax)
-            figure.tight_layout()
             self.figure_canvas = FigureCanvasTkAgg(figure, master=tab)
             self.figure_canvas.draw()
             self.figure_canvas.get_tk_widget().pack(fill="both", expand=True)

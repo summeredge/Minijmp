@@ -265,7 +265,9 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelector('h1').textContent === 'DOE (3) Foldover'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const select = document.querySelector('dialog[open] select'); "
-                       "select.value = 'dsd'; select.dispatchEvent(new Event('change'))")
+                       "select.value = 'dsd'; select.dispatchEvent(new Event('change')); "
+                       "const field = [...document.querySelectorAll('dialog[open] label')].find(label => label.textContent.includes('响应名称')); "
+                       "const input = field.querySelector('input'); input.value = 'Y,Trials'; input.dispatchEvent(new Event('input'))")
                     click('dialog[open] .primary')
                     until("document.querySelector('h1').textContent === 'DOE (4)'")
                     js("""window.dsdReady = false;
@@ -274,9 +276,11 @@ def run(screenshot, large_scatter, large_trend=False):
                           const name = 'DOE (4)';
                           const columns = await api.schema(name);
                           const idx = columns.findIndex(col => col.name === '响应_Y');
+                          const trials = columns.findIndex(col => col.name === '响应_Trials');
                           const shape = (await api.datasets()).find(sheet => sheet.name === name);
                           for (let row = 0; row < shape.rows; row++) {
                             await api.edit_cell(name, row, idx, String(row % 7 + 4));
+                            await api.edit_cell(name, row, trials, '20');
                           }
                           window.dsdReady = true;
                         })()""")
@@ -298,6 +302,10 @@ def run(screenshot, large_scatter, large_trend=False):
                     click('dialog[open] .primary')
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '选模汇总')")
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '信息准则路径')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === 'DOE 二元响应分析…').click()")
+                    until("document.querySelectorAll('dialog[open] select')[1]?.selectedOptions[0]?.textContent === '响应_Trials'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '运行概率')")
                     click('.toolbar button:first-child')
                     until("document.querySelector('h1').textContent === 'time-processing'")
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '时间序列预处理…').click()")

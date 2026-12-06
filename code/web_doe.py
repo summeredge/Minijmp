@@ -410,3 +410,62 @@ DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动�
                      dict(id='max_steps', label='最大步骤数', type='number', default=200),
                      *DEFINITIVE_SCREENING['parameters'][1:],
                  ]}
+
+
+def analyze_binary(frame, metadata, columns, options, emit):
+    from doe_binary_analysis import BINARY_FAMILIES, analyze_binary_doe
+    from doe_binary_report import show_binary_tables
+    from stat_table import StatTable
+
+    design = metadata['design']
+    design_type = design['design_type']
+    family = next((key for key, types in BINARY_FAMILIES.items() if design_type in types), None)
+    if family is None:
+        raise ValueError('请选择支持二元响应的 DOE 工作表。')
+    default_order = 2 if design_type in ('two_level_full', 'general_full_factorial') else 1
+    order = options['order']
+    if order is not None and order not in (1, 2):
+        raise ValueError('模型阶次只支持 1 或 2。')
+    terms = None
+    if family == 'screening':
+        model = options['screening_model']
+        if model == '主效应与平方':
+            factors = design['factors']
+            terms = [(factor['factor_id'],) for factor in factors]
+            terms += [(factor['factor_id'],) * 2 for factor in factors if factor['factor_type'] == 'continuous']
+        elif model == '自定义':
+            terms = screening_terms(options['terms'])
+            if not terms:
+                raise ValueError('自定义模型至少需要一个模型项。')
+    result = analyze_binary_doe(frame, metadata, *columns, family, model_order=int(order or default_order),
+                                selected_terms=terms)
+    emit(result['fit_status'])
+    emit(result['assumption'])
+    show_binary_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
+    return result
+
+
+def binary_statistics(result):
+    return {key: value for key, value in result.items() if key not in {'design', 'detail', 'matrix'}}
+
+
+def plot_binary(result, options):
+    if result['family'] != 'rsm':
+        return None
+    from doe_binary_report import plot_binary_probability
+
+    ids = [factor.factor_id for factor in result['design'].spec.factors if factor.factor_type == 'continuous']
+    if len(ids) < 2:
+        return None
+    first = options.get('main_factor') or ids[0]
+    second = options.get('interaction_factor') or next(factor for factor in ids if factor != first)
+    return plot_binary_probability(result, first, second)
+
+
+BINARY = dict(label='DOE 二元响应分析', columns=['事件数', '试验数'], statistics=binary_statistics, plot=plot_binary,
+              parameters=[dict(id='order', label='模型阶次', type='number', default=None),
+                          dict(id='screening_model', label='DSD 模型', type='select', default='主效应',
+                               choices=['主效应', '主效应与平方', '自定义']),
+                          dict(id='terms', label='模型项（分号分隔）', type='text', default=''),
+                          {**MAIN_FACTOR, 'label': '概率图 X 因子'},
+                          {**INTERACTION_FACTOR, 'label': '概率图 Y 因子'}])

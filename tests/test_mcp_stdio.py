@@ -89,16 +89,20 @@ def test_local_stdio_workflow(tmp_path):
             dsd = await call('create_definitive_screening_design', factors=[
                 dict(factor_id='F1', name='温度', low=100, high=200),
                 dict(factor_id='F2', name='速度', low=1, high=2),
-            ], responses=['Y'])
+            ], responses=['Y', 'Trials'])
             dsd_name = dsd['result']
             dsd_page = (await call('dataset_page', name=dsd_name))['result']
             dsd_columns = (await call('dataset_schema', name=dsd_name))['result']
             dsd_response = next(i for i, column in enumerate(dsd_columns) if column['name'] == '响应_Y')
+            dsd_trials = next(i for i, column in enumerate(dsd_columns) if column['name'] == '响应_Trials')
             for row in range(len(dsd_page)):
                 await call('edit_cell', name=dsd_name, row=row, column=dsd_response, value=str(row ** 2 + 1))
+                await call('edit_cell', name=dsd_name, row=row, column=dsd_trials, value='200')
             selected = await call('analyze', name=dsd_name, method='doe_dsd_selection', columns=[dsd_response],
                                   parameters={'selection_method': 'information_criteria', 'criterion': 'BIC'})
             assert selected['statistics']['selection']['criterion'] == 'bic'
             assert selected['statistics']['selection']['criterion_path']
+            binary = await call('analyze', name=dsd_name, method='doe_binary', columns=[dsd_response, dsd_trials])
+            assert binary['statistics']['n_trials'] == len(dsd_page) * 200
 
     asyncio.run(run())

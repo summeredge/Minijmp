@@ -632,6 +632,48 @@ def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
         assert any(block.get('title') == '选模汇总' for block in selected['report'])
 
 
+@pytest.mark.parametrize('family', ['screening', 'factorial', 'rsm'])
+def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
+    from doe_bbd import create_bbd
+    from doe_binary_analysis import analyze_binary_doe
+    from doe_core import DesignSpec, FactorSpec
+    from worksheet_io import read_project_file, write_project_file
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in 'ABC']
+    responses = ['Events', 'Trials']
+    if family == 'screening':
+        name = workspace.create_definitive_screening_design(factors, responses, replicates=2)
+    elif family == 'factorial':
+        name = workspace.create_two_level_design(factors, responses, replicates=2)
+    else:
+        spec = DesignSpec('binary', tuple(FactorSpec(**factor) for factor in factors), tuple(responses),
+                          design_type='box_behnken', seed=37)
+        frame, metadata = create_bbd(spec)
+        name = '响应面'
+        path = tmp_path / 'source.dexpl'
+        write_project_file(path, {'meta': {}, name: {'table': frame, 'meta': {'doe': metadata}}})
+        workspace.open_project(path)
+    schema = [column['name'] for column in workspace.schema(name)]
+    events, trials = [schema.index(f'响应_{response}') for response in responses]
+    for i, values in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, i, events, str(8 + i % 3 + int(values[schema.index('设定_A')] > 0)))
+        workspace.edit_cell(name, i, trials, '20')
+    path = tmp_path / 'binary.dexpl'
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    expected = analyze_binary_doe(record['table'], record['meta']['doe'], '响应_Events', '响应_Trials',
+                                  family, model_order=2 if family == 'factorial' else 1)
+    actual = workspace.analyze(name, 'doe_binary', [events, trials], remember=True)
+    for key in ('coefficients', 'terms', 'rows', 'model_lr'):
+        assert actual['statistics'][key] == wire_result(expected[key])
+    if family == 'rsm':
+        assert actual['png'].startswith('iVBORw0KGgo')
+    else:
+        assert actual['png'] is None
+
+
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])
 def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, family):
     from doe_core import DesignSpec, FactorSpec, restore_design_result

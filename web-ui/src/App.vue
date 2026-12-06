@@ -26,16 +26,26 @@ const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const designFactors = ref<{ id: string; name: string }[]>([])
+const binaryDesignType = ref('')
+const binaryResponses = ref<string[]>([])
 const factorPlotFamilies: Record<string, string> = {
   doe_general_factorial: 'general_full_factorial',
   doe_plackett_burman: 'plackett_burman',
   doe_definitive_screening: 'definitive_screening',
   doe_dsd_selection: 'definitive_screening',
+  doe_binary: 'binary',
 }
 const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_binary') {
+    const type = binaryDesignType.value
+    if (field.id === 'order') return type === 'two_level_full' || type === 'general_full_factorial'
+    if (field.id === 'screening_model') return type === 'definitive_screening'
+    if (field.id === 'terms') return type === 'definitive_screening' && parameters.value.screening_model === '自定义'
+    return ['central_composite', 'box_behnken', 'custom_rsm'].includes(type) && designFactors.value.length >= 2
+  }
   if (method.value?.id !== 'doe_dsd_selection') return true
   const selection = parameters.value.selection_method
   if (field.id === 'criterion') return selection === 'information_criteria'
@@ -197,7 +207,14 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
-      analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
+      if (which === 'doe_binary') {
+        binaryResponses.value = options.responses
+        binaryDesignType.value = options.design_type ?? ''
+        analysisColumns.value = options.responses.slice(0, 2).map(label =>
+          columns.value.findIndex(column => column.name === label))
+      } else {
+        analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
+      }
       dialog.value?.showModal()
     })
     return
@@ -644,7 +661,9 @@ onMounted(async () => {
              :key="role">{{ role }}
         <select v-model="analysisColumns[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
-          <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
+          <template v-for="(column, i) in columns" :key="i">
+            <option v-if="method?.id !== 'doe_binary' || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>
+          </template>
         </select>
       </label>
       <label v-if="method?.multiple_columns">{{ method.columns.at(-1) }}

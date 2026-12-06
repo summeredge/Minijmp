@@ -1,0 +1,51 @@
+"""DOE 二元响应报告和概率图。"""
+
+
+def show_binary_tables(result, show_table):
+    show_table("模型", ["统计量", "值"], [
+        ["方法", "二项 Logistic（logit）"],
+        ["设计行数", result["n_runs"]], ["总试验数", result["n_trials"]],
+        ["模型自由度", result["model_df"]], ["残差自由度", result["residual_df"]],
+        ["模型 LR χ²", result["model_lr"]], ["模型 p", result["model_p"]],
+        ["Deviance", result["deviance"]], ["Deviance p", result["deviance_p"]],
+        ["Pearson χ²", result["pearson_chi_square"]],
+        ["Pearson p", result["pearson_p"]],
+    ])
+    show_table("系数", ["项", "估计", "标准误", "Wald z", "p"], [
+        [row["term"], row["coefficient"], row["se"], row["z"], row["p"]]
+        for row in result["coefficients"]
+    ])
+    show_table("项检验", ["项", "df", "LR χ²", "p", "状态"], [
+        [row["term"], row["df"], row["lr"], row["p"], row["status"]]
+        for row in result["terms"]
+    ])
+    show_table("运行概率", ["运行ID", "事件数", "试验数", "观测概率",
+                                 "拟合概率", "Pearson 残差"], [
+        [row["run_id"], row["events"], row["trials"],
+         row["observed_probability"], row["predicted_probability"],
+         row["pearson_residual"]]
+        for row in result["rows"]
+    ])
+
+
+def plot_binary_probability(result, factor_x, factor_y):
+    import numpy as np
+    from matplotlib.figure import Figure
+
+    from chart_style import style_axes
+    from doe_binary_analysis import response_surface_probability_grid
+
+    x_values, y_values, probability = response_surface_probability_grid(result, factor_x, factor_y)
+    figure = Figure(figsize=(6, 4), dpi=100)
+    axis = figure.add_subplot(111)
+    filled = axis.contourf(x_values, y_values, probability,
+                           levels=np.linspace(0, 1, 11), cmap="cividis",
+                           vmin=0, vmax=1)
+    colorbar = figure.colorbar(filled, ax=axis, label="事件概率")
+    axis.set_xlabel(f"{factor_x} 编码值")
+    axis.set_ylabel(f"{factor_y} 编码值")
+    axis.set_title("二元响应概率")
+    style_axes(axis)
+    style_axes(colorbar.ax)
+    figure.tight_layout()
+    return figure
