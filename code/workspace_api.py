@@ -45,6 +45,7 @@ def analysis_catalog():
     from web_hypothesis_analyses import ANALYSES as inference
     from web_quality_analyses import ANALYSES as quality
     from web_rank_analyses import ANALYSES as ranks
+    from web_time_series import ANALYSES as time_series
 
     builtins = {
         'describe': {'label': '描述性统计', 'columns': ['数据列'], 'parameters': []},
@@ -54,7 +55,7 @@ def analysis_catalog():
         ]},
         'linear_fit': {'label': '一元线性回归', 'columns': ['X 列', 'Y 列'], 'parameters': []},
     }
-    return {**builtins, **inference, **ranks, **quality, **capability}
+    return {**builtins, **inference, **ranks, **quality, **capability, **time_series}
 
 
 def analysis_options():
@@ -489,6 +490,8 @@ class Workspace:
                     raise ValueError('显著性水平必须介于 0 和 1 之间。')
             elif field['type'] == 'boolean' and not isinstance(value, bool):
                 raise ValueError(f'{field["label"]}必须为布尔值。')
+            elif field['type'] == 'text' and not isinstance(value, str):
+                raise ValueError(f'{field["label"]}必须为文本。')
             elif field['type'] == 'select' and value not in field['choices']:
                 raise ValueError(f'{field["label"]}不在可选范围内。')
         if 'run' in spec:

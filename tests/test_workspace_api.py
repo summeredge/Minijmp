@@ -5,6 +5,27 @@ import sys
 from workspace_api import Workspace
 
 
+def test_workspace_time_series_matches_headless_calculation(tmp_path):
+    import pandas as pd
+
+    from time_series_analysis import analyze_time_series
+    from workspace_api import wire_result
+
+    frame = pd.DataFrame({'X': [1, 4, 2, 6, 7, 3, 4, 5], 'Y': [5, 4, 7, 1, 2, 8, 4, 3]})
+    source = tmp_path / 'series.csv'
+    frame.to_csv(source, index=False)
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    parameters = {'analysis': 'correlation', 'lags': 2, 'chart': 'acf'}
+    result = workspace.analyze(name, 'time_series', [0, 1], parameters=parameters)
+    expected = analyze_time_series(frame, 'X', other='Y', analysis='correlation', lags=2)
+    assert result['statistics']['tables'] == wire_result(expected.tables)
+    assert any(block.get('title') == '自相关' for block in result['report'])
+    chart = tmp_path / 'acf.png'
+    workspace.export_analysis_chart(name, 'time_series', [0, 1], chart, parameters=parameters)
+    assert chart.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+
+
 def test_workspace_round_trip_and_analysis(tmp_path):
     source = tmp_path / 'measurements.csv'
     source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')

@@ -517,6 +517,9 @@ onMounted(async () => {
             <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
           </select>
         </label>
+        <label v-else-if="field.type === 'text'">{{ field.label }}
+          <input v-model="parameters[field.id]" type="text" :required="field.required ?? field.default !== null">
+        </label>
         <label v-else>{{ field.label }}<input type="number" step="any"
           :required="field.required ?? field.default !== null" :value="parameters[field.id] ?? ''"
           @input="parameters[field.id] = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
