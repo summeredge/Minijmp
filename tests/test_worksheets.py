@@ -247,7 +247,7 @@ def test_split_worksheet_menu_dialog_preview_and_creation(workbook, tmp_path, mo
         monkeypatch.setattr(app, '_make_sheet', Mock(side_effect=[build(expected_frames[0]),
                                                                  RuntimeError('模拟建表失败')]))
     if case == 'sheet_limit':
-        monkeypatch.setattr('pandastable_local.dialogs.MAX_SHEETS', len(original_names) + 1)
+        monkeypatch.setattr('pandastable_local.worksheet_selection.MAX_SHEETS', len(original_names) + 1)
 
     class DrivenDialog(SplitWorksheetDialog):
         def body(self, parent):
