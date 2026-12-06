@@ -17,7 +17,8 @@ def test_local_stdio_workflow(tmp_path):
         source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')
         async with Client(params) as client:
             tools = await client.list_tools()
-            assert {'analyze', 'list_analyses', 'import_dataset', 'new_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
+            assert {'analyze', 'list_analyses', 'import_dataset', 'new_dataset', 'subset_dataset',
+                    'split_dataset', 'export_scatter'} <= {tool.name for tool in tools.tools}
 
             async def call(tool, **arguments):
                 result = await client.call_tool(tool, arguments)
@@ -35,6 +36,11 @@ def test_local_stdio_workflow(tmp_path):
             assert created['result'] == '工作表'
             await call('remove_dataset', name='工作表')
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
+            subset = await call('subset_dataset', name='demo', columns=[0, 1],
+                                conditions=[{'column': 0, 'operator': '>', 'value': '2'}])
+            assert await call('dataset_page', name=subset['result']) == {'result': [[3, 8], [4, 9]]}
+            split = await call('split_dataset', name='demo', columns=[0])
+            assert len(split['result']) == 4
             assert (await call('worksheet_quality', name='demo'))['result'] == []
             assert await call('clean_dataset', name='demo', options={'drop_duplicate_rows': True},
                               preview=True) == {'rows': 4, 'columns': 2}

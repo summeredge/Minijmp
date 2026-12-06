@@ -659,6 +659,34 @@ async def combine_datasets(left: str, right: str, options: WorksheetCombineOptio
     return workspace.combine_datasets(left, right, **options)
 
 
+class SubsetCondition(TypedDict):
+    column: int
+    operator: Literal['=', '≠', '>', '≥', '<', '≤', '区间', '为空', '非空']
+    value: str
+    upper: NotRequired[str]
+
+
+@server.tool()
+async def subset_dataset(
+    name: str, columns: list[int], rows: str | None = None,
+    conditions: list[SubsetCondition] | None = None,
+    match_all: bool = True, exclude: bool = False,
+) -> str:
+    """按行号或列条件创建子集工作表。行号如 1-10,15，列索引从零开始。
+    条件满足全部或任一项时保留，exclude 可改为排除匹配行。返回新工作表名称。"""
+    return workspace.subset_dataset(
+        name, columns, rows=rows,
+        conditions=[(item['column'], item['operator'], item['value'], item.get('upper', ''))
+                    for item in conditions or ()],
+        match_all=match_all, exclude=exclude)
+
+
+@server.tool()
+async def split_dataset(name: str, columns: list[int]) -> list[str]:
+    """按一列或多列分类值拆分当前工作表，缺失值也参与分组。返回新增工作表名称。"""
+    return workspace.split_dataset(name, columns)
+
+
 class DuplicateRows(TypedDict):
     name: str | None
     count: int
