@@ -1932,3 +1932,33 @@ def test_pair_regression_adapters_preserve_legacy_coefficients_and_diagnostics()
     result = api.analyze(name, 'regression_residuals', [0, 1], remember=True)
     assert result['statistics'] == wire_result(norm_test(linear_fit(x, y, print_out=False)['Residual']))
     assert result['png'].startswith('iVBOR')
+
+
+@pytest.mark.parametrize('kind', ['one', 'independent', 'paired'])
+def test_equivalence_workspace_preserves_direction_and_row_pairing(kind):
+    import numpy as np
+    import pandas as pd
+    from t_test import equivalence_tost
+    from workspace_api import wire_result
+
+    first = np.array([10, 9, 12, np.nan, 15, 13])
+    second = np.array([9, 9, np.nan, 2, 13, 14])
+    api = Workspace()
+    name, = api._add({'等效性': pd.DataFrame({'第一列': first, '第二列': second})})
+    options = dict(lower=-3, upper=7, alpha=.1)
+    if kind == 'one':
+        columns = [0]
+        expected = equivalence_tost(first, target=11, **options)
+        options['target'] = 11
+    else:
+        columns = [0, 1]
+        expected = equivalence_tost(second, first, paired=kind == 'paired',
+                                    pooled=kind == 'independent', **options)
+        options['direction'] = '第一列减第二列'
+        if kind == 'independent':
+            options['method'] = '等方差'
+    result = api.analyze(name, f'equivalence_{kind}', columns, parameters=options, remember=True)
+    assert result['statistics'] == wire_result(expected)
+    assert result['png'].startswith('iVBOR')
+    assert [block['title'] for block in result['report'] if block['kind'] == 'table'] == [
+        '等效性单侧检验', '等效性区间及结论']

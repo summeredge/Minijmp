@@ -5,6 +5,7 @@ from math import isfinite
 #  from pandastable_local.dialogs import addListBox
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
+from equivalence_report import EQUIVALENCE_TITLES, emit_equivalence, plot_equivalence
 from utilities import number_list, get_number, event_count, number_2lists
 from t_test import t_test_1sample, z_test_1sample, t_test_2samples, paired_t_test
 from chi_sq import var_1sample, multi_pop_var_test
@@ -1039,13 +1040,6 @@ class VarianceRatioDialog(Dialogs):
         return True
 
 
-EQUIVALENCE_TITLES = {
-    "one": "单样本等效性检验",
-    "independent": "双独立样本等效性检验",
-    "paired": "配对样本等效性检验",
-}
-
-
 class EquivalenceDialog(Dialogs):
     analysis_parameters = (('target', '目标'), ('lower', '等效下限'), ('upper', '等效上限'),
                            ('method', '方法'), ('direction', '差值方向'))
@@ -1075,8 +1069,6 @@ class EquivalenceDialog(Dialogs):
             self.quit()
 
     def apply(self):
-        from chart_style import style_axes
-        from stat_table import StatTable
         from t_test import equivalence_tost
 
         names = [self.first.get()]
@@ -1103,43 +1095,16 @@ class EquivalenceDialog(Dialogs):
             self.error(str(error))
             return False
 
-        lo, hi = res["interval"]
-        estimate = res["estimate"]
         viewer = self.app.showPlotViewer(deferred=True)
         try:
-            ax = viewer.fig.add_subplot(111)
-            ax.axvspan(lower, upper, alpha=.15, color="tab:green")
-            ax.axvline(lower, color="tab:green", linestyle="--")
-            ax.axvline(upper, color="tab:green", linestyle="--")
-            ax.errorbar(estimate, 0, xerr=([estimate-lo], [hi-estimate]),
-                        fmt="o", capsize=6)
-            ax.set(xlabel="均值偏差" if self.kind == "one" else "均值差",
-                   title=f"{self.title} · {1-2*alpha:.1%} 区间", yticks=[])
-            style_axes(ax)
+            plot_equivalence(viewer.fig, res, self.kind, lower, upper, alpha)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()
         except Exception:
             viewer.close()
             raise
-        comparison = f"{names[0]} − {target:.8g}" if len(names) == 1 else f"{names[1]} − {names[0]}"
-        method = self.method.get() if self.kind == "independent" else "单样本 t（配对差）" if self.kind == "paired" else "单样本 t"
-        self.app.print(f"\n---- {self.title} ----\n{comparison} · {method} · α={alpha:.8g}")
-        self.app.print("等效界限须在分析前确定。差异检验不显著不能证明等效，两项单侧检验均须显著。")
-        self.app.print(StatTable(
-            title="等效性单侧检验", headers=("备择", "界限", "t", "自由度", "p 值"),
-            values=[("大于下限", lower, res["t_lower"], res["df"], res["p_lower"]),
-                    ("小于上限", upper, res["t_upper"], res["df"], res["p_upper"])],
-        ))
-        if res["equivalent"]:
-            conclusion = "达到统计等效"
-        elif hi < lower or lo > upper:
-            conclusion = "区间完全位于等效界限之外"
-        else:
-            conclusion = "证据不足以判定等效"
-        self.app.print(StatTable(
-            title="等效性区间及结论", headers=("估计值", "置信水平", "区间下限", "区间上限", "结论"),
-            values=[(estimate, f"{1-2*alpha:.1%}", lo, hi, conclusion)],
-        ))
+        method = self.method.get() if self.kind == "independent" else None
+        emit_equivalence(res, names, self.kind, target, lower, upper, alpha, method, self.app.print)
         self.remember_columns()
         return True

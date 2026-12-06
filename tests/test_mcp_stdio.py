@@ -56,6 +56,10 @@ def test_local_stdio_workflow(tmp_path):
             assert any(block.get('title') == '逐观测诊断' for block in orthogonal['report'])
             residuals = await call('analyze', name='demo', method='regression_residuals', columns=[0, 1])
             assert 0 <= residuals['statistics']['shapiro p'] <= 1
+            equivalence = await call('analyze', name='demo', method='equivalence_paired', columns=[0, 1],
+                                     parameters={'lower': -6, 'upper': 0, 'direction': '第一列减第二列'})
+            assert equivalence['statistics']['estimate'] == pytest.approx(-3.75)
+            assert any(block.get('title') == '等效性区间及结论' for block in equivalence['report'])
             chart = await call('analyze', name='demo', method='run_chart', columns=[0])
             assert chart['statistics']['center'] == pytest.approx(2.5)
             ratings = tmp_path / 'ratings.csv'

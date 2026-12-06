@@ -1,7 +1,11 @@
 """Web adapters for the basic inference analyses exposed by the Tk dialogs."""
 from collections.abc import Callable
+from functools import partial
 
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
+
+from equivalence_report import EQUIVALENCE_TITLES
 
 def _column_name(series: pd.Series, fallback: str) -> str:
     return fallback if series.name is None else str(series.name)
@@ -125,6 +129,35 @@ def _one_way_anova(
     return result
 
 
+def _run_equivalence(series, options, emit, *, kind):
+    from equivalence_report import emit_equivalence
+    from t_test import equivalence_tost
+
+    if options.get("direction") == "第一列减第二列":
+        series = series[::-1]
+    names = [column.name for column in series]
+    if len(set(names)) != len(names) or any(
+            not is_numeric_dtype(column.dtype) or is_bool_dtype(column.dtype) for column in series):
+        raise ValueError("请选择所需的不同数值列。")
+    target = options.get("target", 0.)
+    lower, upper, alpha = (options[key] for key in ("lower", "upper", "alpha"))
+    method = options.get("method")
+    result = equivalence_tost(*(column.to_numpy(dtype=float, na_value=float("nan")) for column in series),
+                              lower=lower, upper=upper, alpha=alpha, target=target,
+                              paired=kind == "paired", pooled=method == "等方差")
+    emit_equivalence(result, names, kind, target, lower, upper, alpha, method, emit)
+    return result
+
+
+def _plot_equivalence(result, options, *, kind):
+    from matplotlib.figure import Figure
+    from equivalence_report import plot_equivalence
+
+    figure = Figure(figsize=(8, 3), layout="constrained")
+    plot_equivalence(figure, result, kind, options["lower"], options["upper"], options["alpha"])
+    return figure
+
+
 ANALYSES = {
     "paired_t": {
         "label": "配对 t 检验",
@@ -163,6 +196,25 @@ ANALYSES = {
         "run": _one_way_anova,
     },
 }
+
+
+for kind, label in EQUIVALENCE_TITLES.items():
+    options = [
+        dict(id="lower", label="等效下限", type="number", default=None, required=True),
+        dict(id="upper", label="等效上限", type="number", default=None, required=True),
+        dict(id="alpha", label="显著性水平（α）", type="number", default=.05),
+    ]
+    if kind == "one":
+        options.insert(0, dict(id="target", label="目标值", type="number", default=0))
+    else:
+        options.insert(0, dict(id="direction", label="差值方向", type="select",
+                              default="第二列减第一列", choices=["第二列减第一列", "第一列减第二列"]))
+    if kind == "independent":
+        options.insert(1, dict(id="method", label="方法", type="select", default="Welch", choices=["Welch", "等方差"]))
+    ANALYSES[f"equivalence_{kind}"] = dict(
+        label=label, columns=["样本列"] if kind == "one" else ["第一样本列", "第二样本列"],
+        parameters=options, run=partial(_run_equivalence, kind=kind),
+        plot=partial(_plot_equivalence, kind=kind))
 
 
 __all__ = ["ANALYSES"]
