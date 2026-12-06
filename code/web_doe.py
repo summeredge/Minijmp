@@ -551,3 +551,75 @@ BINARY_OPTIMIZATION = dict(
                 dict(id='upper', label='概率上限 U', type='number', default=None),
                 dict(id='weight', label='权重', type='number', default=1.0),
                 dict(id='constraints', label='因子约束', type='text', default='')])
+
+
+RSM_FAMILIES = ('central_composite', 'box_behnken', 'custom_rsm')
+
+
+def analyze_continuous_rsm(frame, metadata, column, options, emit):
+    from doe_core import DesignSpec
+    from doe_custom_analysis import analyze_custom_rsm
+    from doe_rsm import analyze_rsm
+    from doe_rsm_model import TermModel
+    from doe_rsm_report import show_rsm_tables
+    from stat_table import StatTable
+
+    spec = DesignSpec.from_dict(metadata['design'])
+    if spec.design_type not in RSM_FAMILIES:
+        raise ValueError('请选择响应面设计工作表。')
+    custom = spec.design_type == 'custom_rsm'
+    excluded = {term.strip() for term in options['omit_terms'].replace('；', ';').split(';') if term.strip()}
+    terms = None
+    if excluded:
+        full = TermModel(spec.factors, spec.model_terms if custom else None).terms
+        unknown = excluded - set(full)
+        if unknown:
+            raise ValueError('排除项不在当前模型中：' + '、'.join(sorted(unknown)))
+        terms = [term for term in full if term not in excluded]
+    fit = analyze_custom_rsm if custom else analyze_rsm
+    result = fit(frame, metadata, response_id(metadata, column), terms, options['use_blocks'])
+    emit(result['status'])
+    emit(result['assumption'])
+    show_rsm_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
+    return result
+
+
+def rsm_statistics(result):
+    return {key: value for key, value in result.items() if key not in {'design', 'term_model', 'matrix'}}
+
+
+def plot_continuous_rsm(result, options):
+    import json
+    from matplotlib.figure import Figure
+
+    from doe_rsm_report import plot_rsm
+
+    factors = result['design'].spec.factors
+    positions = {factor.factor_id: i for i, factor in enumerate(factors) if factor.factor_type == 'continuous'}
+    if len(positions) < 2:
+        return None
+    first = options.get('main_factor') or next(iter(positions))
+    second = options.get('interaction_factor') or next(factor for factor in positions if factor != first)
+    if first not in positions or second not in positions:
+        raise ValueError('响应面绘图需要选择两个不同的连续因子。')
+    try:
+        fixed = json.loads(options.get('fixed') or '{}')
+    except json.JSONDecodeError as error:
+        raise ValueError('固定因子设置必须是 JSON 对象。') from error
+    if not isinstance(fixed, dict) or fixed.keys() - {factor.factor_id for factor in factors}:
+        raise ValueError('固定设置必须使用设计中的因子 ID。')
+    for factor in factors:
+        value = fixed.get(factor.factor_id)
+        if factor.level_type == 'numeric' and isinstance(value, str):
+            fixed[factor.factor_id] = next((level for level in factor.levels if str(level) == value), value)
+    figure = Figure(figsize=(10, 8))
+    plot_rsm(figure, result, positions[first], positions[second], fixed)
+    return figure
+
+
+CONTINUOUS_RSM = dict(
+    label='连续响应面分析', columns=['响应列'], statistics=rsm_statistics, plot=plot_continuous_rsm,
+    parameters=[dict(id='use_blocks', label='将区组纳入模型', type='boolean', default=True),
+                dict(id='omit_terms', label='排除模型项（分号分隔）', type='text', default=''),
+                {**MAIN_FACTOR, 'label': '响应面 X 因子'}, {**INTERACTION_FACTOR, 'label': '响应面 Y 因子'},
+                dict(id='fixed', label='固定因子设置（编码值或分类水平）', type='text', default='')])

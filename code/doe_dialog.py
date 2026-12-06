@@ -1324,35 +1324,8 @@ class AnalyzeDOE:
                 self.show_table('项平方和', ['来源', '平方和', '自由度', '均方', 'F', 'p'], [
                     [row['source'], row['ss'], row['df'], row['ms'], row['f'], row['p']]
                     for row in anova])
-                self.show_table('诊断可用性', ['项目', '状态', '说明'], [
-                    ['系数估计', '可用', '基于当前响应快照的普通最小二乘。'],
-                    ['系数 SE / t / p / CI', '可用' if result['inference'] else '不可用',
-                     ('残差自由度 %d，纯误差自由度 %d。' % (result['df'], result['pure_error_df']))
-                     if result['inference'] else
-                     '残差自由度或正纯误差不足，不能估计误差均方。'],
-                    ['项平方和', '可用', '逐项按完整模型对照的平方和与自由度。'],
-                    ['项 F / p', '可用' if result['inference'] else '不可用',
-                     '使用模型残差均方；不要求纯误差。' if result['inference']
-                     else '缺少可用误差均方。'],
-                    ['纯误差', '可用' if result['pure_error_df'] > 0 else '不可用',
-                     ('同一设定独立重复 %d 个额外自由度。' % result['pure_error_df'])
-                     if result['pure_error_df'] > 0 else '没有相同设定的独立重复。'],
-                    ['失拟', '可用' if result['lack_of_fit'] else '不可用',
-                     ('失拟 F=%.6g，p=%.6g。' % (result['lack_of_fit']['f'],
-                                                  result['lack_of_fit']['p']))
-                     if result['lack_of_fit'] else
-                     '纯误差或失拟自由度不足，或纯误差为零。'],
-                    ['曲率', ('可用' if result['curvature']['f'] is not None else '仅差值')
-                     if result['curvature'] else '不可用',
-                     ('中心与因子点均值差 %.6g；%s。' % (
-                         result['curvature']['difference'],
-                         'F=%.6g，p=%.6g。' % (result['curvature']['f'],
-                                               result['curvature']['p'])
-                         if result['curvature']['f'] is not None
-                         else '区组效应未调整或纯误差不可估计，只报告差值。'))
-                     if result['curvature'] else '缺少中心点或外圈点。'],
-                    ['残差图', '可用', '只辅助诊断，不证明独立、同方差或正态。'],
-                ])
+                from doe_rsm_report import show_diagnostic_availability
+                show_diagnostic_availability(result, self.show_table)
         else:
             self.show_table('系数与效应', ['项', '系数', '效应', 'SE', 't', 'p', 'CI低', 'CI高'], rows)
         model_headers = ['n', '项数', '秩', '残差自由度', 'SSE', '纯误差自由度', '纯误差平方和',
@@ -1729,110 +1702,12 @@ class AnalyzeDOE:
             raise
 
     def plot_rsm(self, result, first, second):
-        from scipy import stats
-        factors = result['design'].spec.factors
-        spec = result['design'].spec
-        if (first == second or not 0 <= first < len(factors)
-                or not 0 <= second < len(factors)
-                or factors[first].factor_type != 'continuous'
-                or factors[second].factor_type != 'continuous'):
-            raise ValueError('响应面绘图需要选择两个不同的连续因子。')
-        if spec.design_type == 'central_composite':
-            alpha = spec.ccd_alpha
-        else:
-            # 自定义响应面：轴点范围取实际编码最大值，不使用未声明的 alpha。
-            from doe_custom import coded_value
-            alpha = max([1.0] + [
-                abs(coded_value(factor, run.settings[factor.factor_id],
-                                run.point_type))
-                for factor in factors if factor.factor_type == 'continuous'
-                for run in result['design'].runs if run.point_type == 'axial'])
-        axis_ids = {factors[first].factor_id, factors[second].factor_id}
-        fixed_continuous = {}
-        categorical = {}
-        for factor in factors:
-            control = self.fixed[factor.factor_id]
-            if factor.factor_type == 'categorical':
-                level = control.get()
-                if level not in factor.levels:
-                    raise ValueError(f'分类因子 {factor.factor_id} 必须选择已声明水平。')
-                categorical[factor.factor_id] = level
-            elif factor.factor_id not in axis_ids:
-                try:
-                    value = float(control.get())
-                except (TypeError, ValueError) as error:
-                    raise ValueError(f'因子 {factor.factor_id} 固定值必须是有限数值。') from error
-                if not np.isfinite(value) or abs(value) > alpha:
-                    raise ValueError('固定编码水平必须位于轴点范围内')
-                fixed_continuous[factor.factor_id] = value
-        axis = np.linspace(-alpha, alpha, 50)
-        xx, yy = np.meshgrid(axis, axis)
-        model = result['term_model']
-        block = result['blocks'][0] if model.blocks and result['blocks'] else None
-        rows = []
-        for x_value, y_value in zip(xx.ravel(), yy.ravel()):
-            values = dict(fixed_continuous)
-            values[factors[first].factor_id] = x_value
-            values[factors[second].factor_id] = y_value
-            values.update(categorical)
-            rows.append(model.row(values, block))
-        zz = (np.vstack(rows) @ result['coefficients']).reshape(xx.shape)
+        from doe_rsm_report import plot_rsm
+
+        fixed = {factor_id: control.get() for factor_id, control in self.fixed.items()}
         viewer = self.app.showPlotViewer(deferred=True, figsize=(10, 8))
         try:
-            contour = viewer.fig.add_subplot(221)
-            surface = viewer.fig.add_subplot(222, projection='3d')
-            residual = viewer.fig.add_subplot(223)
-            normal = viewer.fig.add_subplot(224)
-            contour.contourf(xx, yy, zz, levels=15)
-            fixed_outside = any(abs(value) > 1 for value in fixed_continuous.values())
-            outside = (abs(xx) > 1) | (abs(yy) > 1) | fixed_outside
-            if spec.design_type == 'central_composite' and alpha > 1:
-                outside |= (xx**2 + yy**2 > alpha**2)
-            if outside.any():
-                contour.contourf(xx, yy, outside.astype(float), levels=[.5, 1.5],
-                                 colors='none', hatches=['///'])
-            if alpha > 1:
-                from matplotlib.patches import Rectangle
-                contour.add_patch(Rectangle((-1, -1), 2, 2, fill=False,
-                                            color='white', linestyle='--'))
-            contour.set_title('等高线（斜线为因子点范围外）')
-            surface.plot_surface(xx, yy, np.where(outside, np.nan, zz), cmap='viridis')
-            if outside.any():
-                surface.plot_surface(xx, yy, np.where(outside, zz, np.nan),
-                                     color='indianred', alpha=.55)
-            surface.set_title('响应面（红色为因子点范围外）')
-            for ax in (contour, surface):
-                ax.set_xlabel(factors[first].factor_id)
-                ax.set_ylabel(factors[second].factor_id)
-            residual.scatter(result['fitted'], result['residuals'])
-            residual.axhline(0, color='black')
-            residual.set_title('残差与拟合值')
-            stats.probplot(result['residuals'], dist='norm', plot=normal)
-            normal.set_title('残差正态概率图')
-            normal.set_xlabel('理论分位数')
-            normal.set_ylabel('残差分位数')
-            fixed_text = ', '.join(
-                f'{factor_id}={value:g}'
-                for factor_id, value in fixed_continuous.items()) or '无'
-            categories_text = ', '.join(
-                f'{factor.factor_id}={categorical[factor.factor_id]}'
-                for factor in factors if factor.factor_type == 'categorical')
-            title = [f"响应 {result['response']}",
-                     f'{factors[first].factor_id} × {factors[second].factor_id}',
-                     f'固定连续编码 {fixed_text}']
-            if categories_text:
-                title.append(f'分类水平 {categories_text}')
-            if block is not None:
-                title.append(f'参考区组={block}')
-            title.append('分析快照')
-            from chart_style import font_families
-            font = font_manager.FontProperties(family=font_families('Microsoft YaHei'))
-            viewer.fig.suptitle('；'.join(title), fontproperties=font)
-            for ax in (contour, surface, residual, normal):
-                ax.title.set_fontproperties(font)
-                ax.xaxis.label.set_fontproperties(font)
-                ax.yaxis.label.set_fontproperties(font)
-            viewer.fig.tight_layout()
+            plot_rsm(viewer.fig, result, first, second, fixed)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

@@ -42,9 +42,15 @@ const factorPlotFamilies: Record<string, string> = {
   doe_binary: 'binary',
   doe_binary_prediction: 'binary_prediction',
   doe_binary_optimization: 'binary_prediction',
+  doe_continuous_rsm: 'continuous_rsm',
 }
 const binaryMethod = computed(() => ['doe_binary', 'doe_binary_prediction', 'doe_binary_optimization'].includes(method.value?.id ?? ''))
 const predictionSides: Record<string, string> = { two_sided: '双侧', lower: '单侧下限', upper: '单侧上限' }
+const surfaceFixedFactors = computed(() => {
+  const first = parameters.value.main_factor || designFactors.value[0]?.id
+  const second = parameters.value.interaction_factor || designFactors.value.find(factor => factor.id !== first)?.id
+  return predictionFactors.value.filter(factor => factor.id !== first && factor.id !== second)
+})
 const optimizationLabels: Record<string, string> = {
   maximize: '最大化', minimize: '最小化', target: '目标值', probability: '概率', desirability: '满意度',
 }
@@ -238,6 +244,10 @@ function openAnalysis(which: string) {
         }
       } else {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
+        if (which === 'doe_continuous_rsm') {
+          predictionFactors.value = options.prediction_factors ?? []
+          predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
+        }
       }
       dialog.value?.showModal()
     })
@@ -251,6 +261,7 @@ function runAnalysis() {
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
   if (choice.id === 'doe_binary_prediction') parameters.value.settings = JSON.stringify(predictionSettings.value)
+  if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
   if (choice.id === 'doe_binary_optimization') {
     parameters.value.constraints = JSON.stringify({
       bounds: optimizationBounds.value, categories: optimizationCategories.value,
@@ -730,6 +741,15 @@ onMounted(async () => {
             </select>
             <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any"
                    :min="factor.low ?? undefined" :max="factor.high ?? undefined" required>
+          </label>
+        </div>
+        <div v-else-if="method?.id === 'doe_continuous_rsm' && field.id === 'fixed'" class="paired-fields">
+          <label v-for="factor in surfaceFixedFactors" :key="factor.id">
+            {{ factor.name }} ({{ factor.id }}){{ factor.levels.length ? '' : ' 编码值' }}
+            <select v-if="factor.levels.length" v-model="predictionSettings[factor.id]">
+              <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
+            </select>
+            <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any" required>
           </label>
         </div>
         <div v-else-if="method?.id === 'doe_binary_optimization' && field.id === 'constraints'">

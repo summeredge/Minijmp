@@ -709,7 +709,10 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     from doe_bbd import create_bbd
     from doe_ccd import create_ccd
     from doe_core import DesignSpec, FactorSpec, restore_design_result
+    from doe_rsm import analyze_rsm
+    from doe_rsm_model import TermModel
     from worksheet_io import read_project_file
+    from workspace_api import wire_result
 
     workspace = Workspace()
     factors = [dict(factor_id=key, name=key, low=0, high=2, unit='mm') for key in 'ABC']
@@ -740,6 +743,39 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     design = restore_design_result(record['table'], record['meta']['doe'])
     assert design.runs[0].measured_levels['A'] == .25
     assert preview['rows'] == len(expected)
+    response = schema.index('响应_Y')
+    for i, row in enumerate(workspace.page(name)):
+        workspace.edit_cell(name, i, response, str(3 + row[schema.index('设定_A')] * .2 + i % 4))
+    workspace.save_project(path)
+    record = read_project_file(path)[name]
+    full = TermModel(spec.factors).terms
+    excluded = full[-1]
+    expected_fit = analyze_rsm(record['table'], record['meta']['doe'], 'Y', terms=full[:-1])
+    actual = workspace.analyze(name, 'doe_continuous_rsm', [response], remember=True,
+                               parameters={'omit_terms': excluded, 'fixed': '{"C":0.25}'})
+    for key in ('coefficients', 'anova', 'diagnostics', 'residuals'):
+        assert actual['statistics'][key] == wire_result(expected_fit[key])
+    assert actual['png'].startswith('iVBORw0KGgo')
+
+
+def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):
+    from doe_custom import define_custom
+    from doe_custom_analysis import analyze_custom_rsm
+    from test_doe_custom_rsm import TERMS, columns, factors, reference_frame
+    from worksheet_io import write_project_file
+    from workspace_api import wire_result
+
+    frame, metadata, _ = define_custom(reference_frame(), design_type='custom_rsm', factors=factors(),
+                                       responses=('Y',), column_map=columns(), model_terms=TERMS)
+    path = tmp_path / 'custom.dexpl'
+    write_project_file(path, {'meta': {}, 'Custom': {'table': frame, 'meta': {'doe': metadata}}})
+    workspace = Workspace()
+    workspace.open_project(path)
+    actual = workspace.analyze('Custom', 'doe_continuous_rsm', [frame.columns.get_loc('Y')], remember=True)
+    expected = analyze_custom_rsm(frame, metadata, 'Y')
+    assert actual['statistics']['coefficients'] == wire_result(expected['coefficients'])
+    assert actual['statistics']['terms'] == TERMS
+    assert actual['png'].startswith('iVBORw0KGgo')
 
 
 @pytest.mark.parametrize('family', ['fractional', 'pb', 'split'])

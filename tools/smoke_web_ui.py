@@ -399,6 +399,25 @@ def run(screenshot, large_scatter, large_trend=False):
                     until("document.querySelectorAll('dialog[open] input[placeholder=\"自动\"]').length === 1")
                     click('dialog[open] .primary')
                     until("document.querySelector('h1')?.textContent === 'DOE (2)'")
+                    until(ready)
+                    js("""window.rsmReady = false;
+                        (async () => {
+                          const api = window.pywebview.api;
+                          const name = 'DOE (2)';
+                          const columns = await api.schema(name);
+                          const response = columns.findIndex(col => col.name === '响应_Y');
+                          const shape = (await api.datasets()).find(sheet => sheet.name === name);
+                          for (let row = 0; row < shape.rows; row++) {
+                            await api.edit_cell(name, row, response, String(row % 7 + 4));
+                          }
+                          window.rsmReady = true;
+                        })()""")
+                    until("window.rsmReady")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '连续响应面分析…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '连续响应面分析'")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '逐点影响诊断')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)

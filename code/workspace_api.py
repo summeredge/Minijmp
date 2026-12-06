@@ -45,7 +45,7 @@ def analysis_catalog():
     from web_basic_plots import ANALYSES as plots
     from web_capability_analyses import ANALYSES as capability
     from web_control_charts import ANALYSES as control_charts
-    from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, DEFINITIVE_SCREENING,
+    from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM, DEFINITIVE_SCREENING,
                          DSD_SELECTION, GENERAL, PLACKETT_BURMAN, TWO_LEVEL)
     from web_describe import ANALYSES as descriptive
     from web_distributions import ANALYSES as distributions
@@ -72,7 +72,7 @@ def analysis_catalog():
             'doe_two_level': TWO_LEVEL, 'doe_general_factorial': GENERAL, 'doe_plackett_burman': PLACKETT_BURMAN,
             'doe_definitive_screening': DEFINITIVE_SCREENING, 'doe_dsd_selection': DSD_SELECTION,
             'doe_binary': BINARY, 'doe_binary_prediction': BINARY_PREDICTION,
-            'doe_binary_optimization': BINARY_OPTIMIZATION}
+            'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM}
 
 
 def analysis_options():
@@ -202,24 +202,26 @@ class Workspace:
         return self._add_design(frame, metadata)
 
     def design_analysis_options(self, name, family):
-        if family in ('binary', 'binary_prediction'):
+        if family in ('binary', 'binary_prediction', 'continuous_rsm'):
             from doe_binary_analysis import BINARY_FAMILIES
 
-            allowed = (BINARY_FAMILIES['rsm'] if family == 'binary_prediction'
+            allowed = (BINARY_FAMILIES['rsm'] if family != 'binary'
                        else tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
             result = self._design_options(name, allowed)
-            if len(result['responses']) < 2:
+            if family != 'continuous_rsm' and len(result['responses']) < 2:
                 raise ValueError('请在创建设计时声明事件数和试验数两个响应列。')
             design = self._project[name]['meta']['doe']['design']
-            if family == 'binary_prediction':
+            if family != 'binary':
                 from doe_core import DesignSpec
 
+                spec = DesignSpec.from_dict(design)
                 result['prediction_factors'] = [
                     dict(id=factor.factor_id, name=factor.name, unit=factor.unit,
                          low=wire_cell(factor.low), high=wire_cell(factor.high), levels=[wire_cell(v) for v in factor.levels],
-                         default=wire_cell(factor.levels[0] if factor.levels else factor.from_coded(0)))
-                    for factor in DesignSpec.from_dict(design).factors]
-            elif design['design_type'] in BINARY_FAMILIES['rsm']:
+                         default=wire_cell(factor.levels[0] if factor.levels else
+                                           0 if family == 'continuous_rsm' else factor.from_coded(0)))
+                    for factor in spec.factors]
+            if family != 'binary_prediction' and design['design_type'] in BINARY_FAMILIES['rsm']:
                 continuous = {factor['factor_id'] for factor in design['factors'] if factor['factor_type'] == 'continuous'}
                 result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
             result['design_type'] = design['design_type']
@@ -739,8 +741,9 @@ class Workspace:
             calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
             return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
-                      'doe_definitive_screening', 'doe_dsd_selection'):
-            from web_doe import analyze, analyze_definitive_screening, analyze_general, analyze_plackett_burman
+                      'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm'):
+            from web_doe import (analyze, analyze_continuous_rsm, analyze_definitive_screening, analyze_general,
+                                 analyze_plackett_burman)
 
             self._unfiltered_record(name)
             metadata = self._project[name]['meta'].get('doe')
@@ -749,7 +752,8 @@ class Workspace:
             calculation = {'doe_two_level': analyze, 'doe_general_factorial': analyze_general,
                            'doe_plackett_burman': analyze_plackett_burman,
                            'doe_definitive_screening': analyze_definitive_screening,
-                           'doe_dsd_selection': analyze_definitive_screening}[method]
+                           'doe_dsd_selection': analyze_definitive_screening,
+                           'doe_continuous_rsm': analyze_continuous_rsm}[method]
             return calculation(self._frame(name), metadata, self._series(name, columns[0]).name,
                                parameters, blocks.append), blocks
         if 'run' in spec or 'run_frame' in spec:

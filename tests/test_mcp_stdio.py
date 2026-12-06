@@ -127,6 +127,9 @@ def test_local_stdio_workflow(tmp_path):
                                    trials_column=frame.columns.get_loc('响应_Trials'),
                                    lower=0., target=.6, bounds={'A': [-.5, .5]})
             assert optimized['statistics']['candidate_found']
+            continuous = await call('analyze', name='binary', method='doe_continuous_rsm',
+                                    columns=[frame.columns.get_loc('响应_Events')])
+            assert continuous['statistics']['n'] == len(frame)
             preview = await call('create_rsm_design', family='central_composite', factors=[
                 dict(factor_id='A', name='A', low=0, high=2),
                 dict(factor_id='B', name='B', low=0, high=2),
