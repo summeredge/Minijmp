@@ -15,6 +15,22 @@ from chart_style import font_families, style_axes
 from control_chart import cu_plot, x_mR, xBar_R
 
 
+def plot_binomial_capability(groups, figure):
+    """Draw the P chart and the cumulative nonconforming rate."""
+    from control_chart import p_np_plot
+
+    p_ax, cumulative_ax = figure.subplots(2, 1)
+    events = p_np_plot(p=groups['不合格率'].tolist(), n=groups['检验总数'].tolist(),
+                       xLabels=groups['子组'].tolist(), xlabel='子组', ylabel='不合格率',
+                       ax=p_ax, detect_rules=True)
+    p_ax.set_title('P 控制图')
+    cumulative_ax.plot(groups['子组'], groups['累计不合格率'], marker='o')
+    cumulative_ax.set_xlim(.5, len(groups) + .5)
+    cumulative_ax.set(xlabel='子组', ylabel='累计不合格率')
+    style_axes(cumulative_ax)
+    return events
+
+
 def plot_poisson_capability(summary, groups, figure):
     """Draw U, cumulative DPU and the diagnostic for the exposure pattern."""
     rate, lower, upper = summary.iloc[0, 1:]

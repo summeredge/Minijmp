@@ -10,7 +10,7 @@ from pandastable_local.dialogs import apply_dialog_theme
 from pandastable_local.util import atomic_output, save_frame
 from improvement_chart import SPLITS
 from sheet_context import SheetApp, export_source_labels
-from stat_table import StatTable, TableBlock
+from stat_table import TableBlock
 
 
 MODES = ['正态能力', '非正态能力', '变换诊断', '正态 Sixpack', '非正态 Sixpack']
@@ -443,9 +443,8 @@ class BinomialCapabilityDialog:
         self.notebook.pack(fill='both', expand=True, padx=6, pady=4)
 
     def fit(self):
-        from capability import analyze_binomial_capability
-        from chart_style import style_axes
-        from control_chart import p_np_plot
+        from capability import analyze_binomial_capability, discrete_capability_table
+        from capability_plots import plot_binomial_capability
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         from matplotlib.figure import Figure
 
@@ -466,15 +465,7 @@ class BinomialCapabilityDialog:
             return
 
         figure = Figure(figsize=(9, 6), layout='constrained')
-        p_ax, cumulative_ax = figure.subplots(2, 1)
-        events = p_np_plot(p=groups['不合格率'].tolist(), n=groups['检验总数'].tolist(),
-                           xLabels=groups['子组'].tolist(), xlabel='子组', ylabel='不合格率',
-                           ax=p_ax, detect_rules=True)
-        p_ax.set_title('P 控制图')
-        cumulative_ax.plot(groups['子组'], groups['累计不合格率'], marker='o')
-        cumulative_ax.set_xlim(.5, len(groups) + .5)
-        cumulative_ax.set(xlabel='子组', ylabel='累计不合格率')
-        style_axes(cumulative_ax)
+        events = plot_binomial_capability(groups, figure)
         if len(groups) == 1 or summary.iloc[0, 1] in (0, 1):
             stability = '子组不足或控制限退化，无法据此评估稳定性。'
         elif events:
@@ -487,10 +478,7 @@ class BinomialCapabilityDialog:
         for title, frame in [('二项能力统计', summary), ('子组明细', groups)]:
             tab = ttk.Frame(self.notebook)
             self.notebook.add(tab, text=title)
-            values = list(frame.itertuples(index=False, name=None))
-            table = StatTable(title=title, headers=list(frame.columns), values=values,
-                              display=[[f'{value:.8g}' if isinstance(value, float) else str(value)
-                                        for value in row] for row in values])
+            table = discrete_capability_table(title, frame)
             TableBlock(tab, table, paginate=True).pack(fill='both', expand=True)
         graph = ttk.Frame(self.notebook)
         self.notebook.add(graph, text='稳定性与累计图')
@@ -544,7 +532,7 @@ class PoissonCapabilityDialog:
         self.notebook.pack(fill='both', expand=True, padx=6, pady=4)
 
     def fit(self):
-        from capability import analyze_poisson_capability
+        from capability import analyze_poisson_capability, discrete_capability_table
         from capability_plots import plot_poisson_capability
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         from matplotlib.figure import Figure
@@ -584,11 +572,7 @@ class PoissonCapabilityDialog:
         for title, frame in [('泊松能力统计', summary), ('子组明细', groups)]:
             tab = ttk.Frame(self.notebook)
             self.notebook.add(tab, text=title)
-            values = list(frame.itertuples(index=False, name=None))
-            table = StatTable(title=title, headers=list(frame.columns), values=values,
-                              display=[['' if value is None else
-                                        f'{value:.8g}' if isinstance(value, float) else str(value)
-                                        for value in row] for row in values])
+            table = discrete_capability_table(title, frame)
             TableBlock(tab, table, paginate=True).pack(fill='both', expand=True)
         graph = ttk.Frame(self.notebook)
         self.notebook.add(graph, text='稳定性与诊断图')

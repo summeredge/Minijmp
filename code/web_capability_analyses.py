@@ -29,7 +29,59 @@ def _plot_continuous(result, params):
     return plot_capability(result, sixpack=params.get('sixpack', False), recent=int(params.get('recent', 25)))
 
 
+def _discrete(series, parameters, emit, *, poisson):
+    from capability import analyze_binomial_capability, analyze_poisson_capability, discrete_capability_table
+
+    sizes = series[1] if len(series) == 2 else parameters['fixed']
+    if sizes is None:
+        raise ValueError('请选择检验基数列或输入固定检验基数。')
+    confidence = parameters['confidence']
+    if poisson:
+        summary, groups = analyze_poisson_capability(series[0], sizes, confidence, parameters['target'])
+        title = '泊松能力统计'
+        emit(f'双侧精确泊松区间，置信水平 {confidence:.6%}。DPU 为缺陷数除以检验单位数。'
+             '假设子组相互独立且具有共同缺陷率。')
+    else:
+        summary, groups = analyze_binomial_capability(series[0], sizes, confidence)
+        title = '二项能力统计'
+        emit(f'双侧 Clopper–Pearson 精确区间，置信水平 {confidence:.6%}。'
+             '能力估计基于共同不合格率与独立检验。')
+    emit(discrete_capability_table(title, summary))
+    emit(discrete_capability_table('子组明细', groups))
+    return {'summary': summary, 'groups': groups}
+
+
+def _plot_discrete(result, parameters, *, poisson):
+    from matplotlib.figure import Figure
+    from capability_plots import plot_binomial_capability, plot_poisson_capability
+
+    figure = Figure(figsize=(9, 5 if poisson else 6), layout='constrained')
+    if poisson:
+        plot_poisson_capability(result['summary'], result['groups'], figure)
+    else:
+        plot_binomial_capability(result['groups'], figure)
+    return figure
+
+
+def _discrete_spec(*, poisson):
+    from functools import partial
+
+    size_label = '检验单位数' if poisson else '检验总数'
+    parameters = [
+        {'id': 'fixed', 'label': '固定' + size_label, 'type': 'number', 'default': None},
+        {'id': 'confidence', 'label': '置信水平', 'type': 'number', 'default': .95},
+    ]
+    if poisson:
+        parameters.append({'id': 'target', 'label': '目标 DPU', 'type': 'number', 'default': None})
+    return dict(label='泊松过程能力' if poisson else '二项过程能力',
+                columns=['缺陷数列' if poisson else '不合格品数列', size_label + '列'],
+                optional_columns=1, parameters=parameters, run=partial(_discrete, poisson=poisson),
+                plot=partial(_plot_discrete, poisson=poisson))
+
+
 ANALYSES = {
+    'binomial_capability': _discrete_spec(poisson=False),
+    'poisson_capability': _discrete_spec(poisson=True),
     'process_capability': {
         'label': '过程能力分析',
         'columns': ['测量列', '子组标识列'],

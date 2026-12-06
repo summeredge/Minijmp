@@ -7,6 +7,26 @@ import pytest
 from workspace_api import Workspace
 
 
+@pytest.mark.parametrize('poisson', [False, True])
+def test_discrete_capability_workspace_matches_core(tmp_path, poisson):
+    from capability import analyze_binomial_capability, analyze_poisson_capability
+    from workspace_api import wire_result
+
+    source = tmp_path / 'counts.csv'
+    source.write_text('count,size\n2,15\n4,20\n1,10\n3,17\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    method = 'poisson_capability' if poisson else 'binomial_capability'
+    core = analyze_poisson_capability if poisson else analyze_binomial_capability
+    parameters = {'confidence': .90, **({'target': .1} if poisson else {})}
+    for columns, sizes in [([0, 1], [15, 20, 10, 17]), ([0], 16)]:
+        options = {**parameters, **({'fixed': sizes} if isinstance(sizes, int) else {})}
+        actual = workspace.analyze(name, method, columns, parameters=options, remember=True)
+        summary, groups = core([2, 4, 1, 3], sizes, **parameters)
+        assert actual['statistics'] == wire_result({'summary': summary, 'groups': groups})
+        assert actual['png'].startswith('iVBORw0KGgo')
+
+
 def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
     source = tmp_path / 'series.csv'
     source.write_text('X\n' + '\n'.join(str((i * 7) % 13) for i in range(205)), encoding='utf-8')

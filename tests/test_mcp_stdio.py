@@ -34,6 +34,9 @@ def test_local_stdio_workflow(tmp_path):
             assert await call('dataset_page', name='demo', limit=1) == {'result': [[1, 3]]}
             result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])
             assert result['statistics']['slope'] == pytest.approx(2.1)
+            capability = await call('analyze', name='demo', method='poisson_capability',
+                                    columns=[0], parameters={'fixed': 10})
+            assert capability['statistics']['summary']['估计值']['0'] == pytest.approx(.25)
             scatter = tmp_path / 'scatter.png'
             await call('export_scatter', name='demo', x_column=0, y_column=1, filename=str(scatter))
             assert scatter.read_bytes().startswith(b'\x89PNG')

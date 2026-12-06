@@ -449,6 +449,16 @@ def capability_stat_table(title, frame):
                          for column, value in zip(shown.columns, row)] for row in values])
 
 
+def discrete_capability_table(title, frame):
+    from stat_table import StatTable
+
+    values = list(frame.itertuples(index=False, name=None))
+    return StatTable(title=title, headers=list(frame.columns), values=values,
+                     display=[['' if value is None else
+                               f'{value:.8g}' if isinstance(value, float) else str(value)
+                               for value in row] for row in values])
+
+
 def print_capability_report(result, source, emit, tables=None):
     emit('过程能力分析：' + str(source) + '（来源工作表快照）')
     for note in result.get('warnings', []):
