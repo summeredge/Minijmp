@@ -891,6 +891,23 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     """)
                     click('dialog[open] .primary')
                     until("document.querySelector('.result-image[alt=多样本标准差检验]')?.naturalWidth > 0")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '列联表与卡方检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '列联表与卡方检验'")
+                    click('dialog[open] .primary')
+                    until("document.querySelector('.results').textContent.includes('卡方独立性检验')")
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '比率卡方检验…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '比率卡方检验'")
+                    js(r"""
+                        const dialog = document.querySelector('dialog[open]');
+                        const column = dialog.querySelector('select');
+                        column.value = '1';
+                        column.dispatchEvent(new Event('change'));
+                        const probabilities = dialog.querySelector('textarea');
+                        probabilities.value = 'B,0.6\nA,0.4';
+                        probabilities.dispatchEvent(new Event('input'));
+                    """)
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '各水平概率')")
                     for label in ('正交回归', '残差图', '单样本等效性检验', '双独立样本等效性检验', '配对样本等效性检验'):
                         menu_label = json.dumps(label + '…', ensure_ascii=False)
                         js(f"[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === {menu_label}).click()")

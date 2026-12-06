@@ -129,6 +129,65 @@ def _one_way_anova(
     return result
 
 
+def _contingency(frame, columns, options, emit, *, summarized=False):
+    from chi_sq import chi_square
+    from chi_square_reports import contingency_counts
+    from utilities import count_2factors
+
+    if len(columns) != len(set(columns)):
+        raise ValueError("请选择不同的数据列。")
+    if summarized:
+        index = options["row_label_column"]
+        labels = None
+        if index is not None:
+            if index != int(index) or not 0 <= index < frame.shape[1]:
+                raise ValueError("请选择有效的行标签列。")
+            labels = frame.iloc[:, int(index)]
+        data, row_labels, col_labels = contingency_counts(frame[columns], labels, emit)
+    else:
+        data, row_labels, col_labels = count_2factors(frame[columns[0]], frame[columns[1]])
+    if not data:
+        raise ValueError("没有可用于分析的有效频数行。")
+    return chi_square(data, print_out=True, print_port=emit, print_table=True,
+                      rKeys=row_labels, cKeys=col_labels)
+
+
+def _fit_proportions(series, options, emit, *, summarized=False):
+    import csv
+    from io import StringIO
+    from math import isfinite
+
+    from chi_square_reports import chi_square_fit, contingency_counts
+    from utilities import count_1factor
+
+    if summarized:
+        labels, frequency = series
+        data, levels, _ = contingency_counts(frequency.to_frame(), labels, emit)
+        counts = [row[0] for row in data]
+    else:
+        counts, levels = count_1factor(series[0])
+    if len(levels) < 2 or sum(counts) <= 0:
+        raise ValueError("至少需要两个水平和正的总频数。")
+    try:
+        rows = [row for row in csv.reader(StringIO(options["probabilities"]), strict=True) if row]
+        probabilities = {level.strip(): float(value) for level, value in rows}
+    except (ValueError, csv.Error) as error:
+        raise ValueError("每行须填写水平及其假设概率，使用逗号分隔。") from error
+    keys = [str(level).strip() for level in levels]
+    if len(rows) != len(keys) or len(probabilities) != len(keys) or set(keys) != probabilities.keys():
+        raise ValueError("请为每个观测水平填写一项对应的假设概率。")
+    values = [probabilities[key] for key in keys]
+    if any(not isfinite(value) or value <= 0 for value in values):
+        raise ValueError("假设概率必须为有限正数。")
+    total = sum(values)
+    if not isfinite(total):
+        raise ValueError("假设概率的总和必须有限。")
+    if total != 1:
+        emit("假设概率总和不为 1，已按比例重新调整。")
+        values = [value / total for value in values]
+    return chi_square_fit(counts, levels, values, emit)
+
+
 def _variance_ratio(series, options, emit):
     from chi_sq import variance_ratio_test
     from variance_report import emit_variance_ratio
@@ -399,6 +458,22 @@ for method, kind, label, fields in (
 ):
     ANALYSES[method] = dict(label=label, columns=["数据列"], optional_columns=1,
                             parameters=[*fields, _SAMPLE_N, _ALPHA], run=partial(_single_sample, kind=kind))
+
+
+_PROBABILITIES = dict(id="probabilities", label="假设概率（每行：水平,概率）",
+                      type="text", default=None, required=True)
+ANALYSES.update(
+    chi_square_contingency=dict(label="列联表与卡方检验", columns=["行变量", "列变量"],
+                                parameters=[], run_frame=_contingency),
+    chi_square_contingency_summary=dict(
+        label="列联表与卡方检验（汇总频数）", columns=["第一频数列", "其他频数列"], multiple_columns=True,
+        parameters=[dict(id="row_label_column", label="行标签列（可选）", type="number", default=None)],
+        run_frame=partial(_contingency, summarized=True)),
+    chi_square_proportions=dict(label="比率卡方检验", columns=["样本列"], parameters=[_PROBABILITIES],
+                                run=_fit_proportions),
+    chi_square_proportions_summary=dict(label="比率卡方检验（汇总计数）", columns=["水平列", "计数列"],
+                                        parameters=[_PROBABILITIES], run=partial(_fit_proportions, summarized=True)),
+)
 
 
 ANALYSES["variance_ratio"] = dict(

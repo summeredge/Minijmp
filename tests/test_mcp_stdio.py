@@ -72,6 +72,10 @@ def test_local_stdio_workflow(tmp_path):
                                 parameters={'input_mode': '汇总', 'n_1': 8, 'n_2': 9, 'value_1': 3, 'value_2': 2})
             assert spread['statistics']['estimate'] == pytest.approx(2.25)
             assert any(block.get('title') == '样本离散度' for block in spread['report'])
+            fit = await call('analyze', name='demo', method='chi_square_proportions', columns=[0],
+                             parameters={'probabilities': '4,0.25\n3,0.25\n2,0.25\n1,0.25'})
+            assert fit['statistics']['p Pearson'] == pytest.approx(1)
+            assert any(block.get('title') == '各水平概率' for block in fit['report'])
             orthogonal = await call('analyze', name='demo', method='orthogonal_fit', columns=[0, 1],
                                     parameters={'ortho_ratio': 2, 'ortho_resid': True})
             assert orthogonal['statistics']['Orthogonal Regression']['slope'] > 2

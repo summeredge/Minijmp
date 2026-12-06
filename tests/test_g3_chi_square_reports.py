@@ -12,6 +12,7 @@ from scipy.stats import chi2_contingency
 from wcwidth import wcswidth
 
 import chi2_dialog
+import chi_square_reports
 import chi_sq
 import proportion_test
 import utilities
@@ -64,7 +65,7 @@ def tables(monkeypatch):
         return table
 
     monkeypatch.setattr(utilities, 'gen_table', capture)
-    monkeypatch.setattr(chi2_dialog, 'gen_table', capture)
+    monkeypatch.setattr(chi_square_reports, 'gen_table', capture)
     return captured
 
 
@@ -184,6 +185,7 @@ def route(monkeypatch):
         return result
 
     monkeypatch.setattr(chi2_dialog, 'chi_square', capture)
+    monkeypatch.setattr(chi_square_reports, 'chi_square', capture)
     monkeypatch.setattr(proportion_test, 'chi_square', capture)
     return calls
 
@@ -369,7 +371,7 @@ def test_scoped_old_report_patterns_and_signature_contract():
     assert 'sum(res) != 1' in report_source
     assert 'any((_ <= 0 for _ in res))' in report_source
     assert 'd.result is None' in report_source
-    assert 'ratio = sum(cnts) * 1000000000.0' in report_source
+    assert 'ratio = sum(cnts) * 1e9' in inspect.getsource(chi_square_reports.chi_square_fit)
 
 
 def test_chinese_and_ascii_tables_align_in_real_output_font(tk_root, monkeypatch):

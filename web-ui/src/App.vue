@@ -1338,14 +1338,14 @@ onMounted(async () => {
         </fieldset>
         <label v-else-if="method?.id === 'attribute_agreement' &&
                           ['trial_column', 'standard_column'].includes(field.id) ||
-                          ['six_sigma_metrics', 'proportion_1', 'proportion_2'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
+                          ['six_sigma_metrics', 'proportion_1', 'proportion_2', 'chi_square_contingency_summary'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option :value="null">不指定</option>
             <option v-for="(column, index) in columns" :key="index" :value="index"
                     :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
           </select>
         </label>
-        <label v-else-if="['causes', 'stages'].includes(field.id)">{{ field.label }}
+        <label v-else-if="['causes', 'stages', 'probabilities'].includes(field.id)">{{ field.label }}
           <textarea :value="String(parameters[field.id] ?? '')" rows="5"
                     @input="parameters[field.id] = ($event.target as HTMLTextAreaElement).value"></textarea>
         </label>

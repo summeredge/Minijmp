@@ -2106,3 +2106,30 @@ def test_multiple_variance_adapters_return_legacy_comparisons_and_render_interva
     assert stats['Banga–Fox'] == wire_result(dict(p=pvalue, labels=names, intervals=intervals))
     assert stats['Bartlett']['df'] == 2
     assert result['png'].startswith('iVBOR')
+
+
+def test_chi_square_adapters_keep_raw_and_summarized_results():
+    import pandas as pd
+    from chi_sq import chi_square
+    from utilities import count_2factors
+    from workspace_api import wire_result
+
+    api = Workspace()
+    raw = pd.DataFrame({'行': ['A', 'A', 'A', 'B', 'B', 'B', 'B'], '列': ['X', 'X', 'Y', 'X', 'Y', 'Y', 'Y']})
+    summary = pd.DataFrame({'行标签': ['A', 'B', '缺失'], 'X': [2, 1, None], 'Y': [1, 3, 10]})
+    fit = pd.DataFrame({'水平': ['B', 'A'], '频数': [4, 3]})
+    api._add({'原始': raw, '汇总': summary, '比例': fit})
+    counts, _, _ = count_2factors(raw['行'], raw['列'])
+    expected = wire_result(chi_square(counts, print_out=False))
+    assert api.analyze('原始', 'chi_square_contingency', [0, 1])['statistics'] == expected
+    assert api.analyze('汇总', 'chi_square_contingency_summary', [1, 2],
+                       parameters={'row_label_column': 0})['statistics'] == expected
+    options = {'probabilities': 'A,2\nB,3'}
+    expected = wire_result(chi_square([[3, 4], [2.8e9, 4.2e9]], print_out=False))
+    raw_fit = api.analyze('原始', 'chi_square_proportions', [0], parameters=options)
+    assert raw_fit['statistics'] == expected
+    grouped_fit = api.analyze('比例', 'chi_square_proportions_summary', [0, 1], parameters=options)
+    table = next(block for block in grouped_fit['report'] if block.get('title') == '各水平概率')
+    assert [row[0] for row in table['rows']] == ['B', 'A']
+    assert [row[3] for row in table['rows']] == [.6, .4]
+    assert '已按比例重新调整' in str(raw_fit['report'])
