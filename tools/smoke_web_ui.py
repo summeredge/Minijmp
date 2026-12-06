@@ -63,6 +63,26 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
             f'{sample},{rater},{sample % 3},{trial},{sample % 3}\n'
             for sample in range(1, 5) for rater in ('A', 'B') for trial in (1, 2)), encoding='utf-8')
         paths.append(ratings)
+        from workspace_api import Workspace
+
+        candidate = root / 'candidate.csv'
+        candidate.write_text(
+            'ID,Standard,Order,Point,Repeat,A,B,Y\n'
+            'R1,1,1,factorial,1,low,low,10\n'
+            'R2,2,2,factorial,1,high,low,14\n'
+            'R3,3,3,factorial,1,low,high,12\n'
+            'R4,4,4,factorial,1,high,high,20\n', encoding='utf-8')
+        workspace = Workspace()
+        name, = workspace.import_file(candidate)
+        workspace.define_custom_design(
+            name, 'custom_factorial',
+            [dict(factor_id=key, name=key, column=key, low=None, high=None,
+                  factor_type='categorical', levels=['low', 'high']) for key in 'AB'],
+            'Y', dict(run_id='ID', standard_order='Standard', run_order='Order',
+                      point_type='Point', replicate='Repeat'))
+        optimal_project = root / 'candidate.dexpl'
+        workspace.save_project(optimal_project)
+        paths.append(optimal_project)
         import help_link
         import logging
 
@@ -1223,6 +1243,20 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("!document.querySelector('dialog[open]')")
                     js("window.filledCell = null; window.pywebview.api.page('ratings', 0, 1, 5, 1).then(page => window.filledCell = page[0][0])")
                     until("window.filledCell === 15")
+                    click('.toolbar button:nth-child(2)')
+                    until("document.querySelector('aside button[title=\"candidate 自定义\"]') !== null")
+                    until(ready)
+                    click('aside button[title="candidate 自定义"]')
+                    until("document.querySelector('h1').textContent === 'candidate 自定义'")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '选择最优试验设计…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '选择最优试验设计'")
+                    js("[...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '预览').click()")
+                    until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('模型可估计')")
+                    assert js("document.querySelector('dialog[open] tbody').rows.length") == 4
+                    click('dialog[open] .primary')
+                    until("document.querySelector('h1').textContent === 'candidate 自定义 最优'")
+                    until(ready)
                 except BaseException as error:
                     traceback.print_exc()
                     failures.append(error)
