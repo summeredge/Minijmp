@@ -158,7 +158,7 @@ const mixtureModificationDialog = ref<InstanceType<typeof MixtureModificationDia
 const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
-const tableAction = ref<'filter' | 'sort' | 'edit' | 'rename' | 'formula'>('filter')
+const tableAction = ref<'filter' | 'edit' | 'rename' | 'formula'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
 const tableText = ref('')
@@ -166,7 +166,6 @@ const filterOperator = ref('包含文本')
 const filterUpper = ref('')
 const formulaColumn = ref('')
 const formulaLink = ref(true)
-const ascending = ref(true)
 const csvOptions = ref<CsvOptions>({ delimiter: ',', encoding: 'utf-8-sig', header: true })
 const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
 const csvError = ref('')
@@ -598,7 +597,6 @@ function showTableAction(kind: typeof tableAction.value) {
   filterUpper.value = ''
   formulaColumn.value = ''
   formulaLink.value = true
-  ascending.value = true
   tableDialog.value?.showModal()
 }
 
@@ -790,9 +788,6 @@ function applyTableAction() {
     if (tableAction.value === 'filter') {
       await updateDataset(await api.filter_sheet(name, tableColumn.value, tableText.value,
         filterOperator.value, filterUpper.value), name)
-    } else if (tableAction.value === 'sort') {
-      await api.sort_sheet(name, tableColumn.value, ascending.value)
-      revision.value++
     } else if (tableAction.value === 'edit') {
       await api.edit_cell(name, tableRow.value, tableColumn.value, tableText.value)
       columns.value = await api.schema(name)
@@ -957,7 +952,9 @@ onMounted(async () => {
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); showTableAction('filter')">筛选…</button>
           <button :disabled="!!busy || !columns.length" @click="closeMenu($event); queryDialog?.open(selected!.name)">高级查询…</button>
           <button :disabled="!!busy || (!selected?.filtered && !queryMark)" @click="closeMenu($event); clearFilter()">清除筛选</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('sort')">排序…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_all')">全部列排序…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_selected')">所选列排序…</button>
+          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('convert_headers')">转换列名…</button>
           <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); showTableAction('formula')">列公式…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
           <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
@@ -1330,15 +1327,12 @@ onMounted(async () => {
   </dialog>
   <dialog ref="tableDialog">
     <form @submit.prevent="applyTableAction">
-      <h2>{{ { filter: '筛选工作表', sort: '排序工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式' }[tableAction] }}</h2>
-      <label v-if="tableAction === 'filter' || tableAction === 'sort' || (tableAction === 'formula' && !formulaColumn.trim())">列
+      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式' }[tableAction] }}</h2>
+      <label v-if="tableAction === 'filter' || (tableAction === 'formula' && !formulaColumn.trim())">列
         <select v-model="tableColumn">
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ tableAction === 'formula' ? `C${i + 1} · ` : '' }}{{ column.name }}</option>
         </select>
       </label>
-      <label v-if="tableAction === 'sort'">顺序<select v-model="ascending">
-        <option :value="true">升序</option><option :value="false">降序</option>
-      </select></label>
       <label v-if="tableAction === 'filter'">比较方式<select v-model="filterOperator">
         <option v-for="op in ['包含文本', '=', '≠', '>', '≥', '<', '≤', '区间', '为空', '非空']" :key="op">{{ op }}</option>
       </select></label>
@@ -1346,7 +1340,7 @@ onMounted(async () => {
         <label>或新建列<input v-model="formulaColumn"></label>
         <label class="checkbox"><input v-model="formulaLink" type="checkbox">关联公式</label>
       </template>
-      <label v-if="tableAction !== 'sort' && (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
+      <label v-if="tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator)">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
         <input v-model="tableText" :required="tableAction !== 'edit'">
       </label>
       <label v-if="tableAction === 'filter' && filterOperator === '区间'">区间上限<input v-model="filterUpper" required></label>

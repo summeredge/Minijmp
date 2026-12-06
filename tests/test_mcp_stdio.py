@@ -35,6 +35,9 @@ def test_local_stdio_workflow(tmp_path):
             calculated = await call('calculate_worksheet', name='demo', action='probability',
                                     options={'operation': 'cdf', 'constant': 0})
             assert await call('dataset_page', name=calculated['result']) == {'result': [[0.5]]}
+            await call('calculate_worksheet', name='demo', action='sort_all',
+                       options={'keys': [0, 1], 'ascending': [False, True]})
+            assert await call('dataset_page', name='demo', limit=1) == {'result': [[4, 9]]}
             result = await call('analyze', name='demo', method='linear_fit', columns=[0, 1])
             assert result['statistics']['slope'] == pytest.approx(2.1)
             capability = await call('analyze', name='demo', method='poisson_capability',

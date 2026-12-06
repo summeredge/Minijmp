@@ -174,6 +174,7 @@ def run(screenshot, large_scatter, large_trend=False):
                     find_replace_roundtrip(js, click, until, ready)
                     advanced_query_roundtrip(js, click, until, ready)
                     worksheet_probability_roundtrip(js, click, until, ready)
+                    worksheet_sort_roundtrip(js, click, until, first_cell)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '拆分数据列…').click()")
                     until("document.querySelector('dialog[open] h2')?.textContent === '拆分数据列'")
                     click('dialog[open] .primary')
@@ -667,6 +668,22 @@ def run(screenshot, large_scatter, large_trend=False):
     if failures:
         raise failures[0]
     print(json.dumps(elapsed, ensure_ascii=False))
+
+
+def worksheet_sort_roundtrip(js, click, until, first_cell):
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '全部列排序…').click()")
+    until("document.querySelector('dialog[open] h2')?.textContent === '全部列排序'")
+    js("""
+        const fields = document.querySelectorAll('dialog[open] select')
+        fields[1].selectedIndex = 1
+        fields[1].dispatchEvent(new Event('change'))
+        fields[2].selectedIndex = 2
+        fields[2].dispatchEvent(new Event('change'))
+    """)
+    click('dialog[open] .primary')
+    until(first_cell + " === '7'")
+    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '撤销').click()")
+    until(first_cell + " === '1'")
 
 
 def worksheet_probability_roundtrip(js, click, until, ready):

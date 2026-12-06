@@ -6,7 +6,8 @@ import { desktop, type CalculationAction, type CalculationOptions, type Column,
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
 const titles = { unstack: '逆堆叠列', sample: '从列随机抽样', random: '生成随机数据', probability: '概率分布',
-  split_column: '拆分数据列', stack_columns: '堆叠所选列', promote_headers: '首行提升为列名' }
+  split_column: '拆分数据列', stack_columns: '堆叠所选列', promote_headers: '首行提升为列名',
+  sort_all: '全部列排序', sort_selected: '所选列排序', convert_headers: '转换列名' }
 const distributions = {
   normal: { label: '正态', fields: ['均值', '标准差'], defaults: ['0', '1'] },
   uniform: { label: '均匀', fields: ['下限', '上限'], defaults: ['0', '1'] },
@@ -16,7 +17,9 @@ const distributions = {
 const dialog = ref<HTMLDialogElement>()
 const action = ref<CalculationAction>('unstack')
 const usesPair = computed(() => action.value === 'unstack' || action.value === 'split_column')
-const usesSelection = computed(() => action.value === 'sample' || action.value === 'stack_columns')
+const usesSelection = computed(() => action.value === 'sample' || action.value === 'stack_columns' || action.value === 'sort_selected')
+const sortsColumns = computed(() => action.value === 'sort_all' || action.value === 'sort_selected')
+const keyPositions = [0, 1, 2]
 const error = ref('')
 const working = ref(false)
 const seed = ref('')
@@ -26,12 +29,15 @@ const defaults = (): CalculationOptions => ({
   columns: [], distribution: 'normal', parameters: ['0', '1'], count: 10,
   seed: null, replace: false, operation: 'density', constant: 0,
   output_column: '概率分布结果', current_sheet: false,
+  keys: [0, -1, -1], ascending: [true, true, true],
+  pattern: '', replacement: '', prefix: '', case: 'keep',
 })
 const options = reactive(defaults())
 
 function show(mode: CalculationAction) {
   action.value = mode
   Object.assign(options, defaults())
+  if (mode === 'sort_selected') options.keys[0] = -1
   seed.value = ''
   source.value = usesPair.value ? 0 : -1
   group.value = 1
@@ -45,8 +51,10 @@ async function apply() {
   try {
     const columns = usesPair.value ? [source.value, group.value]
       : action.value === 'probability' && source.value >= 0 ? [source.value] : [...options.columns]
+    const chosenKeys = keyPositions.filter(i => options.keys[i] >= 0)
     const result = await (await desktop()).calculate_worksheet(props.active.name, action.value,
-      { ...options, columns, parameters: [...options.parameters], seed: seed.value === '' ? null : seed.value })
+      { ...options, columns, parameters: [...options.parameters], seed: seed.value === '' ? null : seed.value,
+        keys: chosenKeys.map(i => options.keys[i]), ascending: chosenKeys.map(i => options.ascending[i]) })
     dialog.value?.close()
     emit('created', result)
   } catch (reason) {
@@ -74,10 +82,33 @@ defineExpose({ show })
         </select>
       </label>
       <template v-if="usesSelection">
-        <label>{{ action === 'sample' ? '抽样列' : '堆叠列' }}<select v-model="options.columns" multiple required>
+        <label>{{ action === 'sample' ? '抽样列' : action === 'sort_selected' ? '参与排序的列' : '堆叠列' }}<select v-model="options.columns" multiple required>
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select></label>
         <label v-if="action === 'sample'" class="checkbox"><input v-model="options.replace" type="checkbox">有放回</label>
+      </template>
+      <template v-if="sortsColumns">
+        <div v-for="i in keyPositions" :key="i" class="paired-fields">
+          <label>{{ ['第一排序键', '第二排序键', '第三排序键'][i] }}
+            <select v-model="options.keys[i]" :required="i === 0">
+              <option :value="-1" :disabled="i === 0">无</option>
+              <option v-for="(col, n) in columns" :key="n" :value="n"
+                :disabled="(action === 'sort_selected' && !options.columns.includes(n)) ||
+                  options.keys.some((key, index) => key === n && index !== i)">{{ col.name }}</option>
+            </select>
+          </label>
+          <label>顺序<select v-model="options.ascending[i]" :disabled="options.keys[i] < 0">
+            <option :value="true">升序</option><option :value="false">降序</option>
+          </select></label>
+        </div>
+      </template>
+      <template v-if="action === 'convert_headers'">
+        <label>前缀<input v-model="options.prefix"></label>
+        <label>查找文本<input v-model="options.pattern"></label>
+        <label>替换为<input v-model="options.replacement" :disabled="!options.pattern"></label>
+        <label>大小写<select v-model="options.case">
+          <option value="keep">保留原样</option><option value="lower">小写</option><option value="upper">大写</option>
+        </select></label>
       </template>
       <template v-if="action === 'random' || action === 'probability'">
         <label>分布<select v-model="options.distribution" @change="options.parameters = [...distributions[options.distribution].defaults]">

@@ -3177,21 +3177,17 @@ class Table(Canvas):
             parent=self.parentframe)
         if d.result is None:
             return
+        from worksheet_columns import convert_column_names
+
+        pattern, replacement, prefix, lower, upper = d.results
+        frame = self.model.df
+        updated = convert_column_names(frame, pattern, replacement, prefix,
+                                       'lower' if lower else 'upper' if upper else 'keep')
         self.storeCurrent()
-        pattern = d.results[0]
-        repl = d.results[1]
-        start = d.results[2]
-        lower = d.results[3]
-        upper = d.results[4]
-        df = self.model.df
-        if start != '':
-            df.columns = start + df.columns
-        if pattern != '':
-            df.columns = [i.replace(pattern, repl) for i in df.columns]
-        if lower == 1:
-            df.columns = df.columns.str.lower()
-        elif upper == 1:
-            df.columns = df.columns.str.upper()
+        self.model.df = updated
+        rename_formulas = getattr(self, 'formula_columns_renamed', None)
+        if rename_formulas:
+            rename_formulas(dict(zip(frame.columns, updated.columns)))
         self.redraw()
         self.tableChanged()
         return

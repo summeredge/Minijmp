@@ -65,3 +65,37 @@ def stack_data_columns(frame, columns):
         updated[verifyNewColName(base, updated.columns)] = pd.Series(index=frame.index, dtype=object)
     pairs = pd.DataFrame({'key': keys, 'value': values}, dtype=object)
     return df_combine(updated, pairs, ins_x=len(labels))
+
+
+
+def convert_column_names(frame, pattern='', replacement='', prefix='', case='keep'):
+    if case not in ('keep', 'lower', 'upper'):
+        raise ValueError('请选择列名大小写转换方式。')
+    labels = []
+    for original in frame.columns:
+        label = original
+        if prefix or pattern or case != 'keep':
+            label = prefix + str(label)
+            if pattern:
+                label = label.replace(pattern, replacement)
+            if case == 'lower':
+                label = label.lower()
+            elif case == 'upper':
+                label = label.upper()
+        labels.append(verifyNewColName(label, labels))
+    return frame.set_axis(labels, axis='columns')
+
+
+def sort_columns(frame, keys, ascending, selected=()):
+    if not 1 <= len(keys) <= 3 or len(ascending) != len(keys) or len(set(keys)) != len(keys):
+        raise ValueError('请选择一至三个不同的排序键，并分别指定顺序。')
+    if selected and not set(keys).issubset(selected):
+        raise ValueError('排序键必须属于所选列。')
+    values = frame.iloc[:, list(keys)].set_axis(range(len(keys)), axis='columns').reset_index(drop=True)
+    order = values.sort_values(list(values.columns), ascending=list(ascending), kind='stable').index
+    if not selected:
+        return frame.iloc[order]
+    updated = frame.copy(deep=False)
+    for column in selected:
+        updated.isetitem(column, frame.iloc[order, column].array)
+    return updated

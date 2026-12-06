@@ -1640,3 +1640,28 @@ def test_worksheet_column_operations_keep_original_data_and_formula_links(tmp_pa
     assert restored.page(name)[0] == [5, 'Group', 10]
     api.edit_history(name)
     assert [c['name'] for c in api.schema(name)] == ['X', 'G', 'Formula']
+
+
+def test_multikey_sort_and_convert_headers_preserve_worksheet_relationships(tmp_path):
+    source = tmp_path / 'sort.csv'
+    source.write_text('Group,Value,Marker\n2,9,a\n1,8,b\n1,6,c\n1,8,d\n2,7,e\n', encoding='utf-8')
+    api = Workspace()
+    name, = api.import_file(source)
+    original = api.page(name)
+    keys, ascending = [0, 1], [True, False]
+    api.calculate_worksheet(name, 'sort_all', keys=keys, ascending=ascending)
+    assert [row[2] for row in api.page(name)] == ['b', 'd', 'c', 'a', 'e']
+    api.edit_history(name)
+    api.define_formula(name, 1, 'Twice', 'C2 * 2', True)
+    api.calculate_worksheet(name, 'sort_selected', columns=[0, 1], keys=keys, ascending=ascending)
+    assert [row[2] for row in api.page(name)] == ['a', 'b', 'c', 'd', 'e']
+    assert [row[3] for row in api.page(name)] == [16, 16, 12, 18, 14]
+    with pytest.raises(ValueError, match='公式列'):
+        api.calculate_worksheet(name, 'sort_selected', columns=[0, 3], keys=[0], ascending=[True])
+    api.edit_history(name)
+    assert [row[:3] for row in api.page(name)] == original
+
+    api.calculate_worksheet(name, 'convert_headers', pattern='Value', replacement='Group', prefix='X ', case='lower')
+    assert [field['name'] for field in api.schema(name)] == ['x group', 'x group_1', 'x marker', 'x twice']
+    api.edit_cell(name, 0, 1, '3')
+    assert api.page(name)[0] == [2, 3, 'a', 6]

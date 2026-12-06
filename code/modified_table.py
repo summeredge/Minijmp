@@ -1109,17 +1109,19 @@ class MTable(Table):
         for i in [0, 2, 4]:
             if d.results[i] != "":
                 col_list.append(d.results[i])
-                a_list.append(1 if d.results[i + 1] else 0)
+                a_list.append(bool(d.results[i + 1]))
             else:
                 break
         if len(col_list) == 0:
             return
 
+        from worksheet_columns import sort_columns
+
         try:
-            #  print(col_list, d.results[3])
-            df.sort_values(by=col_list, inplace=True, ascending=a_list)
-        except BaseException:
-            print('could not sort')
+            self.model.df = sort_columns(df, [df.columns.get_loc(label) for label in col_list], a_list)
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror('全部列排序', str(exc), parent=self.parentframe)
+            return
 
         self.updateIndex(ask=False)
         self.redraw()
@@ -1178,19 +1180,20 @@ class MTable(Table):
         for i in [0, 2, 4]:
             if d.results[i] != "":
                 col_list.append(d.results[i])
-                a_list.append(1 if d.results[i + 1] else 0)
+                a_list.append(bool(d.results[i + 1]))
             else:
                 break
         if len(col_list) == 0:
             return
 
-        dfSub = df[colnames].copy()
-        dfSub.sort_values(by=col_list, inplace=True, ascending=a_list)
-        dfSub.reset_index(drop=True, inplace=True)
-        print(dfSub)
-        #  for col in list(dfSub):
-        #      df[col] = dfSub[col]
-        df[colnames] = dfSub.set_axis(df.index)
+        from worksheet_columns import sort_columns
+
+        try:
+            self.model.df = sort_columns(df, [df.columns.get_loc(label) for label in col_list],
+                                         a_list, list(columnIndex))
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror('所选列排序', str(exc), parent=self.parentframe)
+            return
         self.tableChanged()
         self.redraw()
         return

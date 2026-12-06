@@ -601,7 +601,8 @@ class Workspace:
     def calculate_worksheet(self, name, action, *, columns=(), distribution='normal',
                             parameters=('0', '1'), count=10, seed=None, replace=False,
                             operation='density', constant=0.0, output_column='概率分布结果',
-                            current_sheet=False):
+                            current_sheet=False, keys=(), ascending=(),
+                            pattern='', replacement='', prefix='', case='keep'):
         from worksheet_calculation_core import (
             DISTRIBUTIONS, append_probability_column, distribution_parameters, distribution_values,
             probability_input, random_values, sample_rows, unstack_columns,
@@ -612,6 +613,18 @@ class Workspace:
         frame = self._frame(name)
         for column in columns:
             self._series(name, column)
+        if action in ('sort_all', 'sort_selected'):
+            if action == 'sort_selected' and not columns:
+                raise ValueError('请至少选择一列。')
+            self.sort_dataset_by(name, keys, ascending, selected=columns if action == 'sort_selected' else ())
+            return name
+        if action == 'convert_headers':
+            from worksheet_columns import convert_column_names
+
+            record = self._editable_record(name)
+            updated = convert_column_names(frame, pattern, replacement, prefix, case)
+            self._save_cell_edit(name, record, updated, dict(zip(frame.columns, updated.columns)))
+            return name
         if action in ('split_column', 'stack_columns', 'promote_headers'):
             from worksheet_columns import promote_first_row, split_data_column, stack_data_columns
 
@@ -1045,11 +1058,22 @@ class Workspace:
         self._replace_frame(name, record, updated, meta)
 
     def sort_dataset(self, name, column, ascending=True):
+        self.sort_dataset_by(name, [column], [ascending])
+
+    def sort_dataset_by(self, name, keys, ascending, *, selected=()):
+        from worksheet_columns import sort_columns
+
         record = self._editable_record(name)
         frame = record['table']
-        values = self._series(name, column).reset_index(drop=True)
-        order = values.sort_values(kind='stable', ascending=ascending).index
-        self._replace_frame(name, record, frame.iloc[order])
+        for column in (*keys, *selected):
+            self._series(name, column)
+        if any(frame.columns[column] in record['meta'].get('formulas', {}) for column in selected):
+            raise ValueError('所选列含公式列，请通过列公式修改其值。')
+        updated = sort_columns(frame, keys, ascending, selected)
+        if selected:
+            self._save_cell_edit(name, record, updated)
+        else:
+            self._replace_frame(name, record, updated)
 
     def edit_history(self, name, *, redo=False):
         record = self._unfiltered_record(name)

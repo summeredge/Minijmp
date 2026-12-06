@@ -35,6 +35,7 @@ export type ChartData = { x_label: string; y_label: string; points: string; coun
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[] }
 export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
+  | 'sort_all' | 'sort_selected' | 'convert_headers'
 export type CalculationOptions = {
   columns: number[]
   distribution: 'normal' | 'uniform' | 'binomial' | 'poisson'
@@ -46,6 +47,12 @@ export type CalculationOptions = {
   constant: number
   output_column: string
   current_sheet: boolean
+  keys: number[]
+  ascending: boolean[]
+  pattern: string
+  replacement: string
+  prefix: string
+  case: 'keep' | 'lower' | 'upper'
 }
 
 export type NewSheet = { name: string; datasets: Dataset[] }
