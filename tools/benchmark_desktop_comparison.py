@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+from math import ceil
 import platform
 import statistics
 import subprocess
@@ -20,6 +21,18 @@ SCROLL_ROW = 1_000
 FILTER_FROM = 50_000
 SCATTER_ROWS = 250_000
 HISTOGRAM_BINS = 50
+
+SCROLL_STEPS = 30
+SCROLL_STRIDE = 200
+SCROLL_INTERVAL_MS = 40
+
+
+def scroll_metrics(durations, ready, settle):
+    ordered = sorted(durations)
+    return dict(scroll_filled_pct=round(100 * ready / len(ordered), 2),
+                scroll_tick_p95_ms=round(ordered[ceil(.95 * len(ordered)) - 1], 2),
+                scroll_total_ms=round(sum(durations), 2),
+                scroll_end_ms=round(settle, 2))
 
 
 def elapsed(start):
@@ -70,6 +83,32 @@ def tk_worker(source, started):
         paint()
         assert cell_visible(table, SCROLL_ROW, SCROLL_ROW + 1)
         output['scroll_ms'] = elapsed(tick)
+        intervals = []
+        visible = 0
+        last = perf_counter()
+
+        def scroll_tick(step, target):
+            nonlocal visible, last
+            now = perf_counter()
+            if step:
+                intervals.append((now - last) * 1000)
+                visible += cell_visible(table, target, target + 1)
+            if step == SCROLL_STEPS:
+                root.quit()
+                return
+            last = now
+            top = (step + 1) * SCROLL_STRIDE
+            table.set_yviews('moveto', top / ROWS)
+            root.after(max(0, round(SCROLL_INTERVAL_MS - elapsed(now))), scroll_tick, step + 1, top + 2)
+
+        root.after(0, scroll_tick, 0, 0)
+        root.mainloop()
+        if errors:
+            raise RuntimeError('; '.join(errors))
+        assert len(intervals) == SCROLL_STEPS and cell_visible(table, SCROLL_STEPS * SCROLL_STRIDE + 2,
+                                                              SCROLL_STEPS * SCROLL_STRIDE + 3)
+        output.update(scroll_metrics(intervals, visible, 0))
+
         table.queryBar()
         table.qframe.queryvar.set(f'列1 >= {FILTER_FROM}')
         tick = perf_counter()
@@ -178,6 +217,57 @@ def web_worker(source, started):
                 js(f"document.querySelector('.grid-scroller').scrollTop = {SCROLL_ROW * 27}")
                 until(f"[...document.querySelectorAll('.grid-row .grid-cell')].some(el => el.textContent.trim() === '{SCROLL_ROW + 1}')")
                 output['scroll_ms'] = elapsed(tick)
+                js(f"""
+                    (() => {{
+                      const scroller = document.querySelector('.grid-scroller');
+                      const intervals = [], frames = [];
+                      let ready = 0, last = performance.now(), step = 0, target = 0, ended = false;
+                      let previousFrame;
+                      function sampleFrame(time) {{
+                        if (ended) return;
+                        if (previousFrame !== undefined) frames.push(time - previousFrame);
+                        previousFrame = time;
+                        requestAnimationFrame(sampleFrame);
+                      }}
+                      requestAnimationFrame(sampleFrame);
+                      const isFilled = () => scroller.querySelector(
+                        `[aria-rowindex="${{target + 2}}"] [aria-colindex="2"]`
+                      )?.textContent.trim() === String(target + 1);
+                      function move() {{
+                        const now = performance.now();
+                        if (step) {{
+                          intervals.push(now - last);
+                          ready += Number(isFilled());
+                        }}
+                        if (step === {SCROLL_STEPS}) {{
+                          ended = true;
+                          const filledAtTick = isFilled();
+                          const finish = () => {{
+                            if (isFilled()) window.benchmarkScroll = {{
+                              intervals, ready, settle: filledAtTick ? 0 : performance.now() - now, frames,
+                            }};
+                            else requestAnimationFrame(finish);
+                          }};
+                          finish();
+                          return;
+                        }}
+                        last = now;
+                        const top = ++step * {SCROLL_STRIDE};
+                        target = top + 2;
+                        scroller.scrollTop = top * 27;
+                        setTimeout(move, Math.max(0, {SCROLL_INTERVAL_MS} - (performance.now() - now)));
+                      }}
+                      move();
+                    }})()
+                """)
+                until("!!window.benchmarkScroll")
+                scrolling = js("window.benchmarkScroll")
+                output.update(scroll_metrics(scrolling['intervals'], scrolling['ready'], scrolling['settle']))
+                frames = sorted(scrolling['frames'])
+                assert len(frames) > 1
+                output['scroll_raf_hz'] = round(1000 * len(frames) / sum(frames), 2)
+                output['scroll_raf_p95_ms'] = round(frames[ceil(.95 * len(frames)) - 1], 2)
+
                 js("""[...document.querySelectorAll('nav details button')]
                     .find(el => el.textContent.trim() === '高级查询…').click()""")
                 js(f"""
