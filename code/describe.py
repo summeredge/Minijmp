@@ -142,6 +142,17 @@ def describe(data, print_port=print,
     return result
 
 
+def describe_column(series):
+    """计算工作表列的统计量及排除的观测数。"""
+    from utilities import number_list
+
+    values = number_list(series)
+    result = describe(values)
+    if result is None:
+        raise ValueError('至少需要两个数值观测值：' + str(series.name))
+    return result, len(series) - len(values)
+
+
 if __name__ == "__main__":
     describe([1, 1, 2, 2, 3, 4, 1], print_out=True)
     describe([1, 1, 2, 3, 3, 3, 3, 4, 1, 1, 1, 1, 1, 1], print_out=True)

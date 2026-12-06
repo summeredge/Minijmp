@@ -7,7 +7,7 @@ from math import isfinite
 from chart_style import style_axes
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from describe import describe, print_descriptive, print_percentiles
+from describe import describe, describe_column, print_descriptive, print_percentiles
 from utilities import norm_test, number_list, mean_std_CIs
 from dist_fit import compare_dist
 
@@ -105,20 +105,15 @@ class MultiDescribeDialog(Dialogs):
         return
 
     def apply(self):
-        res = dict()
-        for col in self.grpcols:
-            res[col] = describe(
-                number_list(
-                    self.df[col],
-                    col_name=col,
-                    print_out=False,
-                    print_port=self.app.print),
-                print_out=False)
-            if res[col] is None:
-                self.error('至少需要两个数值观测值：' + str(col))
-                return
+        res, missing = {}, {}
+        try:
+            for col in self.grpcols:
+                res[col], missing[col] = describe_column(self.df[col])
+        except ValueError as error:
+            self.error(str(error))
+            return
         print_descriptive(res, print_port=self.app.print,
-                          missing={col: len(self.df[col]) - res[col]['N'] for col in self.grpcols},
+                          missing=missing,
                           selected=[name for name in self.names if self.picks[name].get()])
         self.remember_columns()
         return

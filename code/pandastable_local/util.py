@@ -20,12 +20,6 @@
 """
 
 from __future__ import absolute_import, division, print_function
-try:
-    from tkinter import *
-    from tkinter.ttk import *
-except:
-    from Tkinter import *
-    from ttk import *
 import math, time
 import os, types
 import string, copy
@@ -175,6 +169,8 @@ def getTextLength(text, w, font=None):
 
     global SCRATCH
     if SCRATCH is None:
+        from tkinter import Canvas
+
         SCRATCH = Canvas()
     scratch = SCRATCH
     length = len(text)

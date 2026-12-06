@@ -1,0 +1,571 @@
+"""安全的 MiniJMP 工程和 Excel 文件读写。"""
+import io
+import json
+import math
+import os
+import posixpath
+import re
+import tempfile
+import zipfile
+from decimal import Decimal, InvalidOperation
+from numbers import Number
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import pandas as pd
+import numpy as np
+
+from pandastable_local import import_limits
+from project_results import read_results, write_results
+
+
+def valid_sheet_name(name):
+    return (isinstance(name, str) and bool(name.strip()) and len(name) <= 80
+            and name == name.strip() and name != 'meta'
+            and not any(ord(c) < 32 or c in '[]:*?/\\' for c in name))
+
+
+_LEGACY_PROJECT = '旧版工程使用不安全的 pickle 格式，当前版本禁止直接打开'
+_LEGACY_TABLE = '旧版 pickle 单表格式不安全，当前版本禁止打开或保存'
+_NUMPY_DTYPES = {f'{kind}{bits}' for kind in ('int', 'uint', 'float')
+                 for bits in (8, 16, 32, 64)} | {'bool', 'object', 'str'}
+_PANDAS_DTYPES = _NUMPY_DTYPES | {
+    'Int8', 'Int16', 'Int32', 'Int64', 'UInt8', 'UInt16', 'UInt32', 'UInt64',
+    'Float32', 'Float64', 'boolean', 'string', 'category'}
+_NUMPY_SCALARS = {dtype.__name__: dtype for dtype in (
+    np.bool_, np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16,
+    np.uint32, np.uint64, np.float16, np.float32, np.float64, np.str_)}
+
+
+def _safe_dtype(dtype):
+    return (isinstance(dtype, str) and (dtype in _PANDAS_DTYPES
+            or re.fullmatch(r'(?:datetime64|timedelta64)\[(?:s|ms|us|ns)(?:, [A-Za-z0-9_./+:-]+)?\]', dtype)))
+
+
+def _encode_json(value):
+    """Encode only supported data, retaining tuple and mapping-key types."""
+    if isinstance(value, np.generic):
+        name = type(value).__name__
+        if name not in _NUMPY_SCALARS:
+            raise ValueError(f'工程包含无法安全保存的元数据类型：{name}')
+        return {'$numpy': [name, _encode_json(value.item())]}
+    if value is None or type(value) in (str, bool, int):
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    if type(value) is list:
+        return [_encode_json(item) for item in value]
+    if type(value) is tuple:
+        return {'$tuple': [_encode_json(item) for item in value]}
+    if type(value) is dict:
+        return {'$map': [[_encode_json(key), _encode_json(item)]
+                         for key, item in value.items()]}
+    raise ValueError(f'工程包含无法安全保存的元数据类型：{type(value).__name__}')
+
+
+def _decode_json(value):
+    if value is None or type(value) in (str, bool, int):
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    if type(value) is list:
+        return [_decode_json(item) for item in value]
+    if type(value) is dict and set(value) == {'$numpy'}:
+        parts = value['$numpy']
+        if (type(parts) is not list or len(parts) != 2 or not isinstance(parts[0], str)
+                or parts[0] not in _NUMPY_SCALARS):
+            raise ValueError('无效的数值元数据')
+        item = _decode_json(parts[1])
+        if type(item) not in (bool, int, float, str):
+            raise ValueError('无效的数值元数据')
+        return _NUMPY_SCALARS[parts[0]](item)
+    if type(value) is dict and set(value) == {'$tuple'} and type(value['$tuple']) is list:
+        return tuple(_decode_json(item) for item in value['$tuple'])
+    if type(value) is dict and set(value) == {'$map'} and type(value['$map']) is list:
+        result = {}
+        for pair in value['$map']:
+            if type(pair) is not list or len(pair) != 2:
+                raise ValueError('无效的工程元数据')
+            key, item = _decode_json(pair[0]), _decode_json(pair[1])
+            try:
+                if key in result:
+                    raise ValueError('重复的工程元数据键')
+                result[key] = item
+            except TypeError as error:
+                raise ValueError('无效的工程元数据键') from error
+        return result
+    raise ValueError('无效或不支持的工程元数据')
+
+
+def _column_info(columns):
+    if isinstance(columns, pd.MultiIndex):
+        return {'kind': 'multi', 'values': _encode_json(columns.tolist()),
+                'names': _encode_json(columns.names)}
+    if isinstance(columns, pd.RangeIndex):
+        return {'kind': 'range', 'start': columns.start, 'stop': columns.stop,
+                'step': columns.step, 'name': _encode_json(columns.name)}
+    if type(columns) is pd.Index and _safe_dtype(str(columns.dtype)):
+        return {'kind': 'index', 'values': _encode_json(columns.tolist()),
+                'dtype': str(columns.dtype), 'name': _encode_json(columns.name)}
+    raise ValueError(f'不支持安全保存此列索引类型：{type(columns).__name__}')
+
+
+def _restore_columns(info):
+    if not isinstance(info, dict):
+        raise ValueError('无效的列索引')
+    if info.get('kind') == 'range':
+        if any(type(info.get(key)) is not int for key in ('start', 'stop', 'step')):
+            raise ValueError('无效的列索引范围')
+        return pd.RangeIndex(info['start'], info['stop'], info['step'],
+                             name=_decode_json(info.get('name')))
+    if info.get('kind') == 'multi':
+        return pd.MultiIndex.from_tuples(_decode_json(info['values']),
+                                         names=_decode_json(info['names']))
+    if info.get('kind') == 'index' and _safe_dtype(info.get('dtype')):
+        return pd.Index(_decode_json(info['values']), dtype=info['dtype'],
+                        name=_decode_json(info.get('name')), tupleize_cols=False)
+    raise ValueError('无效或不支持的列索引')
+
+
+_OBJECT_NULLS = {'none': None, 'nan': float('nan'), 'na': pd.NA, 'nat': pd.NaT,
+                 'float16': np.float16('nan'), 'float32': np.float32('nan'),
+                 'float64': np.float64('nan')}
+_MIXED_SCALARS = {bool, int, float, str, *_NUMPY_SCALARS.values()}
+
+
+def _encode_mixed_cell(value):
+    # Keep JSON scalars as scalars. A float tag handles infinities, while
+    # missing values remain Parquet nulls with their original type in object_nulls.
+    native = value.item() if isinstance(value, np.generic) else value
+    if type(native) is float and math.isinf(native):
+        name = type(value).__name__
+        payload = {'$inf': [name, 1 if native > 0 else -1]}
+    else:
+        payload = _encode_json(value)
+    return json.dumps(payload, allow_nan=False, separators=(',', ':'))
+
+
+def _decode_mixed_cell(value):
+    if pd.isna(value):
+        return None
+    error = ValueError('无效的混合类型单元格')
+    try:
+        payload = json.loads(value)
+    except (ValueError, TypeError) as exc:
+        raise error from exc
+    if type(payload) in (bool, int, str) or (type(payload) is float and math.isfinite(payload)):
+        return payload
+    if type(payload) is dict and set(payload) in ({'$numpy'}, {'$inf'}):
+        tag, parts = next(iter(payload.items()))
+        if not isinstance(parts, list) or len(parts) != 2 or not isinstance(parts[0], str):
+            raise error
+        name, item = parts
+        scalar = _NUMPY_SCALARS.get(name)
+        if tag == '$inf':
+            if (name not in ('float', 'float16', 'float32', 'float64')
+                    or type(item) is not int or item not in (-1, 1)):
+                raise error
+            number = math.copysign(math.inf, item)
+            return number if name == 'float' else scalar(number)
+        if scalar is not None and type(item) in (bool, int, float, str):
+            try:
+                decoded = scalar(item)
+                if _encode_json(decoded) == payload and type(decoded.item()) is type(item):
+                    return decoded
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise error from exc
+    raise error
+
+
+def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, version=1):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if len(content) < 12 or content[:4] != b'PAR1' or content[-4:] != b'PAR1':
+        raise ValueError('工作表 Parquet 文件无效')
+    footer_size = int.from_bytes(content[-8:-4], 'little')
+    if footer_size > len(content) - 12:
+        raise ValueError('工作表 Parquet 文件已损坏')
+    # Even read_metadata can invoke an Arrow extension decoder; check the raw footer first.
+    if b'ARROW:schema' in content[-8-footer_size:-8]:
+        raise ValueError('不支持包含 Arrow 扩展类型的工作表')
+    source = io.BytesIO(content)
+    parquet_info = pq.read_metadata(source)
+    # Physical Parquet columns include stored index levels. Count workbook
+    # cells from the restored logical shape, below the serialization boundary.
+    import_limits.check_shape(parquet_info.num_rows, parquet_info.num_columns, cells=0)
+    if sum(parquet_info.row_group(i).total_byte_size for i in range(parquet_info.num_row_groups)) > import_limits.MAX_EXPANDED_BYTES:
+        raise ValueError('工作表超过 512 MiB 解压上限，请拆分后重试。')
+    metadata = parquet_info.metadata or {}
+    # Arrow's serialized schema may invoke registered Python extension types.
+    if metadata:
+        raise ValueError('不支持包含 Arrow 扩展类型的工作表')
+    if not isinstance(pandas_metadata, dict):
+        raise ValueError('无效的工作表类型信息')
+    categories = pandas_metadata.get('minijmp_categories', [])
+    if not isinstance(categories, list):
+        raise ValueError('无效的分类列信息')
+    mixed_columns = pandas_metadata.get('minijmp_mixed_columns', [])
+    if (not isinstance(mixed_columns, list)
+            or any(type(position) is not int for position in mixed_columns)
+            or len(set(mixed_columns)) != len(mixed_columns)
+            or ('minijmp_mixed_columns' in pandas_metadata and (version < 2 or not mixed_columns))):
+        raise ValueError('无效的混合类型列信息')
+    column_metadata = pandas_metadata.get('columns')
+    column_indexes = pandas_metadata.get('column_indexes')
+    if (not isinstance(column_metadata, list) or not isinstance(column_indexes, list)
+            or len(column_indexes) > 1
+            or any(not isinstance(c, dict) or not _safe_dtype(c.get('numpy_type'))
+                   for c in column_metadata)
+            or any(not isinstance(c, dict) or c.get('pandas_type') not in ('unicode', 'string')
+                   or c.get('numpy_type') not in ('str', 'object')
+                   for c in column_indexes)):
+        raise ValueError('工作表包含不支持的数据类型')
+    # Attributes are restored from our explicitly typed JSON, never Parquet metadata.
+    pandas_metadata = {key: value for key, value in pandas_metadata.items()
+                       if key not in ('minijmp_categories', 'minijmp_mixed_columns')}
+    pandas_metadata['attributes'] = {}
+    source.seek(0)
+    batches = []
+    memory = 0
+    start = import_limits.monotonic()
+    for batch in pq.ParquetFile(source, arrow_extensions_enabled=False).iter_batches(batch_size=1024):
+        import_limits.check_deadline(start)
+        memory += batch.nbytes
+        if memory > import_limits.MAX_MEMORY_BYTES:
+            raise ValueError('工作表超过 1 GiB 解析内存上限，请拆分后重试。')
+        batches.append(batch)
+    table = pa.Table.from_batches(batches, schema=pq.read_schema(source))
+    table = table.replace_schema_metadata({b'pandas': json.dumps(pandas_metadata).encode('utf-8')})
+    frame = table.to_pandas()
+    object_fields = {c.get('field_name') for c in column_metadata if c['numpy_type'] == 'object'}
+    for position in mixed_columns:
+        if not 0 <= position < frame.shape[1]:
+            raise ValueError('无效的混合类型列位置')
+        name = frame.columns[position]
+        field = table.schema.field(name)
+        if not (pa.types.is_string(field.type) or pa.types.is_large_string(field.type)):
+            raise ValueError('混合类型列必须使用 Parquet 文本存储')
+        values = np.fromiter((_decode_mixed_cell(value) for value in frame.iloc[:, position]),
+                             dtype=object, count=len(frame))
+        frame.isetitem(position, pd.Series(values, index=frame.index, dtype=object))
+        object_fields.add(name)
+    for index, name in enumerate(frame.columns):
+        if name in object_fields:
+            frame.isetitem(index, frame.iloc[:, index].astype(object))
+    if not isinstance(object_nulls, list):
+        raise ValueError('无效的缺失值信息')
+    seen = set()
+    for item in object_nulls:
+        if (not isinstance(item, list) or len(item) != 3 or type(item[0]) is not int
+                or type(item[1]) is not int or not isinstance(item[2], str)
+                or not 0 <= item[0] < frame.shape[1] or not 0 <= item[1] < len(frame)
+                or frame.columns[item[0]] not in object_fields or item[2] not in _OBJECT_NULLS
+                or (item[0], item[1]) in seen):
+            raise ValueError('无效的缺失值信息')
+        seen.add((item[0], item[1]))
+        frame.iat[item[1], item[0]] = _OBJECT_NULLS[item[2]]
+    restored_categories = set()
+    for item in categories:
+        if (not isinstance(item, list) or len(item) != 4 or type(item[0]) is not int
+                or not 0 <= item[0] < frame.shape[1] or item[0] in restored_categories
+                or not _safe_dtype(item[1]) or item[1] == 'category'
+                or not isinstance(item[2], list) or type(item[3]) is not bool
+                or frame.iloc[:, item[0]].dtype.kind != 'i'):
+            raise ValueError('无效的分类列信息')
+        position, dtype, values, ordered = item
+        labels = pd.Index(_decode_json(values), dtype=dtype, tupleize_cols=False)
+        restored = pd.Categorical.from_codes(frame.iloc[:, position], labels, ordered=ordered)
+        frame.isetitem(position, restored)
+        restored_categories.add(position)
+    frame.columns = _restore_columns(columns)
+    frame.attrs = _decode_json(attrs)
+    if not isinstance(frame.attrs, dict):
+        raise ValueError('无效的工作表属性')
+    return frame
+
+
+def _write_frame(frame):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if not isinstance(frame, pd.DataFrame):
+        raise ValueError('无效的工作表数据')
+    columns, attrs = _column_info(frame.columns), _encode_json(frame.attrs)
+    object_nulls = []
+    mixed = []
+    for column, dtype in enumerate(frame.dtypes):
+        if dtype != object:
+            continue
+        scalar_types = set()
+        first_null = len(object_nulls)
+        for row, value in enumerate(frame.iloc[:, column]):
+            if value is None:
+                kind = 'none'
+            elif value is pd.NA:
+                kind = 'na'
+            elif value is pd.NaT:
+                kind = 'nat'
+            elif isinstance(value, (float, np.floating)) and math.isnan(value):
+                kind = 'nan' if type(value) is float else type(value).__name__
+                if kind not in _OBJECT_NULLS:
+                    raise ValueError(f'不支持的缺失值类型：{kind}')
+            else:
+                scalar_types.add(type(value))
+                continue
+            object_nulls.append([column, row, kind])
+        if len(scalar_types) > 1 and scalar_types <= _MIXED_SCALARS:
+            mixed.append((column, {row for _, row, _ in object_nulls[first_null:]}))
+    normalized = frame.copy(deep=False)
+    normalized.attrs = {}
+    normalized.columns = [f'column_{index:06d}' for index in range(frame.shape[1])]
+    try:
+        categories = []
+        for position, null_rows in mixed:
+            values = (None if row in null_rows else _encode_mixed_cell(value)
+                      for row, value in enumerate(frame.iloc[:, position]))
+            normalized.isetitem(position, pd.array(list(values), dtype='str'))
+        for index, dtype in enumerate(frame.dtypes):
+            if isinstance(dtype, pd.CategoricalDtype):
+                labels = dtype.categories
+                values = labels.asi8 if isinstance(labels, (pd.DatetimeIndex, pd.TimedeltaIndex)) else labels
+                categories.append([index, str(labels.dtype), _encode_json(values.tolist()), dtype.ordered])
+                # Parquet omits the Arrow schema in safe projects, so save codes and the full category index.
+                normalized.isetitem(index, frame.iloc[:, index].cat.codes)
+        table = pa.Table.from_pandas(normalized, preserve_index=None)
+        pandas_metadata = json.loads(table.schema.metadata[b'pandas'])
+        if categories:
+            pandas_metadata['minijmp_categories'] = categories
+        if mixed:
+            pandas_metadata['minijmp_mixed_columns'] = [position for position, _ in mixed]
+        output = io.BytesIO()
+        # Statistics can copy cell text into the footer checked for extension markers.
+        pq.write_table(table, output, store_schema=False, write_statistics=False)
+        content = output.getvalue()
+        restored = _read_frame(content, columns, attrs, pandas_metadata, object_nulls,
+                               version=2 if mixed else 1)
+        pd.testing.assert_frame_equal(frame, restored, check_exact=True,
+                                      check_index_type=True, check_column_type=True)
+        for index, dtype in enumerate(frame.dtypes):
+            if dtype == object and any(type(a) is not type(b) for a, b in
+                                       zip(frame.iloc[:, index], restored.iloc[:, index])):
+                raise ValueError('对象列中的值或缺失值类型发生变化')
+    except Exception as error:
+        raise ValueError(f'工作表无法使用安全格式无损保存：{error}') from error
+    return content, columns, attrs, pandas_metadata, object_nulls, restored
+
+
+def _reject_legacy_overwrite(filename):
+    if os.path.isfile(filename):
+        with open(filename, 'rb') as stream:
+            if stream.read(2) == b'\x1f\x8b':
+                raise ValueError(_LEGACY_PROJECT + '，请另存为新文件')
+
+
+def write_project_file(filename, data):
+    """Write a project atomically, leaving an old project untouched on failure."""
+    if not isinstance(data, dict) or not any(name != 'meta' for name in data):
+        raise ValueError('工程中没有工作表')
+    sheets = {name: record for name, record in data.items() if name != 'meta'}
+    for name, record in sheets.items():
+        if (not valid_sheet_name(name) or not isinstance(record, dict)
+                or not isinstance(record.get('table'), pd.DataFrame)
+                or not isinstance(record.get('meta', {}), dict)):
+            raise ValueError('无效的工作表信息')
+    import_limits.check_sheet_count(len(sheets))
+    _reject_legacy_overwrite(filename)
+    metadata = dict(data.get('meta', {}))
+    results = metadata.pop('results', [])
+    layouts = metadata.pop('layouts', [])
+    manifest = {'format': 'MiniJMP', 'version': 1,
+                'metadata': _encode_json(metadata), 'sheets': []}
+    temporary = None
+    try:
+        fd, temporary = tempfile.mkstemp(dir=Path(filename).resolve().parent, suffix='.tmp')
+        with os.fdopen(fd, 'w+b') as raw:
+            with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED,
+                                 compresslevel=1) as archive:
+                cells = memory = 0
+                for index, (name, record) in enumerate(sheets.items(), 1):
+                    content, columns, attrs, pandas_metadata, object_nulls, restored = _write_frame(record['table'])
+                    if 'minijmp_mixed_columns' in pandas_metadata:
+                        manifest['version'] = 2
+                    cells, memory = import_limits.check_frame_budget(restored, cells, memory)
+                    del restored
+                    path = f'worksheets/sheet_{index:03d}.parquet'
+                    archive.writestr(path, content)
+                    manifest['sheets'].append({'name': name, 'file': path, 'columns': columns,
+                                               'attrs': attrs, 'pandas': pandas_metadata,
+                                               'object_nulls': object_nulls,
+                                               'metadata': _encode_json(record.get('meta', {}))})
+                if results:
+                    manifest['results'] = write_results(archive, results)
+                if layouts:
+                    from graph_layout import write_layouts
+
+                    manifest['layouts'] = write_layouts(archive, layouts)
+                    manifest['version'] = 3
+                content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
+                if len(content) > import_limits.MAX_METADATA_BYTES:
+                    raise ValueError('工程元数据超过 16 MiB 上限。')
+                archive.writestr('manifest.json', content)
+                import_limits.check_archive(archive)
+            raw.flush()
+            os.fsync(raw.fileno())
+        _reject_legacy_overwrite(filename)
+        import_limits.check_file(temporary)
+        os.replace(temporary, filename)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def read_project_file(filename):
+    """Read only the versioned JSON/Parquet project format."""
+    if Path(filename).suffix.lower() in ('.pickle', '.pkl'):
+        raise ValueError(_LEGACY_TABLE)
+    import_limits.check_file(filename)
+    with open(filename, 'rb') as stream:
+        if stream.read(2) == b'\x1f\x8b':
+            raise ValueError(_LEGACY_PROJECT)
+    try:
+        with zipfile.ZipFile(filename) as archive:
+            import_limits.check_archive(archive)
+            names = archive.namelist()
+            if len(names) != len(set(names)) or 'manifest.json' not in names:
+                raise ValueError('工程文件结构无效')
+            if archive.getinfo('manifest.json').file_size > import_limits.MAX_METADATA_BYTES:
+                raise ValueError('工程元数据超过 16 MiB 上限。')
+            manifest = json.loads(archive.read('manifest.json'))
+            if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3)
+                    or ('layouts' in manifest and manifest['version'] != 3)
+                    or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
+                raise ValueError('不支持的工程格式或版本')
+            import_limits.check_sheet_count(len(manifest['sheets']))
+            data = {'meta': _decode_json(manifest.get('metadata'))}
+            if not isinstance(data['meta'], dict):
+                raise ValueError('无效的工程信息')
+            paths = {'manifest.json'}
+            cells = memory = 0
+            for index, entry in enumerate(manifest['sheets'], 1):
+                if not isinstance(entry, dict):
+                    raise ValueError('无效的工作表信息')
+                name, path = entry.get('name'), entry.get('file')
+                if (not valid_sheet_name(name) or name in data
+                        or path != f'worksheets/sheet_{index:03d}.parquet' or path in paths):
+                    raise ValueError('无效的工作表名称或文件')
+                paths.add(path)
+                meta = _decode_json(entry.get('metadata'))
+                if not isinstance(meta, dict):
+                    raise ValueError('无效的工作表信息')
+                data[name] = {'table': _read_frame(archive.read(path), entry.get('columns'),
+                                                    entry.get('attrs'), entry.get('pandas'),
+                                                    entry.get('object_nulls'),
+                                                    version=manifest['version']), 'meta': meta}
+                cells, memory = import_limits.check_frame_budget(data[name]['table'], cells, memory)
+            if 'results' in manifest:
+                data['meta']['results'] = read_results(archive, manifest['results'], paths,
+                                                       set(data) - {'meta'})
+            if 'layouts' in manifest:
+                from graph_layout import read_layouts
+
+                data['meta']['layouts'] = read_layouts(archive, manifest['layouts'], paths)
+            if set(names) != paths:
+                raise ValueError('工程文件结构无效')
+            active = data['meta'].get('active')
+            if active is not None and (not isinstance(active, str) or active not in data or active == 'meta'):
+                raise ValueError('无效的活动工作表')
+            return data
+    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError('工程文件无效或已损坏') from error
+
+
+def _iter_excel_precision_values(workbook, path):
+    main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    row_tag, cell_tag, value_tag = (main_ns + tag for tag in ("row", "c", "v"))
+    with workbook.open(path) as stream:
+        sheet_data = None
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                if element.tag == main_ns + "sheetData":
+                    sheet_data = element
+                continue
+            if element.tag != row_tag or sheet_data is None:
+                continue
+            for cell in element.iter(cell_tag):
+                if cell.get("t") in (None, "n"):
+                    value = cell.findtext(value_tag)
+                    if value:
+                        yield cell.get("r", ""), value
+            sheet_data.remove(element)
+            element.clear()
+
+
+def _restore_excel_precision(filename, frames, precision_values):
+    main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    relation_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(filename) as workbook:
+        relationships = ET.fromstring(workbook.read("xl/_rels/workbook.xml.rels"))
+        targets = {item.get("Id"): item.get("Target") for item in relationships}
+        sheets = ET.fromstring(workbook.read("xl/workbook.xml"))
+        for sheet in sheets.iter(main_ns + "sheet"):
+            frame = frames.get(sheet.get("name"))
+            if frame is None:
+                continue
+            target = targets[sheet.get(relation_id)]
+            path = (target.lstrip("/") if target.startswith("/") else
+                    posixpath.normpath(posixpath.join("xl", target)))
+            column_numbers = {}
+            replacements = {}
+            columns = [frame.iloc[:, i].array for i in range(frame.shape[1])]
+            source = (precision_values.get(path, {}).items() if precision_values is not None
+                      else _iter_excel_precision_values(workbook, path))
+            for reference, value in source:
+                letters = reference.rstrip("0123456789")
+                if not value or not letters or letters == reference:
+                    continue
+                if letters not in column_numbers:
+                    column = 0
+                    for char in letters.upper():
+                        column = column * 26 + ord(char) - ord("A") + 1
+                    column_numbers[letters] = column - 1
+                column = column_numbers[letters]
+                row = int(reference[len(letters):]) - 2
+                if not (0 <= row < len(frame) and 0 <= column < len(columns)):
+                    continue
+                current = columns[column][row]
+                if not isinstance(current, Number) or pd.isna(current):
+                    continue
+                parsed = str(current)
+                try:
+                    if value != parsed and Decimal(value) != Decimal(parsed):
+                        replacements.setdefault(column, {})[row] = value
+                except InvalidOperation:
+                    continue
+            for column, cells in replacements.items():
+                values = frame.iloc[:, column].astype(object)
+                for row, value in cells.items():
+                    values.iloc[row] = value
+                frame.isetitem(column, values)
+
+
+def _read_excel(filename, phase):
+    precision_values = import_limits.check_excel(filename)
+    phase('正在读取 Excel 工作表…')
+    frames = pd.read_excel(filename, sheet_name=None, dtype=object)
+    import_limits.check_frames(frames)
+    phase('正在校验 Excel 数值精度…')
+    for df in frames.values():
+        for position in range(df.shape[1]):
+            values = df.iloc[:, position]
+            inferred = values.infer_objects()
+            # A nullable large-integer column would become float64 here.
+            if inferred.dtype.kind not in 'iuf' or not any(
+                    isinstance(value, int) and abs(value) > 2**53 for value in values):
+                df.isetitem(position, inferred)
+    if (Path(filename).suffix.lower() == '.xlsx'
+            and (precision_values is None or precision_values)):
+        # shortcut: XML token recovery is .xlsx-only; legacy .xls stores numeric cells as doubles.
+        _restore_excel_precision(filename, frames, precision_values)
+    return frames

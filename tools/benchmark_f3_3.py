@@ -165,8 +165,10 @@ def run_worker(path: Path, kind: str, rows: int, columns: int, visible: bool) ->
     worksheets.import_limits.check_excel = measured("excel_preflight_ms", original_check_excel)
     original_read_excel = worksheets.pd.read_excel
     worksheets.pd.read_excel = measured("excel_pandas_read_ms", original_read_excel)
-    original_restore = worksheets._restore_excel_precision
-    worksheets._restore_excel_precision = measured("excel_precision_restore_ms", original_restore)
+    import worksheet_io
+
+    original_restore = worksheet_io._restore_excel_precision
+    worksheet_io._restore_excel_precision = measured("excel_precision_restore_ms", original_restore)
     original_excel = worksheets._read_excel
     worksheets._read_excel = measured("excel_prepare_total_ms", original_excel)
 

@@ -199,3 +199,19 @@ def read_csv(filename, encoding, delimiter, header, *, phase=None, verify_header
     if verify_header and _infer_header(rows) is not header:
         return None
     return _make_frame(rows, header)
+
+
+def read_worksheet_csv(filename, options, phase, *, detected=False):
+    """工作表入口的分块读取及数值推断。"""
+    options = dict(options)
+    if detected:
+        options['header'] = 0 if options['header'] else None
+        options.setdefault('keep_default_na', False)
+    if options.get('dtype') is None and 'converters' not in options:
+        frame = import_limits.read_csv_bounded(filename, **{**options, 'dtype': object})
+        phase('正在转换列类型…')
+        infer_numeric_columns(frame, decimal=options.get('decimal', '.'))
+    else:
+        frame = import_limits.read_csv_bounded(filename, **options)
+    import_limits.check_frames({'CSV': frame})
+    return frame

@@ -155,6 +155,7 @@
     "pca_plots.py",
     "pi_import.py",
     "pi_reader.py",
+    "pi_settings.py",
     "plots.py",
     "pls_regression.py",
     "poisson.py",
@@ -180,6 +181,7 @@
     "stage_compare.py",
     "stat_plot_dialog.py",
     "stat_table.py",
+    "stat_table_view.py",
     "t_test.py",
     "ti.py",
     "time_series.py",
@@ -191,10 +193,16 @@
     "utilities.py",
     "worksheet_calculations.py",
     "worksheet_formulas.py",
+    "worksheet_io.py",
     "worksheet_merge.py",
-    "worksheets.py"
+    "worksheets.py",
+    "workspace_api.py"
   ],
   "file_reviews": {
+    "pi_settings.py": "PIReader 用户设置读写。",
+    "stat_table_view.py": "显示和导出已有统计表。",
+    "worksheet_io.py": "工程文件和 Excel 工作表读写。",
+    "workspace_api.py": "调用现有分析并转换已有结构化报告。",
     "GRR.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "MiniJMP.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "Residual.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",

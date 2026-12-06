@@ -12,6 +12,7 @@ from pandas.testing import assert_frame_equal
 
 import pi_reader
 import pi_import
+import pi_settings
 from pi_import import PIImportDialog, query_size
 from test_csv_import import csv_app
 from utilities import number_list
@@ -148,9 +149,9 @@ def test_registry_pi_paths_round_trip_in_isolated_hkcu_key(monkeypatch):
     import uuid
     import winreg
 
-    assert pi_import._PI_SETTINGS_KEY == r'Software\MiniJMP\PIImport'
+    assert pi_settings._PI_SETTINGS_KEY == r'Software\MiniJMP\PIImport'
     key_name = rf'Software\MiniJMP-PIImportTest-{uuid.uuid4().hex}'
-    monkeypatch.setattr(pi_import, '_PI_SETTINGS_KEY', key_name)
+    monkeypatch.setattr(pi_settings, '_PI_SETTINGS_KEY', key_name)
     try:
         _real_save_pi_paths({
             'executable_path': 'legacy value must be ignored',
@@ -173,7 +174,7 @@ def test_registry_pi_paths_round_trip_in_isolated_hkcu_key(monkeypatch):
 
 def test_json_pi_paths_round_trip_in_isolated_file(tmp_path, monkeypatch):
     settings_file = tmp_path / 'pi-import-paths.json'
-    monkeypatch.setattr(pi_import, '_pi_settings_file', lambda: settings_file)
+    monkeypatch.setattr(pi_settings, '_pi_settings_file', lambda: settings_file)
     with monkeypatch.context() as isolated:
         isolated.setattr(pi_import.os, 'name', 'posix')
         _real_save_pi_paths({'executable_path': 'legacy', 'config_path': 'config.txt'})
