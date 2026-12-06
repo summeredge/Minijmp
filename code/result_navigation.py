@@ -12,7 +12,7 @@ class ResultNavigation(ttk.Frame):
         self.selected = None
         bar = ttk.Frame(self)
         bar.pack(fill="x")
-        self.open_button = ttk.Button(bar, text="打开", command=self.open_selected)
+        self.open_button = ttk.Button(bar, text="打开", command=self._open_selected_callback)
         self.open_button.pack(side="left")
         self.delete_button = ttk.Button(bar, text="删除", command=self.delete_selected)
         self.delete_button.pack(side="left", padx=4)
@@ -26,8 +26,8 @@ class ResultNavigation(ttk.Frame):
         scroll.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._selection_changed)
-        self.tree.bind("<Double-1>", lambda event: self.open_selected())
-        self.tree.bind("<Return>", lambda event: self.open_selected())
+        self.tree.bind("<Double-1>", self._open_selected_callback)
+        self.tree.bind("<Return>", self._open_selected_callback)
 
     def state(self):
         index = next((i for i, record in enumerate(self.app.project_results)
@@ -100,6 +100,9 @@ class ResultNavigation(ttk.Frame):
         self.selected = item[0] if item else None
         for button in (self.open_button, self.delete_button):
             button.configure(state="normal" if item else "disabled")
+
+    def _open_selected_callback(self, event=None):
+        self.open_selected()
 
     def open_selected(self):
         selection = self.tree.selection()
