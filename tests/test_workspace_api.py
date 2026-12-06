@@ -79,6 +79,26 @@ def test_workspace_column_widths_persist_in_project(tmp_path):
     assert reopened.display_settings(name) == {'column_widths': {'A': 210}}
 
 
+def test_workspace_clear_graphs_keeps_text_reports():
+    import pandas as pd
+
+    api = Workspace()
+    name, = api._add({'Sheet': pd.DataFrame({'A': [1]})})
+    common = dict(source=name, source_label=name, columns=[], parameters={},
+                  time='2026-12-06 22:00:00')
+    api._project['meta']['results'] = [
+        {**common, 'title': '仅图形', 'blocks': [], 'png': b'graph'},
+        {**common, 'title': '文本报告', 'blocks': [{'text': '保留'}], 'png': b'graph',
+         'saved_name': '已保存图'},
+    ]
+
+    remaining = api.clear_graphs()
+
+    assert [item['title'] for item in remaining] == ['文本报告']
+    assert remaining[0]['has_report'] is True
+    assert remaining[0]['has_graph'] is False
+
+
 def test_workspace_time_processing_inspection_preview_and_write(tmp_path):
     import pandas as pd
     from industrial_time import ProcessConfig, VariableConfig, process_data

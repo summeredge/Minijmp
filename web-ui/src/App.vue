@@ -724,6 +724,16 @@ function exportProjectGraphs() {
   })
 }
 
+function clearGraphs() {
+  void action('正在清除已保存图形…', async () => {
+    results.value = await (await desktop()).clear_graphs()
+    resultIndex.value = undefined
+    report.value = scatter.value = trend.value = undefined
+    resultImage.value = ''
+    notice.value = '已清除工程图形快照，文本报告已保留'
+  })
+}
+
 function removeResult() {
   const index = resultIndex.value
   if (index === undefined || !window.confirm(`删除“${resultTitle.value}”及其报告和图形？`)) return
@@ -1278,6 +1288,8 @@ onMounted(async () => {
           <button :disabled="!!busy || !connected" @click="closeMenu($event); graphLayouts?.show()">多图布局…</button>
           <button :disabled="!!busy || !results.some(item => item.has_graph)"
                   @click="closeMenu($event); exportProjectGraphs()">工程图形 PDF 报告…</button>
+          <button :disabled="!!busy || !results.some(item => item.has_graph)"
+                  @click="closeMenu($event); clearGraphs()">清除已保存图形…</button>
           <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
           <button v-for="option in plotMenu" :key="option.id"
                   :disabled="!!busy || !selected || columns.length < option.columns.length - (option.optional_columns ?? 0)"

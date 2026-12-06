@@ -344,6 +344,7 @@ interface DesktopApi {
   export_sheet_reports(name: string): Promise<string | null>
   export_project_graphs(): Promise<string | null>
   result_history(): Promise<ResultItem[]>
+  clear_graphs(): Promise<ResultItem[]>
   write_factor_scores(index: number): Promise<NewSheet>
   export_mca_result(index: number): Promise<boolean>
   write_cluster_assignments(index: number): Promise<NewSheet>

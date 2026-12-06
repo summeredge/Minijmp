@@ -1766,6 +1766,14 @@ class Workspace:
                      time=record['time'], has_report=bool(record['blocks']), has_graph='png' in record)
                 for index, record in enumerate(self._project['meta'].get('results', []))]
 
+    def clear_graphs(self):
+        records = self._project['meta'].get('results', [])
+        for record in records:
+            record.pop('png', None)
+            record.pop('saved_name', None)
+        self._project['meta']['results'] = [record for record in records if record['blocks']]
+        return self.result_history()
+
     def _result(self, index):
         records = self._project['meta'].get('results', [])
         if not 0 <= index < len(records):

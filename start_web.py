@@ -699,6 +699,12 @@ class Desktop:
         with self._lock:
             return self._workspace.result_history()
 
+    def clear_graphs(self):
+        with self._lock:
+            results = self._workspace.clear_graphs()
+            self._dirty = True
+            return results
+
     def result_snapshot(self, index):
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
