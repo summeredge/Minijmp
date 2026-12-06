@@ -217,8 +217,9 @@ interface DesktopApi {
   pca_source_row(name: string, snapshot: string, row: number): Promise<number>
   load_pca_model(): Promise<{ columns: string[]; n_components: number } | null>
   save_pca_model(): Promise<boolean>
+  new_project(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
-  save_project(): Promise<boolean>
+  save_project(saveAs?: boolean): Promise<boolean>
   choose_import(): Promise<{ csv: CsvOptions | null } | null>
   import_file(options: CsvOptions | null): Promise<Dataset[]>
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>

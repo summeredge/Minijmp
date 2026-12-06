@@ -369,8 +369,29 @@ function savePcaModel() {
   })
 }
 
-function saveProject() {
-  void action('正在保存工程…', async () => { await (await desktop()).save_project() })
+function newProject() {
+  void action('正在新建工程…', async () => {
+    if (!await (await desktop()).new_project()) return
+    datasets.value = []
+    selected.value = undefined
+    columns.value = []
+    display.value = undefined
+    queryMark.value = undefined
+    results.value = []
+    report.value = scatter.value = undefined
+    trend.value = undefined
+    resultImage.value = ''
+    resultIndex.value = undefined
+    panel.value = 'data'
+    gridInstance.value++
+    notice.value = '已新建工程'
+  })
+}
+
+function saveProject(saveAs = false) {
+  void action(saveAs ? '正在另存工程…' : '正在保存工程…', async () => {
+    if (await (await desktop()).save_project(saveAs)) notice.value = '工程已保存'
+  })
 }
 
 function openHelp() {
@@ -1143,8 +1164,10 @@ onMounted(async () => {
       <details>
         <summary>文件</summary>
         <div class="menu">
+          <button :disabled="!!busy || !connected" @click="closeMenu($event); newProject()">新建工程…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); openProject()">打开工程…</button>
           <button :disabled="!!busy || !datasets.length" @click="closeMenu($event); saveProject()">保存工程…</button>
+          <button :disabled="!!busy || !datasets.length" @click="closeMenu($event); saveProject(true)">工程另存为…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); loadPcaModel()">打开 PCA 模型…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); savePcaModel()">保存 PCA 模型…</button>
           <button :disabled="!!busy || !connected" @click="closeMenu($event); importData()">导入数据…</button>
@@ -1269,7 +1292,7 @@ onMounted(async () => {
   <div class="toolbar" aria-label="工作区工具栏">
     <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
     <button :disabled="!!busy || !connected" @click="openProject">打开工程</button>
-    <button :disabled="!!busy || !datasets.length" @click="saveProject">保存工程</button>
+    <button :disabled="!!busy || !datasets.length" @click="saveProject()">保存工程</button>
     <span class="separator" aria-hidden="true"></span>
     <button :disabled="!!busy || !columns.length" @click="openAnalysis('describe')">描述性统计</button>
     <button :disabled="!!busy || columns.length < 2" @click="openAnalysis('scatter')">散点图</button>

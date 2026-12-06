@@ -22,6 +22,7 @@ class Desktop:
         self._lock = Lock()
         self._analysis_cancel = None
         self._dirty = False
+        self._project_path = None
 
     def _file(self, filters, *, save_as=None):
         kind = self._webview.FileDialog.SAVE if save_as else self._webview.FileDialog.OPEN
@@ -44,15 +45,28 @@ class Desktop:
             if path and self._can_discard():
                 datasets = self._workspace.open_project(path)
                 self._dirty = False
+                self._project_path = path
                 return datasets
 
-    def save_project(self):
+    def new_project(self):
         with self._lock:
-            path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
+            if not self._can_discard():
+                return False
+            self._workspace = type(self._workspace)()
+            self._dirty = False
+            self._project_path = None
+            return True
+
+    def save_project(self, save_as=False):
+        with self._lock:
+            path = None if save_as or not self._project_path else self._project_path
+            if path is None:
+                path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
             if not path:
                 return False
             self._workspace.save_project(path)
             self._dirty = False
+            self._project_path = path
             return True
 
     def discriminant_model_info(self):
