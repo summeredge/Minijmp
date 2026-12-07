@@ -220,8 +220,10 @@ def web_worker(source, started):
                 js(f"""
                     (() => {{
                       const scroller = document.querySelector('.grid-scroller');
+                      const rowHeight = scroller.querySelector('.grid-row').offsetHeight;
                       const intervals = [], frames = [];
-                      let ready = 0, last = performance.now(), step = 0, target = 0, ended = false;
+                      let ready = 0, absent = 0, blank = 0, mismatches = 0;
+                      let last = performance.now(), step = 0, target = 0, ended = false;
                       let previousFrame;
                       function sampleFrame(time) {{
                         if (ended) return;
@@ -230,23 +232,31 @@ def web_worker(source, started):
                         requestAnimationFrame(sampleFrame);
                       }}
                       requestAnimationFrame(sampleFrame);
-                      const isFilled = () => scroller.querySelector(
+                      const value = () => scroller.querySelector(
                         `[aria-rowindex="${{target + 2}}"] [aria-colindex="2"]`
-                      )?.textContent.trim() === String(target + 1);
+                      )?.textContent.trim();
                       function move() {{
                         const now = performance.now();
                         if (step) {{
                           intervals.push(now - last);
-                          ready += Number(isFilled());
+                          const shown = value();
+                          if (shown === String(target + 1)) ready++;
+                          else if (shown === undefined) absent++;
+                          else if (shown === '') blank++;
+                          else mismatches++;
                         }}
                         if (step === {SCROLL_STEPS}) {{
                           ended = true;
-                          const filledAtTick = isFilled();
+                          const filledAtTick = value() === String(target + 1);
                           const finish = () => {{
-                            if (isFilled()) window.benchmarkScroll = {{
-                              intervals, ready, settle: filledAtTick ? 0 : performance.now() - now, frames,
-                            }};
-                            else requestAnimationFrame(finish);
+                            const shown = value();
+                            const elapsed = performance.now() - now;
+                            if (shown === String(target + 1) || elapsed >= 1500) {{
+                              window.benchmarkScroll = {{
+                                intervals, ready, absent, blank, mismatches, expected: String(target + 1),
+                                final: shown ?? null, settle: filledAtTick ? 0 : elapsed, frames,
+                              }};
+                            }} else setTimeout(finish, 10);
                           }};
                           finish();
                           return;
@@ -254,7 +264,7 @@ def web_worker(source, started):
                         last = now;
                         const top = ++step * {SCROLL_STRIDE};
                         target = top + 2;
-                        scroller.scrollTop = top * 27;
+                        scroller.scrollTop = top * rowHeight;
                         setTimeout(move, Math.max(0, {SCROLL_INTERVAL_MS} - (performance.now() - now)));
                       }}
                       move();
@@ -262,7 +272,10 @@ def web_worker(source, started):
                 """)
                 until("!!window.benchmarkScroll")
                 scrolling = js("window.benchmarkScroll")
+                assert scrolling['final'] == scrolling['expected'] and not scrolling['mismatches'], scrolling
                 output.update(scroll_metrics(scrolling['intervals'], scrolling['ready'], scrolling['settle']))
+                output['scroll_absent_at_tick'] = scrolling['absent']
+                output['scroll_blank_at_tick'] = scrolling['blank']
                 frames = sorted(scrolling['frames'])
                 assert len(frames) > 1
                 output['scroll_raf_hz'] = round(1000 * len(frames) / sum(frames), 2)
