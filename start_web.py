@@ -41,6 +41,18 @@ class Desktop:
     def window_maximized(self):
         return self._maximized
 
+    def window_start_drag(self):
+        from System import Action
+
+        native = self._window.native
+
+        def drag():
+            ctypes.windll.user32.ReleaseCapture()
+            ctypes.windll.user32.SendMessageW(native.Handle.ToInt32(), 0x00A1, 2, 0)
+
+        native.Invoke(Action(drag))
+        return True
+
     def _window_maximized_changed(self, maximized):
         self._maximized = maximized
 

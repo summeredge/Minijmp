@@ -227,6 +227,7 @@ interface DesktopApi {
   window_minimize(): Promise<boolean>
   window_toggle_maximize(): Promise<boolean>
   window_maximized(): Promise<boolean>
+  window_start_drag(): Promise<boolean>
   discriminant_model_info(): Promise<{ columns: string[]; method: string }>
   pca_model_info(): Promise<{ columns: string[]; n_components: number }>
   pca_score_chart(name: string, training: boolean, components: number[], missing: string): Promise<

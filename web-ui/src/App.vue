@@ -1700,6 +1700,10 @@ async function toggleMaximizeWindow() {
   maximized.value = await (await desktop()).window_toggle_maximize()
 }
 
+async function startWindowDrag() {
+  await (await desktop()).window_start_drag()
+}
+
 async function closeWindow() {
   await (await desktop()).exit_app()
 }
@@ -2066,8 +2070,8 @@ onMounted(async () => {
 <header class="menubar">
     <div class="brand"><span aria-hidden="true"></span>MiniJMP</div>
     <AppMenu :menus="menus" />
-    <div class="titlebar-drag pywebview-drag-region" aria-hidden="true"
-         @dblclick.prevent.stop="toggleMaximizeWindow"></div>
+    <div class="titlebar-drag" aria-hidden="true"
+         @mousedown.left.prevent="startWindowDrag"></div>
     <div class="window-controls">
       <button type="button" class="window-control" title="最小化" aria-label="最小化"
               @click="minimizeWindow"><span class="caption-icon minimize" aria-hidden="true"></span></button>
