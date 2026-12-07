@@ -790,12 +790,17 @@ class Desktop:
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
     def export_result_table(self, index, block, format):
-        if format not in ('csv', 'xlsx'):
-            raise ValueError('请选择 CSV 或 XLSX 文件。')
+        if format not in ('csv', 'xlsx', 'png'):
+            raise ValueError('请选择 CSV、XLSX 或 PNG 文件。')
         filename = self._file(f'{format.upper()} (*.{format})', save_as=f'统计结果.{format}')
         if filename:
             with self._lock:
                 return self._workspace.export_result_table(index, block, filename)
+
+    def copy_result_table(self, index, block):
+        with self._lock:
+            payload = self._workspace.result_table_clipboard(index, block)
+        self._clipboard(payload)
 
     def scatter(self, name, x, y, group=None, options=None):
         from base64 import b64encode

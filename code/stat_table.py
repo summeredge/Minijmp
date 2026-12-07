@@ -126,6 +126,21 @@ def export_excel(table, filename):
         book.close()
 
 
+def clipboard_tsv(table):
+    import csv
+    import io
+
+    from worksheet_core.table_export import escape_text
+
+    output = io.StringIO(newline='')
+    writer = csv.writer(output, delimiter='\t', lineterminator='\r\n')
+    writer.writerow([escape_text(header) for header in table.headers])
+    for values, shown in zip(table.values, table.display):
+        writer.writerow([escape_text(text) if not isinstance(value, Real) else text
+                         for value, text in zip(values, shown)])
+    return output.getvalue()
+
+
 def export_png(table, filename):
     height = 72 + 36 * (len(table.display) + 1)
     if height > PNG_MAX_SIDE:

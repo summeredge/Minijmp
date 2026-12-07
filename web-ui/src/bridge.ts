@@ -22,6 +22,7 @@ export type CsvOptions = {
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
 export type Analysis = { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
+export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ParameterValue = number | boolean | string | null
@@ -381,7 +382,8 @@ interface DesktopApi {
   cluster_plot_locate(index: number, row: number): Promise<string>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
-  export_result_table(index: number, block: number, format: 'csv' | 'xlsx'): Promise<string | null>
+  export_result_table(index: number, block: number, format: ReportTableFormat): Promise<string | null>
+  copy_result_table(index: number, block: number): Promise<void>
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>

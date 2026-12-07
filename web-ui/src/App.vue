@@ -31,7 +31,7 @@ import { desktop, type Analysis, type Block, type ChartData, type Column, type D
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData, type FormulaInfo,
-  type PiConfigInfo } from './bridge'
+  type PiConfigInfo, type ReportTableFormat } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -1083,10 +1083,17 @@ function resultToSheet(result: number, index: number) {
   })
 }
 
-function exportResultTable(result: number, index: number, format: 'csv' | 'xlsx') {
+function exportResultTable(result: number, index: number, format: ReportTableFormat) {
   void action('正在导出统计表…', async () => {
     const path = await (await desktop()).export_result_table(result, index, format)
     if (path) notice.value = '统计表已导出'
+  })
+}
+
+function copyResultTable(result: number, index: number) {
+  void action('正在复制统计表…', async () => {
+    await (await desktop()).copy_result_table(result, index)
+    notice.value = '统计表已复制'
   })
 }
 
@@ -1626,7 +1633,7 @@ onMounted(async () => {
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
             <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}`"
                          :block="block" :result="resultIndex" :index="idx" :busy="!!busy"
-                         @error="error = $event" @create="resultToSheet" @export="exportResultTable" />
+                         @error="error = $event" @create="resultToSheet" @export="exportResultTable" @copy="copyResultTable" />
           </template>
         </template>
       </section>

@@ -616,6 +616,10 @@ def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
         assert actual_table.shape[0] == 205
         assert int(actual_table.iloc[-1, 0]) == raw[-1][0]
         assert actual_table.iloc[-1, 1] == raw[-1][1]
+    image = tmp_path / 'table.png'
+    reopened.export_result_table(index, block, image)
+    assert image.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+    assert len(reopened.result_table_clipboard(index, block).splitlines()) == 206
     assert reopened.result_table_to_dataset(index, block) != dataset
     actual, expected = tmp_path / 'actual.txt', tmp_path / 'expected.txt'
     reopened.export_result(index, actual)

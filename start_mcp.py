@@ -1003,7 +1003,7 @@ async def export_report(name: str, method: str, columns: list[int], filename: st
 
 @server.tool()
 async def export_result_table(index: int, block: int, filename: str) -> str:
-    """用零基报告和段落索引，将 remember=True 保存的完整数值表导出为 CSV 或 XLSX。"""
+    """用零基报告和段落索引，将 remember=True 保存的完整结果表导出为 CSV、XLSX 或 PNG。"""
     return workspace.export_result_table(index, block, filename)
 
 

@@ -1,13 +1,9 @@
 """Tk 统计结果表视图。"""
-import csv
-import io
 import math
-from numbers import Real
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from worksheet_core.table_export import escape_text
-from stat_table import RESULT_BACKGROUND, LABEL_CELL_LIMIT, export_excel, export_png
+from stat_table import RESULT_BACKGROUND, LABEL_CELL_LIMIT, clipboard_tsv, export_excel, export_png
 
 
 def configure_result_styles(style):
@@ -59,16 +55,9 @@ class TableBlock(ttk.Frame):
                                           self.menu_button.winfo_reqheight()))
 
     def copy_to_excel(self):
-        output = io.StringIO(newline='')
-        writer = csv.writer(output, delimiter='\t', lineterminator='\r\n')
-        writer.writerow([escape_text(header) for header in self.table.headers])
-        for values, shown in zip(self.table.values, self.table.display):
-            # 显示值是格式化后的数字，按原值判断，避免把正常数值写成文本。
-            writer.writerow([escape_text(text) if not isinstance(value, Real) else text
-                             for value, text in zip(values, shown)])
         try:
             self.clipboard_clear()
-            self.clipboard_append(output.getvalue())
+            self.clipboard_append(clipboard_tsv(self.table))
         except tk.TclError as error:
             messagebox.showerror('复制失败', str(error), parent=self)
 

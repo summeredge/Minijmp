@@ -2280,13 +2280,28 @@ class Workspace:
         return self._add({block['title'] or '分析结果': values})[0]
 
     def export_result_table(self, index, block_index, filename):
-        if Path(filename).suffix.lower() not in {'.csv', '.xlsx'}:
-            raise ValueError('请选择 CSV 或 XLSX 文件。')
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {'.csv', '.xlsx', '.png'}:
+            raise ValueError('请选择 CSV、XLSX 或 PNG 文件。')
         block = self._result_table(index, block_index)
-        frame = pd.DataFrame(block['values'], columns=block['headers'], dtype=object)
-        with atomic_output(filename) as temporary:
-            save_frame(frame, temporary, index=False)
+        if suffix == '.png':
+            from project_results import restore_block
+            from stat_table import export_png
+
+            table, _ = restore_block(block)
+            export_png(table, filename)
+        else:
+            frame = pd.DataFrame(block['values'], columns=block['headers'], dtype=object)
+            with atomic_output(filename) as temporary:
+                save_frame(frame, temporary, index=False)
         return str(filename)
+
+    def result_table_clipboard(self, index, block_index):
+        from project_results import restore_block
+        from stat_table import clipboard_tsv
+
+        table, _ = restore_block(self._result_table(index, block_index))
+        return clipboard_tsv(table)
 
     def export_result(self, index, filename):
         from project_results import restore_block

@@ -161,7 +161,7 @@ Web 的 `requestAnimationFrame` 回调频率中位数为 59.97 Hz（59.18–59.9
 
 V1.5.0 正式发布后把标签 `v1.5.0`（`6572719`）合入 `next/web-ui`。继续使用正式版的 Tk 图形快照回调修复与 V1.5.0 产品元数据。Web 归档仍使用 `WebPreview` 预览标识。[V1.5.0 发布记录](https://github.com/summeredge/Minijmp/releases/tag/v1.5.0)
 
-## Phase 7 · Windows 预览包
+## Phase 7 · 2026-12-06 Windows 预览基线
 
 当前本地 Windows x64 onedir 预览包为 `WebPreview-71ca5ee`，源码提交 `71ca5ee`。运行 ZIP 为 126,420,465 字节，SHA-256 为 `83F85E3628ED764ACEAF810BDD9AF1E472B593D60EFB74AB0E6258617E81449D`。源码 ZIP 为 18,382,312 字节，SHA-256 为 `59501D167A6D1A0AC6915E46D6126CCBDC6C3DC4673FA631B8F12D3B5C5DD75F`，SBOM 的 SHA-256 为 `3EDBD4722B007121D58AB7A933EFD2B8A4614E5D403FDBCAF54BD9A865D16FE3`。同目录包含 2,280 个运行文件的清单。归档校验器通过 CRC、EXE 条目散列、版本一致性、内嵌前端和 PI SDK 排除检查。
 
@@ -173,10 +173,10 @@ V1.5.0 正式发布后把标签 `v1.5.0`（`6572719`）合入 `next/web-ui`。�
 
 运行需要系统 WebView2 Runtime，前端资源已离线内嵌。保留固定的 PIReader 及现有配置路径。目标办公电脑的 Defender、TsdEncrypt、普通用户权限下的真实部署流程和实际 PI Server 尚待现场验证。
 
-## Phase 8 · 候选验收状态
+## Phase 8 · 独立运行架构
 
-当前 `next/web-ui` 已具备 V2.0.0 候选版本所需代码、文档、MCP 配置、Windows 预览包和迁移记录。功能清单中的分析、质量、DOE、图形和工作表业务入口已在 Web/MCP 提供对应实现，包括响应面多响应叠加等高线；统计计算继续复用原 Python 模块。少量 Matplotlib 图保留静态快照，三维旋转、图上选点和部分来源行回溯仍是明确的交互差异；原 Tk 与 PandasTable 依赖作为旧入口和静态交互兼容层继续保留。
+Web、MCP 和 Python Workspace API 继续共用原统计计算核心。CSV 解析与资源限额、单元格转换、工作表选择及导出保护使用 `worksheet_core`，保留 PandasTable 衍生代码的署名和许可。Web Windows 构建使用 Matplotlib Agg，排除 Tcl/Tk、PandasTable GUI 和旧界面入口。源码仍保留旧 Tk 测试及其所需入口，供共享代码回归使用。
 
-`71ca5ee` 修复叠加等高线打开时沿用上一个分析列索引的问题，并让 WebView2 冒烟实际执行两响应 Box–Behnken 叠加分析。按测试文件隔离的最终全量回归为 233 个文件、7,073 passed、4 skipped、0 failed；单进程运行在约 76% 遇到 Tk 菜单创建的 Windows 原生中断 `0x80000003`，未形成可用汇总，隔离运行的相邻测试和最终汇总均通过。工作区和 MCP 叠加等高线联合回归 8 passed；更新后完整 WebView2 冒烟通过，窗口就绪 1,207 ms，100,000 × 20 导入 1,132 ms，纵向滚动 27 ms，筛选 64 ms，描述统计 112 ms，叠加等高线执行到报告和图片可见 474 ms，虚拟表格实际挂载 31 行。前端仍为 670 modules。新包独立校验器通过，Web 工作区及 `--tk` 旧入口均实际启动。
+本轮补齐三维图方位及仰角旋转、回归和高级 SPC 及时间序列分析图的来源行回溯、两水平 DOE 的因子立方体图、工业时序处理结果直接导出，以及完整统计结果表的导出和写回。三维图拖动结束后重绘，旋转视角写入工程图形快照。统计图选点沿用原 Matplotlib 的拾取规则和来源行映射，数据或筛选变化后要求重新绘图。回归、时序及高级 SPC 以外的图形，各自沿用现有的 Web 散点、趋势、PCA 和聚类选点入口或普通静态报告。
 
-尚未完成的验收项限定为目标办公电脑的 Defender、TsdEncrypt／DLP、普通用户权限、系统剪贴板、多图布局图片剪贴板及真实 PI Server。当前分支未合并 `main`，未创建 V2.0.0 正式标签，也未对外发布。
+前一节及 Phase 5 的覆盖表为 2026-12-06 基线。本轮定向验证、候选包性能与企业现场项目持续记录在 [V2.0 候选验收](v2-web-candidate.md)。7,073 项通过和 4 项跳过仍对应先前 233 个测试文件的隔离回归。原单进程 Tk 中断 `0x80000003` 作为历史记录保留。
