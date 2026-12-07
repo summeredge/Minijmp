@@ -1002,6 +1002,18 @@ async def export_report(name: str, method: str, columns: list[int], filename: st
 
 
 @server.tool()
+async def export_result_table(index: int, block: int, filename: str) -> str:
+    """用零基报告和段落索引，将 remember=True 保存的完整数值表导出为 CSV 或 XLSX。"""
+    return workspace.export_result_table(index, block, filename)
+
+
+@server.tool()
+async def result_table_to_dataset(index: int, block: int) -> str:
+    """用零基报告和段落索引，将 remember=True 保存的完整数值表写入新工作表。"""
+    return workspace.result_table_to_dataset(index, block)
+
+
+@server.tool()
 async def export_scatter(name: str, x_column: int, y_column: int, filename: str,
                          group_column: int | None = None,
                          parameters: dict[str, float | bool | str | None] | None = None) -> str:

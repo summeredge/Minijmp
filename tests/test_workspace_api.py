@@ -586,6 +586,8 @@ def test_discrete_capability_workspace_matches_core(tmp_path, poisson):
 
 
 def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
+    import pandas as pd
+
     source = tmp_path / 'series.csv'
     source.write_text('X\n' + '\n'.join(str((i * 7) % 13) for i in range(205)), encoding='utf-8')
     workspace = Workspace()
@@ -607,6 +609,13 @@ def test_report_pages_preserve_saved_rows_and_full_export(tmp_path):
     dataset = reopened.result_table_to_dataset(index, block)
     raw = reopened.result_snapshot(index)['report'][block]['rows']
     assert reopened.page(dataset, 0, 205) == raw
+    for suffix, read in [('csv', pd.read_csv), ('xlsx', pd.read_excel)]:
+        table_path = tmp_path / f'table.{suffix}'
+        reopened.export_result_table(index, block, table_path)
+        actual_table = read(table_path, dtype=object, keep_default_na=False)
+        assert actual_table.shape[0] == 205
+        assert int(actual_table.iloc[-1, 0]) == raw[-1][0]
+        assert actual_table.iloc[-1, 1] == raw[-1][1]
     assert reopened.result_table_to_dataset(index, block) != dataset
     actual, expected = tmp_path / 'actual.txt', tmp_path / 'expected.txt'
     reopened.export_result(index, actual)

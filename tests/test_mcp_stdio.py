@@ -297,6 +297,14 @@ def test_local_stdio_workflow(tmp_path):
             assert scatter.read_bytes().startswith(b'\x89PNG')
             report = tmp_path / 'report.txt'
             await call('export_report', name='demo', method='describe', columns=[0], filename=str(report))
+            computed = await call('analyze', name='demo', method='describe', columns=[0], remember=True)
+            table_index = next(i for i, part in enumerate(computed['report']) if part['kind'] == 'table')
+            table_path = tmp_path / 'description.csv'
+            await call('export_result_table', index=computed['result_index'], block=table_index, filename=str(table_path))
+            assert table_path.is_file()
+            table = await call('result_table_to_dataset', index=computed['result_index'], block=table_index)
+            assert (await call('dataset_page', name=table['result'], limit=1))['result']
+            await call('remove_dataset', name=table['result'])
             assert '2.500' in report.read_text(encoding='utf-8')
             await call('analyze', name='demo', method='histogram', columns=[0], remember=True)
             project_report = tmp_path / 'graphs.pdf'

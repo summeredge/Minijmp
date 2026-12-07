@@ -381,6 +381,7 @@ interface DesktopApi {
   cluster_plot_locate(index: number, row: number): Promise<string>
   result_snapshot(index: number): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
+  export_result_table(index: number, block: number, format: 'csv' | 'xlsx'): Promise<string | null>
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>

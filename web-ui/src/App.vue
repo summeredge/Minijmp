@@ -1083,6 +1083,13 @@ function resultToSheet(result: number, index: number) {
   })
 }
 
+function exportResultTable(result: number, index: number, format: 'csv' | 'xlsx') {
+  void action('正在导出统计表…', async () => {
+    const path = await (await desktop()).export_result_table(result, index, format)
+    if (path) notice.value = '统计表已导出'
+  })
+}
+
 function createDesign(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
                       centerPoints: number, generators: string[]) {
   void action('正在生成试验…', async () => {
@@ -1619,7 +1626,7 @@ onMounted(async () => {
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
             <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}`"
                          :block="block" :result="resultIndex" :index="idx" :busy="!!busy"
-                         @error="error = $event" @create="resultToSheet" />
+                         @error="error = $event" @create="resultToSheet" @export="exportResultTable" />
           </template>
         </template>
       </section>

@@ -2,6 +2,10 @@
 
 从候选版本对应的源码归档使用项目 Python 运行 `start_mcp.py`。stdio 服务使用统一工作区 API，应用窗口、WebView2 Runtime 和旧 Tk GUI 均无需启动。
 
+- 两水平 DOE 的 `doe_two_level` 可用 `plot_kind="因子立方体图"`、`cube_axes="A;B;C"`、`cube_high="D"`、`cube_fitted=true` 计算固定切片的拟合均值。用 `export_analysis_chart` 输出 PNG 或 PDF。
+- 用 `analyze(remember=true)` 保存报告，取返回的 `result_index` 和 `report` 中目标表的零基段落位置。随后用 `export_result_table` 导出该表的 CSV／XLSX，或用 `result_table_to_dataset` 将全部行写入新工作表。
+- `export_time_processing` 使用与 `process_time_dataset` 相同的重采样和滤波参数，直接写入本地 CSV／XLSX。
+
 在开发机器使用项目的 Python 3.11 环境，从项目根目录安装项目依赖和 `requirements-mcp.txt` 中的官方 SDK。
 
 ```powershell
