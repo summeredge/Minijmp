@@ -223,6 +223,10 @@ export type SubsetCondition = [number, string, string, string]
 
 interface DesktopApi {
   datasets(): Promise<Dataset[]>
+  exit_app(): Promise<boolean>
+  window_minimize(): Promise<boolean>
+  window_toggle_maximize(): Promise<boolean>
+  window_maximized(): Promise<boolean>
   discriminant_model_info(): Promise<{ columns: string[]; method: string }>
   pca_model_info(): Promise<{ columns: string[]; n_components: number }>
   pca_score_chart(name: string, training: boolean, components: number[], missing: string): Promise<
@@ -233,10 +237,11 @@ interface DesktopApi {
   new_project(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
   save_project(saveAs?: boolean): Promise<boolean>
-  choose_import(advanced?: boolean): Promise<{ csv: CsvOptions | null } | null>
+  choose_import(advanced?: boolean, kind?: 'csv' | 'excel'): Promise<{ csv: CsvOptions | null } | null>
   import_file(options: CsvOptions | null): Promise<Dataset[]>
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
+  export_dataset_dialog(name: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
   display_settings(name: string): Promise<DisplaySettings>
   set_column_widths(name: string, widths: Record<string, number>): Promise<DisplaySettings>
@@ -387,8 +392,9 @@ interface DesktopApi {
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
   pi_config(): Promise<string>
-  pi_config_info(): Promise<PiConfigInfo>
-  save_pi_connection(server: string, user: string, password: string): Promise<PiConfigInfo>
+  pi_config_info(configPath?: string): Promise<PiConfigInfo>
+  save_pi_connection(server: string, user: string, password: string, configPath?: string): Promise<PiConfigInfo>
+  set_pi_config(configPath: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>
   search_pi(mask: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>

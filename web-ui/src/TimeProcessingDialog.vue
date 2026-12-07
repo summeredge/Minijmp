@@ -16,6 +16,7 @@ const png = ref('')
 const error = ref('')
 const busy = ref(false)
 const variable = ref<number>(-1)
+const mode = ref<'process' | 'inspect'>('process')
 
 async function action(operation: () => Promise<void>) {
   if (busy.value) return
@@ -40,7 +41,8 @@ async function inspect() {
   variable.value = result.numeric_columns[0] ?? -1
 }
 
-function open() {
+function open(kind: 'process' | 'inspect' = 'process') {
+  mode.value = kind
   dialog.value?.showModal()
   void action(async () => {
     options.value = await (await desktop()).time_processing_options(props.dataset.name)
@@ -95,13 +97,14 @@ defineExpose({ open })
 <template>
   <dialog ref="dialog" class="worksheet-tools">
     <form @submit.prevent="write">
-      <h2>时间序列预处理</h2>
+      <h2>{{ mode === 'inspect' ? '时间戳与采样周期检查' : '时间序列预处理' }}</h2>
       <label>时间来源
         <select v-model="timeColumn" :disabled="busy" @change="action(inspect)">
           <option :value="null">工作表索引</option>
           <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
         </select>
       </label>
+      <template v-if="mode !== 'inspect'">
       <div class="paired-fields">
         <label>重采样间隔
           <input v-model.trim="rule" list="time-presets" placeholder="留空时不重采样" :disabled="busy">
@@ -133,15 +136,18 @@ defineExpose({ open })
           <input v-model.trim="filter.parameters[key]" :disabled="busy" required>
         </label>
       </div>
+      </template>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <pre v-if="messages.length" class="time-summary">{{ messages.join('\n') }}</pre>
       <img v-if="png" class="result-image" :src="png" alt="处理前后趋势">
       <div class="dialog-actions">
         <button type="button" :disabled="busy" @click="dialog?.close()">关闭</button>
+        <template v-if="mode !== 'inspect'">
         <button type="button" :disabled="busy || !options" @click="preview(false)">查看处理摘要</button>
         <button type="button" :disabled="busy || !options" @click="exportResult('csv')">导出 CSV</button>
         <button type="button" :disabled="busy || !options" @click="exportResult('xlsx')">导出 Excel</button>
         <button class="primary" :disabled="busy || !options">写入新工作表</button>
+        </template>
       </div>
     </form>
   </dialog>

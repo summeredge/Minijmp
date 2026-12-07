@@ -122,9 +122,10 @@ async function run(create = false) {
   }
 }
 
-function open(names: string[], active?: string) {
+function open(names: string[], active?: string, preset: MixtureOperation = 'select') {
   sources.value = names
   candidate.value = active && names.includes(active) ? active : names[0]
+  operation.value = preset
   preview.value = undefined
   error.value = ''
   dialog.value?.showModal()

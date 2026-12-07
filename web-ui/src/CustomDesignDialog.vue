@@ -31,10 +31,10 @@ function factor(id: string) {
   return { id, name: '', column, categorical: false, low: '', high: '', levels: '' }
 }
 
-function open(sheet: string, columns: string[]) {
+function open(sheet: string, columns: string[], preset: CustomDesign['design_type'] = 'custom_factorial') {
   name.value = sheet
   available.value = columns
-  kind.value = 'custom_factorial'
+  kind.value = preset
   designId.value = ''
   response.value = columns.at(-1) ?? ''
   terms.value = ''

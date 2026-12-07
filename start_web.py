@@ -23,6 +23,26 @@ class Desktop:
         self._analysis_cancel = None
         self._dirty = False
         self._project_path = None
+        self._maximized = False
+
+    def window_minimize(self):
+        self._window.minimize()
+        return True
+
+    def window_toggle_maximize(self):
+        if self._maximized:
+            self._window.restore()
+            self._maximized = False
+        else:
+            self._window.maximize()
+            self._maximized = True
+        return self._maximized
+
+    def window_maximized(self):
+        return self._maximized
+
+    def _window_maximized_changed(self, maximized):
+        self._maximized = maximized
 
     def _file(self, filters, *, save_as=None):
         kind = self._webview.FileDialog.SAVE if save_as else self._webview.FileDialog.OPEN
@@ -38,6 +58,13 @@ class Desktop:
     def datasets(self):
         with self._lock:
             return self._workspace.list_datasets()
+
+    def exit_app(self):
+        if self._dirty and not self._can_discard():
+            return False
+        self._dirty = False
+        self._window.destroy()
+        return True
 
     def open_project(self):
         with self._lock:
@@ -102,9 +129,12 @@ class Desktop:
                 return True
             return False
 
-    def choose_import(self, advanced=False):
+    def choose_import(self, advanced=False, kind=None):
         with self._lock:
-            self._pending_import = self._file('数据文件 (*.csv;*.tsv;*.txt;*.xlsx;*.xls)')
+            filters = {'csv': 'CSV 或文本 (*.csv;*.tsv;*.txt)',
+                       'excel': 'Excel 工作簿 (*.xlsx;*.xls)'}.get(
+                           kind, '数据文件 (*.csv;*.tsv;*.txt;*.xlsx;*.xls)')
+            self._pending_import = self._file(filters)
             if self._pending_import:
                 csv = Path(self._pending_import).suffix.lower() in {'.csv', '.tsv', '.txt'}
                 options = self._workspace.csv_options(self._pending_import) if csv else None
@@ -151,6 +181,16 @@ class Desktop:
             if path:
                 self._workspace.export_dataset(name, path)
             return bool(path)
+
+    def export_dataset_dialog(self, name):
+        path = self._file('数据文件 (*.csv;*.xlsx)', save_as='工作表.csv')
+        if not path:
+            return False
+        if not Path(path).suffix:
+            path += '.csv'
+        with self._lock:
+            self._workspace.export_dataset(name, path)
+        return True
 
     def schema(self, name):
         with self._lock:
@@ -867,14 +907,14 @@ class Desktop:
 
         return load_pi_paths().get('config_path', '')
 
-    def pi_config_info(self):
+    def pi_config_info(self, config_path=None):
         from pi_config import read_connection
         from pi_reader import application_root
         from pi_settings import load_pi_paths, normalize_pi_path
 
         with self._lock:
             path = normalize_pi_path(
-                load_pi_paths().get('config_path')
+                config_path or load_pi_paths().get('config_path')
                 or application_root() / 'PIReader' / 'config.txt')
             try:
                 fields = read_connection(path)
@@ -885,14 +925,14 @@ class Desktop:
             return dict(config_path=path, exists=exists, server=fields['server'],
                         user=fields['user'], password_set=bool(fields['password']))
 
-    def save_pi_connection(self, server, user, password=None):
+    def save_pi_connection(self, server, user, password=None, config_path=None):
         from pi_config import read_connection, write_connection
         from pi_reader import application_root
         from pi_settings import load_pi_paths, normalize_pi_path, save_pi_paths
 
         with self._lock:
             path = normalize_pi_path(
-                load_pi_paths().get('config_path')
+                config_path or load_pi_paths().get('config_path')
                 or application_root() / 'PIReader' / 'config.txt')
             previous = dict.fromkeys(('server', 'user', 'password'), '')
             try:
@@ -905,6 +945,25 @@ class Desktop:
             save_pi_paths({'config_path': path})
             return dict(config_path=path, exists=True, server=server, user=user,
                         password_set=bool(fields['password']))
+
+    def set_pi_config(self, config_path):
+        from pi_config import read_connection
+        from pi_settings import normalize_pi_path, save_pi_paths
+
+        with self._lock:
+            path = normalize_pi_path(config_path)
+            if not path:
+                raise ValueError('请选择 PI 配置文件。')
+            try:
+                fields = read_connection(path)
+                exists = True
+            except (OSError, UnicodeError, ValueError):
+                fields = dict.fromkeys(('server', 'user', 'password'), '')
+                exists = False
+            if exists:
+                save_pi_paths({'config_path': path})
+            return dict(config_path=path, exists=exists, server=fields['server'],
+                        user=fields['user'], password_set=bool(fields['password']))
 
     def choose_pi_config(self):
         from pi_settings import save_pi_paths
@@ -939,6 +998,25 @@ def main():
             handler.close()
 
 
+def _enable_frameless_resizing(hwnd):
+    """Restore native edge resizing for a frameless WinForms window."""
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongPtrW.restype = ctypes.c_void_p
+    user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+    user32.SetWindowLongPtrW.restype = ctypes.c_void_p
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    style = user32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
+    if style & 0x00040000:  # WS_THICKFRAME
+        return False
+    user32.SetWindowLongPtrW(hwnd, -16, style | 0x00040000)
+    user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
+    return True
+
+
 def _run_window():
     import webview
     from webview.platforms import winforms
@@ -951,8 +1029,18 @@ def _run_window():
         html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
     api = Desktop(webview)
     api._window = webview.create_window('MiniJMP · 正在启动', html=html, js_api=api,
-                                        width=1260, height=800, min_size=(760, 480), text_select=True)
+                                        width=1260, height=800, min_size=(760, 480), text_select=True,
+                                        frameless=True, easy_drag=False)
     api._window.events.closing += api._can_discard
+    api._window.events.maximized += lambda: api._window_maximized_changed(True)
+    api._window.events.restored += lambda: api._window_maximized_changed(False)
+
+    def install_window_chrome():
+        if api._window.native is not None and not hasattr(api, '_frameless_wnd_proc'):
+            api._frameless_wnd_proc = _enable_frameless_resizing(
+                api._window.native.Handle.ToInt32())
+
+    api._window.events.shown += install_window_chrome
     webview.start(gui='edgechromium', http_server=False)
 
 

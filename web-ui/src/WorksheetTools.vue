@@ -5,7 +5,7 @@ import { desktop, type Column, type CombineOptions, type Dataset, type NewSheet,
 type Tool = 'subset' | 'split' | 'merge' | 'combine'
 const props = defineProps<{ datasets: Dataset[]; active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
-const names = { subset: '子集化工作表', split: '拆分工作表', merge: '合并工作表', combine: '合并或拼接表' }
+const names = { subset: '子集化工作表', split: '拆分工作表', merge: '合并项目工作表', combine: '合并或拼接表' }
 const dialog = ref<HTMLDialogElement>()
 const mode = ref<Tool>('subset')
 const rows = ref('')

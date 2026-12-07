@@ -13,4 +13,5 @@ $env:PYTHONIOENCODING = 'utf-8'
 
 - 数据和工程改动保留列顺序、名称、标识符精度、缺失值、时间索引与格式语义。批量新增工作表时复用整工程容量限制，验证累计超限、限额内生成和保存重开。筛选表按完整数据计入。[时序测试](tests/test_industrial_time.py)
 - Tk 改动从真实入口核对回调、关闭和取消、反馈、状态及来源表。窗口截图按句柄捕获后目视确认。Matplotlib 鼠标序列见 [图窗操作测试](tests/test_capability_dialog.py)。
+- WebView2 改动用 `start_web.py` 加载最终 `web-ui/dist` 后验收。深菜单核对展开后的实际 `top`/`bottom` 与视口边界；留档截图使用 WebView2/CDP 页面截图，CUA 展示图的缩放比例不等同于窗口坐标。
 - 维护上游组件时保留适用署名与许可。PI 自研来源及固定二进制依据见 [发布溯源](docs/release/SOURCE-PROVENANCE.md)。

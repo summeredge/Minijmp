@@ -27,6 +27,8 @@ import WorksheetTransform from './WorksheetTransform.vue'
 import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
+import AppMenu from './AppMenu.vue'
+import type { MenuDefinition, MenuNode } from './menu'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
@@ -49,6 +51,7 @@ function readTheme() {
 }
 const dark = ref(readTheme())
 const wrapHeaders = ref(false)
+const showResultNavigation = ref(true)
 watchEffect(() => {
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
 })
@@ -56,6 +59,7 @@ const busy = ref('')
 const error = ref('')
 const notice = ref('')
 const connected = ref(false)
+const maximized = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
 const queryDialog = ref<InstanceType<typeof QueryDialog>>()
@@ -162,8 +166,6 @@ const visibleParameters = computed(() => method.value?.parameters.filter(field =
   return true
 }))
 const methods = shallowRef<AnalysisOption[]>([])
-const analysisMenu = computed(() => methods.value.filter(method => method.menu !== 'plot'))
-const plotMenu = computed(() => methods.value.filter(method => method.menu === 'plot'))
 const scatterOption: AnalysisOption = {
   id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列', '分组列'], optional_columns: 1,
   parameters: [
@@ -179,6 +181,478 @@ const scatterOption: AnalysisOption = {
     { id: 'show_legend', label: '显示图例', type: 'boolean', default: true },
   ],
 }
+
+type MenuEntry = { id: string; label?: string; presets?: Record<string, ParameterValue> }
+
+function methodOption(id: string) {
+  return id === 'scatter' ? scatterOption : methods.value.find(option => option.id === id)
+}
+
+function analysisNode(entry: MenuEntry): MenuNode {
+  const option = methodOption(entry.id)
+  const required = (option?.columns.length ?? 0) - (option?.optional_columns ?? 0)
+  return {
+    label: entry.label ?? option?.label ?? entry.id,
+    disabled: !option || !!busy.value || !selected.value || columns.value.length < required,
+    action: () => openAnalysis(entry.id, entry.presets),
+  }
+}
+
+function group(label: string, items: MenuNode[]): MenuNode {
+  return { label, children: items }
+}
+
+const menus = computed<MenuDefinition[]>(() => {
+  const option = (id: string, label?: string, presets?: Record<string, ParameterValue>) =>
+    analysisNode({ id, label, presets })
+  const command = (label: string, action: () => void, disabled = false, shortcut?: string): MenuNode =>
+    ({ label, action, disabled, shortcut })
+  return [
+    {
+      label: '文件',
+      items: [
+        command('新建项目', newProject, !!busy.value || !connected.value),
+        command('打开项目', openProject, !!busy.value || !connected.value),
+        command('保存', () => saveProject(), !!busy.value || !datasets.value.length),
+        command('另存为', () => saveProject(true), !!busy.value || !datasets.value.length),
+        group('导入', [
+          command('导入 CSV', () => importData('csv'), !!busy.value || !connected.value),
+          command('导入 Excel', () => importData('excel'), !!busy.value || !connected.value),
+          command('导入 PI 数据', openPi, !!busy.value || !connected.value),
+          command('高级导入', importAdvancedData, !!busy.value || !connected.value),
+        ]),
+        command('导出工作表', exportData, !!busy.value || !selected.value),
+        command('打开 PCA 模型', loadPcaModel, !!busy.value || !connected.value),
+        command('保存 PCA 模型', savePcaModel, !!busy.value || !datasets.value.length),
+        command('退出', exitApp),
+      ],
+    },
+    {
+      label: '编辑',
+      items: [
+        command('撤销', () => editHistory(false),
+          !!busy.value || !selected.value || selected.value.filtered, 'Ctrl+Z'),
+        command('重做', () => editHistory(true),
+          !!busy.value || !selected.value || selected.value.filtered),
+        command('粘贴（不含表头）', () => dataGrid.value?.runRange('paste'),
+          !!busy.value || panel.value !== 'data' || !selected.value || selected.value.filtered, 'Ctrl+V'),
+        command('粘贴（含表头）', () => dataGrid.value?.runRange('header'),
+          !!busy.value || panel.value !== 'data' || !selected.value || selected.value.filtered),
+        command('复制整表', copyTable, !!busy.value || !selected.value),
+        command('复制所选', () => dataGrid.value?.runRange('copy'),
+          !!busy.value || panel.value !== 'data' || !selected.value, 'Ctrl+C'),
+        command('删除所选并上移', () => dataGrid.value?.runRange('up'),
+          !!busy.value || panel.value !== 'data' || !selected.value || selected.value.filtered),
+        command('清除所选', () => dataGrid.value?.runRange('clear'),
+          !!busy.value || panel.value !== 'data' || !selected.value || selected.value.filtered, 'Del'),
+        { separator: true },
+        command('查找/替换', openFindReplace,
+          !!busy.value || panel.value !== 'data' || !selected.value, 'Ctrl+F'),
+        { separator: true },
+        command('首选项', openSettings, !!busy.value),
+      ],
+    },
+    {
+      label: '视图',
+      items: [
+        command('放大', () => setZoom(zoom.value + .1), !!busy.value || !selected.value),
+        command('缩小', () => setZoom(zoom.value - .1), !!busy.value || !selected.value),
+        command('列宽自动换行', toggleHeaderWrap, !!busy.value || !selected.value),
+        { separator: true },
+        command('深色主题', () => setTheme(true)),
+        command('浅色主题', () => setTheme(false)),
+        command('查看统计结果', () => { panel.value = 'result' }, !hasResults.value),
+        command('分析导航', () => { showResultNavigation.value = !showResultNavigation.value }, !results.value.length),
+        command('实际大小', () => setZoom(1), !!busy.value || !selected.value),
+      ],
+    },
+    {
+      label: '工作表',
+      items: [
+        command('新增工作表', () => newSheet(), !!busy.value || !connected.value),
+        command('复制工作表', () => newSheet(true), !!busy.value || !selected.value),
+        command('重命名工作表', () => showTableAction('rename'), !!busy.value || !selected.value),
+        command('删除工作表', removeSheet, !!busy.value || !selected.value),
+        command('合并项目工作表', () => worksheetTools.value?.show('merge'),
+          !!busy.value || datasets.value.length < 2),
+        command('导出工作表报告', exportSheetReports,
+          !!busy.value || !selected.value || !results.value.some(item => item.sheet === selected.value?.name && item.has_report)),
+      ],
+    },
+    {
+      label: '数据',
+      items: [
+        group('数据清洗', [
+          command('缺失值与异常值处理', () => worksheetCleaning.value?.show(), !!busy.value || !columns.value.length),
+          command('查找重复项', () => worksheetReshape.value?.show('duplicates'), !!busy.value || !columns.value.length),
+          command('字符串处理', () => columnConversion.value?.show('string', dataGrid.value?.selection),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        ]),
+        group('类型转换', [
+          command('创建分类变量', () => columnConversion.value?.show('categorical', dataGrid.value?.selection),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+          command('转换为数值', () => columnConversion.value?.show('numeric', dataGrid.value?.selection),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+          command('日期/时间转换', () => columnConversion.value?.show('datetime', dataGrid.value?.selection),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        ]),
+        group('筛选与拆分', [
+          command('筛选行', () => showTableAction('filter'), !!busy.value || !columns.value.length),
+          command('子集化工作表', () => worksheetTools.value?.show('subset'), !!busy.value || !columns.value.length),
+          command('按类别拆分工作表', () => worksheetTools.value?.show('split'), !!busy.value || !columns.value.length),
+        ]),
+        group('列操作与排序', [
+          command('拆分数据列', () => worksheetCalculation.value?.show('split_column'),
+            !!busy.value || columns.value.length < 2 || !!selected.value?.filtered),
+          command('堆叠所选列', () => worksheetCalculation.value?.show('stack_columns'),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+          command('逆堆叠列', () => worksheetCalculation.value?.show('unstack'), !!busy.value || columns.value.length < 2),
+          command('转换列名', () => worksheetCalculation.value?.show('convert_headers'),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+          command('首行提升为列名', () => worksheetCalculation.value?.show('promote_headers'),
+            !!busy.value || !selected.value?.rows || !!selected.value.filtered),
+          command('全部列排序', () => worksheetCalculation.value?.show('sort_all'),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+          command('所选列排序', () => worksheetCalculation.value?.show('sort_selected'),
+            !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        ]),
+        group('汇总与重整', [
+          command('取值计数', () => worksheetReshape.value?.show('counts'), !!busy.value || !columns.value.length),
+          command('分组聚合', () => worksheetReshape.value?.show('aggregate'), !!busy.value || !columns.value.length),
+          command('交叉表', () => worksheetReshape.value?.show('crosstab'), !!busy.value || !columns.value.length),
+          command('合并/拼接表', () => worksheetTools.value?.show('combine'), !!busy.value || datasets.value.length < 2),
+          command('透视表', () => worksheetReshape.value?.show('pivot'), !!busy.value || !columns.value.length),
+          command('逆透视表', () => worksheetReshape.value?.show('melt'), !!busy.value || !columns.value.length),
+        ]),
+        command('时间戳与采样周期检查', () => timeProcessingDialog.value?.open('inspect'),
+          !!busy.value || !selected.value),
+        command('时序预处理', () => timeProcessingDialog.value?.open('process'), !!busy.value || !selected.value),
+        command('表格信息', () => worksheetText.value?.show('info'), !!busy.value || !selected.value),
+        command('表格转换为文本', () => worksheetText.value?.show('text', dataGrid.value?.selection),
+          !!busy.value || !selected.value),
+      ],
+    },
+    {
+      label: '计算',
+      items: [
+        command('列公式', openFormulaDialog,
+          !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        command('应用函数', () => worksheetTransform.value?.show('row', dataGrid.value?.selection),
+          !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        command('数值变换', () => worksheetTransform.value?.show('cells', dataGrid.value?.selection),
+          !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        command('滚动窗口、扩展窗口与移位', () => worksheetTransform.value?.show('window', dataGrid.value?.selection),
+          !!busy.value || !columns.value.length || !!selected.value?.filtered),
+        command('从列随机抽样', () => worksheetCalculation.value?.show('sample'), !!busy.value || !columns.value.length),
+        command('生成随机数据', () => worksheetCalculation.value?.show('random'), !!busy.value || !selected.value),
+        command('概率分布', () => worksheetCalculation.value?.show('probability'), !!busy.value || !selected.value),
+      ],
+    },
+    {
+      label: '统计',
+      items: [
+        command('统计分析指南', openAnalysisGuide, !!busy.value || !connected.value),
+        group('基本统计', [
+          option('describe', '描述性统计'),
+          option('describe_multiple', '多变量描述性统计'),
+          option('confidence_intervals', '置信区间'),
+          option('fit_distributions', '分布拟合'),
+        ]),
+        group('相关分析', [
+          option('correlation', '相关分析'),
+          option('correlation_matrix', '相关系数矩阵'),
+        ]),
+        group('回归分析', [
+          option('linear_fit', '线性回归'),
+          option('orthogonal_fit', '正交回归'),
+          option('regression_ols', '完整回归分析'),
+          option('regression_poisson', '泊松回归'),
+          option('regression_nominal', '名义多分类 Logistic 回归'),
+          option('regression_ordinal', '有序 Logistic 回归'),
+          option('regression_pls', '偏最小二乘回归（PLS）'),
+          option('regression_residuals', '残差图'),
+          option('regression_wls'),
+          option('regression_logistic'),
+          option('regression_nonlinear'),
+        ]),
+        group('假设检验', [
+          option('normality', '正态性检验'),
+          option('t_test', '单样本均值 t 检验'),
+          option('z_test', '单样本均值 Z 检验'),
+          option('single_std_test', '单样本标准差检验'),
+          option('proportion_1', '单比率检验'),
+          option('two_sample_t', '双样本 t 检验'),
+          option('paired_t', '配对 t 检验'),
+          option('proportion_2', '双比率检验'),
+          option('variance_ratio', '双样本离散度检验'),
+          option('multi_variance', '多样本标准差检验'),
+          option('poisson_rates_1', '单样本泊松率检验'),
+          option('poisson_rates_2', '双样本泊松率检验'),
+          option('chi_square_contingency', '列联表与卡方检验'),
+          option('chi_square_proportions', '比率卡方检验'),
+          option('chi_square_contingency_summary'),
+          option('chi_square_proportions_summary'),
+        ]),
+        group('方差分析', [
+          option('one_way_anova', '单因子方差分析'),
+          option('two_way_anova', '双因子方差分析'),
+          option('regression_fixed_effects', '固定效应一般线性模型'),
+          option('one_way_anova_columns'),
+          option('anova_mean_comparison'),
+        ]),
+        group('非参数检验', [
+          option('sign', '单样本符号检验'),
+          option('wilcoxon', '单样本 Wilcoxon 符号秩检验'),
+          option('mann_whitney', 'Mann–Whitney 检验'),
+          option('kruskal_wallis', 'Kruskal–Wallis 检验'),
+          option('mood_median', 'Mood 中位数检验'),
+          option('friedman', 'Friedman 检验'),
+          option('runs', '游程检验'),
+          option('mann_whitney_grouped'),
+        ]),
+        group('等效性检验', [
+          option('equivalence_one', '单样本等效性检验'),
+          option('equivalence_independent', '双独立样本等效性检验'),
+          option('equivalence_paired', '配对样本等效性检验'),
+        ]),
+        group('多变量分析', [
+          option('pca', '主成分分析'),
+          option('cluster_observations', '观测聚类'),
+          option('cluster_variables', '变量聚类'),
+          option('kmeans', 'K-means 聚类'),
+          option('factor_analysis', '因子分析'),
+          option('discriminant_analysis', '判别分析'),
+          option('correspondence', '简单对应分析'),
+          option('multiple_correspondence', '多重对应分析'),
+          option('pca_projection'),
+          option('pca_explore'),
+          option('discriminant_prediction'),
+        ]),
+        group('时间序列分析', [
+          option('time_series'),
+          option('dated_time_series'),
+        ]),
+        group('功效与样本量', [
+          option('basic_power', '基础功效与样本量'),
+          option('doe_power', '试验设计功效与样本量'),
+        ]),
+        group('试验设计（DOE）', [
+          group('因子设计', [
+            command('创建两水平全因子设计', () => designDialog.value?.open('full'), !!busy.value || !connected.value),
+            command('创建两水平部分因子设计', () => designDialog.value?.open('fractional'), !!busy.value || !connected.value),
+            command('创建一般全因子设计', () => designDialog.value?.open('general'), !!busy.value || !connected.value),
+            command('创建多因子裂区设计', () => designDialog.value?.open('split_plot'), !!busy.value || !connected.value),
+          ]),
+          group('响应面设计', [
+            command('创建中心复合设计', () => designDialog.value?.open('central_composite'), !!busy.value || !connected.value),
+            command('创建 Box-Behnken 设计', () => designDialog.value?.open('box_behnken'), !!busy.value || !connected.value),
+            option('doe_continuous_rsm_optimization', '优化响应面（DOE-4）'),
+            option('doe_continuous_rsm_prediction', '响应面预测'),
+            option('doe_overlay_contours', '叠加等高线'),
+          ]),
+          group('筛选设计', [
+            command('创建 Plackett–Burman 设计', () => designDialog.value?.open('pb'), !!busy.value || !connected.value),
+            command('创建筛选设计（DSD）', () => designDialog.value?.open('dsd'), !!busy.value || !connected.value),
+          ]),
+          group('混料设计', [
+            command('创建混料设计', () => mixtureDesignDialog.value?.open(), !!busy.value || !connected.value),
+            command('混料最优设计', openMixtureModification, !!busy.value || !connected.value),
+            option('doe_mixture_prediction', '混料预测'),
+            option('doe_mixture_optimization', '优化混料响应'),
+            option('doe_mixture_plot', '混料图形'),
+          ]),
+          group('Taguchi 设计', [
+            command('创建 Taguchi 设计（静态）', () => openTaguchiDesign('static'), !!busy.value || !connected.value),
+            command('创建 Taguchi 设计（动态）', () => openTaguchiDesign('dynamic'), !!busy.value || !connected.value),
+          ]),
+          group('自定义设计', [
+            command('定义自定义因子设计', () => openCustomDesign('custom_factorial'), !!busy.value || !selected.value || !!selected.value.filtered),
+            command('定义自定义响应面设计', () => openCustomDesign('custom_rsm'), !!busy.value || !selected.value || !!selected.value.filtered),
+            command('定义自定义筛选设计', () => openCustomDesign('custom_screening'), !!busy.value || !selected.value || !!selected.value.filtered),
+          ]),
+          group('设计管理', [
+            command('修改设计', openModifyDesign, !!busy.value || !selected.value || !!selected.value.filtered),
+            command('增加运行', openAugmentDesign, !!busy.value || !selected.value || !!selected.value.filtered),
+            command('选择最优设计', () => optimalDesignDialog.value?.open(selected.value!.name, selected.value!.rows),
+              !!busy.value || !selected.value || !!selected.value.filtered),
+            option('doe_evaluate_design', '评价设计'),
+            command('折叠两水平部分因子设计', openFoldover, !!busy.value || !selected.value || !!selected.value.filtered),
+            command('改善 D-optimal 设计', openImproveDesign, !!busy.value || !selected.value || !!selected.value.filtered),
+          ]),
+          group('设计分析', [
+            option('doe_two_level', '分析因子与响应面设计'),
+            option('doe_plackett_burman', '分析筛选设计'),
+            option('doe_mixture_fit', '分析混料设计'),
+            option('doe_taguchi_static', '分析 Taguchi 设计'),
+            option('doe_binary', '因子设计二元响应分析'),
+            option('doe_binary', '筛选设计二元响应分析'),
+            option('doe_binary', '响应面二元响应分析'),
+            option('doe_variability', '因子设计变异性分析'),
+            option('doe_general_factorial'),
+            option('doe_custom_factorial'),
+            option('doe_custom_screening'),
+            option('doe_continuous_rsm'),
+            option('doe_definitive_screening'),
+            option('doe_dsd_selection'),
+            option('doe_split_plot'),
+            option('doe_taguchi_dynamic'),
+            option('doe_taguchi_noise'),
+            option('doe_taguchi_noise_model'),
+            option('doe_taguchi_best'),
+            option('doe_taguchi_prediction'),
+            option('doe_binary_prediction'),
+            option('doe_binary_optimization'),
+          ]),
+        ]),
+      ],
+    },
+    {
+      label: '质量',
+      items: [
+        group('测量系统分析', [
+          option('gage_rr_crossed', '量具 R&R 研究（交叉）'),
+          option('gage_rr_nested', '量具 R&R 研究（嵌套）'),
+          option('type1_gage', '量具研究（1 型）'),
+          option('gage_linearity', '量具线性与偏倚'),
+          option('attribute_agreement', '属性一致性分析'),
+        ]),
+        group('过程能力分析', [
+          option('process_capability', '过程能力分析 (Cpk)', { subgroup_size: 1 }),
+          option('process_capability', '含子组的 Cpk'),
+          option('process_capability', '正态过程能力（完整）', { distribution: 'normal', sixpack: false }),
+          option('process_capability', '非正态过程能力'),
+          option('process_capability', 'Box-Cox / Johnson 变换', { transform: 'boxcox' }),
+          option('process_capability', '正态能力 Sixpack', { sixpack: true }),
+          option('process_capability', '非正态能力 Sixpack', { sixpack: true }),
+          option('binomial_capability', '二项过程能力'),
+          option('poisson_capability', '泊松过程能力'),
+          option('capability_compare_stage'),
+          option('capability_compare_time'),
+        ]),
+        group('控制图', [
+          group('单值控制图', [
+            option('spc_i_mr', '控制图 I-MR'),
+            option('spc_i', '控制图 I（单值）'),
+            option('spc_mr', '控制图 MR（移动极差）'),
+          ]),
+          group('子组控制图', [
+            option('spc_xbar_r', '控制图 Xbar-R'),
+            option('spc_xbar_s', '控制图 Xbar-S'),
+            option('spc_xbar', '控制图 Xbar'),
+            option('spc_r', '控制图 R'),
+            option('spc_s', '控制图 S'),
+            option('spc_median', '中位数控制图'),
+            option('spc_xbar_fixed'),
+            option('spc_xbar_wide'),
+            option('spc_r_fixed'),
+            option('spc_r_wide'),
+            option('spc_s_fixed'),
+            option('spc_s_wide'),
+            option('spc_xbar_r_fixed'),
+            option('spc_xbar_r_wide'),
+            option('spc_xbar_s_fixed'),
+            option('spc_xbar_s_wide'),
+            option('spc_median_fixed'),
+            option('spc_median_wide'),
+          ]),
+          group('计数控制图', [
+            option('spc_np', '控制图 NP'),
+            option('spc_p', '控制图 P'),
+            option('spc_c', '控制图 C'),
+            option('spc_u', '控制图 U'),
+          ]),
+          group('高级控制图', [
+            option('spc_ewma', '高级 SPC 控制图'),
+            option('spc_rare_g', '罕见事件控制图'),
+            option('spc_cusum'),
+            option('spc_nelson'),
+            option('spc_t2'),
+            option('spc_compare_stage'),
+            option('spc_compare_time'),
+            option('spc_rare_t'),
+          ]),
+        ]),
+        command('容差区间', () => openAnalysis('tolerance_interval'), !!busy.value || !selected.value),
+        command('六西格玛质量指标', () => openAnalysis('six_sigma_metrics'), !!busy.value || !selected.value),
+        option('six_sigma_yields'),
+        group('质量工具', [
+          option('pareto', '帕累托图'),
+          option('pareto_grouped'),
+          option('run_chart', '运行图'),
+          option('cause_effect', '因果图'),
+          option('multi_vari', '多变异图'),
+        ]),
+      ],
+    },
+    {
+      label: '图形',
+      items: [
+        command('通用绘图器', () => openAnalysis('scatter'), !!busy.value || !selected.value || columns.value.length < 2),
+        command('多图布局', () => graphLayouts.value?.show(), !!busy.value || !connected.value),
+        { separator: true },
+        group('分布图', [
+          option('histogram', '直方图与分布拟合'),
+          option('histogram_grouped', '分组直方图'),
+          option('histogram_xy', '二维直方图'),
+          option('box_wide', '多变量箱线图'),
+          option('dotplot', '点图'),
+          option('plot_stem', '茎叶图'),
+          option('plot_ecdf', '经验累积分布函数图'),
+          option('normal_probability_plot'),
+          option('histogram_wide'),
+        ]),
+        group('分类图', [
+          option('box_grouped', '分组箱线图'),
+          option('bar', '条形图'),
+          option('count_grouped', '分组计数图'),
+          option('pie', '饼图'),
+          option('plot_individual', '单值图'),
+          option('plot_interval', '区间图'),
+          option('count_wide'),
+          option('box_hue'),
+        ]),
+        group('关系图', [
+          option('scatter', '散点图'),
+          option('scatter_matrix', '矩阵图'),
+          option('plot_bubble', '气泡图'),
+          option('plot_marginal', '边际图'),
+        ]),
+        group('趋势图', [
+          option('line', '线条图'),
+          option('time_trend', '时间序列图'),
+          option('area', '区域图'),
+          option('line_wide'),
+        ]),
+        group('概率图', [
+          option('distribution_probability_chart', '概率图'),
+          option('distribution_probability_comparison', '概率图对比'),
+          option('plot_probability', '样本概率图'),
+        ]),
+        group('等值线与三维图', [
+          option('contour', '等值线图'),
+          option('scatter3d', '三维散点图'),
+          option('surface', '三维曲面图'),
+          option('doe_mixture_plot'),
+        ]),
+        group('图形管理', [
+          command('保存图形', saveCurrentGraph, !!busy.value || (!scatter.value && !trend.value)),
+          command('清除图形', clearGraphs, !!busy.value || !results.value.some(item => item.has_graph)),
+          command('PDF 报告', exportProjectGraphs, !!busy.value || !results.value.some(item => item.has_graph)),
+        ]),
+      ],
+    },
+    {
+      label: '帮助',
+      items: [
+        command('帮助文档', openHelp, !!busy.value || !connected.value, 'F1'),
+        command('查看错误日志', () => readSupport('log'), !!busy.value || !connected.value),
+        command('打印数据框', () => worksheetText.value?.show('text'), !!busy.value || !selected.value),
+        command('关于', () => showSupport('关于 MiniJMP')),
+      ],
+    },
+  ]
+})
+
 const dialog = ref<HTMLDialogElement>()
 const report = shallowRef<Omit<Analysis, 'png' | 'result_index'> & Partial<Pick<Analysis, 'result_index'>>>()
 const scatter = shallowRef<ChartData>()
@@ -244,12 +718,15 @@ const piServer = ref('')
 const piUser = ref('')
 const piPassword = ref('')
 const tags = ref('')
-const start = ref('*-1h')
+const start = ref('*-1d')
 const end = ref('*')
-const interval = ref('1m')
+const interval = ref('5m')
 const tagMask = ref('')
 const foundTags = ref<string[]>([])
+const checkedTags = ref<string[]>([])
 const tagStatus = ref('')
+const piBusy = ref(false)
+let piRequestId = 0
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
 const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
@@ -337,7 +814,11 @@ function setZoom(value: number) {
 }
 
 function toggleTheme() {
-  dark.value = !dark.value
+  setTheme(!dark.value)
+}
+
+function setTheme(value: boolean) {
+  dark.value = value
   try {
     window.localStorage.setItem('minijmp-theme', dark.value ? 'dark' : 'light')
   } catch {
@@ -354,10 +835,10 @@ async function replace(items: Dataset[], last = false) {
   await select(last ? items.at(-1) : items[0])
 }
 
-function importData() {
+function importData(kind?: 'csv' | 'excel') {
   void action('正在检查数据文件…', async () => {
     const api = await desktop()
-    const choice = await api.choose_import()
+    const choice = await api.choose_import(false, kind)
     if (!choice) return
     if (choice.csv) {
       csvOptions.value = choice.csv
@@ -486,7 +967,7 @@ function launchGuideDestination(destination: string) {
   else openAnalysis(destination)
 }
 
-function openAnalysis(which: string) {
+function openAnalysis(which: string, presets: Record<string, ParameterValue> = {}) {
   if (which === 'pca_explore') {
     const name = selected.value!.name
     void action('正在读取 PCA 模型…', async () => {
@@ -505,7 +986,7 @@ function openAnalysis(which: string) {
   analysisColumns.value = fixed.map((_, i) => i < required || ['t_test', 'two_sample_t'].includes(option.id)
     ? Math.min(i, columns.value.length - 1) : -1)
   analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
-  parameters.value = Object.fromEntries(option.parameters.map(field => [field.id, field.default]))
+  parameters.value = { ...Object.fromEntries(option.parameters.map(field => [field.id, field.default])), ...presets }
   if (which === 'discriminant_prediction') {
     void action('正在读取判别模型…', async () => {
       const model = await (await desktop()).discriminant_model_info()
@@ -885,6 +1366,11 @@ function saveTrend() {
   })
 }
 
+function saveCurrentGraph() {
+  if (scatter.value) saveScatter()
+  else if (trend.value) saveTrend()
+}
+
 function writeFactorScores() {
   const index = resultIndex.value
   if (index === undefined) return
@@ -1176,9 +1662,9 @@ function createFoldover(name: string, factors: string[]) {
   })
 }
 
-function openTaguchiDesign() {
+function openTaguchiDesign(preset: 'static' | 'dynamic' = 'static') {
   void action('正在读取田口正交表…', async () => {
-    taguchiDesignDialog.value?.open(await (await desktop()).taguchi_arrays())
+    taguchiDesignDialog.value?.open(await (await desktop()).taguchi_arrays(), preset)
   })
 }
 
@@ -1195,6 +1681,27 @@ function openMixtureModification() {
     if (!sources.length) throw new Error('请先创建混料候选工作表。')
     mixtureModificationDialog.value?.open(sources, selected.value?.name)
   })
+}
+
+function openCustomDesign(preset: 'custom_factorial' | 'custom_rsm' | 'custom_screening') {
+  const name = selected.value!.name
+  customDesignDialog.value?.open(name, columns.value.map(column => column.name), preset)
+}
+
+function exitApp() {
+  void action('正在退出…', async () => { await (await desktop()).exit_app() })
+}
+
+async function minimizeWindow() {
+  await (await desktop()).window_minimize()
+}
+
+async function toggleMaximizeWindow() {
+  maximized.value = await (await desktop()).window_toggle_maximize()
+}
+
+async function closeWindow() {
+  await (await desktop()).exit_app()
 }
 
 function createMixtureDesign(components: MixtureComponent[], responses: string[], options: MixtureOptions) {
@@ -1325,62 +1832,211 @@ function openSettings() {
   })
 }
 
+function openPi() {
+  piRequestId += 1
+  piBusy.value = false
+  void action('正在读取 PI 配置…', async () => {
+    piConfigInfo.value = await (await desktop()).pi_config_info()
+    configPath.value = piConfigInfo.value.config_path
+    piServer.value = piConfigInfo.value.server
+    piUser.value = piConfigInfo.value.user
+    piPassword.value = ''
+    tagMask.value = ''
+    tags.value = ''
+    start.value = '*-1d'
+    end.value = '*'
+    interval.value = '5m'
+    foundTags.value = []
+    checkedTags.value = []
+    tagStatus.value = piConfigInfo.value.exists
+      ? '已加载 PI 配置。'
+      : '无法读取 PI 配置文件，请检查路径。'
+    pi.value?.showModal()
+  })
+}
+
 function choosePiConfig() {
   void action('正在选择 PI 配置…', async () => {
     const path = await (await desktop()).choose_pi_config()
     if (path !== null) {
+      const previous = configPath.value.trim()
       configPath.value = path
       piConfigInfo.value = await (await desktop()).pi_config_info()
+      configPath.value = piConfigInfo.value.config_path
       piServer.value = piConfigInfo.value.server
       piUser.value = piConfigInfo.value.user
       piPassword.value = ''
+      if (piConfigInfo.value.config_path !== previous) {
+        foundTags.value = []
+        checkedTags.value = []
+      }
+      tagStatus.value = piConfigInfo.value.exists
+        ? '已加载 PI 配置。'
+        : '无法读取 PI 配置文件：' + piConfigInfo.value.config_path
     }
   })
 }
 
 function savePiConnection() {
   void action('正在保存 PI 配置…', async () => {
+    const previousServer = piConfigInfo.value?.server
+    const previousPath = piConfigInfo.value?.config_path
     piConfigInfo.value = await (await desktop()).save_pi_connection(
-      piServer.value, piUser.value, piPassword.value)
+      piServer.value, piUser.value, piPassword.value, configPath.value)
+    configPath.value = piConfigInfo.value.config_path
     piPassword.value = ''
+    if (piConfigInfo.value.server !== previousServer
+        || piConfigInfo.value.config_path !== previousPath) {
+      foundTags.value = []
+      checkedTags.value = []
+    }
     notice.value = 'PI 配置已保存'
+    tagStatus.value = 'PI 配置已保存。'
   })
 }
 
-function importPi() {
-  pi.value?.close()
-  void action('正在读取 PI 数据…', async () => {
-    const list = tags.value.split(/[\n,]/).map(tag => tag.trim()).filter(Boolean)
-    await replace(await (await desktop()).import_pi(list, start.value, end.value, interval.value), true)
-  })
-}
-
-function searchPi() {
-  void action('正在搜索 PI 标签…', async () => {
-    const found = await (await desktop()).search_pi(tagMask.value)
-    foundTags.value = found.tags
-    tagStatus.value = found.message || `${found.count} 项${found.truncated ? '（已截断）' : ''}`
-  })
-}
-
-function appendTag(event: Event) {
-  const select = event.target as HTMLSelectElement
-  const next = select.value
-  if (next && !tags.value.split(/[\n,]/).map(tag => tag.trim()).includes(next)) {
-    tags.value = [tags.value.trim(), next].filter(Boolean).join('\n')
+async function applyPiConfig(savePath = false) {
+  const path = configPath.value.trim()
+  if (!path) {
+    tagStatus.value = '请先选择 PI 配置文件。'
+    return
   }
-  select.value = ''
+  const api = await desktop()
+  const info = savePath ? await api.set_pi_config(path) : await api.pi_config_info(path)
+  piConfigInfo.value = info
+  configPath.value = info.config_path
+  piServer.value = info.server
+  piUser.value = info.user
+  piPassword.value = ''
+  checkedTags.value = []
+  foundTags.value = []
+  tagStatus.value = info.exists ? '已加载 PI 配置。' : '无法读取 PI 配置文件：' + info.config_path
 }
 
-function closeMenu(event: Event) {
-  const button = event.currentTarget as HTMLButtonElement
-  button.closest('details')?.removeAttribute('open')
+function normalizePiTags(values: string[]) {
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const value of values) {
+    const tag = value.trim()
+    if (tag && !tag.startsWith('#') && !seen.has(tag.toLowerCase())) {
+      normalized.push(tag)
+      seen.add(tag.toLowerCase())
+    }
+  }
+  if (!normalized.length) throw new Error('请至少提供一个位号')
+  if (normalized.length > 20) throw new Error('位号数量不能超过20个')
+  return normalized
 }
 
-function exportData(format: string) {
+function estimatePiPoints(list: string[], begin: string, finish: string, rule: string) {
+  const now = Date.now()
+  const timestamp = (value: string) => {
+    const relative = /^\*(?:-(\d+)([smhd]))?$/.exec(value)
+    if (relative) {
+      const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[relative[2] as 's' | 'm' | 'h' | 'd'] ?? 1000
+      return now - (relative[1] ? Number(relative[1]) * unit : 0)
+    }
+    if (value.startsWith('*')) return null
+    const parsed = new Date(value).getTime()
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  const first = timestamp(begin)
+  const last = timestamp(finish)
+  if (first === null || last === null) return null
+  if (last <= first) throw new Error('结束时间必须晚于开始时间')
+  const step = { '1m': 60000, '5m': 300000, '10m': 600000, '30m': 1800000, '1h': 3600000 }[rule] ?? 60000
+  return (Math.floor((last - first) / step) + 1) * list.length
+}
+
+function toggleCheckedTag(tag: string) {
+  checkedTags.value = checkedTags.value.includes(tag)
+    ? checkedTags.value.filter(item => item !== tag)
+    : [...checkedTags.value, tag]
+}
+
+function addCheckedTags() {
+  try {
+    const next = normalizePiTags([...tags.value.split('\n'), ...checkedTags.value])
+    tags.value = next.join('\n')
+    checkedTags.value = []
+    tagStatus.value = '已添加 ' + next.length + ' 个位号。'
+  } catch (reason) {
+    tagStatus.value = (reason as Error).message
+  }
+}
+
+function piConnectionDirty() {
+  return Boolean(piConfigInfo.value) && (piServer.value !== piConfigInfo.value!.server
+    || piUser.value !== piConfigInfo.value!.user || Boolean(piPassword.value))
+}
+
+async function searchPi() {
+  if (piBusy.value) return
+  if (piConnectionDirty()) {
+    tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
+    return
+  }
+  const request = ++piRequestId
+  piBusy.value = true
+  tagStatus.value = '正在查询…（最多等待 300 秒）'
+  try {
+    const found = await (await desktop()).search_pi(tagMask.value)
+    if (request !== piRequestId) return
+    foundTags.value = [...found.tags]
+    checkedTags.value = []
+    tagStatus.value = '找到 ' + found.count + ' 个 Tag。' + (found.message
+      || (found.truncated ? '结果已截断，请缩小 Mask。' : ''))
+  } catch (reason) {
+    if (request !== piRequestId) return
+    tagStatus.value = '查询失败：' + ((reason as Error).message || String(reason))
+  } finally {
+    if (request === piRequestId) piBusy.value = false
+  }
+}
+
+async function importPi() {
+  if (piBusy.value) return
+  if (piConnectionDirty()) {
+    tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
+    return
+  }
+  const request = ++piRequestId
+  piBusy.value = true
+  try {
+    const list = normalizePiTags(tags.value.split(/[\n,]/))
+    const size = estimatePiPoints(list, start.value.trim(), end.value.trim(), interval.value)
+    if (size === null || size > 1_000_000) {
+      const text = size === null ? '无法估算该 PI 时间表达式的数据量。'
+        : '预计约 ' + size.toLocaleString() + ' 个数据点。'
+      if (!window.confirm(text + '\n大查询可能耗时且占用较多内存，是否继续？')) return
+    }
+    tags.value = list.join('\n')
+    tagStatus.value = '正在查询…（最多等待 300 秒）'
+    const items = await (await desktop()).import_pi(
+      list, start.value.trim(), end.value.trim(), interval.value)
+    if (request !== piRequestId) return
+    await replace(items, true)
+    pi.value?.close()
+    notice.value = 'PI 数据已导入'
+    tagStatus.value = ''
+  } catch (reason) {
+    if (request !== piRequestId) return
+    tagStatus.value = '查询失败：' + ((reason as Error).message || String(reason))
+  } finally {
+    if (request === piRequestId) piBusy.value = false
+  }
+}
+
+function cancelPi() {
+  piRequestId += 1
+  piBusy.value = false
+  pi.value?.close()
+}
+
+function exportData() {
   const name = selected.value?.name
   if (!name) return
-  void action('正在导出工作表…', async () => { await (await desktop()).export_dataset(name, format) })
+  void action('正在导出工作表…', async () => { await (await desktop()).export_dataset_dialog(name) })
 }
 
 function copyTable() {
@@ -1407,156 +2063,22 @@ onMounted(async () => {
 </script>
 
 <template>
-  <header class="menubar">
+<header class="menubar">
     <div class="brand"><span aria-hidden="true"></span>MiniJMP</div>
-    <nav aria-label="应用菜单">
-      <details>
-        <summary>文件</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); newProject()">新建工程…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openProject()">打开工程…</button>
-          <button :disabled="!!busy || !datasets.length" @click="closeMenu($event); saveProject()">保存工程…</button>
-          <button :disabled="!!busy || !datasets.length" @click="closeMenu($event); saveProject(true)">工程另存为…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); loadPcaModel()">打开 PCA 模型…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); savePcaModel()">保存 PCA 模型…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); importData()">导入数据…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); importAdvancedData()">高级导入…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); pi?.showModal()">导入 PI 数据…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); exportData('csv')">导出 CSV…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); exportData('xlsx')">导出 Excel…</button>
-        </div>
-      </details>
-      <details>
-        <summary>工作表</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !columns.length"
-                  @click="closeMenu($event); worksheetCleaning?.show()">缺失值与异常值处理…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered"
-                  @click="closeMenu($event); columnConversion?.show('string', dataGrid?.selection)">字符串处理…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered"
-                  @click="closeMenu($event); columnConversion?.show('datetime', dataGrid?.selection)">日期和时间转换…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered"
-                  @click="closeMenu($event); columnConversion?.show('numeric', dataGrid?.selection)">转换为数值…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered"
-                  @click="closeMenu($event); columnConversion?.show('categorical', dataGrid?.selection)">创建分类变量…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('duplicates')">查找重复项…</button>
-          <button :disabled="!!busy || !selected || !results.some(item => item.sheet === selected?.name && item.has_report)"
-                  @click="closeMenu($event); exportSheetReports()">导出工作表报告…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); timeProcessingDialog?.open()">时间序列预处理…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); newSheet()">新建工作表</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); newSheet(true)">复制工作表</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); copyTable()">复制整表</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('subset')">子集化…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetTools?.show('split')">拆分…</button>
-          <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('merge')">合并…</button>
-          <button :disabled="!!busy || datasets.length < 2" @click="closeMenu($event); worksheetTools?.show('combine')">合并或拼接表…</button>
-          <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); worksheetCalculation?.show('unstack')">逆堆叠列…</button>
-          <button :disabled="!!busy || columns.length < 2 || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('split_column')">拆分数据列…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('stack_columns')">堆叠所选列…</button>
-          <button :disabled="!!busy || !selected?.rows || selected.filtered" @click="closeMenu($event); worksheetCalculation?.show('promote_headers')">首行提升为列名…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetCalculation?.show('sample')">从列随机抽样…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('random')">生成随机数据…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetCalculation?.show('probability')">概率分布…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); showTableAction('filter')">筛选…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); queryDialog?.open(selected!.name)">高级查询…</button>
-          <button :disabled="!!busy || (!selected?.filtered && !queryMark)" @click="closeMenu($event); clearFilter()">清除筛选</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_all')">全部列排序…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('sort_selected')">所选列排序…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetCalculation?.show('convert_headers')">转换列名…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('counts')">取值计数…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('aggregate')">分组聚合…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('crosstab')">交叉表…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('pivot')">透视表…</button>
-          <button :disabled="!!busy || !columns.length" @click="closeMenu($event); worksheetReshape?.show('melt')">逆透视表…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('info')">表格信息…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('text', dataGrid?.selection)">表格转换为文本…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); openFormulaDialog()">列公式…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); recalculateFormulas()">重新计算公式</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('insert-rows')">在当前行前插入行…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('copy-rows')">复制当前行…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('delete-rows')">删除行…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); showRowAction('append-column')">追加空列…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('row', dataGrid?.selection)">应用函数…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('cells', dataGrid?.selection)">数值变换…</button>
-          <button :disabled="!!busy || !columns.length || selected?.filtered" @click="closeMenu($event); worksheetTransform?.show('window', dataGrid?.selection)">滚动窗口、扩展窗口与移位…</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); openFindReplace()">查找与替换…</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected" @click="closeMenu($event); dataGrid?.runRange('copy')">复制选区</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('paste')">粘贴（不含表头）</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('header')">粘贴（含表头）</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('up')">删除所选并上移…</button>
-          <button :disabled="!!busy || panel !== 'data' || !selected || selected.filtered" @click="closeMenu($event); dataGrid?.runRange('clear')">清除所选</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(false)">撤销</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); editHistory(true)">重做</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); showTableAction('rename')">重命名…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); removeSheet()">删除…</button>
-        </div>
-      </details>
-      <details>
-        <summary>视图</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom + .1)">放大</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(zoom - .1)">缩小</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); setZoom(1)">实际大小</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); toggleHeaderWrap()">
-            {{ wrapHeaders ? '取消列名换行' : '列名自动换行' }}
-          </button>
-          <button @click="closeMenu($event); toggleTheme()">{{ dark ? '浅色主题' : '深色主题' }}</button>
-        </div>
-      </details>
-      <details>
-        <summary>分析</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openAnalysisGuide()">统计分析指南…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); designDialog?.open()">创建因子试验…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openTaguchiDesign()">创建田口设计…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); mixtureDesignDialog?.open()">创建混料设计…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openMixtureModification()">混料最优设计…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); customDesignDialog?.open(selected!.name, columns.map(column => column.name))">定义自定义设计…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); optimalDesignDialog?.open(selected!.name, selected!.rows)">选择最优试验设计…</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openImproveDesign()">改善 D-optimal 设计…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openAugmentDesign()">增补试验运行…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openFoldover()">折叠试验设计…</button>
-          <button :disabled="!!busy || !selected || selected.filtered" @click="closeMenu($event); openModifyDesign()">修改试验设计…</button>
-          <button v-for="option in analysisMenu" :key="option.id"
-                  :disabled="!!busy || !selected || columns.length < option.columns.length - (option.optional_columns ?? 0)"
-                  @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
-        </div>
-      </details>
-      <details>
-        <summary>图形</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); graphLayouts?.show()">多图布局…</button>
-          <button :disabled="!!busy || !results.some(item => item.has_graph)"
-                  @click="closeMenu($event); exportProjectGraphs()">工程图形 PDF 报告…</button>
-          <button :disabled="!!busy || !results.some(item => item.has_graph)"
-                  @click="closeMenu($event); clearGraphs()">清除已保存图形…</button>
-          <button :disabled="!!busy || columns.length < 2" @click="closeMenu($event); openAnalysis('scatter')">散点图…</button>
-          <button v-for="option in plotMenu" :key="option.id"
-                  :disabled="!!busy || !selected || columns.length < option.columns.length - (option.optional_columns ?? 0)"
-                  @click="closeMenu($event); openAnalysis(option.id)">{{ option.label }}…</button>
-        </div>
-      </details>
-      <details>
-        <summary>帮助</summary>
-        <div class="menu">
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); openHelp()">帮助文档</button>
-          <button :disabled="!!busy || !connected" @click="closeMenu($event); readSupport('log')">查看错误日志…</button>
-          <button :disabled="!!busy || !selected" @click="closeMenu($event); worksheetText?.show('text')">查看数据框文本…</button>
-          <button @click="closeMenu($event); showSupport('关于 MiniJMP')">关于…</button>
-        </div>
-      </details>
-      <button class="menu-button" :disabled="!!busy || !connected" @click="openSettings">设置</button>
-    </nav>
+    <AppMenu :menus="menus" />
+    <div class="titlebar-drag pywebview-drag-region" aria-hidden="true"
+         @dblclick.prevent.stop="toggleMaximizeWindow"></div>
+    <div class="window-controls">
+      <button type="button" class="window-control" title="最小化" aria-label="最小化"
+              @click="minimizeWindow"><span class="caption-icon minimize" aria-hidden="true"></span></button>
+      <button type="button" class="window-control" :title="maximized ? '还原' : '最大化'"
+              :aria-label="maximized ? '还原' : '最大化'" @click="toggleMaximizeWindow">
+        <span class="caption-icon" :class="maximized ? 'restore' : 'maximize'" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="window-control close" title="关闭" aria-label="关闭"
+              @click="closeWindow"><span class="caption-icon close" aria-hidden="true"></span></button>
+    </div>
   </header>
-
-  <div class="toolbar" aria-label="工作区工具栏">
-    <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
-    <button :disabled="!!busy || !connected" @click="openProject">打开工程</button>
-    <button :disabled="!!busy || !datasets.length" @click="saveProject()">保存工程</button>
-    <span class="separator" aria-hidden="true"></span>
-    <button :disabled="!!busy || !columns.length" @click="openAnalysis('describe')">描述性统计</button>
-    <button :disabled="!!busy || columns.length < 2" @click="openAnalysis('scatter')">散点图</button>
-  </div>
 
   <div class="workspace">
     <aside aria-label="工作表列表">
@@ -1567,7 +2089,7 @@ onMounted(async () => {
               @click="action('正在切换工作表…', () => select(item))">
         <span class="sheet-mark" aria-hidden="true"></span>{{ item.name }}
       </button>
-      <template v-if="results.length">
+      <template v-if="showResultNavigation && results.length">
         <h2 class="sidebar-section">结果 <span>{{ results.length }}</span></h2>
         <button v-for="item in results" :key="item.index" class="sheet"
                 :aria-current="panel === 'result' && resultIndex === item.index ? 'true' : undefined"
@@ -1588,7 +2110,7 @@ onMounted(async () => {
       <div v-if="!selected && panel === 'data'" class="empty">
         <span class="empty-grid" aria-hidden="true"></span>
         <p>暂无工作表</p>
-        <button class="primary" :disabled="!!busy || !connected" @click="importData">导入数据</button>
+        <button class="primary" :disabled="!!busy || !connected" @click="importData()">导入数据</button>
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
@@ -1928,8 +2450,8 @@ onMounted(async () => {
 
   <dialog ref="settings">
     <form @submit.prevent="savePiConnection">
-      <h2>设置</h2>
-      <label>PIReader 配置<input :value="configPath" readonly placeholder="默认路径"></label>
+      <h2>首选项</h2>
+      <label>PIReader 配置<input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
       <button type="button" :disabled="!!busy" @click="choosePiConfig">选择配置文件…</button>
       <label>PI Server<input v-model="piServer" required></label>
       <label>用户<input v-model="piUser"></label>
@@ -1942,30 +2464,55 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="pi">
+  <dialog ref="pi" class="pi-import" @cancel.prevent="cancelPi">
     <form @submit.prevent="importPi">
       <h2>导入 PI 数据</h2>
-      <label>标签搜索
-        <span class="input-action"><input v-model="tagMask" placeholder="标签匹配条件">
-          <button type="button" :disabled="!!busy || !tagMask.trim()" @click="searchPi">搜索</button>
-        </span>
+      <div class="pi-config-row">
+        <label>config.txt<input v-model="configPath" :disabled="!!busy || piBusy"
+          @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
+        <button type="button" :disabled="!!busy || piBusy" @click="choosePiConfig">浏览…</button>
+      </div>
+      <div class="pi-connection">
+        <label>PI Server<input v-model="piServer" :disabled="!!busy || piBusy" required></label>
+        <label>用户<input v-model="piUser" :disabled="!!busy || piBusy"></label>
+        <label>密码<input v-model="piPassword" type="password" autocomplete="off"
+          :disabled="!!busy || piBusy"
+          :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+        <button type="button" :disabled="!!busy || piBusy" @click="savePiConnection">保存配置</button>
+      </div>
+      <div class="pi-search-row">
+        <label>Tag 搜索<input v-model="tagMask" placeholder="标签匹配条件" @keydown.enter.prevent="searchPi"></label>
+        <button type="button" :disabled="!!busy || piBusy" @click="searchPi">搜索</button>
+      </div>
+      <div class="pi-times">
+        <label>开始时间<input v-model="start" required></label>
+        <label>结束时间<input v-model="end" required></label>
+        <label>采样间隔<select v-model="interval">
+          <option v-for="choice in ['1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
+        </select></label>
+      </div>
+      <div class="pi-selected-header">
+        <span>已查询位号</span>
+        <button type="button" :disabled="!!busy" @click="addCheckedTags">添加勾选 Tag</button>
+      </div>
+      <div class="pi-tags" role="group" aria-label="已查询位号">
+        <div class="pi-tag-header"><span>勾选</span><span>Tag</span></div>
+        <div class="pi-tag-list">
+          <label v-for="tag in foundTags" :key="tag" class="pi-tag">
+            <input type="checkbox" :checked="checkedTags.includes(tag)" @change="toggleCheckedTag(tag)">
+            <span>{{ tag }}</span>
+          </label>
+        </div>
+      </div>
+      <label class="pi-batch">待导入 Tag（每行一个，最多 20 个）
+        <textarea v-model="tags" rows="8"></textarea>
       </label>
-      <p v-if="tagStatus" role="status">{{ tagStatus }}</p>
-      <label v-if="foundTags.length">搜索结果
-        <select @change="appendTag">
-          <option selected value="">选择并添加标签</option>
-          <option v-for="tag in foundTags" :key="tag">{{ tag }}</option>
-        </select>
-      </label>
-      <label>标签，每行一个<textarea v-model="tags" required rows="4"></textarea></label>
-      <label>开始时间<input v-model="start" required></label>
-      <label>结束时间<input v-model="end" required></label>
-      <label>采样间隔<select v-model="interval">
-        <option v-for="choice in ['1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
-      </select></label>
-      <div class="dialog-actions">
-        <button type="button" @click="pi?.close()">取消</button>
-        <button class="primary">导入</button>
+      <div class="pi-footer">
+        <span v-if="tagStatus" class="pi-status" role="status" :title="tagStatus">{{ tagStatus }}</span>
+        <div class="dialog-actions">
+          <button class="primary" :disabled="!!busy || piBusy">导入数据</button>
+          <button type="button" @click="cancelPi">取消</button>
+        </div>
       </div>
     </form>
   </dialog>

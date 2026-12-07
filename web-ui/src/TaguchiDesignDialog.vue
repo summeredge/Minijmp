@@ -66,8 +66,9 @@ function submit() {
   emit('create', ...request())
 }
 
-function open(catalog: TaguchiArray[]) {
+function open(catalog: TaguchiArray[], preset: 'static' | 'dynamic' = 'static') {
   arrays.value = catalog
+  kind.value = preset
   clearPreview()
   dialog.value?.showModal()
 }
