@@ -783,7 +783,10 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const select = document.querySelector('dialog[open] select'); "
-                       "select.value = 'box_behnken'; select.dispatchEvent(new Event('change'))")
+                       "select.value = 'box_behnken'; select.dispatchEvent(new Event('change')); "
+                       "const responses = [...document.querySelectorAll('dialog[open] label')]"
+                       ".find(el => el.textContent.includes('响应名称')).querySelector('input'); "
+                       "responses.value = 'Y,Z'; responses.dispatchEvent(new Event('input'))")
                     until("document.querySelectorAll('dialog[open] input[placeholder=\"自动\"]').length === 1")
                     click('dialog[open] .primary')
                     until("document.querySelector('h1')?.textContent === 'DOE (2)'")
@@ -794,9 +797,11 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                           const name = 'DOE (2)';
                           const columns = await api.schema(name);
                           const response = columns.findIndex(col => col.name === '响应_Y');
+                          const second = columns.findIndex(col => col.name === '响应_Z');
                           const shape = (await api.datasets()).find(sheet => sheet.name === name);
                           for (let row = 0; row < shape.rows; row++) {
                             await api.edit_cell(name, row, response, String(row % 7 + 4));
+                            await api.edit_cell(name, row, second, String(20 - row % 5 * 2));
                           }
                           window.rsmReady = true;
                         })()""")
@@ -815,6 +820,7 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("[...document.querySelectorAll('.report-table td')].some(el => el.textContent === '单次观测 PI 下限')")
                     until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '连续响应面优化…').click()")
+                    tick = perf_counter()
                     until("document.querySelector('dialog[open] .objective-enable input')?.checked")
                     js("const group = document.querySelector('dialog[open] .objective-enable').parentElement; "
                        "const [low, high] = group.querySelectorAll('input[type=number]'); "
@@ -824,6 +830,24 @@ def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=F
                     until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '优化建议')")
                     until("document.querySelector('.result-image')?.naturalWidth > 0")
                     until("[...document.querySelectorAll('.result-actions button')].some(el => el.textContent.trim() === '导出图形')")
+                    until(ready)
+                    js("document.querySelector('aside button.sheet[title=\"DOE (2)\"]')?.click()")
+                    until("document.querySelector('h1')?.textContent === 'DOE (2)'")
+                    until(ready)
+                    js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '多响应叠加等高线…').click()")
+                    until("document.querySelector('dialog[open] h2')?.textContent === '多响应叠加等高线'")
+                    until("JSON.parse(document.querySelector('dialog[open] input[type=text]').value).Y !== undefined")
+                    js("const fields = [...document.querySelectorAll('dialog[open] label')]; "
+                       "const range = fields.find(el => el.textContent.includes('可接受范围')).querySelector('input'); "
+                       "const fixed = fields.find(el => el.textContent.includes('固定编码值')).querySelector('input'); "
+                       "const values = JSON.parse(fixed.value); delete values.A; delete values.B; "
+                       "fixed.value = JSON.stringify(values); fixed.dispatchEvent(new Event('input')); "
+                       "range.value = JSON.stringify({Y: [4, 10], Z: [10, 20]}); range.dispatchEvent(new Event('input'))")
+                    click('dialog[open] .primary')
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '叠加等高线摘要')")
+                    until("[...document.querySelectorAll('.report-table caption')].some(el => el.textContent === '响应可行范围')")
+                    until("document.querySelector('.result-image')?.naturalWidth > 0")
+                    elapsed['overlay_contours_ms'] = round((perf_counter() - tick) * 1_000, 2)
                     until(ready)
                     js("[...document.querySelectorAll('nav details button')].find(el => el.textContent.trim() === '创建因子试验…').click()")
                     js("const family = document.querySelector('dialog[open] select'); "

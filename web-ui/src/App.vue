@@ -528,6 +528,8 @@ function openAnalysis(which: string) {
         parameters.value.ranges = JSON.stringify(options.overlay_ranges ?? {})
         parameters.value.fixed = JSON.stringify(options.overlay_fixed ?? {})
         parameters.value.categories = JSON.stringify(options.overlay_categories ?? {})
+        analysisColumns.value = []
+        analysisMultiple.value = []
       }
       if (family === 'power') {
         parameters.value.main_factor = designFactors.value[0]?.id ?? ''
@@ -583,7 +585,8 @@ function openAnalysis(which: string) {
             .map(factor => [factor.id, [...factor.levels]]))
           optimizationStart.value = {}
         }
-      } else if (family !== 'mixture' && family !== 'mixture_optimization' && family !== 'mixture_plot' && family !== 'taguchi') {
+      } else if (family !== 'overlay_contours' && family !== 'mixture' && family !== 'mixture_optimization'
+                 && family !== 'mixture_plot' && family !== 'taguchi') {
         analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
         if (['continuous_rsm', 'continuous_rsm_prediction', 'continuous_rsm_optimization'].includes(family)) {
           predictionFactors.value = options.prediction_factors ?? []
