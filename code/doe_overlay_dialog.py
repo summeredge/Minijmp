@@ -4,11 +4,9 @@ import math
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from matplotlib import font_manager
-
 from doe_core import restore_design_result
 from doe_dialog import ccd_number
-from doe_overlay import overlay_contours
+from doe_overlay import overlay_contours, plot_overlay
 from help_link import open_help
 from sheet_context import SheetApp
 
@@ -212,40 +210,7 @@ class OverlayContours:
         viewer = self.app.showPlotViewer(deferred=True, figsize=(8, 6.5))
         self.viewer = viewer
         try:
-            axis = viewer.fig.add_subplot(111)
-            xx, yy = result['xx'], result['yy']
-            colors_cycle = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd']
-            for index, (name, values) in enumerate(result['z'].items()):
-                color = colors_cycle[index % len(colors_cycle)]
-                low, high = ranges[name]
-                axis.contour(xx, yy, values, levels=[low, high], colors=color,
-                             linestyles='dashed', linewidths=1.1)
-                axis.plot([], [], color=color, linestyle='dashed',
-                          label=f'{name}：{low:g} 至 {high:g}')
-            if result['feasible'].any():
-                axis.contourf(xx, yy, result['feasible'].astype(float),
-                              levels=[0.5, 1.5], colors=['#4c9f70'], alpha=.28)
-            axis.set_xlim(float(xx.min()), float(xx.max()))
-            axis.set_ylim(float(yy.min()), float(yy.max()))
-            axis.set_xlabel(f'{self.factor_x.get()} 编码值')
-            axis.set_ylabel(f'{self.factor_y.get()} 编码值')
-            fixed_text = ', '.join(
-                f'{name}={value:g}' for name, value in result['fixed'].items()
-                if name not in result['factors']) or '无'
-            axis.set_title(f'叠加等高线；虚线为各响应界限，绿色为可行交集；固定 {fixed_text}')
-            axis.legend(loc='upper right', fontsize=8)
-            from chart_style import font_families
-            font = font_manager.FontProperties(
-                family=font_families('Microsoft YaHei'))
-            viewer.fig.suptitle(f'快照 {result["snapshot_id"]}；模型预测，非确认试验结果',
-                                fontproperties=font)
-            for text in (axis.title, axis.xaxis.label, axis.yaxis.label):
-                text.set_fontproperties(font)
-            for label in axis.get_xticklabels() + axis.get_yticklabels():
-                label.set_fontproperties(font)
-            for label in axis.get_legend().get_texts():
-                label.set_fontproperties(font)
-            viewer.fig.tight_layout()
+            plot_overlay(result, figure=viewer.fig)
             viewer.canvas.draw()
             self.app.replacePlotViewer(viewer)
             viewer.main.deiconify()

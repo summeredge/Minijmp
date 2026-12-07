@@ -54,6 +54,8 @@ uv pip install --python $python -r requirements-mcp.txt
 
 `optimize_doe_continuous_response` 使用响应工作表列名作为 `objectives` 的键。每个目标需要 `mode`、`low`、`high`、`target`、`power_low`、`power_high` 和 `weight`。最大化或最小化时传入空的 `target`。因子约束使用实际单位，分类因子可指定一个水平。
 
+`analyze` 的 `doe_overlay_contours` 方法用于中心复合或 Box–Behnken 设计的响应面叠加等高线。`main_factor` 和 `interaction_factor` 指定两个连续因子，`ranges` 使用 JSON 对象给出至少两个响应的可接受下限和上限，`fixed` 和 `categories` 分别给出其余连续因子编码值与分类水平。结果包含可行网格占比、各响应范围内占比和静态 PNG，供 Web 与 MCP 共用。
+
 用 `export_analysis_chart` 导出连续优化等高线时，`method` 取 `doe_continuous_rsm_optimization`，`columns` 为空数组。在 `parameters` 中提供 JSON 字符串形式的 `objectives` 和可选的 `constraints`。可通过 `plot_response` 指定响应列名，并用 `main_factor`、`interaction_factor` 指定坐标轴的连续因子 ID。
 
 `calculate_worksheet` 支持逆堆叠（`unstack`）、按列抽样（`sample`）、生成随机数据（`random`）与概率分布（`probability`）。新工作表保留在当前 MCP 会话中。概率值可写入当前工作表的新列。`split_column`、`stack_columns` 与 `promote_headers` 在原表执行拆分列、堆叠列与首行提升。`convert_headers` 批量转换列名。`sort_all` 与 `sort_selected` 用 `keys` 和 `ascending` 设置至多三级排序，`sort_selected` 另用 `columns` 选择要重排的列。

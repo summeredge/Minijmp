@@ -14,7 +14,8 @@ import pandas as pd
 import pytest
 from openpyxl import load_workbook
 from PIL import Image
-from source_baselines import read_source_baseline, normalize_review003
+from source_baselines import (read_source_baseline, normalize_review003,
+                              normalize_two_way_observations)
 
 import anova_dialog
 import chi2_dialog
@@ -162,8 +163,11 @@ def computation_hash(module):
             if isinstance(node, ast.ImportFrom) and node.module == 'scipy.stats':
                 node.names = [alias for alias in node.names if alias.name != 'binom']
     if module == 'two_way_anova':
+        normalize_two_way_observations(tree)
         normalize_review003(tree)
     if module == 'proportion_test':
+        tree.body = [node for node in tree.body if not (
+            isinstance(node, ast.FunctionDef) and node.name == 'emit_poisson_rate')]
         # G20 LR has an independent oracle; freeze every other computation as before.
         frozen = ast.parse(read_source_baseline(
             '11c4a7569f5b80836de04f06e4049c99ed1d084c', 'code/proportion_test.py'))

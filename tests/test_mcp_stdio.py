@@ -414,6 +414,14 @@ def test_local_stdio_workflow(tmp_path):
             assert set(continuous_optimum['statistics']['best']['predictions']) == {'Events', 'Trials'}
             import json
 
+            overlay = await call('analyze', name='binary', method='doe_overlay_contours', columns=[],
+                                 parameters={'main_factor': 'A', 'interaction_factor': 'B',
+                                             'ranges': json.dumps({'Events': [0, 20], 'Trials': [10, 30]}),
+                                             'fixed': '{}', 'categories': '{}', 'grid': 11})
+            assert overlay['statistics']['feasible_fraction'] >= 0
+            assert overlay['statistics']['fixed']['C'] == 0
+            assert any(block.get('title') == '叠加等高线摘要' for block in overlay['report'])
+
             contour = tmp_path / 'optimization.png'
             await call('export_analysis_chart', name='binary', method='doe_continuous_rsm_optimization',
                        columns=[], filename=str(contour), parameters={

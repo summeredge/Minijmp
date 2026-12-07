@@ -107,3 +107,41 @@ def overlay_contours(frame, metadata, responses, factor_x, factor_y, fixed=None,
         'factors': (factor_x, factor_y), 'fixed': dict(settings),
         'block': block, 'design_type': spec.design_type,
     }
+
+
+def plot_overlay(result, figure=None):
+    """Draw the shared multi-response overlay used by Tk and the web API."""
+    from matplotlib.figure import Figure
+
+    from chart_style import apply_text_fonts
+
+    if figure is None:
+        figure = Figure(figsize=(8, 6.5))
+    axis = figure.add_subplot(111)
+    xx, yy = result['xx'], result['yy']
+    colors_cycle = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd']
+    for index, (name, values) in enumerate(result['z'].items()):
+        color = colors_cycle[index % len(colors_cycle)]
+        low, high = result['limits'][name]
+        axis.contour(xx, yy, values, levels=[low, high], colors=color,
+                     linestyles='dashed', linewidths=1.1)
+        axis.plot([], [], color=color, linestyle='dashed',
+                  label=f'{name}：{low:g} 至 {high:g}')
+    if result['feasible'].any():
+        axis.contourf(xx, yy, result['feasible'].astype(float),
+                      levels=[0.5, 1.5], colors=['#4c9f70'], alpha=.28)
+    axis.set_xlim(float(xx.min()), float(xx.max()))
+    axis.set_ylim(float(yy.min()), float(yy.max()))
+    factor_x, factor_y = result['factors']
+    axis.set_xlabel(f'{factor_x} 编码值')
+    axis.set_ylabel(f'{factor_y} 编码值')
+    fixed_text = ', '.join(
+        f'{name}={value:g}' if isinstance(value, (int, float)) else f'{name}={value}'
+        for name, value in result['fixed'].items()
+        if name not in result['factors']) or '无'
+    axis.set_title(f'叠加等高线；虚线为各响应界限，绿色为可行交集；固定 {fixed_text}')
+    axis.legend(loc='upper right', fontsize=8)
+    figure.suptitle(f'快照 {result["snapshot_id"]}；模型预测，非确认试验结果')
+    apply_text_fonts(figure)
+    figure.tight_layout()
+    return figure, axis

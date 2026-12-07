@@ -73,6 +73,28 @@ def computation_dump(source, function):
                            and ast.unparse(s.value.func) in {'t.add_row', 'rows.append', 'values.append'} for s in statement.body)
                 continue
             body.append(statement)
+        if calls == 0:
+            delegated = [statement for statement in body
+                         if isinstance(statement, ast.Expr)
+                         and isinstance(statement.value, ast.Call)
+                         and isinstance(statement.value.func, ast.Name)
+                         and statement.value.func.id == 'chi_square_fit']
+            assert len(delegated) == 1
+            helper_source = (ROOT / 'code/chi_square_reports.py').read_text(encoding='utf-8')
+            helper = next(n for n in ast.parse(helper_source).body
+                          if isinstance(n, ast.FunctionDef) and n.name == 'chi_square_fit')
+            helper_calls = [n for n in ast.walk(helper) if isinstance(n, ast.Call)
+                            and isinstance(n.func, ast.Name) and n.func.id == 'chi_square']
+            assert len(helper_calls) == 1
+            call = helper_calls[0]
+            for keyword in call.keywords:
+                if keyword.arg == 'print_out':
+                    keyword.value = ast.Constant(False)
+                elif keyword.arg == 'print_port':
+                    keyword.value = delegated[0].value.args[-1]
+            index = body.index(delegated[0])
+            body[index:index + 1] = [*helper.body[:2], ast.Expr(call)]
+            calls = 1
         assert calls == 1
         node.body = body
     filename = {'one_way_anova': 'one_way_ANOVA.py', 'grr_nested': 'GRR.py'}.get(function, function + '.py')

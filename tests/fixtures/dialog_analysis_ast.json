@@ -1,6 +1,6 @@
 {
   "anova_dialog": {
-    "Anova2WayDialog.apply": "079e9b80d45d3727a28a41ef2d546b2f8b5ff02e190dc5876b9591f01b43df47",
+    "Anova2WayDialog.apply": "395784ffecebc2308462dbf4da8a7a8f9ac9c2c5be22591a166f59a107a79a80",
     "Anova1WayDialog_old.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
     "Anova1WayDialog_old.apply": "cf4376d156ef71c339e53df1cead38a159b0f5029021417e999c4d1f8e266015",
     "Anova1WayDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
@@ -11,14 +11,14 @@
   "basic_dialogs": {
     "FitDistDialog.apply": "2b9993639f6ac8177e351d70d8585c004688be1ea6ffb61206fb729020f59462",
     "MultiDescribeDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
-    "MultiDescribeDialog.apply": "c5e8593d41148f0b58eebfc967f3f678bffd98a325fa509a58abcd84870bed62",
-    "DescribeDialog.apply": "3411534bd0ae4fd1630a7abc2f11aa23bb7c4dfc20e31f9885e574eae41917c6",
+    "MultiDescribeDialog.apply": "1b7a5f707dbb53d423e81e2c04917517646dcc07a1a92e70e5a4705ba66e3d11",
+    "DescribeDialog.apply": "a79c4737f1fcb1c65db01cab807c909ec20bf53f8b5d02be481f917e29e91f7e",
     "NormTestDialog.apply": "466f74199353a39a2be0f73afea312c6117fcbc8e96ba5e805a6709056715311",
     "CIDialog.apply": "74b6e6804e32be553b14b2ef81b34d883dc1b03b72c97ac41ba036f60e9dd3b4"
   },
   "chi2_dialog": {
     "Chi2TableDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
-    "Chi2PropDialog.apply": "019089881a67cbfa193419c4b029683db0ef869180210f50a692171b1b9e2321"
+    "Chi2PropDialog.apply": "b321a69ca5c7999e4931b3dd51446d79cd2993d696ee6a0c35077f66903772a0"
   },
   "ctrlchart_dialog": {
     "IMRDialog.apply": "814787fc5403e11ce418e3119fde0cb79185ef1b5cc240d30c95d2a42ee90898",
@@ -30,7 +30,7 @@
   "dist_plot_dialog": {
     "comboNEntries.get_values": "b4ee26f992632302cb8487210d8d455cb5859aab061d481198195950d90f036b",
     "displayProbDialog.apply": "53d2fae4b4a8c79e2f7afe4cb005ea4919ddccdfa1e69f2514b992de3cb8733b",
-    "displayProb2xDialog.apply": "da39ecdfb2730336782f547f4ec6ceb1cff2bad7747035261026ba1c11ecb274"
+    "displayProb2xDialog.apply": "04200a289863f86d53288ef59d930d1505617f226836cca4c3ab851ed1a1512e"
   },
   "fit_dialog": {
     "LinearFitDialog.apply": "59a253d7f2731048794bd576824b9e7478841e40e600f04e80c1490f9f1ff1ba",
@@ -45,7 +45,7 @@
     "CpkDialog.apply": "e89bc4cd25817d081279d526d45878ee68249a27eb512b4739d1b3a858255ac9",
     "CpkSubDialog.apply": "99ecc807fd351a01b268a899da8ab61cb873c96e20bd7a2ca56bf492d9edd129",
     "TIDialog.apply": "543d8975ea13b46f651f1b3344f7e50e498b53318bb007f0214063ac12a90a2a",
-    "Type1GageDialog.ok": "a60424813fdadbe5ab77533f8efdd1933256195ef0c3eaf0d76e45be389f5883"
+    "Type1GageDialog.ok": "f1d543593192748588ab23d0e9515939d073594379af21f2f9b30676f9e9a0c7"
   },
   "sample_test_dialog": {
     "Mean1SampleDialog.apply": "822241adefba0660ab3f4a249fb5c69bf65cdaec56eca653da73b8c0dd0f59b7",
@@ -54,17 +54,17 @@
     "Mean2SampleDialog.apply": "f75fd376d1d34578fe11e245c5e3d9304fdfe70e1f23a72086d6cb67afd2be82",
     "PairedTDialog.apply": "112362e9d04819122878867aa4b79fa33610ab95e7f690699c04931883e148a5",
     "MultiVarDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
-    "MultiVarDialog.apply": "1fee89cb48a817ea19f8737a2f8c252aa872b0b2aac4275667b04e4f59ed927d",
+    "MultiVarDialog.apply": "3905cc8be2ca881f9ef53a8bf9575e725dd3a3cfdc6f295a7e3ab8de63f39981",
     "Prop1SDialog.apply": "a4a82a10d0a03e5408acf970846d2ce8c660aad49906da702e62e2b2f2e516d8",
     "Prop2SDialog.apply": "68ac62217d955ba94809af71ad8665081b7845577a5e3f7a4fb16aa4c2fb4eb4",
-    "PoissonRateDialog.ok": "141f9857f885c21fbee861fd48a2c9407888ed301b886e72fb7d81f2ade787a7",
-    "BasicPowerDialog.ok": "f081f9d9d0f8c3386a26e4d5640d304cce6b3657287ed552af84943183fcab14",
+    "PoissonRateDialog.ok": "57f5a0f666694106e50d8ba4e8e4d1d837d4fb8bff10728399117237b290c4fa",
+    "BasicPowerDialog.ok": "a50196947593f1369ae3f1b6c94a425166d1a2556d7998f59ff9c8a0ac1ff03c",
     "NonparametricDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
-    "NonparametricDialog.apply": "9bf6a1d8ea3e5a36d939849952b87fddd16a935e4245614b164de66e778f5067",
+    "NonparametricDialog.apply": "090f6f92996532416b44dc1d5f5faefcbd31c54e03aef08d83d820d218f7d53e",
     "VarianceRatioDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
-    "VarianceRatioDialog.apply": "eba774fa08222f91c5da46a3b18ad68dca6831b91c173a9cb3b6b4e956527b8a",
+    "VarianceRatioDialog.apply": "05a7735a9ef6a71eb9da8e1e6245edc21dd6ddc19fac5e2996e7f92e58276121",
     "EquivalenceDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
-    "EquivalenceDialog.apply": "7656331c8e3bcf176ca23c1f66974a3f7e2c453be4f304f8eb50a315fdd9dc21"
+    "EquivalenceDialog.apply": "2cdb791a77f872832050f02ae3414a498d129da21cf42642d0e1ec892b40255b"
   },
   "sb_box_dialog": {
     "singleBoxDialog.get_box_settings": "b93a0595512b6b1df1976c8bfb5ea7d17b2744cce0452697b0569df0e2d1a3c7",

@@ -862,6 +862,104 @@ CONTINUOUS_RSM_OPTIMIZATION = dict(
                 {**MAIN_FACTOR, 'label': '等高线 X 因子'}, {**INTERACTION_FACTOR, 'label': '等高线 Y 因子'}])
 
 
+def overlay_report(frame, metadata, options, emit):
+    import json
+
+    import numpy as np
+    import pandas as pd
+
+    from doe_core import DesignSpec, restore_design_result
+    from doe_overlay import overlay_contours
+    from stat_table import StatTable
+
+    spec = DesignSpec.from_dict(metadata['design'])
+    if spec.design_type not in ('central_composite', 'box_behnken'):
+        raise ValueError('叠加等高线仅支持中心复合设计或 Box–Behnken 设计。')
+
+    def read_object(name, label):
+        try:
+            value = json.loads(options[name] or '{}')
+        except json.JSONDecodeError as error:
+            raise ValueError(f'{label}必须是有效 JSON 对象。') from error
+        if not isinstance(value, dict):
+            raise ValueError(f'{label}必须是 JSON 对象。')
+        return value
+
+    ranges = read_object('ranges', '响应可接受范围')
+    if not ranges:
+        design = restore_design_result(frame, metadata)
+        for response in spec.response_names[:2]:
+            label = metadata['column_map']['responses'][response]
+            values = pd.to_numeric(frame[label], errors='coerce').dropna()
+            values = values[np.isfinite(values)]
+            if len(values) and float(values.min()) < float(values.max()):
+                ranges[response] = [float(values.min()), float(values.max())]
+    if len(ranges) < 2:
+        raise ValueError('至少需要两个响应的可接受范围；请在 JSON 中提供下限和上限。')
+    fixed = read_object('fixed', '其余连续因子固定值')
+    categories = read_object('categories', '分类因子水平')
+    grid = options['grid']
+    if int(grid) != grid:
+        raise ValueError('网格数必须是整数。')
+    result = overlay_contours(
+        frame, metadata, ranges, options['main_factor'], options['interaction_factor'],
+        fixed, categories, int(grid))
+    emit(f"快照 {result['snapshot_id']}；可行网格占比 {result['feasible_fraction']:.1%}。")
+    if result['feasible_fraction'] == 0:
+        emit('可行区域为空：没有一个网格点同时满足全部响应范围。')
+    else:
+        emit('绿色区域为全部响应同时可接受的交集，范围包含端点。')
+    emit(StatTable(
+        title='叠加等高线摘要',
+        headers=['项目', '值'],
+        values=[
+            ['设计类型', result['design_type']],
+            ['横轴因子', result['factors'][0]],
+            ['纵轴因子', result['factors'][1]],
+            ['快照', result['snapshot_id']],
+            ['可行网格占比', result['feasible_fraction']],
+            ['参考区组', result['block']],
+        ]))
+    emit(StatTable(
+        title='响应可行范围',
+        headers=['响应', '下限', '上限', '范围内网格占比'],
+        values=[[name, *result['limits'][name], result['inside_fraction'][name]]
+                for name in result['limits']],
+        number_formats=['General', 'General', 'General', '0.00%']))
+    if result['fixed']:
+        names = {factor.factor_id: factor.name for factor in spec.factors}
+        emit(StatTable(
+            title='固定因子',
+            headers=['因子', '名称', '设置'],
+            values=[[key, names.get(key, ''), value] for key, value in result['fixed'].items()]))
+    return result
+
+
+def overlay_statistics(result):
+    return {key: value for key, value in result.items()
+            if key not in {'xx', 'yy', 'z', 'feasible'}}
+
+
+def plot_overlay_contours(result, _options):
+    from doe_overlay import plot_overlay
+
+    figure, _ = plot_overlay(result)
+    return figure
+
+
+OVERLAY = dict(
+    label='多响应叠加等高线', columns=[], run_frame=overlay_report,
+    statistics=overlay_statistics, plot=plot_overlay_contours,
+    parameters=[
+        {**MAIN_FACTOR, 'label': '等高线 X 因子'},
+        {**INTERACTION_FACTOR, 'label': '等高线 Y 因子'},
+        dict(id='ranges', label='响应可接受范围（JSON）', type='text', default=''),
+        dict(id='fixed', label='其余连续因子固定编码值（JSON）', type='text', default=''),
+        dict(id='categories', label='分类因子水平（JSON）', type='text', default=''),
+        dict(id='grid', label='网格数', type='number', default=60),
+    ])
+
+
 POWER = dict(label='试验设计功效与样本量', columns=[], parameters=[
     dict(id='main_factor', label='目标因子', type='text', default=''),
     dict(id='alpha', label='显著性水平（α）', type='number', default=.05),

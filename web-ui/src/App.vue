@@ -97,6 +97,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_continuous_rsm: 'continuous_rsm',
   doe_continuous_rsm_prediction: 'continuous_rsm_prediction',
   doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
+  doe_overlay_contours: 'overlay_contours',
   doe_split_plot: 'split_plot',
   doe_power: 'power',
   doe_taguchi_static: 'taguchi',
@@ -521,6 +522,13 @@ function openAnalysis(which: string) {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
+      if (family === 'overlay_contours') {
+        parameters.value.main_factor = designFactors.value[0]?.id ?? ''
+        parameters.value.interaction_factor = designFactors.value[1]?.id ?? ''
+        parameters.value.ranges = JSON.stringify(options.overlay_ranges ?? {})
+        parameters.value.fixed = JSON.stringify(options.overlay_fixed ?? {})
+        parameters.value.categories = JSON.stringify(options.overlay_categories ?? {})
+      }
       if (family === 'power') {
         parameters.value.main_factor = designFactors.value[0]?.id ?? ''
         dialog.value?.showModal()

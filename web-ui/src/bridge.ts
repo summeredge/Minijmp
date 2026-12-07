@@ -297,6 +297,9 @@ interface DesktopApi {
     mixture_objectives?: Record<string, [number, number]>
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
+    overlay_ranges?: Record<string, [number, number]>
+    overlay_fixed?: Record<string, number>
+    overlay_categories?: Record<string, string | number>
   }>
   design_augmentation_options(name: string): Promise<AugmentationOptions>
   augment_design(name: string, candidates: Record<string, string | number>[], count: number,

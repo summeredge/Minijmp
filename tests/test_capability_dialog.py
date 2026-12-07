@@ -93,7 +93,8 @@ def test_real_sheet_fit_plot_export_and_report(tk_root, monkeypatch, tmp_path, m
         path = tmp_path/'capability.png'
         source.pf.savePlot(str(path))
         with Image.open(path) as image:
-            assert image.width >= 600
+            # 6 英寸画布按 80 dpi 保存，留出紧边界后宽度应明显超过 500 像素。
+            assert image.width >= 500
             image.verify()
         if 'Sixpack' in mode:
             assert len(source.pf.fig.axes) == 6

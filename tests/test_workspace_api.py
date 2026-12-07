@@ -911,6 +911,43 @@ def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):
     assert actual['png'].startswith('iVBORw0KGgo')
 
 
+def test_workspace_overlay_contours_matches_core_and_plots():
+    from doe_ccd import create_ccd
+    from doe_core import DesignSpec, FactorSpec
+    from doe_overlay import overlay_contours
+    from workspace_api import wire_result
+
+    workspace = Workspace()
+    spec = DesignSpec(
+        'ccd', tuple(FactorSpec(key, key, -1, 1) for key in 'AB'), ('Y', 'Z'),
+        seed=3, design_type='central_composite', ccd_alpha=1,
+        ccd_center_points=5, ccd_axial_points=4)
+    frame, metadata = create_ccd(spec)
+    frame['响应_Y'] = 10 + 2 * frame['编码_A'] - frame['编码_B']
+    frame['响应_Z'] = 20 - frame['编码_A'] + 3 * frame['编码_B']
+    name, = workspace._add({'叠加': frame})
+    workspace._project[name]['meta']['doe'] = metadata
+
+    options = workspace.design_analysis_options(name, 'overlay_contours')
+    assert [factor['id'] for factor in options['factors']] == ['A', 'B']
+    assert options['overlay_ranges'] == {'Y': [7.0, 13.0], 'Z': [16.0, 24.0]}
+    assert options['overlay_fixed'] == {'A': 0, 'B': 0}
+
+    parameters = dict(
+        main_factor='A', interaction_factor='B',
+        ranges=json.dumps({'Y': [8, 12], 'Z': [16, 24]}),
+        fixed='{}', categories='{}', grid=11)
+    actual = workspace.analyze(
+        name, 'doe_overlay_contours', [], parameters=parameters, remember=True)
+    expected = overlay_contours(
+        frame, metadata, {'Y': (8, 12), 'Z': (16, 24)}, 'A', 'B', grid=11)
+    expected_statistics = {key: value for key, value in expected.items()
+                           if key not in {'xx', 'yy', 'z', 'feasible'}}
+    assert actual['statistics'] == wire_result(expected_statistics)
+    assert actual['png'].startswith('iVBORw0KGgo')
+    assert {block.get('title') for block in actual['report']} >= {'叠加等高线摘要', '响应可行范围'}
+
+
 def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
     from doe_splitplot_analysis import analyze_split_plot
     from worksheet_io import read_project_file

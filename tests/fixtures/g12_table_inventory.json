@@ -15,9 +15,12 @@
     "advanced_spc.py",
     "advanced_spc_dialog.py",
     "advanced_spc_plots.py",
+    "advanced_spc_report.py",
     "advanced_time_series_dialog.py",
     "analysis_guide.py",
+    "analysis_guide_catalog.py",
     "anova_dialog.py",
+    "application_log.py",
     "attribute_agreement.py",
     "basic_dialogs.py",
     "basic_plot_dialog.py",
@@ -32,10 +35,13 @@
     "chart_style.py",
     "chi2_dialog.py",
     "chi_sq.py",
+    "chi_square_reports.py",
+    "cluster_report.py",
     "cont_plot.py",
     "control_chart.py",
     "correspondence_analysis.py",
     "correspondence_dialog.py",
+    "correspondence_report.py",
     "cpk.py",
     "cpk_plot.py",
     "ctrl_chart_const.py",
@@ -45,6 +51,7 @@
     "dialog.py",
     "discriminant_analysis.py",
     "discriminant_dialog.py",
+    "discriminant_report.py",
     "dist_fit.py",
     "dist_plot_dialog.py",
     "doe_analysis.py",
@@ -52,6 +59,7 @@
     "doe_bbd.py",
     "doe_binary_analysis.py",
     "doe_binary_dialog.py",
+    "doe_binary_report.py",
     "doe_ccd.py",
     "doe_core.py",
     "doe_custom.py",
@@ -78,6 +86,8 @@
     "doe_mixture_optimize.py",
     "doe_mixture_plots.py",
     "doe_mixture_predict.py",
+    "doe_mixture_render.py",
+    "doe_mixture_report.py",
     "doe_modify.py",
     "doe_optimal.py",
     "doe_optimal_design.py",
@@ -92,10 +102,14 @@
     "doe_power_dialog.py",
     "doe_predict.py",
     "doe_predict_dialog.py",
+    "doe_residual_plot.py",
     "doe_rsm.py",
+    "doe_rsm_creation.py",
     "doe_rsm_model.py",
+    "doe_rsm_report.py",
     "doe_screening_analysis.py",
     "doe_screening_matrices.py",
+    "doe_selection_report.py",
     "doe_splitplot.py",
     "doe_splitplot_analysis.py",
     "doe_splitplot_dialog.py",
@@ -105,13 +119,17 @@
     "doe_taguchi_analysis_dialog.py",
     "doe_taguchi_arrays.py",
     "doe_taguchi_dialog.py",
+    "doe_taguchi_report.py",
     "doe_taguchi_sn.py",
     "doe_variability.py",
     "doe_variability_dialog.py",
+    "equivalence_report.py",
     "factor_analysis.py",
     "factor_dialog.py",
+    "factor_report.py",
     "fit_dialog.py",
     "freeze.py",
+    "gage_plots.py",
     "generalized_regression.py",
     "graph_layout.py",
     "graph_layout_editor.py",
@@ -124,6 +142,7 @@
     "industrial_filter.py",
     "industrial_time.py",
     "industrial_time_dialog.py",
+    "industrial_time_plot.py",
     "kmeans_dialog.py",
     "linear_fit.py",
     "linear_plot.py",
@@ -146,6 +165,7 @@
     "pandastable_local/headers.py",
     "pandastable_local/images.py",
     "pandastable_local/import_limits.py",
+    "pandastable_local/plot_data.py",
     "pandastable_local/plotting.py",
     "pandastable_local/plugin.py",
     "pandastable_local/stats.py",
@@ -154,12 +174,15 @@
     "pca_analysis.py",
     "pca_dialog.py",
     "pca_plots.py",
+    "pca_report.py",
+    "pi_config.py",
     "pi_import.py",
     "pi_reader.py",
     "pi_settings.py",
     "plots.py",
     "pls_regression.py",
     "poisson.py",
+    "power_report.py",
     "project_results.py",
     "proportion_test.py",
     "qc_dialog.py",
@@ -168,6 +191,7 @@
     "quality_tools_plots.py",
     "regression_dialog.py",
     "regression_plots.py",
+    "regression_report.py",
     "result_navigation.py",
     "sample_test_dialog.py",
     "sb_box_dialog.py",
@@ -180,6 +204,7 @@
     "sbplot_dialog.py",
     "sheet_context.py",
     "stage_compare.py",
+    "stat_plot_data.py",
     "stat_plot_dialog.py",
     "stat_table.py",
     "stat_table_view.py",
@@ -189,18 +214,41 @@
     "time_series_analysis.py",
     "time_series_analysis_plots.py",
     "time_series_dialog.py",
+    "time_series_report.py",
     "two_way_anova.py",
     "txt_output.py",
     "utilities.py",
+    "variance_report.py",
+    "web_advanced_spc.py",
+    "web_basic_plots.py",
     "web_capability_analyses.py",
+    "web_cluster.py",
+    "web_control_charts.py",
+    "web_describe.py",
+    "web_distributions.py",
+    "web_doe.py",
+    "web_doe_variability.py",
     "web_hypothesis_analyses.py",
+    "web_mixture.py",
+    "web_multivariate.py",
+    "web_pca.py",
     "web_quality_analyses.py",
     "web_rank_analyses.py",
+    "web_regression.py",
+    "web_stat_plots.py",
+    "web_taguchi.py",
+    "web_time_series.py",
+    "worksheet_calculation_core.py",
     "worksheet_calculations.py",
+    "worksheet_columns.py",
+    "worksheet_editing.py",
     "worksheet_formulas.py",
     "worksheet_io.py",
     "worksheet_merge.py",
     "worksheet_merge_dialog.py",
+    "worksheet_reshape.py",
+    "worksheet_text.py",
+    "worksheet_transforms.py",
     "worksheets.py",
     "workspace_api.py"
   ],
@@ -389,223 +437,11 @@
     "utilities.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "worksheet_calculations.py": "逆堆叠、随机与概率计算直接写入工作表，不生成统计报告。",
     "worksheet_formulas.py": "列公式的受限表达式求值、依赖排序与计算器对话框；无统计表构造或报告输出。",
-    "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。"
+    "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。",
+    "chi_square_reports.py": "列联表输入及卡方拟合优度报告，由 Tk、Web 与 MCP 共用；表格位置见 producers。",
+    "worksheet_text.py": "工作表文本预览、信息文本和 TXT 导出；to_string 是数据文本载体，不新增统计报告表。"
   },
   "producers": {
-    "web_quality_analyses.py::_run_type1_gage": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "Web / MCP 量具研究"
-      ],
-      "titles": [
-        "Type 1 量具研究"
-      ],
-      "status": "structured",
-      "logical_tables": 1,
-      "exception_reason": "",
-      "tests": [
-        "tests/test_web_quality_analyses.py::test_type1_gage_adapter_preserves_result_and_report"
-      ]
-    },
-    "correspondence_dialog.py::CorrespondenceDialog.report": {
-      "sites": [
-        "construct:StatTable#1",
-        "construct:StatTable#2",
-        "construct:StatTable#3",
-        "construct:StatTable#4"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 简单对应分析、多重对应分析"
-      ],
-      "titles": [
-        "分析摘要",
-        "有效频数列联表",
-        "维度惯量",
-        "行坐标及表示质量",
-        "列坐标及表示质量",
-        "个体坐标及表示质量",
-        "类别坐标及表示质量"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 7,
-      "tests": [
-        "tests/test_correspondence_analysis.py::test_correspondence_dialog"
-      ]
-    },
-    "discriminant_dialog.py::DiscriminantPredictionDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 判别分析"
-      ],
-      "titles": [
-        "判别分析新观测预测"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 1,
-      "tests": [
-        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
-      ]
-    },
-    "discriminant_dialog.py::DiscriminantDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "emit:structured:print#2",
-        "construct:StatTable#2",
-        "emit:structured:print#3",
-        "construct:StatTable#3",
-        "emit:structured:print#4",
-        "construct:StatTable#4",
-        "emit:structured:print#5",
-        "construct:StatTable#5",
-        "emit:structured:print#6",
-        "construct:StatTable#6",
-        "emit:structured:print#7",
-        "construct:StatTable#7"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 判别分析"
-      ],
-      "titles": [
-        "判别分析",
-        "类别摘要",
-        "中心化基准",
-        "判别函数系数",
-        "回代混淆矩阵",
-        "回代正确率",
-        "回代分类结果",
-        "留一混淆矩阵",
-        "留一正确率",
-        "留一分类结果"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 10,
-      "tests": [
-        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
-      ]
-    },
-    "factor_dialog.py::FactorDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 因子分析"
-      ],
-      "titles": [
-        "因子分析",
-        "相关矩阵",
-        "相关矩阵特征值",
-        "初始因子载荷",
-        "最终因子载荷",
-        "共同度与特殊方差",
-        "因子解释方差",
-        "得分系数",
-        "因子得分"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 9,
-      "tests": [
-        "tests/test_factor_analysis.py::test_factor_dialog"
-      ]
-    },
-    "kmeans_dialog.py::KMeansDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "emit:structured:print#2",
-        "construct:StatTable#2",
-        "emit:structured:print#3",
-        "construct:StatTable#3",
-        "emit:structured:print#4",
-        "construct:StatTable#4",
-        "emit:structured:print#5",
-        "construct:StatTable#5"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → K-means 聚类"
-      ],
-      "titles": [
-        "K-means 聚类",
-        "簇摘要",
-        "聚类中心（计算空间）",
-        "聚类均值（原始量纲）",
-        "聚类归属"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 5,
-      "tests": [
-        "tests/test_kmeans_cluster.py::test_kmeans_dialog"
-      ]
-    },
-    "hierarchical_dialog.py::HierarchicalDialog.publish": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "emit:structured:print#2",
-        "construct:StatTable#2",
-        "emit:structured:print#3",
-        "construct:StatTable#3",
-        "emit:structured:print#4",
-        "construct:StatTable#4",
-        "emit:structured:print#5",
-        "construct:StatTable#5",
-        "emit:structured:print#6",
-        "construct:StatTable#6"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 观测聚类、变量聚类"
-      ],
-      "titles": [
-        "聚类摘要",
-        "聚类成员数",
-        "聚类归属",
-        "聚类均值",
-        "Pearson 相关矩阵",
-        "合并过程"
-      ],
-      "status": "StatTable",
-      "exception_reason": "",
-      "logical_tables": 6,
-      "tests": [
-        "tests/test_hierarchical_cluster.py::test_hierarchical_dialog"
-      ]
-    },
-    "project_results.py::restore_block": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "compatibility",
-      "entry_points": [
-        "视图 → 查看统计结果"
-      ],
-      "titles": [
-        "工程结构化结果快照"
-      ],
-      "status": "structured",
-      "logical_tables": 0,
-      "exception_reason": "恢复已序列化的统计表，不计算新的分析结果。",
-      "tests": [
-        "tests/test_worksheets.py::test_project_restores_structured_reports_and_matplotlib_snapshots"
-      ]
-    },
     "GRR.py::_grr_tables": {
       "sites": [
         "construct:gen_table#1",
@@ -706,161 +542,23 @@
       ],
       "exception_reason": ""
     },
-    "advanced_spc_dialog.py::AdvancedSPCDialog.report": {
+    "advanced_spc_report.py::report_table": {
       "sites": [
-        "emit:structured:print#1",
         "construct:StatTable#1"
       ],
-      "classification": "compatibility",
-      "logical_tables": 0,
-      "titles": [
-        "模型摘要",
-        "基线参数",
-        "基线与当前对比",
-        "控制限",
-        "控制图设置",
-        "基线协方差",
-        "当前监控观测",
-        "历史基线观测",
-        "异常记录"
-      ],
+      "classification": "statistical",
       "entry_points": [
-        "Minijmp.advanced_spc → AdvancedSPCDialog.report"
+        "高级 SPC 分析（Tk / Web / MCP）"
       ],
-      "status": "高级SPC独立计算与GUI专项，实际结果见阶段文档",
+      "titles": [
+        "高级 SPC 参数化报告表"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
         "tests/test_advanced_spc_dialog.py::test_four_kinds_history_report_plot_and_source"
-      ],
-      "exception_reason": "转发show_table展示的同一结果表至来源报告，保留构造位置而不重复统计逻辑表。"
-    },
-    "advanced_spc_dialog.py::AdvancedSPCDialog.show_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 9,
-      "titles": [
-        "模型摘要",
-        "基线参数",
-        "基线与当前对比",
-        "控制限",
-        "控制图设置",
-        "基线协方差",
-        "当前监控观测",
-        "历史基线观测",
-        "异常记录"
-      ],
-      "entry_points": [
-        "Minijmp.advanced_spc → AdvancedSPCDialog.show_table"
-      ],
-      "status": "高级SPC独立计算与GUI专项，实际结果见阶段文档",
-      "tests": [
-        "tests/test_advanced_spc_dialog.py::test_four_kinds_history_report_plot_and_source"
-      ],
-      "exception_reason": ""
-    },
-    "advanced_time_series_dialog.py::TimeSeriesAnalysisDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "compatibility",
-      "logical_tables": 0,
-      "titles": [
-        "分析数据",
-        "各项执行状态",
-        "自相关",
-        "偏自相关",
-        "交叉相关",
-        "趋势分析",
-        "趋势参数",
-        "季节分解",
-        "平稳性检验",
-        "模型摘要",
-        "模型参数",
-        "残差诊断",
-        "模型残差",
-        "残差自相关",
-        "预测"
-      ],
-      "entry_points": [
-        "Minijmp.time_series_analysis → TimeSeriesAnalysisDialog.report"
-      ],
-      "status": "专项验证结果见阶段记录",
-      "tests": [
-        "tests/test_time_series_analysis_dialog.py::test_analyze_forecast_export_and_source_binding"
-      ],
-      "exception_reason": "转发 show_table 已分类的同一结果表，不重复计逻辑表。"
-    },
-    "advanced_time_series_dialog.py::TimeSeriesAnalysisDialog.show_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 15,
-      "titles": [
-        "分析数据",
-        "各项执行状态",
-        "自相关",
-        "偏自相关",
-        "交叉相关",
-        "趋势分析",
-        "趋势参数",
-        "季节分解",
-        "平稳性检验",
-        "模型摘要",
-        "模型参数",
-        "残差诊断",
-        "模型残差",
-        "残差自相关",
-        "预测"
-      ],
-      "entry_points": [
-        "Minijmp.time_series_analysis → TimeSeriesAnalysisDialog.show_table"
-      ],
-      "status": "专项验证结果见阶段记录",
-      "tests": [
-        "tests/test_time_series_analysis_dialog.py::test_analyze_forecast_export_and_source_binding"
-      ],
-      "exception_reason": ""
-    },
-    "capability_dialog.py::BinomialCapabilityDialog.fit": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 2,
-      "titles": [
-        "二项能力统计",
-        "子组明细"
-      ],
-      "entry_points": [
-        "Minijmp.binomial_capability -> BinomialCapabilityDialog.fit"
-      ],
-      "status": "二项能力与子组结果的结构化 Tk 报告",
-      "tests": [
-        "tests/test_binomial_capability.py::test_binomial_menu_workflow"
-      ],
-      "exception_reason": ""
-    },
-    "capability_dialog.py::PoissonCapabilityDialog.fit": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 2,
-      "titles": [
-        "泊松能力统计",
-        "子组明细"
-      ],
-      "entry_points": [
-        "Minijmp.poisson_capability -> PoissonCapabilityDialog.fit"
-      ],
-      "status": "泊松能力与子组结果的结构化 Tk 报告",
-      "tests": [
-        "tests/test_poisson_capability.py::test_poisson_menu_workflow"
-      ],
-      "exception_reason": ""
+      ]
     },
     "capability.py::capability_stat_table": {
       "sites": [
@@ -891,29 +589,23 @@
       ],
       "exception_reason": ""
     },
-    "chi2_dialog.py::Chi2PropDialog.apply": {
+    "capability.py::discrete_capability_table": {
       "sites": [
-        "construct:gen_table#1",
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "construct:gen_table#2",
-        "emit:structured:print#2",
-        "construct:StatTable#2"
+        "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 2,
-      "titles": [
-        "各水平概率",
-        "检验结果"
-      ],
       "entry_points": [
-        "Chi2PropDialog.apply（原始/汇总/归一化）"
+        "二项与泊松过程能力（Tk / Web / MCP）"
       ],
-      "status": "已迁移 StatTable",
+      "titles": [
+        "离散能力参数化报告表"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
-      ],
-      "exception_reason": ""
+        "tests/test_workspace_api.py::test_discrete_capability_workspace_matches_core"
+      ]
     },
     "chi_sq.py::chi2_test_stdev": {
       "sites": [
@@ -1040,6 +732,82 @@
       ],
       "exception_reason": ""
     },
+    "chi_square_reports.py::chi_square_fit": {
+      "sites": [
+        "construct:gen_table#1",
+        "construct:StatTable#1",
+        "construct:gen_table#2",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 卡方检验 > 拟合优度；Web / MCP 卡方拟合优度"
+      ],
+      "titles": [
+        "各水平概率",
+        "检验结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_g3_chi_square_reports.py::test_goodness_of_fit_real_apply_probabilities_route_and_existing_results"
+      ]
+    },
+    "cluster_report.py::report_hierarchical": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5",
+        "construct:StatTable#6"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 观测聚类、变量聚类（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "聚类摘要",
+        "聚类成员数",
+        "聚类归属",
+        "聚类均值（原始量纲）",
+        "Pearson 相关矩阵",
+        "合并过程（叶节点按输入次序编号）"
+      ],
+      "status": "StatTable",
+      "logical_tables": 6,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_hierarchical_cluster.py::test_hierarchical_dialog"
+      ]
+    },
+    "cluster_report.py::report_kmeans": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > K-means 聚类（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "K-means 聚类",
+        "簇摘要",
+        "聚类中心（计算空间）",
+        "聚类均值（原始量纲）",
+        "聚类归属"
+      ],
+      "status": "StatTable",
+      "logical_tables": 5,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_kmeans_cluster.py::test_kmeans_dialog"
+      ]
+    },
     "control_chart.py::_print_spc_report": {
       "sites": [
         "construct:gen_table#1",
@@ -1082,6 +850,30 @@
         "NP",
         "C",
         "U"
+      ]
+    },
+    "correspondence_report.py::report_correspondence": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 简单对应分析、多重对应分析（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "分析摘要",
+        "有效频数列联表",
+        "维度惯量",
+        "坐标及表示质量"
+      ],
+      "status": "StatTable",
+      "logical_tables": 4,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_correspondence_analysis.py::test_correspondence_dialog"
       ]
     },
     "cpk.py::cpk": {
@@ -1214,6 +1006,54 @@
       ],
       "exception_reason": "单列单行 ERROR 消息框；消息文本不是统计结果或可导出分析表，保留原字符串输出。"
     },
+    "discriminant_report.py::report_discriminant": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5",
+        "construct:StatTable#6",
+        "construct:StatTable#7"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 判别分析（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "判别分析",
+        "类别摘要",
+        "判别函数中心化基准",
+        "判别函数系数",
+        "混淆矩阵",
+        "正确率",
+        "分类结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 7,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
+      ]
+    },
+    "discriminant_report.py::report_prediction": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 判别分析 > 新观测预测（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "判别分析新观测预测"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
+      ]
+    },
     "dist_fit.py::compare_dist": {
       "sites": [
         "construct:gen_table#1",
@@ -1232,6 +1072,32 @@
       "status": "已迁移 StatTable",
       "tests": [
         "tests/test_g10_tables.py::test_text_values_and_real_exports"
+      ],
+      "exception_reason": ""
+    },
+    "dist_fit.py::print_intervals": {
+      "sites": [
+        "construct:gen_table#1",
+        "emit:structured:print_port#1",
+        "construct:StatTable#1",
+        "construct:gen_table#2",
+        "emit:structured:print_port#2",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "logical_tables": 2,
+      "titles": [
+        "{fit_name} 参数估计与置信区间",
+        "{fit_name} 百分位数估计与置信区间"
+      ],
+      "entry_points": [
+        "fit_norm",
+        "fit_lognorm",
+        "FitDistDialog.apply"
+      ],
+      "status": "已迁移 StatTable",
+      "tests": [
+        "tests/test_g3_distribution_reports.py::test_parameter_and_percentile_intervals_match_phase6_native_percentiles"
       ],
       "exception_reason": ""
     },
@@ -1307,23 +1173,23 @@
       ],
       "exception_reason": ""
     },
-    "doe_binary_dialog.py::BinaryProbabilityDialog._show_result": {
+    "doe_binary_report.py::probability_table": {
       "sites": [
         "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 1,
+      "entry_points": [
+        "DOE > 二元响应 > 事件概率估计（Tk / Web / MCP）"
+      ],
       "titles": [
         "事件概率估计"
       ],
-      "entry_points": [
-        "BinaryAnalysisDialog.predict_probability"
-      ],
-      "status": "二元事件概率与 Wald 区间通过 StatTable/TableBlock 展示。",
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
         "tests/test_doe_h_lifecycle.py::test_h_binary_probability_window_uses_fit_and_clears_stale_result"
-      ],
-      "exception_reason": ""
+      ]
     },
     "doe_dialog.py::AnalyzeDOE.show_table": {
       "sites": [
@@ -1430,23 +1296,23 @@
       ],
       "exception_reason": ""
     },
-    "doe_predict_dialog.py::PredictRSM.predict": {
+    "doe_rsm_report.py::point_prediction_table": {
       "sites": [
         "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 1,
+      "entry_points": [
+        "DOE > 响应面 > 点预测（Tk / Web / MCP）"
+      ],
       "titles": [
         "点预测"
       ],
-      "entry_points": [
-        "PredictRSM.predict"
-      ],
-      "status": "在预测窗口显示并支持导出",
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
         "tests/test_doe_predict_gui.py::test_prediction_dialog_matches_single_point_analysis"
-      ],
-      "exception_reason": ""
+      ]
     },
     "doe_taguchi_analysis_dialog.py::AnalyzeTaguchi.show_table": {
       "sites": [
@@ -1492,6 +1358,27 @@
       ],
       "exception_reason": ""
     },
+    "doe_taguchi_analysis_dialog.py::NoiseResponseModelTaguchi._tab": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "logical_tables": 4,
+      "titles": [
+        "系数",
+        "交互可估性",
+        "残差",
+        "控制组合"
+      ],
+      "entry_points": [
+        "NoiseTaguchi.response_model"
+      ],
+      "status": "已迁移 StatTable",
+      "tests": [
+        "tests/test_doe_taguchi_models_gui.py::test_noise_response_model_gui_fits_selected_interaction_and_mean_range"
+      ],
+      "exception_reason": ""
+    },
     "doe_taguchi_analysis_dialog.py::NoiseTaguchi._tab": {
       "sites": [
         "construct:StatTable#1"
@@ -1532,30 +1419,43 @@
       ],
       "exception_reason": ""
     },
-    "fit_dialog.py::print_multi_col_tables": {
+    "equivalence_report.py::emit_equivalence": {
       "sites": [
-        "construct:gen_table#1",
-        "construct:gen_table#2",
-        "emit:structured:print_port#1",
         "construct:StatTable#1",
-        "emit:structured:print_port#2",
         "construct:StatTable#2"
       ],
       "classification": "statistical",
-      "logical_tables": 2,
-      "titles": [
-        "{name} 相关系数矩阵（N = {N}）",
-        "{name} p 值矩阵"
-      ],
       "entry_points": [
-        "MCorDialog.apply 的 Spearman/Kendall/Hoeffding 分支",
-        "print_multi_col_tables"
+        "统计 > 等效性检验（Tk / Web / MCP）"
       ],
-      "status": "已迁移 StatTable",
+      "titles": [
+        "等效性单侧检验",
+        "等效性区间及结论"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
       "tests": [
-        "tests/test_g10_tables.py::test_text_values_and_real_exports"
+        "tests/test_menu_localization.py::test_equivalence_menu_reports_and_interval_plot"
+      ]
+    },
+    "factor_report.py::report_factor": {
+      "sites": [
+        "construct:StatTable#1"
       ],
-      "exception_reason": ""
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 因子分析（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "因子分析参数化报告表"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_factor_analysis.py::test_factor_dialog"
+      ]
     },
     "improvement_chart.py::_print_frame": {
       "sites": [
@@ -1702,6 +1602,52 @@
         "Hoeffding"
       ]
     },
+    "nonpara_cor.py::rank_correlation_matrix": {
+      "sites": [
+        "construct:gen_table#1",
+        "construct:gen_table#2",
+        "emit:structured:print_port#1",
+        "construct:StatTable#1",
+        "emit:structured:print_port#2",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 相关分析 > Spearman / Kendall / Hoeffding（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "秩相关系数矩阵",
+        "秩相关 p 值矩阵"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_g10_tables.py::test_correlation_dialogs_reach_all_four_methods"
+      ]
+    },
+    "nonparametric_tests.py::analyze_ranks": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "统计 → 非参数检验"
+      ],
+      "titles": [
+        "非参数检验",
+        "各组统计",
+        "处理秩统计"
+      ],
+      "status": "structured",
+      "logical_tables": 3,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_menu_localization.py::test_nonparametric_menu_publishes_report"
+      ]
+    },
     "one_way_ANOVA.py::JMP_ANOVA_t_test": {
       "sites": [
         "construct:gen_table#1",
@@ -1779,25 +1725,6 @@
         "tests/test_g10_tables.py::test_text_values_and_real_exports"
       ],
       "exception_reason": ""
-    },
-    "pandastable_local/core_orig.py::Table.showasText": {
-      "sites": [
-        "table_text:to_string#1",
-        "emit:legacy:insert#1"
-      ],
-      "classification": "data_matrix",
-      "logical_tables": 0,
-      "titles": [
-        "Table to Text"
-      ],
-      "entry_points": [
-        "Table.showasText → SimpleEditor.text.insert"
-      ],
-      "status": "保留例外",
-      "tests": [
-        "tests/test_g12_inventory.py::test_all_python_files_and_production_sites_are_classified"
-      ],
-      "exception_reason": "DataFrame 的原始数据转文本工具；保留用户选择行列、表头、索引及缺失标记选项，不是统计摘要。"
     },
     "pandastable_local/dialogs.py::CSVPreviewDialog.update_preview": {
       "sites": [
@@ -1879,190 +1806,59 @@
       ],
       "exception_reason": ""
     },
-    "pca_dialog.py::PCADialog.report": {
+    "pca_report.py::report_table": {
       "sites": [
-        "emit:structured:print#1",
         "construct:StatTable#1"
       ],
-      "classification": "compatibility",
-      "logical_tables": 0,
-      "titles": [
-        "特征值与贡献率",
-        "载荷",
-        "控制限及方法",
-        "预处理参数",
-        "交叉验证辅助",
-        "得分",
-        "统计监控",
-        "模型残差",
-        "重构值",
-        "样本贡献",
-        "A/B 变量统计",
-        "选区样本"
-      ],
+      "classification": "statistical",
       "entry_points": [
-        "PCADialog.report（输出当前非空结果表及模型说明）"
+        "统计 > 主成分分析（Tk / Web / MCP）"
       ],
-      "status": "已核对实际生产位置；GUI建模、投影、导出与来源绑定专项已由主端验证",
+      "titles": [
+        "PCA 参数化报告表"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
         "tests/test_pca_dialog.py::test_fit_project_export_and_source_binding"
-      ],
-      "exception_reason": "将show_table已分类的同一self.tables结果发送到既有文本报告窗口；包含当前训练或投影结果及交互表，不作为第二套逻辑表重复计数。两处StatTable构造位置仍分别保留。"
+      ]
     },
-    "pca_dialog.py::PCADialog.show_table": {
+    "power_report.py::emit_basic_power": {
       "sites": [
         "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 12,
-      "titles": [
-        "特征值与贡献率",
-        "载荷",
-        "控制限及方法",
-        "预处理参数",
-        "交叉验证辅助",
-        "得分",
-        "统计监控",
-        "模型残差",
-        "重构值",
-        "样本贡献",
-        "A/B 变量统计",
-        "选区样本"
-      ],
       "entry_points": [
-        "Minijmp.pca_analysis → PCADialog.publish / show_contribution / compare / select / clear_groups → show_table"
+        "统计 > 功效和样本量 > 基础检验（Tk / Web / MCP）"
       ],
-      "status": "已核对实际生产位置；GUI建模、投影、导出与来源绑定专项已由主端验证",
-      "tests": [
-        "tests/test_pca_dialog.py::test_fit_project_export_and_source_binding"
-      ],
-      "exception_reason": ""
-    },
-    "sample_test_dialog.py::VarianceRatioDialog.apply": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "emit:structured:print#2",
-        "construct:StatTable#2"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 双样本离散度检验"
-      ],
-      "titles": [
-        "样本离散度",
-        "双样本离散度检验"
-      ],
-      "status": "structured",
-      "logical_tables": 2,
-      "exception_reason": "",
-      "tests": [
-        "tests/test_menu_localization.py::test_variance_ratio_command_publishes_reports"
-      ]
-    },
-    "sample_test_dialog.py::EquivalenceDialog.apply": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1",
-        "emit:structured:print#2",
-        "construct:StatTable#2"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 等效性检验"
-      ],
-      "titles": [
-        "等效性单侧检验",
-        "等效性区间及结论"
-      ],
-      "status": "structured",
-      "logical_tables": 2,
-      "exception_reason": "",
-      "tests": [
-        "tests/test_menu_localization.py::test_equivalence_menu_reports_and_interval_plot"
-      ]
-    },
-    "nonparametric_tests.py::analyze_ranks": {
-      "sites": [
-        "construct:StatTable#1",
-        "construct:StatTable#2",
-        "construct:StatTable#3"
-      ],
-      "classification": "statistical",
-      "entry_points": [
-        "统计 → 非参数检验"
-      ],
-      "titles": [
-        "非参数检验",
-        "各组统计",
-        "处理秩统计"
-      ],
-      "status": "structured",
-      "logical_tables": 3,
-      "exception_reason": "",
-      "tests": [
-        "tests/test_menu_localization.py::test_nonparametric_menu_publishes_report"
-      ]
-    },
-    "sample_test_dialog.py::MultiVarDialog.apply": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 1,
-      "titles": [
-        "标准差多重比较区间"
-      ],
-      "entry_points": [
-        "MultiVarDialog.apply"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_basic_power.py::test_graphical_multiple_comparisons_equal_sizes"
-      ],
-      "exception_reason": ""
-    },
-    "sample_test_dialog.py::BasicPowerDialog.ok": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 1,
       "titles": [
         "基础功效与样本量"
       ],
-      "entry_points": [
-        "BasicPowerDialog.ok"
-      ],
-      "status": "已迁移 StatTable",
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
         "tests/test_basic_power.py::test_s2_menu_power_report_and_plot"
-      ],
-      "exception_reason": ""
+      ]
     },
-    "qc_dialog.py::Type1GageDialog.ok": {
+    "project_results.py::restore_block": {
       "sites": [
-        "emit:structured:print#1",
         "construct:StatTable#1"
       ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "Type 1 量具研究",
-        "偏倚回归",
-        "各标准件偏倚"
-      ],
+      "classification": "compatibility",
       "entry_points": [
-        "Type1GageDialog.ok",
-        "GageLinearityDialog.ok"
+        "视图 → 查看统计结果"
       ],
-      "status": "已迁移 StatTable",
+      "titles": [
+        "工程结构化结果快照"
+      ],
+      "status": "structured",
+      "logical_tables": 0,
+      "exception_reason": "恢复已序列化的统计表，不计算新的分析结果。",
       "tests": [
-        "tests/test_gage_studies.py::test_gage_menu_and_report"
-      ],
-      "exception_reason": ""
+        "tests/test_worksheets.py::test_project_restores_structured_reports_and_matplotlib_snapshots"
+      ]
     },
     "proportion_test.py::prop_2sample": {
       "sites": [
@@ -2114,6 +1910,66 @@
       ],
       "exception_reason": ""
     },
+    "qc_dialog.py::Type1GageDialog.ok": {
+      "sites": [
+        "emit:structured:print#1",
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "logical_tables": 3,
+      "titles": [
+        "Type 1 量具研究",
+        "偏倚回归",
+        "各标准件偏倚"
+      ],
+      "entry_points": [
+        "Type1GageDialog.ok",
+        "GageLinearityDialog.ok"
+      ],
+      "status": "已迁移 StatTable",
+      "tests": [
+        "tests/test_gage_studies.py::test_gage_menu_and_report"
+      ],
+      "exception_reason": ""
+    },
+    "quality_tools.py::emit_six_sigma_metrics": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "质量 > 六西格玛质量指标 > 单工序指标（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "输入计数",
+        "六西格玛质量指标"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_six_sigma_metrics.py::test_six_sigma_gui"
+      ]
+    },
+    "quality_tools.py::emit_six_sigma_yields": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "质量 > 六西格玛质量指标 > 多工序良率（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "多工序一次通过率"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_six_sigma_metrics.py::test_six_sigma_gui"
+      ]
+    },
     "quality_tools.py::quality_stat_table": {
       "sites": [
         "construct:StatTable#1"
@@ -2145,105 +2001,24 @@
         "tests/test_quality_tools_dialog.py::test_pareto_gui"
       ]
     },
-    "quality_tools_dialog.py::SixSigmaDialog.single_report.output": {
-      "sites": ["emit:structured:print#1", "construct:StatTable#1", "emit:structured:print#2", "construct:StatTable#2"],
+    "regression_report.py::report_table": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
       "classification": "statistical",
-      "entry_points": ["质量 → 六西格玛质量指标 → 单工序指标"],
-      "titles": ["输入计数", "六西格玛质量指标"],
-      "status": "结构化原精度结果",
-      "exception_reason": "",
-      "logical_tables": 2,
-      "tests": ["tests/test_six_sigma_metrics.py::test_six_sigma_gui"]
-    },
-    "quality_tools_dialog.py::SixSigmaDialog.multi_report.output": {
-      "sites": ["emit:structured:print#1", "construct:StatTable#1"],
-      "classification": "statistical",
-      "entry_points": ["质量 → 六西格玛质量指标 → 多工序良率"],
-      "titles": ["多工序一次通过率"],
-      "status": "结构化原精度结果",
-      "exception_reason": "",
+      "entry_points": [
+        "统计 > 回归分析（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "回归参数化报告表"
+      ],
+      "status": "StatTable",
       "logical_tables": 1,
-      "tests": ["tests/test_six_sigma_metrics.py::test_six_sigma_gui"]
-    },
-    "regression_dialog.py::RegressionDialog.report": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "compatibility",
-      "logical_tables": 0,
-      "titles": [
-        "模型摘要",
-        "系数",
-        "方差分析",
-        "残差诊断",
-        "共线性诊断",
-        "观测诊断",
-        "模型比较",
-        "分类评估",
-        "ROC",
-        "有序模型阈值",
-        "响应类别编码",
-        "分类矩阵",
-        "类别概率",
-        "X 得分",
-        "Y 得分",
-        "X 载荷",
-        "Y 载荷",
-        "解释方差",
-        "变量重要性（VIP）",
-        "交叉验证",
-        "交叉验证预测"
-      ],
-      "entry_points": [
-        "RegressionDialog.report（输出完整报告；训练结果）"
-      ],
-      "status": "已完成P0-1独立计算、GUI与实际导出专项验证",
+      "exception_reason": "",
       "tests": [
         "tests/test_regression_dialog.py::test_fit_predict_export_and_source_binding",
         "tests/test_regression_dialog.py::test_extended_models_real_sheet_workflow"
-      ],
-      "exception_reason": "将show_table已分类的同一result.tables训练结果发送到既有文本报告窗口；不作为第二套逻辑表重复计数。两处StatTable构造位置仍分别保留。"
-    },
-    "regression_dialog.py::RegressionDialog.show_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 22,
-      "titles": [
-        "模型摘要",
-        "系数",
-        "方差分析",
-        "残差诊断",
-        "共线性诊断",
-        "观测诊断",
-        "模型比较",
-        "分类评估",
-        "ROC",
-        "新数据预测",
-        "有序模型阈值",
-        "响应类别编码",
-        "分类矩阵",
-        "类别概率",
-        "X 得分",
-        "Y 得分",
-        "X 载荷",
-        "Y 载荷",
-        "解释方差",
-        "变量重要性（VIP）",
-        "交叉验证",
-        "交叉验证预测"
-      ],
-      "entry_points": [
-        "Minijmp.advanced_regression → RegressionDialog.publish / predict → show_table"
-      ],
-      "status": "四类回归扩展：独立数值与真实工作表 GUI、导出验证已执行；详细证据见 docs/REGRESSION_EXTENSIONS.md。",
-      "tests": [
-        "tests/test_regression_dialog.py::test_fit_predict_export_and_source_binding",
-        "tests/test_regression_dialog.py::test_extended_models_real_sheet_workflow"
-      ],
-      "exception_reason": ""
+      ]
     },
     "stat_table.py::StatTable.__new__": {
       "sites": [
@@ -2375,6 +2150,26 @@
       ],
       "exception_reason": ""
     },
+    "ti.py::ti_nonparametric": {
+      "sites": [
+        "construct:gen_table#1",
+        "emit:structured:print_port#1",
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "logical_tables": 1,
+      "titles": [
+        "统计容差区间（非参数方法）"
+      ],
+      "entry_points": [
+        "TIDialog.apply（非参数原始样本）"
+      ],
+      "status": "已接入 StatTable",
+      "tests": [
+        "tests/test_g4_quality_reports.py::test_nonparametric_tolerance_order_statistics"
+      ],
+      "exception_reason": ""
+    },
     "ti.py::ti_norm": {
       "sites": [
         "construct:gen_table#1",
@@ -2400,29 +2195,23 @@
       ],
       "exception_reason": ""
     },
-    "ti.py::ti_nonparametric": {
+    "time_series_report.py::report_table": {
       "sites": [
-        "construct:gen_table#1",
-        "emit:structured:print_port#1",
         "construct:StatTable#1"
       ],
       "classification": "statistical",
+      "entry_points": [
+        "统计 > 时间序列（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "时间序列参数化报告表"
+      ],
+      "status": "StatTable",
       "logical_tables": 1,
-      "titles": ["统计容差区间（非参数方法）"],
-      "entry_points": ["TIDialog.apply（非参数原始样本）"],
-      "status": "已接入 StatTable",
-      "tests": ["tests/test_g4_quality_reports.py::test_nonparametric_tolerance_order_statistics"],
-      "exception_reason": ""
-    },
-    "dist_fit.py::print_intervals": {
-      "sites": ["construct:gen_table#1", "emit:structured:print_port#1", "construct:StatTable#1", "construct:gen_table#2", "emit:structured:print_port#2", "construct:StatTable#2"],
-      "classification": "statistical",
-      "logical_tables": 2,
-      "titles": ["{fit_name} 参数估计与置信区间", "{fit_name} 百分位数估计与置信区间"],
-      "entry_points": ["fit_norm", "fit_lognorm", "FitDistDialog.apply"],
-      "status": "已迁移 StatTable",
-      "tests": ["tests/test_g3_distribution_reports.py::test_parameter_and_percentile_intervals_match_phase6_native_percentiles"],
-      "exception_reason": ""
+      "exception_reason": "",
+      "tests": [
+        "tests/test_time_series_analysis_dialog.py::test_analyze_forecast_export_and_source_binding"
+      ]
     },
     "two_way_anova.py::two_way_anova": {
       "sites": [
@@ -2538,26 +2327,452 @@
       ],
       "exception_reason": ""
     },
-    "doe_taguchi_analysis_dialog.py::NoiseResponseModelTaguchi._tab": {
+    "variance_report.py::emit_variance_comparisons": {
       "sites": [
         "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 4,
-      "titles": [
-        "系数",
-        "交互可估性",
-        "残差",
-        "控制组合"
-      ],
       "entry_points": [
-        "NoiseTaguchi.response_model"
+        "统计 > 方差比较 > 标准差多重比较（Tk / Web / MCP）"
       ],
-      "status": "已迁移 StatTable",
+      "titles": [
+        "标准差多重比较区间"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
       "tests": [
-        "tests/test_doe_taguchi_models_gui.py::test_noise_response_model_gui_fits_selected_interaction_and_mean_range"
+        "tests/test_basic_power.py::test_graphical_multiple_comparisons_equal_sizes"
+      ]
+    },
+    "variance_report.py::emit_variance_ratio": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2"
       ],
-      "exception_reason": ""
+      "classification": "statistical",
+      "entry_points": [
+        "统计 > 双样本离散度检验（Tk / Web / MCP）"
+      ],
+      "titles": [
+        "样本离散度",
+        "双样本离散度检验"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_menu_localization.py::test_variance_ratio_command_publishes_reports"
+      ]
+    },
+    "web_doe.py::analyze": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 两水平 DOE 分析"
+      ],
+      "titles": [
+        "诊断",
+        "系数与效应",
+        "方差分析",
+        "拟合与残差"
+      ],
+      "status": "StatTable",
+      "logical_tables": 4,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core"
+      ]
+    },
+    "web_doe.py::analyze_binary": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 二元响应 DOE 分析"
+      ],
+      "titles": [
+        "二元响应分析结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_binary_doe_matches_original_grouped_fit"
+      ]
+    },
+    "web_doe.py::analyze_continuous_rsm": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 连续响应面分析"
+      ],
+      "titles": [
+        "连续响应面分析结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_continuous_rsm_accepts_custom_design"
+      ]
+    },
+    "web_doe.py::analyze_custom": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 自定义设计分析"
+      ],
+      "titles": [
+        "诊断合同",
+        "模型",
+        "系数与效应",
+        "项平方和",
+        "拟合与残差"
+      ],
+      "status": "StatTable",
+      "logical_tables": 5,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_continuous_rsm_accepts_custom_design"
+      ]
+    },
+    "web_doe.py::analyze_definitive_screening": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 确定性筛选设计分析"
+      ],
+      "titles": [
+        "筛选报告",
+        "指定对比"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core"
+      ]
+    },
+    "web_doe.py::analyze_general": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5",
+        "construct:StatTable#6"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 一般全因子分析"
+      ],
+      "titles": [
+        "模型",
+        "分类因子 ANOVA",
+        "边际均值",
+        "组合均值",
+        "纯误差与失拟",
+        "拟合与残差"
+      ],
+      "status": "StatTable",
+      "logical_tables": 6,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_general_factorial_matches_core_after_project_reopen"
+      ]
+    },
+    "web_doe.py::analyze_power": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 试验设计功效"
+      ],
+      "titles": [
+        "试验设计功效与样本量"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_doe_power_uses_the_base_design_without_response_data"
+      ]
+    },
+    "web_doe.py::analyze_split_plot": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 裂区设计分析"
+      ],
+      "titles": [
+        "裂区设计分析结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_creates_mixed_split_plot_and_matches_core"
+      ]
+    },
+    "web_doe.py::evaluate_design": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 设计评价"
+      ],
+      "titles": [
+        "设计评价"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core"
+      ]
+    },
+    "web_doe.py::optimize_binary": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 二元响应优化"
+      ],
+      "titles": [
+        "二元响应优化结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_binary_doe_matches_original_grouped_fit"
+      ]
+    },
+    "web_doe.py::optimize_continuous_rsm": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 连续响应面优化"
+      ],
+      "titles": [
+        "优化摘要",
+        "优化建议",
+        "响应预测",
+        "搜索候选"
+      ],
+      "status": "StatTable",
+      "logical_tables": 4,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_continuous_rsm_accepts_custom_design"
+      ]
+    },
+    "web_doe.py::overlay_report": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 多响应叠加等高线"
+      ],
+      "titles": [
+        "叠加等高线摘要",
+        "响应可行范围",
+        "固定因子"
+      ],
+      "status": "StatTable",
+      "logical_tables": 3,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_overlay_contours_matches_core_and_plots",
+        "tests/test_mcp_stdio.py::test_local_stdio_workflow"
+      ]
+    },
+    "web_doe.py::screening_report": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3",
+        "construct:StatTable#4",
+        "construct:StatTable#5",
+        "construct:StatTable#6",
+        "construct:StatTable#7",
+        "construct:StatTable#8",
+        "construct:StatTable#9",
+        "construct:StatTable#10",
+        "construct:StatTable#11",
+        "construct:StatTable#12"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 筛选设计报告"
+      ],
+      "titles": [
+        "系数与效应",
+        "模型",
+        "纯误差与曲率",
+        "Lenth PSE",
+        "方差分析",
+        "混杂投影",
+        "别名矩阵",
+        "混杂关系",
+        "拟合与残差",
+        "可估计性",
+        "零空间",
+        "平方与交互投影"
+      ],
+      "status": "StatTable",
+      "logical_tables": 12,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core"
+      ]
+    },
+    "web_doe_variability.py::analyze_variability": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2",
+        "construct:StatTable#3"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP DOE 变异性分析"
+      ],
+      "titles": [
+        "摘要",
+        "拟合",
+        "主效应检验"
+      ],
+      "status": "StatTable",
+      "logical_tables": 3,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_doe_variability_reuses_core_fit_and_plot"
+      ]
+    },
+    "web_mixture.py::mixture_analysis.show_table": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 混料设计分析"
+      ],
+      "titles": [
+        "混料分析参数化报告表"
+      ],
+      "status": "StatTable",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_mixture_fit_and_saved_model_prediction"
+      ]
+    },
+    "web_quality_analyses.py::_run_linearity": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 量具线性与偏倚"
+      ],
+      "titles": [
+        "偏倚回归",
+        "各标准件偏倚"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_gage_reports_and_charts_share_core"
+      ]
+    },
+    "web_quality_analyses.py::_run_type1_gage": {
+      "sites": [
+        "construct:StatTable#1"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 量具研究"
+      ],
+      "titles": [
+        "Type 1 量具研究"
+      ],
+      "status": "structured",
+      "logical_tables": 1,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_web_quality_analyses.py::test_type1_gage_adapter_preserves_result_and_report"
+      ]
+    },
+    "web_taguchi.py::analyze_taguchi": {
+      "sites": [
+        "construct:StatTable#1",
+        "construct:StatTable#2"
+      ],
+      "classification": "statistical",
+      "entry_points": [
+        "Web / MCP 田口分析"
+      ],
+      "titles": [
+        "指定设置预测",
+        "田口分析结果"
+      ],
+      "status": "StatTable",
+      "logical_tables": 2,
+      "exception_reason": "",
+      "tests": [
+        "tests/test_workspace_api.py::test_workspace_taguchi_noise_model"
+      ]
+    },
+    "worksheet_text.py::format_table_text": {
+      "sites": [
+        "table_text:to_string#1"
+      ],
+      "classification": "compatibility",
+      "entry_points": [
+        "工作表 > 查看文本；Web / MCP 工作表文本预览与 TXT 导出"
+      ],
+      "titles": [
+        "工作表文本预览与导出"
+      ],
+      "status": "to_string",
+      "logical_tables": 0,
+      "exception_reason": "to_string 生成工作表数据的文本视图和 TXT 导出内容，不是统计报告表。",
+      "tests": [
+        "tests/test_workspace_api.py::test_worksheet_text_preview_and_full_export"
+      ]
     }
   },
   "output_entry_review": {
@@ -3864,25 +4079,25 @@
     }
   ],
   "summary": {
-    "python_files": 171,
-    "files_with_production_sites": 43,
-    "producer_scopes": 78,
-    "constructor_calls": 166,
+    "python_files": 243,
+    "files_with_production_sites": 53,
+    "producer_scopes": 103,
+    "constructor_calls": 237,
     "constructors": {
-      "gen_table": 55,
-      "StatTable": 107,
-      "PrettyTable": 4
+      "PrettyTable": 4,
+      "StatTable": 173,
+      "gen_table": 60
     },
-    "statistical_source_positions": 102,
-    "logical_statistical_tables": 269,
+    "statistical_source_positions": 233,
+    "logical_statistical_tables": 271,
     "table_text_conversions": {
-      "to_string": 2,
       "pred_table": 1,
-      "summary": 1
+      "summary": 1,
+      "to_string": 2
     },
     "nonstructured_emits": {
+      "emit:legacy:insert": 1,
       "emit:legacy:print": 1,
-      "emit:legacy:insert": 2,
       "emit:matrix:print": 1
     }
   }

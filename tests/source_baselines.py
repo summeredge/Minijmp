@@ -81,6 +81,23 @@ def normalize_phase3_press(tree):
     return tree
 
 
+def normalize_two_way_observations(tree):
+    """Restore the pre-V2 import/validation nodes used by the ANOVA guard."""
+    helper = next((node for node in tree.body if isinstance(node, ast.FunctionDef)
+                   and node.name == 'two_way_observations'), None)
+    if helper is None:
+        return tree
+    assert hashlib.sha256(ast.dump(helper).encode()).hexdigest() == (
+        '20dcdba3da6dbd83e5ee027337024be8c2e0a0b01ec94f3ef679c5a41f626665')
+    tree.body.remove(helper)
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == 'pandas':
+            node.names = [alias for alias in node.names if alias.name != 'isna']
+        elif isinstance(node, ast.ImportFrom) and node.module == 'utilities':
+            node.names = [alias for alias in node.names if alias.name != 'is_number']
+    return tree
+
+
 def normalize_p2_legacy(tree, module, baseline):
     """仅接管 REVIEW-018/019 的精确函数；含报告在内的任何后续变动均拒绝。"""
     name = {'cpk.py': 'cpk', 'qc_dialog.py': 'CpkSubDialog.apply'}[module]
@@ -110,7 +127,8 @@ def normalize_f2_f3_approved(tree, module, baseline):
             # 4745378
             'is_number': 'c645cc62904a4511a3161795516f213f3394c65b2cd39af79e76c7231cbe69c7',
             'norm_test': '847c38312dea26bc3cacde42c1596532de1f2b3c0f5b4ea62eef80591e03e0f0',
-            'number_list': '8912706bad30bc8fac76a6020a43d670a49da72ab080f2edb0e4205c574d2c96',
+            # V2 数值列快速路径；输入对照见 test_statistics_regressions.py。
+            'number_list': '8b8aa8963b836abdaf33e2c0815a30115cf6052d33e87b689563d386d942cae0',
             'number_2lists': '55579b013fd187d862bd33781f502db6f73e5ed334896c241188ef84cd8d97b7',
             # 7b70fb6
             'normality_option': '4eb8c9e19a1bc59c93881a4847b3b0f3fa384485cd8e551db29fa57b7d4112a4',
@@ -130,9 +148,24 @@ def normalize_f2_f3_approved(tree, module, baseline):
                 restored.body[:0] = [n for n in node.body if isinstance(n, ast.ImportFrom)]
             tree.body[i] = restored
     if module == 'utilities.py':
-        current = ast.dump(ast.parse('from math import isfinite, isnan').body[0])
-        i, = [i for i, n in enumerate(tree.body) if ast.dump(n) == current]
-        tree.body[i] = ast.parse('from math import isnan').body[0]
+        imports = [n for n in tree.body if isinstance(n, ast.ImportFrom)
+                   and n.module == 'worksheet_columns']
+        assert len(imports) == 1
+        assert [(alias.name, alias.asname) for alias in imports[0].names] == [
+            ('is_void', None), ('verifyNewColName', None)]
+        tree.body.remove(imports[0])
+        for after, name in (('is_number', 'is_void'),
+                            ('number_2Dlist', 'verifyNewColName')):
+            owner = next(i for i, n in enumerate(tree.body)
+                         if getattr(n, 'name', None) == after)
+            original = next(n for n in baseline.body
+                            if getattr(n, 'name', None) == name)
+            tree.body.insert(owner + 1, copy.deepcopy(original))
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module == 'pandas':
+                node.names = [alias for alias in node.names if alias.name != 'Series']
+            elif isinstance(node, ast.ImportFrom) and node.module == 'math':
+                node.names = [ast.alias(name='isnan')]
 
 
 

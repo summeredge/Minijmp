@@ -342,7 +342,8 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
         elif name == 'two_way_anova.py':
             trees = [ast.parse(source) for source in (before, current)]
             normalize_phase3_press(trees[1])
-            from source_baselines import normalize_review003
+            from source_baselines import normalize_review003, normalize_two_way_observations
+            normalize_two_way_observations(trees[1])
             normalize_review003(trees[1])
             normalize_v14_finite_tails(trees[1], name)
             for tree in trees:
@@ -352,6 +353,22 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
                               and isinstance(n.test, ast.Name) and n.test.id == 'interaction')
                 # G16 verifies the optimized cell SSE numerically and counts cell means.
                 branch.body = branch.body[:1]
+            assert ast.dump(trees[0]) == ast.dump(trees[1])
+        elif name == 'chart_style.py':
+            trees = [ast.parse(source) for source in (before, current)]
+            helper = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
+                          and n.name == 'apply_text_fonts')
+            assert ast.unparse(helper) == (
+                'def apply_text_fonts(artist):\n'
+                '    for text in artist.findobj(match=Text):\n'
+                '        text.set_fontfamily(font_families(text.get_fontfamily()))')
+            trees[1].body.remove(helper)
+            current_style = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
+                                 and n.name == 'style_axes')
+            before_style = next(n for n in trees[0].body if isinstance(n, ast.FunctionDef)
+                                and n.name == 'style_axes')
+            assert ast.unparse(current_style.body[-1]) == 'apply_text_fonts(ax)'
+            current_style.body[-1:] = before_style.body[-1:]
             assert ast.dump(trees[0]) == ast.dump(trees[1])
         elif name == 'cpk_plot.py':
             # 第四批仅把规格限改为关键字传递并修正示例；曲线与返回值由 G6 测试保护。

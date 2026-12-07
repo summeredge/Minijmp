@@ -74,7 +74,7 @@ def analysis_catalog():
     from web_doe import (BINARY, BINARY_OPTIMIZATION, BINARY_PREDICTION, CONTINUOUS_RSM,
                          CONTINUOUS_RSM_OPTIMIZATION, CONTINUOUS_RSM_PREDICTION, DEFINITIVE_SCREENING,
                          CUSTOM_FACTORIAL, CUSTOM_SCREENING, DESIGN_EVALUATION, DSD_SELECTION, GENERAL,
-                         PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
+                         OVERLAY, PLACKETT_BURMAN, SPLIT_PLOT, TWO_LEVEL)
     from web_doe import POWER
     from web_doe_variability import VARIABILITY
     from web_describe import ANALYSES as descriptive
@@ -133,6 +133,7 @@ def analysis_catalog():
             'doe_binary_optimization': BINARY_OPTIMIZATION, 'doe_continuous_rsm': CONTINUOUS_RSM,
             'doe_continuous_rsm_prediction': CONTINUOUS_RSM_PREDICTION,
             'doe_continuous_rsm_optimization': CONTINUOUS_RSM_OPTIMIZATION, 'doe_split_plot': SPLIT_PLOT,
+            'doe_overlay_contours': OVERLAY,
             'doe_variability': VARIABILITY,
             'doe_power': POWER, 'doe_evaluate_design': DESIGN_EVALUATION,
             'doe_taguchi_static': TAGUCHI_STATIC, 'doe_taguchi_dynamic': TAGUCHI_DYNAMIC,
@@ -674,13 +675,15 @@ class Workspace:
             ]
             return result
         if family in ('binary', 'binary_prediction', 'continuous_rsm', 'continuous_rsm_prediction',
-                      'continuous_rsm_optimization'):
+                      'continuous_rsm_optimization', 'overlay_contours'):
             from doe_binary_analysis import BINARY_FAMILIES
 
             allowed = (BINARY_FAMILIES['rsm'] if family != 'binary'
                        else tuple(kind for kinds in BINARY_FAMILIES.values() for kind in kinds))
             if family == 'continuous_rsm_optimization':
                 allowed = allowed - {'custom_rsm'}
+            elif family == 'overlay_contours':
+                allowed = {'central_composite', 'box_behnken'}
             result = self._design_options(name, allowed)
             if family in ('binary', 'binary_prediction') and len(result['responses']) < 2:
                 raise ValueError('请在创建设计时声明事件数和试验数两个响应列。')
@@ -698,6 +701,25 @@ class Workspace:
             if family != 'binary_prediction' and design['design_type'] in BINARY_FAMILIES['rsm']:
                 continuous = {factor['factor_id'] for factor in design['factors'] if factor['factor_type'] == 'continuous'}
                 result['factors'] = [factor for factor in result['factors'] if factor['id'] in continuous]
+            if family == 'overlay_contours':
+                record = self._unfiltered_record(name)
+                metadata = record['meta']['doe']
+                ranges = {}
+                for response in design['response_names'][:2]:
+                    label = metadata['column_map']['responses'][response]
+                    values = pd.to_numeric(record['table'][label], errors='coerce').dropna()
+                    values = values[np.isfinite(values)]
+                    if len(values) and float(values.min()) < float(values.max()):
+                        ranges[response] = [float(values.min()), float(values.max())]
+                result['overlay_ranges'] = ranges
+                result['overlay_fixed'] = {
+                    factor['factor_id']: 0 for factor in design['factors']
+                    if factor['factor_type'] == 'continuous'
+                }
+                result['overlay_categories'] = {
+                    factor['factor_id']: factor['levels'][0] for factor in design['factors']
+                    if factor['factor_type'] == 'categorical'
+                }
             result['design_type'] = design['design_type']
             result['model_order'] = self._project[name]['meta'].get('binary_analysis_order', 2)
             return result
@@ -2351,6 +2373,14 @@ class Workspace:
             if method == 'doe_evaluate_design':
                 return evaluate_design(record['table'], metadata, blocks.append), blocks
             return analyze_power(record['table'], metadata, parameters, blocks.append), blocks
+        if method == 'doe_overlay_contours':
+            from web_doe import overlay_report
+
+            record = self._unfiltered_record(name)
+            metadata = record['meta'].get('doe')
+            if metadata is None or columns:
+                raise ValueError('请选择中心复合或 Box–Behnken 设计工作表。')
+            return overlay_report(record['table'], metadata, parameters, blocks.append), blocks
         if method in ('doe_two_level', 'doe_general_factorial', 'doe_plackett_burman',
                       'doe_definitive_screening', 'doe_dsd_selection', 'doe_continuous_rsm',
                       'doe_continuous_rsm_prediction', 'doe_split_plot',

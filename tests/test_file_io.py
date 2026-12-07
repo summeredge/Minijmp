@@ -321,13 +321,14 @@ def test_worksheet_excel_import_preserves_exact_numeric_cells_and_sheets(tk_root
 
 def test_excel_precision_scan_skips_workbooks_without_long_numeric_tokens(tmp_path, monkeypatch):
     import worksheets
+    import worksheet_io
     from pandastable_local import import_limits
 
     filename = tmp_path / "ordinary.xlsx"
     pd.DataFrame({"整数": [1, 2], "小数": [0.125, 2.5]}).to_excel(filename, index=False)
     assert not import_limits.check_excel(filename)
     restore = Mock(side_effect=AssertionError("无需恢复普通数值精度"))
-    monkeypatch.setattr(worksheets, "_restore_excel_precision", restore)
+    monkeypatch.setattr(worksheet_io, "_restore_excel_precision", restore)
     frames = worksheets._read_excel(filename, lambda phase: None)
     assert frames["Sheet1"].shape == (2, 2)
     restore.assert_not_called()

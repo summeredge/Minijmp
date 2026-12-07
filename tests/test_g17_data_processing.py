@@ -30,6 +30,8 @@ from pandastable_local.core_orig import Table as OriginalTable
 from pandastable_local.dialogs import FindReplaceDialog
 from pandastable_local import csv_import
 from utilities import is_void, number_2Dlist, transpose_2D_list, verifyNewColName
+from worksheet_columns import stack_data_columns
+from worksheet_editing import paste_header_frame
 
 
 BEFORE = json.loads((Path(__file__).parent / 'fixtures/g17_before.json').read_text(encoding='utf-8'))
@@ -510,8 +512,10 @@ def test_active_overrides_and_no_scalar_access_hotspots():
             if isinstance(node, ast.Attribute):
                 assert node.attr not in ('iloc', 'iat', 'iterrows', 'iteritems'), function.__qualname__
     assert 'paste_context_selection(' in inspect.getsource(MTable.paste)
-    for method in [MTable.paste_header, MTable.stackColumn]:
-        assert 'df_combine(' in inspect.getsource(method)
+    assert 'paste_header_frame(' in inspect.getsource(MTable.paste_header)
+    assert 'stack_data_columns(' in inspect.getsource(MTable.stackColumn)
+    for function in [paste_header_frame, stack_data_columns]:
+        assert 'df_combine(' in inspect.getsource(function)
 
 
 @pytest.mark.parametrize('cls', [OriginalTable, Table, MTable])
