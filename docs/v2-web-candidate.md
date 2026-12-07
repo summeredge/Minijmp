@@ -13,7 +13,7 @@ WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已达�
 | MCP | `tests/test_mcp_stdio.py` 启动官方 SDK 客户端和真实 stdio 子进程 | 通过 |
 | WebView2 | `tools/smoke_web_ui.py` 执行导入、工作表、分析、DOE 和导出流程 | 通过；系统剪贴板单独测试 |
 | 前端构建 | `npm --prefix web-ui run build`，Vue 类型检查和 Vite 单文件离线构建 | 通过 |
-| Windows 包 | `WebPreview-71ca5ee` 的归档校验、CRC、哈希、清单、Web 窗口启动、高级导入、列公式、行操作、分组散点及 `--tk` 旧入口启动 | 通过 |
+| Windows 包 | `WebPreview-71ca5ee` 的归档校验、CRC、哈希、清单和 Web 窗口启动；高级导入、列公式、行操作、分组散点及 `--tk` 旧入口沿用 `6c409d7` 包内 EXE 实测 | 通过 |
 | 企业部署 | Defender、TsdEncrypt/DLP、普通用户权限和真实 PI Server | 待目标办公电脑验证 |
 
 ## 回归基线
@@ -41,7 +41,7 @@ WebView2 冒烟以跳过系统剪贴板的方式完成。`71ca5ee` 最新完整�
 - `MiniJMP-WebPreview-71ca5ee-Source.zip`，18,382,312 字节，SHA-256 `59501D167A6D1A0AC6915E46D6126CCBDC6C3DC4673FA631B8F12D3B5C5DD75F`。
 - SBOM、SHA-256 清单、运行文件清单及构建日志。
 
-包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。包内 EXE 已实际完成高级文本导入参数页、32 行示例导入、列公式、插入行和 8 组分组散点；独立执行 `MiniJMP.exe --tk` 后保持响应并显示原 Tk 工作区。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
+包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。新包已通过 Web 窗口启动检查。高级文本导入参数页、32 行示例导入、列公式、插入行、8 组分组散点及 `MiniJMP.exe --tk` 旧入口来自前一个 `6c409d7` 包内 EXE 实测；本次两文件差异由更新后的源码入口 WebView2 冒烟覆盖。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
 
 运行包须完整解压到不超过 80 个字符的本地路径。短路径解压实测可约 3 秒进入工作区；约 109 个字符的临时路径会显示安装路径过长提示，这是现有入口保护。
 
