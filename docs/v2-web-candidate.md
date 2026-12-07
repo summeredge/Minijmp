@@ -1,57 +1,62 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收日期：2026-12-06。分支：`next/web-ui`。本记录不表示已发布 V2.0.0，也未合并 `main`。
+验收日期为 2026-12-07。分支为 `next/web-ui`，构建来源为 `9f0d275397874b7c88a9da3af4e92c738328a763`。当前本地候选为 `WebPreview-9f0d275`，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。
 
-## 当前结论
+## 开发与验收结果
 
-WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已达到 V2.0.0 候选验收范围。现有 MiniJMP 的分析与工作表入口已在 Web 提供对应操作，包括响应面多响应叠加等高线；少量原有 Matplotlib 图仍以静态快照展示。原 Tk 入口和 PandasTable 作为旧入口与静态交互兼容层继续保留。
+| 项目 | 本轮结果 |
+| --- | --- |
+| 独立运行 | Web EXE 使用 WebView2 和 Matplotlib Agg。独立校验通过，运行归档及内嵌模块中无 Tkinter、Tcl/Tk、TkAgg、PandasTable GUI 或旧工作区入口。工作表数据处理、导入和安全导出由共享模块提供，保留适用署名和许可 |
+| 三维与来源回溯 | 解压 EXE 通过按钮和实际指针拖动旋转三维散点，更新后的视角可保存。真实源码 WebView2 点击回归点定位到第 2 行。工作区验证高级 SPC 跳过缺失后定位到第 3 行，以及时间序列重复时间合并后定位两条来源行 |
+| DOE | 两水平全因子和正规部分因子的立方体图支持显示 2 或 3 个因子、固定其余因子的水平、实测或拟合均值。全因子及部分因子工程重开的系数、方差分析和切片均值通过核心对照。旧入口共享同一立方体渲染实现 |
+| 结果导出与写回 | 分页结果可完整导出 CSV、XLSX、PNG，或写入新工作表。时序预处理支持工程容量不足时直接导出结果。剪贴板文本沿用旧版的 Excel 格式和公式注入保护 |
+| 解压 EXE 业务流程 | WebView2 网络仿真置为离线，入口为内嵌 `about:blank`。通过 100,000 × 20 CSV 导入、滚动、筛选、趋势及散点、描述统计、TXT 报告、CSV／PNG 统计表导出、工程保存重开、时序 CSV 和三维旋转 |
+| MCP | 使用对应源码归档与官方 SDK stdio 客户端，显式阻断 Tkinter 和 PandasTable 模块。通过新建表、导入、描述统计、结果写回、PNG 报告表和时序 XLSX 导出。安装及客户端参数见 [本地 MCP](minijmp-mcp.md) |
 
-| 验收项 | 证据 | 状态 |
-| --- | --- | --- |
-| 架构解耦 | `code/workspace_api.py` 为 GUI 无关的共享入口；Tk、Web 和 MCP 共用既有统计模块 | 已验证 |
-| 数值一致性 | 既有 DOE、统计和工作区参考测试；修改过的自定义 DOE 流程有工程重开、分析与导出验证 | 已覆盖本次修改，未宣称全部算法重新核验 |
-| MCP | `tests/test_mcp_stdio.py` 启动官方 SDK 客户端和真实 stdio 子进程 | 通过 |
-| WebView2 | `tools/smoke_web_ui.py` 执行导入、工作表、分析、DOE 和导出流程 | 通过；系统剪贴板单独测试 |
-| 前端构建 | `npm --prefix web-ui run build`，Vue 类型检查和 Vite 单文件离线构建 | 通过 |
-| Windows 包 | `WebPreview-71ca5ee` 的归档校验、CRC、哈希、清单和 Web 窗口启动；高级导入、列公式、行操作、分组散点及 `--tk` 旧入口沿用 `6c409d7` 包内 EXE 实测 | 通过 |
-| 企业部署 | Defender、TsdEncrypt/DLP、普通用户权限和真实 PI Server | 待目标办公电脑验证 |
+## 回归证据
 
-## 回归基线
+复用 `71ca5ee` 基线的按文件隔离结果，共 233 个测试文件、7,073 项通过、4 项跳过。历史单进程运行的 Tk 原生中断 `0x80000003` 留在迁移记录。
 
-本次提交范围内运行：
+- 共享模块抽取后，工作区 161 项通过。工程、公式注入、数据安全、工作表计算、合并、公式和工程兼容分别为 4、10、30、11、12、44、51 项通过。Web 质量分析 7 项通过。
+- 交互和 DOE 修改后，16 项专项及旧 DOE 入口 10 项通过。随后补测 205 行工程重开后的分页、完整表导出和写回，以及容量超限后的时序 CSV／XLSX 回读。公式注入 10 项、生产报告清单 15 项、MCP stdio 通过。
+- Windows 发布工具、SBOM、公开包校验专项分别为 30、8、41 项通过。最终 Vue 类型检查与 Vite 构建通过，共 670 modules。
+- 源码 WebView2 完整冒烟覆盖大表、工程和报告、Box–Behnken 多响应等高线、大散点及趋势，隔离了系统剪贴板。最终解压 EXE 实测范围见上表。
 
-```text
-python -m pytest -q --disable-warnings <tests/test_*.py，每个文件独立进程>
-233 files, 7,073 passed, 4 skipped, 0 failed
-python -m pytest -q tests/test_workspace_api.py::test_workspace_overlay_contours_matches_core_and_plots tests/test_doe_overlay.py tests/test_mcp_stdio.py
-8 passed
-python -m pytest -q tests/test_workspace_api.py tests/test_web_project.py tests/test_web_hypothesis_analyses.py tests/test_web_quality_analyses.py tests/test_mcp_stdio.py
-184 passed, 8 warnings
-npm --prefix web-ui run build
-vue-tsc and Vite build passed, 670 modules
-```
+## Windows x64 onedir 候选包
 
-全量单进程在约 76% 遇到 Tk 菜单创建时的 Windows 原生中断 `0x80000003`，未形成可用汇总。按测试文件隔离后 233 个进程全部成功退出，覆盖 7,073 个通过用例和 4 个平台相关跳过；隔离运行的警告来自既有 Matplotlib 图例、布局及 seaborn 弃用提示，未发现计算失败。
+本地目录为 `dist/MiniJMP-WebPreview-9f0d275-Release/`。独立验证确认 ZIP CRC、EXE 和 PIReader 条目散列、版本、运行清单、内嵌前端、专有 PI SDK 排除及归档内容。构建目录和独立解压目录均成功启动。
 
-WebView2 冒烟以跳过系统剪贴板的方式完成。`71ca5ee` 最新完整流程窗口 1,207 ms 就绪，导入 100,000 × 20 示例到网格 1,132 ms，虚拟表格实际挂载 31 行，纵向滚动 27 ms，筛选 64 ms，描述统计报告 112 ms，两响应叠加等高线从执行到报告和图片可见 474 ms。就绪工作集 629 MiB，导入后 729 MiB。数据为单次本机记录，不作为企业现场承诺。
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-9f0d275-Windows-x64-portable.zip` | 121,877,327 | `4ED5B42C5D8EA82BBE8458F0ABCE4B3DDEAF4B35DF46E6CE4E55E19D7498BE2E` |
+| `MiniJMP-WebPreview-9f0d275-Source.zip` | 18,384,771 | `7B44A20C3329E347629381BBA9BA780772AA25EBEA9581DFC2CBE09BDBFD7E6A` |
+| `SBOM.cdx.json` | — | `01E36973EFB8D9DDC7047C05F31A25D5F2AD96CE8698442066D4A01E6AB5BD42` |
 
-## 发布包
+运行归档 1,351 个文件，源码归档 1,195 个文件，SBOM 记录 412 项组件。V1.5.0 正式归档为 120,023,761 字节和 2,218 个运行文件。V2 删除 Tcl/Tk 启动图及 GUI 运行栈，纳入内嵌 Web 前端、pywebview 及 WebView2 SDK 组件。应用使用系统 WebView2 Runtime，PIReader 沿用固定公开输入。安装路径上限为 80 字符。构建流程见 [打包说明](../PACKAGING.md)。
 
-本地目录 `dist/MiniJMP-WebPreview-71ca5ee-Release/` 包含：
+## 同机性能记录
 
-- `MiniJMP-WebPreview-71ca5ee-Windows-x64-portable.zip`，126,420,465 字节，SHA-256 `83F85E3628ED764ACEAF810BDD9AF1E472B593D60EFB74AB0E6258617E81449D`。
-- `MiniJMP-WebPreview-71ca5ee-Source.zip`，18,382,312 字节，SHA-256 `59501D167A6D1A0AC6915E46D6126CCBDC6C3DC4673FA631B8F12D3B5C5DD75F`。
-- SBOM、SHA-256 清单、运行文件清单及构建日志。
+设备为 Intel i9-13905H、31.7 GiB 内存、Windows 构建 26300。启动及内存由两个解压后的 onedir EXE 交替运行三轮，计时至应用工作区标题出现，未清除系统文件缓存。工作集汇总应用进程树，WebView2 进程之间可能共享内存页。
 
-包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。独立校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。新包已实际启动 Web 工作区和 `MiniJMP.exe --tk` 旧入口。高级文本导入参数页、32 行示例导入、列公式、插入行及 8 组分组散点来自前一个 `6c409d7` 包内 EXE 实测；本次两文件差异由更新后的源码入口 WebView2 冒烟覆盖。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
+| 指标 | V1.5.0 正式 EXE 中位数（范围） | V2.0 候选 EXE 中位数（范围） |
+| --- | ---: | ---: |
+| 启动至就绪（ms） | 2398.82（2314.09–2504.62） | 2192.49（2159.58–2213.61） |
+| 就绪工作集（MiB） | 227.91（227.88–228.26） | 610.03（608.49–617.86） |
+| 就绪私有提交内存（MiB） | 1399.15（1398.88–1399.43） | 1619.07（1618.60–1626.14） |
 
-运行包须完整解压到不超过 80 个字符的本地路径。短路径解压实测可约 3 秒进入工作区；约 109 个字符的临时路径会显示安装路径过长提示，这是现有入口保护。
+下表使用相同的 100,000 × 20 CSV，SHA-256 为 `aefb2de922c8bd623e0150f35b49c2bae1c0783ab47a053428dae6a408479f26`。趋势与散点采用列 1 和列 4，散点有效配对数为 98,969。每端为单次测量。V1.5.0 业务操作来自正式源码归档的 Tk 基准。V2.0 使用解压 EXE，通过浏览器界面观察目标数据和图表完成。V2 导入计时包含自动填写原生文件选择器的时间，两端使用各自渲染和交互入口。完整的双 EXE 业务性能对照仍待补测。
 
-## 已知限制
+| 指标（ms） | V1.5.0 正式源码 Tk | V2.0 候选 EXE |
+| --- | ---: | ---: |
+| 导入至表格可见 | 1266.66 | 1924.33 |
+| 纵向跳转约 1,000 行 | 37.96 | 62.76 |
+| 筛选列 1 ≥ 50,000 | 76.14 | 78.59 |
+| 描述统计 | 377.87 | 146.24 |
+| 两序列趋势 | 658.65 | 830.92 |
+| 散点 | 615.62 | 318.78 |
 
-- 原有 Matplotlib 图仍以静态图像展示，三维旋转、图上选点和部分来源行回溯没有全部改为 Web 交互；这是候选阶段保留的图形差异。
-- Tk 和 PandasTable 作为旧入口及静态 Matplotlib 交互兼容层保留，新 Web 与 `--tk` 入口仍可独立启动。
-- 系统剪贴板、多图布局图片剪贴板、真实 PI Server、企业透明加密和普通用户权限安装流程仍需现场验证。
-- 运行包解压路径受 80 字符入口限制，部署时应选择较短本地目录。
-- 性能记录来自开发机单次测试。发布包内的完整业务流程与同等数据集的 Tk 对比仍需独立复核。
-- 新分支未合并 `main`，未创建 V2.0.0 正式标签或对外发布。
+## 待验收与差异
+
+- 企业办公环境待验真实 PI Server、Defender、TsdEncrypt／DLP、普通用户权限、系统剪贴板及多图布局图片剪贴板。报告表的剪贴板文本构造已测。
+- 三维视角在拖动结束后重绘，工程重开后显示保存的图形快照。该交互与 Tk 的拖动中连续旋转有差异，等待用户实用验收。
+- 本轮已覆盖列出的交互、统计选项及 DOE 流程。原版所有参数组合和业务路径的逐项对等性尚待验收。当前没有经用户确认可保留的功能缺口。
