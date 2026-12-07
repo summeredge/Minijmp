@@ -815,6 +815,14 @@ class Workspace:
         output, = self._add({name[:67] + ' 时序': result.frame})
         return dict(name=output, messages=result.messages)
 
+    def export_time_processing(self, name, column, filename, rule='', aggregation='mean', filters=()):
+        if Path(filename).suffix.lower() not in {'.csv', '.xlsx'}:
+            raise ValueError('请选择 CSV 或 XLSX 文件。')
+        result = self._process_time(name, column, rule, aggregation, filters)
+        with atomic_output(filename) as temporary:
+            save_frame(result.frame, temporary, index=False)
+        return result.messages
+
     def duplicate_dataset(self, name):
         self._frame(name)
         record = self._project[name]

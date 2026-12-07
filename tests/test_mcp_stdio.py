@@ -323,6 +323,12 @@ def test_local_stdio_workflow(tmp_path):
                                      filters=[{'column': 1, 'method': 'moving_average', 'parameters': {'window': 2}}])
             result = await call('dataset_page', name=transformed['name'], limit=1)
             assert result['result'][0][1:] == [3, 3]
+            processed = tmp_path / 'processed.csv'
+            direct = await call('export_time_processing', name='samples', column=0, rule='2min',
+                                filename=str(processed),
+                                filters=[{'column': 1, 'method': 'moving_average', 'parameters': {'window': 2}}])
+            assert direct['result'] == transformed['messages']
+            assert 'value_filtered' in processed.read_text(encoding='utf-8-sig')
             design = await call('create_general_factorial_design', factors=[
                 dict(factor_id='A', name='A', level_type='numeric', levels=[100, 150, 200]),
                 dict(factor_id='B', name='B', level_type='text', levels=['x', 'y']),

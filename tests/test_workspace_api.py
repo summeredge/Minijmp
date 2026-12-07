@@ -122,10 +122,11 @@ def test_workspace_clear_graphs_keeps_text_reports():
     assert remaining[0]['has_graph'] is False
 
 
-def test_workspace_time_processing_inspection_preview_and_write(tmp_path):
+def test_workspace_time_processing_inspection_preview_and_write(tmp_path, monkeypatch):
     import pandas as pd
     from industrial_time import ProcessConfig, VariableConfig, process_data
     from workspace_api import wire_cell
+    from worksheet_core import import_limits
 
     source = tmp_path / 'process.csv'
     frame = pd.DataFrame({'时间': [f'2026-03-01 00:0{i}:00' for i in range(8)],
@@ -142,9 +143,21 @@ def test_workspace_time_processing_inspection_preview_and_write(tmp_path):
     preview = workspace.preview_time_processing(name, 0, '2min', 'last', filters, variable=1)
     assert preview['png'].startswith('iVBORw0KGgo')
     assert len(workspace.list_datasets()) == 1
-    output = workspace.process_time_dataset(name, 0, '2min', 'last', filters)
     expected = process_data(frame, '时间', ProcessConfig('2min',
                             {'X': VariableConfig(True, 'moving_average', {'window': 2})}, 'last'))
+    with monkeypatch.context() as limits:
+        limits.setattr(import_limits, 'MAX_SHEETS', 1)
+        with pytest.raises(ValueError, match='工作表导入上限'):
+            workspace.process_time_dataset(name, 0, '2min', 'last', filters)
+        for suffix, read in [('csv', pd.read_csv), ('xlsx', pd.read_excel)]:
+            path = tmp_path / f'processed.{suffix}'
+            assert workspace.export_time_processing(name, 0, path, '2min', 'last', filters) == preview['messages']
+            exported = read(path)
+            assert list(exported.columns) == list(expected.frame.columns)
+            assert exported['X_raw'].tolist() == expected.frame['X_raw'].tolist()
+            assert exported['X_filtered'].tolist() == pytest.approx(expected.frame['X_filtered'].tolist())
+        assert len(workspace.list_datasets()) == 1
+    output = workspace.process_time_dataset(name, 0, '2min', 'last', filters)
     assert preview['messages'] == output['messages'] == expected.messages
     assert workspace.page(output['name']) == [[wire_cell(cell) for cell in row]
                                                for row in expected.frame.itertuples(index=False, name=None)]

@@ -80,6 +80,15 @@ function write() {
   })
 }
 
+function exportResult(format: 'csv' | 'xlsx') {
+  if (!dialog.value?.querySelector('form')?.reportValidity()) return
+  void action(async () => {
+    const summary = await (await desktop()).export_time_processing(
+      props.dataset.name, timeColumn.value, rule.value, aggregation.value, filters.value, format)
+    if (summary) messages.value = ['处理结果已导出。', ...summary]
+  })
+}
+
 defineExpose({ open })
 </script>
 
@@ -130,6 +139,8 @@ defineExpose({ open })
       <div class="dialog-actions">
         <button type="button" :disabled="busy" @click="dialog?.close()">关闭</button>
         <button type="button" :disabled="busy || !options" @click="preview(false)">查看处理摘要</button>
+        <button type="button" :disabled="busy || !options" @click="exportResult('csv')">导出 CSV</button>
+        <button type="button" :disabled="busy || !options" @click="exportResult('xlsx')">导出 Excel</button>
         <button class="primary" :disabled="busy || !options">写入新工作表</button>
       </div>
     </form>

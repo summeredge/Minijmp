@@ -844,6 +844,14 @@ async def process_time_dataset(name: str, column: int | None, rule: str = '',
 
 
 @server.tool()
+async def export_time_processing(name: str, column: int | None, filename: str, rule: str = '',
+                                 aggregation: Literal['mean', 'sum', 'count', 'max', 'min', 'std', 'first', 'last'] = 'mean',
+                                 filters: list[TimeFilter] | None = None) -> list[str]:
+    """将重采样或滤波结果直接导出为 CSV 或 XLSX，返回处理摘要。"""
+    return workspace.export_time_processing(name, column, filename, rule, aggregation, filters or ())
+
+
+@server.tool()
 async def remove_dataset(name: str) -> str:
     """从本次会话移除工作表。源文件和已保存的统计快照仍可使用。"""
     workspace.remove_dataset(name)

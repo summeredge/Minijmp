@@ -535,6 +535,14 @@ class Desktop:
             self._dirty = True
             return {**output, 'datasets': self._workspace.list_datasets()}
 
+    def export_time_processing(self, name, column, rule, aggregation, filters, format):
+        if format not in ('csv', 'xlsx'):
+            raise ValueError('请选择 CSV 或 XLSX 文件。')
+        filename = self._file(f'{format.upper()} (*.{format})', save_as=f'时序处理.{format}')
+        if filename:
+            with self._lock:
+                return self._workspace.export_time_processing(name, column, filename, rule, aggregation, filters)
+
     def calculate_worksheet(self, name, action, options):
         with self._lock:
             target = self._workspace.calculate_worksheet(name, action, **options)

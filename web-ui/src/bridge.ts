@@ -327,6 +327,8 @@ interface DesktopApi {
                           filters: TimeFilter[], variable?: number): Promise<{ messages: string[]; png: string | null }>
   process_time_dataset(name: string, column: number | null, rule: string, aggregation: string,
                        filters: TimeFilter[]): Promise<NewSheet & { messages: string[] }>
+  export_time_processing(name: string, column: number | null, rule: string, aggregation: string,
+                         filters: TimeFilter[], format: 'csv' | 'xlsx'): Promise<string[] | null>
   subset_sheet(name: string, columns: number[], rows: string | null, conditions: SubsetCondition[],
                matchAll: boolean, exclude: boolean): Promise<NewSheet>
   worksheet_info(name: string): Promise<string>
