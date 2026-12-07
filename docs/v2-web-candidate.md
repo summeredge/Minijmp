@@ -21,6 +21,8 @@ WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已达�
 本次提交范围内运行：
 
 ```text
+python -m pytest -q --disable-warnings <tests/test_*.py，每个文件独立进程>
+233 files, 7,073 passed, 4 skipped, 0 failed
 python -m pytest -q tests/test_workspace_api.py::test_workspace_overlay_contours_matches_core_and_plots tests/test_doe_overlay.py tests/test_mcp_stdio.py
 8 passed
 python -m pytest -q tests/test_workspace_api.py tests/test_web_project.py tests/test_web_hypothesis_analyses.py tests/test_web_quality_analyses.py tests/test_mcp_stdio.py
@@ -29,7 +31,7 @@ npm --prefix web-ui run build
 vue-tsc and Vite build passed, 670 modules
 ```
 
-警告来自既有 Matplotlib 图例、布局及 seaborn 弃用提示，未发现计算失败。
+全量单进程在约 76% 遇到 Tk 菜单创建时的 Windows 原生中断 `0x80000003`，未形成可用汇总。按测试文件隔离后 233 个进程全部成功退出，覆盖 7,073 个通过用例和 4 个平台相关跳过；隔离运行的警告来自既有 Matplotlib 图例、布局及 seaborn 弃用提示，未发现计算失败。
 
 WebView2 冒烟以跳过系统剪贴板的方式完成。`71ca5ee` 最新完整流程窗口 1,207 ms 就绪，导入 100,000 × 20 示例到网格 1,132 ms，虚拟表格实际挂载 31 行，纵向滚动 27 ms，筛选 64 ms，描述统计报告 112 ms，两响应叠加等高线从执行到报告和图片可见 474 ms。就绪工作集 629 MiB，导入后 729 MiB。数据为单次本机记录，不作为企业现场承诺。
 
@@ -41,7 +43,7 @@ WebView2 冒烟以跳过系统剪贴板的方式完成。`71ca5ee` 最新完整�
 - `MiniJMP-WebPreview-71ca5ee-Source.zip`，18,382,312 字节，SHA-256 `59501D167A6D1A0AC6915E46D6126CCBDC6C3DC4673FA631B8F12D3B5C5DD75F`。
 - SBOM、SHA-256 清单、运行文件清单及构建日志。
 
-包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。新包已通过 Web 窗口启动检查。高级文本导入参数页、32 行示例导入、列公式、插入行、8 组分组散点及 `MiniJMP.exe --tk` 旧入口来自前一个 `6c409d7` 包内 EXE 实测；本次两文件差异由更新后的源码入口 WebView2 冒烟覆盖。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
+包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。独立校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。新包已实际启动 Web 工作区和 `MiniJMP.exe --tk` 旧入口。高级文本导入参数页、32 行示例导入、列公式、插入行及 8 组分组散点来自前一个 `6c409d7` 包内 EXE 实测；本次两文件差异由更新后的源码入口 WebView2 冒烟覆盖。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
 
 运行包须完整解压到不超过 80 个字符的本地路径。短路径解压实测可约 3 秒进入工作区；约 109 个字符的临时路径会显示安装路径过长提示，这是现有入口保护。
 
