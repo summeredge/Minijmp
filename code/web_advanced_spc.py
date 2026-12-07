@@ -41,12 +41,12 @@ def _statistics(result):
     return dict(kind=result.kind, notes=result.notes, tables=result.tables)
 
 
-def _plot(result, _):
+def _plot(result, _, *, on_pick=None):
     from advanced_spc_plots import spc_plot
     from matplotlib.figure import Figure
 
     figure = Figure(figsize=(10, 6), layout='constrained')
-    spc_plot(result, figure)
+    spc_plot(result, figure, on_pick=on_pick)
     return figure
 
 
@@ -56,7 +56,7 @@ def field(id, label, type, default, **extra):
 
 def _spec(label, columns, run, fields, **extra):
     return dict(label=label, columns=columns, run=run, parameters=fields,
-                statistics=_statistics, plot=_plot, **extra)
+                statistics=_statistics, plot=_plot, pickable=True, **extra)
 
 
 ANALYSES = {}

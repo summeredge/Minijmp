@@ -667,6 +667,10 @@ class Desktop:
             self._dirty = True
             return png
 
+    def pick_result(self, index, x, y):
+        with self._lock:
+            return self._workspace.pick_result(index, x, y)
+
     def write_factor_scores(self, index):
         with self._lock:
             name = self._workspace.write_factor_scores(index)

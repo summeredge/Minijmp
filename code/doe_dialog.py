@@ -1466,13 +1466,10 @@ class AnalyzeDOE:
             raise ValueError('设计定义已更改，请重新分析。')
 
     def cube_plot(self, result, shown, fixed, fitted):
-        from chart_style import style_axes
+        from doe_residual_plot import plot_factorial_cube
         from doe_analysis import cube_plot_points
 
         points = cube_plot_points(result, shown, fixed, fitted)
-        factors = {factor.factor_id: factor for factor in result['design'].spec.factors}
-        labels = {key: factor.levels or (factor.low, factor.high)
-                  for key, factor in factors.items()}
         title = '因子立方体图'
         mode = '拟合均值' if fitted else '实测均值'
 
@@ -1480,32 +1477,7 @@ class AnalyzeDOE:
             viewer = self.app.showPlotViewer(deferred=True, figsize=(8, 6))
             try:
                 axis = viewer.fig.add_subplot()
-                positions = {}
-                for corner, value in points:
-                    depth = 0 if len(corner) == 2 else (corner[2] + 1) * .22
-                    x, y = positions[corner] = (corner[0] + depth, corner[1] + depth)
-                    axis.plot(x, y, 'o', color='#3d75a0' if value is not None else '#969696')
-                    axis.annotate(f'{value:.6g}' if value is not None else '缺少观测',
-                                  (x, y), xytext=(5, 5), textcoords='offset points')
-                for start in positions:
-                    for end in positions:
-                        if start < end and sum(a != b for a, b in zip(start, end)) == 1:
-                            axis.plot(*zip(positions[start], positions[end]), color='#b5bdc4', zorder=0)
-                axis.set_xticks((-1, 1), labels[shown[0]])
-                axis.set_yticks((-1, 1), labels[shown[1]])
-                axis.set(xlabel=shown[0], ylabel=shown[1], aspect='equal')
-                if len(shown) == 3:
-                    key = shown[2]
-                    axis.text(.02, .97, f'{key}：前面 {labels[key][0]}，后面 {labels[key][1]}',
-                              transform=axis.transAxes, va='top')
-                slice_text = '，'.join(f'{key}={labels[key][int(level == 1)]}'
-                                      for key, level in fixed.items())
-                caption = f"{result['response']} · {mode}"
-                if slice_text:
-                    caption += f'（{slice_text}）'
-                axis.set_title(caption)
-                axis.margins(.24)
-                style_axes(axis)
+                plot_factorial_cube(axis, result, shown, fixed, fitted, points)
                 viewer.fig.set_layout_engine('tight')
                 viewer.canvas.draw()
                 self.app.replacePlotViewer(viewer)

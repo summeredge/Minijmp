@@ -221,7 +221,8 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
         if 'minijmp_web_assets' not in modules:
             problems.append('EXE does not embed the offline Web frontend')
         for module in modules:
-            if module.split('.')[0] in {'tkinter', '_tkinter', 'pandastable', 'pandastable_local', 'MiniJMP'}:
+            if (module.split('.')[0] in {'tkinter', '_tkinter', 'pandastable', 'pandastable_local', 'MiniJMP'}
+                or module.startswith(('matplotlib.backends.backend_tk', 'matplotlib.backends._backend_tk'))):
                 problems.append(f'EXE embeds legacy GUI module {module}')
     return problems
 

@@ -8,6 +8,9 @@ if len(str(Path(sys.executable).parent)) > 80:
     raise SystemExit(1)
 
 try:
+    import matplotlib
+
+    matplotlib.use('Agg')
     from start_web import main
     main()
 except Exception as error:

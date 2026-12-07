@@ -608,11 +608,15 @@ function openAnalysis(which: string) {
 }
 
 async function locateSourceRow(name: string, row: number) {
+  await locateSourceRows(name, [row])
+}
+
+async function locateSourceRows(name: string, rows: number[]) {
   const item = datasets.value.find(sheet => sheet.name === name)
   if (!item) throw new Error('对应工作表已关闭。')
   await select(item)
   await nextTick()
-  await dataGrid.value?.locateRow(row - 1)
+  await dataGrid.value?.locateRows(rows.map(row => row - 1))
 }
 
 function locatePlotSource(name: string, snapshot: string, row: number) {
@@ -761,6 +765,21 @@ const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正�
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
+const canPick = computed(() => resultIndex.value !== undefined
+  && report.value?.result_index === resultIndex.value && report.value?.pickable)
+
+function pickResult(event: MouseEvent) {
+  const index = resultIndex.value
+  if (!canPick.value || busy.value || index === undefined) return
+  const image = event.currentTarget as HTMLImageElement
+  const bounds = image.getBoundingClientRect()
+  const x = (event.clientX - bounds.left) / bounds.width
+  const y = (event.clientY - bounds.top) / bounds.height
+  void action('正在定位来源行…', async () => {
+    const source = await (await desktop()).pick_result(index, x, y)
+    if (source) await locateSourceRows(source.name, source.rows)
+  })
+}
 
 function rotateResult(azimuth: number, elevation: number) {
   const index = resultIndex.value
@@ -1592,9 +1611,9 @@ onMounted(async () => {
           <button :disabled="!!busy" @click="rotateResult(0, -15)">降低视角</button>
         </div>
         <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle"
-          :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : undefined"
+          :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : canPick ? { cursor: 'crosshair' } : undefined"
           draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
-          @lostpointercapture="rotationStart = undefined">
+          @lostpointercapture="rotationStart = undefined" @click="pickResult">
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>

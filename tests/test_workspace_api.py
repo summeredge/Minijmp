@@ -366,6 +366,25 @@ def test_regression_workspace_fits_and_predicts_existing_models(tmp_path, model)
     assert result['png'].startswith('iVBORw0KGgo')
 
 
+def test_workspace_plot_picks_training_row_and_rejects_changed_source(tmp_path):
+    source = tmp_path / 'regression.csv'
+    source.write_text('X,Y\n1,2\n2,5\n3,5\n4,9\n5,10\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source)
+    result = workspace.analyze(name, 'regression_ols', [1, 0], parameters={'chart': 'observed'}, remember=True)
+    assert result['pickable']
+    _, figure, _, _ = workspace._pickable_plot
+    axis = figure.axes[0]
+    x, y = axis.transData.transform(axis.collections[0].get_offsets()[1])
+    width, height = figure.canvas.get_width_height()
+    index = result['result_index']
+    assert workspace.pick_result(index, x / width, 1 - y / height) == {'name': name, 'rows': [2]}
+    assert workspace.pick_result(index, 0, 0) is None
+    workspace.edit_cell(name, 1, 1, '22')
+    with pytest.raises(ValueError, match='来源工作表已更改'):
+        workspace.pick_result(index, x / width, 1 - y / height)
+
+
 @pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R')])
 def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
     import pandas as pd
@@ -612,6 +631,13 @@ def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, gen
     assert actual['statistics']['anova'] == wire_result(expected['anova'])
     assert actual['statistics']['coefficients'] == wire_result(expected['coefficients'])
     assert actual['png'].startswith('iVBORw0KGgo')
+    from doe_analysis import cube_plot_points
+
+    cube = reopened.analyze(name, 'doe_two_level', [response], remember=True, parameters={
+        'plot_kind': '因子立方体图', 'cube_axes': 'A; B; C', 'cube_high': 'D', 'cube_fitted': True,
+    })
+    assert cube['statistics']['cube']['points'] == wire_result(cube_plot_points(expected, list('ABC'), {'D': 1}, True))
+    assert cube['png'].startswith('iVBORw0KGgo')
 
 
 @pytest.mark.parametrize('ss_type', ['I', 'III'])

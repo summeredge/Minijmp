@@ -32,6 +32,17 @@ def analyze(frame, metadata, column, options, emit):
         raise ValueError('正规部分因子分析使用 Type I 平方和。')
     else:
         raise ValueError('此入口需要两水平全因子或正规部分因子试验。')
+    if options['plot_kind'] == '因子立方体图':
+        from doe_analysis import cube_plot_points
+
+        factors = [factor.factor_id for factor in result['design'].spec.factors]
+        axes = [item.strip() for item in options['cube_axes'].split(';') if item.strip()] or factors[:2]
+        high = {item.strip() for item in options['cube_high'].split(';') if item.strip()}
+        fixed = {factor: 1 if factor in high else -1 for factor in factors if factor not in axes}
+        if not high <= fixed.keys():
+            raise ValueError('固定高水平的因子须在显示因子之外。')
+        fitted = options['cube_fitted']
+        result['cube'] = dict(axes=axes, fixed=fixed, fitted=fitted, points=cube_plot_points(result, axes, fixed, fitted))
     emit(result['status'])
     emit(result['assumption'])
     emit(StatTable(title='诊断', headers=['项目', '值', '说明'],
@@ -326,17 +337,32 @@ def statistics(result):
 def plot(result, _):
     from matplotlib.figure import Figure
 
-    from doe_residual_plot import plot_residuals
+    from doe_residual_plot import plot_factorial_cube, plot_residuals
 
+    if 'cube' in result:
+        figure = Figure(figsize=(8, 6), layout='tight')
+        plot_factorial_cube(figure.add_subplot(), result, **result['cube'])
+        return figure
     figure = Figure(figsize=(11, 4))
     plot_residuals(figure.subplots(1, 3), result)
     return figure
 
 
+FACTORIAL_MODEL_FIELDS = [
+    dict(id='order', label='最高交互阶数', type='number', default=2),
+    dict(id='ss_type', label='平方和类型', type='select', default='I', choices=['I', 'III']),
+]
+
+
 TWO_LEVEL = dict(label='两水平因子试验分析', columns=['响应列'], statistics=statistics, plot=plot,
-                 parameters=[
-                     dict(id='order', label='最高交互阶数', type='number', default=2),
-                     dict(id='ss_type', label='平方和类型', type='select', default='I', choices=['I', 'III']),
+                 parameters=[*FACTORIAL_MODEL_FIELDS,
+                     dict(id='plot_kind', label='图形', type='select', default='残差图', choices=['残差图', '因子立方体图']),
+                     dict(id='cube_axes', label='显示因子 ID（2 或 3 个，分号分隔）', type='text', default='',
+                          visible_when=dict(parameter='plot_kind', values=['因子立方体图'])),
+                     dict(id='cube_high', label='固定高水平因子 ID（分号分隔）', type='text', default='',
+                          visible_when=dict(parameter='plot_kind', values=['因子立方体图'])),
+                     dict(id='cube_fitted', label='使用拟合均值', type='boolean', default=False,
+                          visible_when=dict(parameter='plot_kind', values=['因子立方体图'])),
                  ])
 
 
@@ -354,7 +380,7 @@ MAIN_FACTOR = dict(id='main_factor', label='主效应因子 ID', type='text', de
 INTERACTION_FACTOR = dict(id='interaction_factor', label='交互因子 ID', type='text', default='')
 
 GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析', 'plot': plot_general,
-           'parameters': [*TWO_LEVEL['parameters'],
+           'parameters': [*FACTORIAL_MODEL_FIELDS,
                           MAIN_FACTOR,
                           dict(id='interaction_plot', label='绘制交互作用图', type='boolean', default=True),
                           INTERACTION_FACTOR]}

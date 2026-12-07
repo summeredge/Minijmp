@@ -279,6 +279,7 @@ if ($WebPreview) {
         '--exclude-module', 'webview.platforms.cef', '--exclude-module', 'webview.platforms.qt',
         '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa',
         '--exclude-module', 'tkinter', '--exclude-module', '_tkinter',
+        '--exclude-module', 'matplotlib.backends.backend_tkagg', '--exclude-module', 'matplotlib.backends._backend_tk',
         '--exclude-module', 'pandastable_local', '--exclude-module', 'pandastable') + $pyinstallerArgs
 } else {
     $pyinstallerArgs = @('--splash', (Join-Path $root 'packaging\windows\splash.png'),

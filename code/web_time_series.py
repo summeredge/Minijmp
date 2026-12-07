@@ -35,7 +35,7 @@ def run(series, parameters, emit, *, dated):
     return {'tables': result.tables, 'notes': result.notes, 'series': result.series}
 
 
-def plot(result, options):
+def plot(result, options, *, on_pick=None):
     from types import SimpleNamespace
     from matplotlib.figure import Figure
 
@@ -45,7 +45,7 @@ def plot(result, options):
     if kind == '无':
         return None
     figure = Figure(figsize=(9, 6))
-    time_series_analysis_plot(SimpleNamespace(**result), kind, figure)
+    time_series_analysis_plot(SimpleNamespace(**result), kind, figure, on_pick=on_pick)
     return figure
 
 
@@ -87,8 +87,8 @@ PARAMETERS = [
 ANALYSES = {
     'time_series': dict(label='时间序列分析', columns=['观测列', '配对列'],
                         optional_columns=1, parameters=PARAMETERS,
-                        run=partial(run, dated=False), plot=plot),
+                        run=partial(run, dated=False), plot=plot, pickable=True),
     'dated_time_series': dict(label='按日期分析时间序列', columns=['观测列', '日期时间列', '配对列'],
                               optional_columns=1, parameters=PARAMETERS,
-                              run=partial(run, dated=True), plot=plot),
+                              run=partial(run, dated=True), plot=plot, pickable=True),
 }

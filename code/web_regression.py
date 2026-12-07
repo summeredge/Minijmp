@@ -64,7 +64,7 @@ def _statistics(data):
                 tables=result.tables if prediction is None else {**result.tables, 'prediction': prediction})
 
 
-def _plot(data, _):
+def _plot(data, _, *, on_pick=None):
     from matplotlib.figure import Figure
     from regression_plots import regression_plot
 
@@ -72,7 +72,7 @@ def _plot(data, _):
     if chart == '无':
         return None
     figure = Figure(figsize=(10, 6), layout='constrained')
-    regression_plot(result, chart, figure, prediction=prediction)
+    regression_plot(result, chart, figure, prediction=prediction, on_pick=on_pick)
     return figure
 
 
@@ -264,12 +264,12 @@ for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小�
     fields.append(field('chart', '诊断图', 'select', charts[0], choices=[*charts, '无']))
     ANALYSES[f'regression_{model.lower()}'] = dict(
         label=label, columns=['响应 Y', '解释变量 X'], multiple_columns=True,
-        parameters=fields, run_frame=partial(_run, model=model), statistics=_statistics, plot=_plot)
+        parameters=fields, run_frame=partial(_run, model=model), statistics=_statistics, plot=_plot, pickable=True)
 
 
 ANALYSES['regression_fixed_effects'] = dict(
     label='固定效应一般线性模型', columns=['响应 Y', '固定因子和协变量'],
-    multiple_columns=True, statistics=_statistics, plot=_plot,
+    multiple_columns=True, statistics=_statistics, plot=_plot, pickable=True,
     run_frame=partial(_run, model='OLS', fixed_effects=True),
     parameters=[
         field('categorical', '固定因子列名（逗号分隔）', 'text', ''),

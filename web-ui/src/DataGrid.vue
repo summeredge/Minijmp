@@ -159,11 +159,17 @@ function handleKey(event: KeyboardEvent) {
   runRange(op)
 }
 
-const locatedRow = ref<number>()
+const locatedRows = shallowRef(new Set<number>())
 
 async function locateRow(row: number) {
+  await locateRows([row])
+}
+
+async function locateRows(rows: number[]) {
+  const row = rows[0]
+  if (row === undefined) return
   segment.value = Math.floor(row / SEGMENT)
-  locatedRow.value = row
+  locatedRows.value = new Set(rows)
   await nextTick()
   rowVirtual.value.scrollToIndex(row - rowOffset.value, { align: 'center' })
   scroller.value?.focus({ preventScroll: true })
@@ -176,7 +182,7 @@ async function locateCell(row: number, column: number) {
   colVirtual.value.scrollToIndex(column, { align: 'center' })
 }
 
-defineExpose({ locateRow, locateCell, runRange, selection })
+defineExpose({ locateRow, locateRows, locateCell, runRange, selection })
 
 function queryColor(row: number) {
   const mark = props.queryMark
@@ -243,7 +249,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </div>
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
            :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px', '--query-row-color': queryColor(row.index + rowOffset) }"
-           :class="{ queried: !!queryColor(row.index + rowOffset), located: row.index + rowOffset === locatedRow }">
+           :class="{ queried: !!queryColor(row.index + rowOffset), located: locatedRows.has(row.index + rowOffset) }">
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"

@@ -170,6 +170,7 @@ class Workspace:
         self._undo = {}
         self._redo = {}
         self._rotatable_plot = None
+        self._pickable_plot = None
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -1865,17 +1866,30 @@ class Workspace:
                     record['table'], {**record['meta']['doe'], 'analysis': design_options})
             from project_results import figure_png
 
-            figure = self._analysis_figure(method, result, options)
+            picked = []
+            pickable = analysis_catalog()[method].get('pickable', False)
+            figure = self._analysis_figure(method, result, options, on_pick=picked.append if pickable else None)
+            if figure is not None and pickable:
+                from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+                figure.set_dpi(min(110., 2300. / max(figure.get_size_inches())))
+                FigureCanvasAgg(figure)
             plot = figure_png(figure) if figure is not None else None
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
             axes = [axis for axis in figure.axes if axis.name == '3d'] if figure is not None else []
             self._rotatable_plot = None
+            self._pickable_plot = None
+            record = self._project['meta']['results'][response['result_index']]
             if axes:
-                record = self._project['meta']['results'][response['result_index']]
                 self._rotatable_plot = record, figure, axes
                 response['rotatable'] = True
+            if plot and pickable:
+                from doe_predict import snapshot_id
+
+                self._pickable_plot = record, figure, picked, snapshot_id(self._frame(name), {})
+                response['pickable'] = True
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -1898,13 +1912,13 @@ class Workspace:
         return self._add({f'{name} 确认实验': plan})[0]
 
     @staticmethod
-    def _analysis_figure(method, result, parameters):
+    def _analysis_figure(method, result, parameters, *, on_pick=None):
         spec = analysis_catalog()[method]
         defaults = {field['id']: field['default'] for field in spec['parameters']}
         options = defaults | parameters
         plot = spec.get('plot')
         if plot:
-            figure = plot(result, options)
+            figure = plot(result, options, on_pick=on_pick) if on_pick is not None else plot(result, options)
         elif method in {'pareto', 'pareto_grouped'}:
             from quality_tools_plots import plot_quality
 
@@ -1935,6 +1949,30 @@ class Workspace:
         png = figure_png(figure)
         record['png'] = png
         return b64encode(png).decode('ascii')
+
+    def pick_result(self, index, x, y):
+        from doe_predict import snapshot_id
+        from matplotlib.backend_bases import MouseEvent
+
+        history = self._project['meta'].get('results', [])
+        if self._pickable_plot is None or not 0 <= index < len(history):
+            raise ValueError('当前图形没有可定位的来源观测。')
+        record, figure, picked, snapshot = self._pickable_plot
+        if history[index] is not record or 'png' not in record or record['source'] is None:
+            raise ValueError('当前图形没有可定位的来源观测。')
+        name = record['source']
+        if snapshot_id(self._frame(name), {}) != snapshot:
+            raise ValueError('来源工作表已更改或筛选视图已变化，请重新绘图。')
+        if not all(0 <= value <= 1 for value in (x, y)):
+            raise ValueError('选点位置超出图形范围。')
+        picked.clear()
+        width, height = figure.canvas.get_width_height()
+        event = MouseEvent('button_press_event', figure.canvas, x * width, (1 - y) * height, button=1)
+        figure.canvas.callbacks.process(event.name, event)
+        if not picked:
+            return None
+        rows = picked[0]
+        return dict(name=name, rows=[int(row) for row in rows] if isinstance(rows, (tuple, list)) else [int(rows)])
 
     def export_analysis_chart(self, name, method, columns, filename, *, parameters=None):
         suffix = Path(filename).suffix.lower()
