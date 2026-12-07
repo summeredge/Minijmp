@@ -13,7 +13,7 @@ WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已达�
 | MCP | `tests/test_mcp_stdio.py` 启动官方 SDK 客户端和真实 stdio 子进程 | 通过 |
 | WebView2 | `tools/smoke_web_ui.py` 执行导入、工作表、分析、DOE 和导出流程 | 通过；系统剪贴板单独测试 |
 | 前端构建 | `npm --prefix web-ui run build`，Vue 类型检查和 Vite 单文件离线构建 | 通过 |
-| Windows 包 | `WebPreview-6c409d7` 的归档校验、CRC、哈希、清单、Web 窗口启动、高级导入、列公式、行操作、分组散点及 `--tk` 旧入口启动 | 通过 |
+| Windows 包 | `WebPreview-71ca5ee` 的归档校验、CRC、哈希、清单、Web 窗口启动、高级导入、列公式、行操作、分组散点及 `--tk` 旧入口启动 | 通过 |
 | 企业部署 | Defender、TsdEncrypt/DLP、普通用户权限和真实 PI Server | 待目标办公电脑验证 |
 
 ## 回归基线
@@ -21,6 +21,8 @@ WebView2 桌面入口、统一 Python 工作区 API 和 stdio MCP Server 已达�
 本次提交范围内运行：
 
 ```text
+python -m pytest -q tests/test_workspace_api.py::test_workspace_overlay_contours_matches_core_and_plots tests/test_doe_overlay.py tests/test_mcp_stdio.py
+8 passed
 python -m pytest -q tests/test_workspace_api.py tests/test_web_project.py tests/test_web_hypothesis_analyses.py tests/test_web_quality_analyses.py tests/test_mcp_stdio.py
 184 passed, 8 warnings
 npm --prefix web-ui run build
@@ -29,17 +31,17 @@ vue-tsc and Vite build passed, 670 modules
 
 警告来自既有 Matplotlib 图例、布局及 seaborn 弃用提示，未发现计算失败。
 
-WebView2 冒烟以跳过系统剪贴板的方式完成。`6c409d7` 最新完整流程窗口 2,674 ms 就绪，导入 100,000 × 20 示例到网格 1,235 ms，虚拟表格实际挂载 31 行，纵向滚动 42 ms，筛选 86 ms，描述统计报告 163 ms。10 万行双序列趋势绘制 478 ms，25 万点散点绘制 475 ms。就绪工作集 628 MiB，导入后 714 MiB，大散点完成时 1,016 MiB。数据为单次本机记录，不作为企业现场承诺。
+WebView2 冒烟以跳过系统剪贴板的方式完成。`71ca5ee` 最新完整流程窗口 1,207 ms 就绪，导入 100,000 × 20 示例到网格 1,132 ms，虚拟表格实际挂载 31 行，纵向滚动 27 ms，筛选 64 ms，描述统计报告 112 ms，两响应叠加等高线从执行到报告和图片可见 474 ms。就绪工作集 629 MiB，导入后 729 MiB。数据为单次本机记录，不作为企业现场承诺。
 
 ## 发布包
 
-本地目录 `dist/MiniJMP-WebPreview-6c409d7-Release/` 包含：
+本地目录 `dist/MiniJMP-WebPreview-71ca5ee-Release/` 包含：
 
-- `MiniJMP-WebPreview-6c409d7-Windows-x64-portable.zip`，126,417,047 字节，SHA-256 `21893E90EC36025A01BF2136DD6621D6BB582D8B533C16D8C44C0EF5B14BB9E1`。
-- `MiniJMP-WebPreview-6c409d7-Source.zip`，18,377,568 字节，SHA-256 `F18F8B9BB6701C207F8E3BDD85B1E8C441BAFC31A0E4952695911BA23AF7AC10`。
+- `MiniJMP-WebPreview-71ca5ee-Windows-x64-portable.zip`，126,420,465 字节，SHA-256 `83F85E3628ED764ACEAF810BDD9AF1E472B593D60EFB74AB0E6258617E81449D`。
+- `MiniJMP-WebPreview-71ca5ee-Source.zip`，18,382,312 字节，SHA-256 `59501D167A6D1A0AC6915E46D6126CCBDC6C3DC4673FA631B8F12D3B5C5DD75F`。
 - SBOM、SHA-256 清单、运行文件清单及构建日志。
 
-包对应提交 `6c409d7`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。包内 EXE 已实际完成高级文本导入参数页、32 行示例导入、列公式、插入行和 8 组分组散点；独立执行 `MiniJMP.exe --tk` 后保持响应并显示原 Tk 工作区。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
+包对应提交 `71ca5ee`。运行归档含 2,280 个文件，源码归档含 1,191 个文件，SBOM 记录 419 个组件。校验器通过 CRC、EXE 条目散列、版本一致性、离线前端嵌入及 PI SDK 排除检查。包内 EXE 已实际完成高级文本导入参数页、32 行示例导入、列公式、插入行和 8 组分组散点；独立执行 `MiniJMP.exe --tk` 后保持响应并显示原 Tk 工作区。运行包需要系统 WebView2 Runtime，用户无需安装 Node.js 或 TypeScript。
 
 运行包须完整解压到不超过 80 个字符的本地路径。短路径解压实测可约 3 秒进入工作区；约 109 个字符的临时路径会显示安装路径过长提示，这是现有入口保护。
 
