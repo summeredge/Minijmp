@@ -135,11 +135,11 @@ def generate(destination, public=False, plotly_pilot=False, web_preview=False):
         shutil.copyfile(python_license, license_dir / 'Python-LICENSE.txt')
         rows.append(f'- Python {sys.version.split()[0]} — Python Software Foundation License; Python-LICENSE.txt')
     tk_license = Path(sys.base_prefix) / 'tcl' / 'tk8.6' / 'license.terms'
-    if tk_license.is_file():
+    if not web_preview and tk_license.is_file():
         shutil.copyfile(tk_license, license_dir / 'Tcl-Tk-license.terms')
         rows.append('- Tcl/Tk 8.6 — license terms shipped with the Python runtime; Tcl-Tk-license.terms')
 
-    for filename, package, license_name in ICON_LICENSES:
+    for filename, package, license_name in (() if web_preview else ICON_LICENSES):
         source = ROOT / 'packaging' / 'windows' / 'licenses' / filename
         shutil.copyfile(source, license_dir / filename)
         rows.append(f'- {package} — {license_name}; {filename}')
@@ -165,7 +165,8 @@ def generate(destination, public=False, plotly_pilot=False, web_preview=False):
     notice = (
         'THIRD-PARTY NOTICES\n\n' + pi_bundle
         + 'MiniJMP upstream: G.Du, Copyright (C) G.Du 2024-, https://github.com/garrydu/Minijmp .\n'
-        + 'Embedded PandasTable/DataExplore: Copyright (C) Damien Farrell 2014-, GPL-3.0-or-later; https://github.com/dmnfarrell/pandastable .\n'
+        + ('PandasTable-derived worksheet routines (code/worksheet_core/): ' if web_preview else 'Embedded PandasTable/DataExplore: ')
+        + 'Copyright (C) Damien Farrell 2014-, GPL-3.0-or-later; https://github.com/dmnfarrell/pandastable .\n'
         + 'BlakerCI 1.0-6 translated code: Jan Klaschka, GPL-3.0-only; code/blakerCI.py.\n'
         + 'Hmisc hoeffd.s translation: Frank E Harrell Jr and contributors, GPL-2.0-or-later; matches Hmisc 5.1-3 (CRAN mirror 1dd1751850d080156ac8152ec6de54f049dff659); original revision unknown; code/nonpara_cor.py.\n'
         + pireader_line
@@ -187,6 +188,8 @@ def generate(destination, public=False, plotly_pilot=False, web_preview=False):
         + '  SVG files: ' + ', '.join(TABLER_ICON_FILES) + '\n'
         + 'Neither pinned revision has a repository-root NOTICE file; both complete license texts are included.\n'
     )
+    if web_preview:
+        notice = notice.split('\n\nGRAPH MENU ICON ATTRIBUTION\n', 1)[0] + '\n'
     (destination / 'THIRD-PARTY-NOTICES.txt').write_text(notice, encoding='utf-8')
     return notice
 

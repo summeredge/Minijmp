@@ -8,7 +8,7 @@ def _basic(frame, columns, options, emit, *, kind):
     from chart_style import style_axes
     from matplotlib import colormaps
     from matplotlib.figure import Figure
-    from pandastable_local.plot_data import dotplot, mesh_data
+    from worksheet_core.plot_data import dotplot, mesh_data
 
     data = frame.loc[:, columns].apply(pd.to_numeric, errors='raise').astype(float)
     data = data.replace([np.inf, -np.inf], np.nan)

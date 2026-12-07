@@ -6,7 +6,7 @@ from numbers import Real
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from pandastable_local.util import escape_text
+from worksheet_core.table_export import escape_text
 from stat_table import RESULT_BACKGROUND, LABEL_CELL_LIMIT, export_excel, export_png
 
 

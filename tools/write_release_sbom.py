@@ -259,9 +259,15 @@ def generate(runtime, destination, build, *, tag=None, web_preview=False):
         ('Tabler Icons', 'a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d', 'https://github.com/tabler/tabler-icons', 'MIT License', 'MIT', True, 'code/icon_resource.py; Paweł Kuna'),
         ('Python runtime', sys.version.split()[0], 'https://www.python.org/', 'Python Software Foundation License', 'PSF-2.0', True, 'CPython runtime including standard library; not pip packages'),
     ]
-    import tkinter
-    tcl = tkinter.Tcl()
-    embedded.append(('Tcl/Tk', tcl.call('info', 'patchlevel'), 'https://www.tcl-lang.org/', 'Tcl/Tk license terms', 'TCL', True, 'CPython Tcl/Tk distribution; THIRD-PARTY-LICENSES/Tcl-Tk-license.terms'))
+    if web_preview:
+        embedded[0] = ('PandasTable-derived worksheet routines', 'upstream revision unknown',
+                       'https://github.com/dmnfarrell/pandastable', 'GNU GPL v3 or later',
+                       'GPL-3.0-or-later', True, 'code/worksheet_core/; Copyright (C) Damien Farrell 2014-')
+        embedded = [item for item in embedded if item[0] not in {'Carbon Icons', 'Tabler Icons'}]
+    else:
+        import tkinter
+        tcl = tkinter.Tcl()
+        embedded.append(('Tcl/Tk', tcl.call('info', 'patchlevel'), 'https://www.tcl-lang.org/', 'Tcl/Tk license terms', 'TCL', True, 'CPython Tcl/Tk distribution; THIRD-PARTY-LICENSES/Tcl-Tk-license.terms'))
     for args in embedded:
         name, version, url, license_name, spdx, shipped, source = args
         components.append(component(name, version, url, license_name, spdx, shipped, source))

@@ -1,4 +1,4 @@
-"""默认启动 WebView2；开发预览包保留独立的 Tk 启动选项。"""
+"""启动离线 WebView2 工作区。"""
 import ctypes
 from pathlib import Path
 import sys
@@ -8,10 +8,7 @@ if len(str(Path(sys.executable).parent)) > 80:
     raise SystemExit(1)
 
 try:
-    if sys.argv[1:] == ['--tk']:
-        from MiniJMP import main
-    else:
-        from start_web import main
+    from start_web import main
     main()
 except Exception as error:
     ctypes.windll.user32.MessageBoxW(None, str(error), 'MiniJMP 启动失败', 0x10)

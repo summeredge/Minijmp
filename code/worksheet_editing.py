@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 
 from df_combine import df_combine, _infer
-from pandastable_local import csv_import
-from pandastable_local.data_orig import _commit_cell_updates, _prepare_cell_updates
+from worksheet_core import csv_import
+from worksheet_core.cell_updates import _commit_cell_updates, _prepare_cell_updates
 from utilities import verifyNewColName
 
 

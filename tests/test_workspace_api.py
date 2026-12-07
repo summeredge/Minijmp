@@ -201,6 +201,13 @@ def test_workspace_matrix_and_spatial_plots(tmp_path, method, columns, count):
     result = workspace.analyze(name, method, columns, remember=True)
     assert result['statistics']['valid_count'] == count
     assert result['png'].startswith('iVBORw0KGgo')
+    assert bool(result.get('rotatable')) == (method in {'scatter3d', 'surface'})
+    if result.get('rotatable'):
+        index = result['result_index']
+        rotated = workspace.rotate_result(index, 35, -15)
+        assert rotated.startswith('iVBORw0KGgo')
+        assert rotated != result['png']
+        assert workspace.result_snapshot(index)['png'] == rotated
 
 
 @pytest.mark.parametrize(('method', 'columns', 'parameters', 'count'), [
@@ -1774,12 +1781,14 @@ def test_workspace_pareto_reference_line_option_reaches_plot(monkeypatch):
     assert calls == [(result, False)]
 
 
-def test_analysis_and_project_import_without_tk():
+def test_analysis_and_project_import_without_legacy_gui():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     subprocess.run([sys.executable, '-c', '''
 import sys
+for module in ('tkinter', '_tkinter', 'pandastable', 'pandastable_local'):
+    sys.modules[module] = None
 from workspace_api import Workspace
 from describe import describe
 from linear_fit import linear_fit
@@ -1787,10 +1796,12 @@ from t_test import t_test_1sample
 from graph_layout import read_layouts
 from worksheet_formulas import evaluate
 from worksheet_merge import merge_worksheets
-from pandastable_local.worksheet_selection import subset_row_mask
+from worksheet_core.worksheet_selection import subset_row_mask
 from workspace_api import analysis_options
 assert analysis_options()
-assert 'tkinter' not in sys.modules
+workspace = Workspace()
+name = workspace.new_dataset()
+assert workspace.list_datasets() == [dict(name=name, rows=20, columns=5, filtered=False)]
 assert 'factor_analysis' not in sys.modules
 assert 'cluster_report' not in sys.modules
 assert 'correspondence_report' not in sys.modules

@@ -661,6 +661,12 @@ class Desktop:
             cancel.set()
         return cancel is not None
 
+    def rotate_result(self, index, azimuth_delta, elevation_delta):
+        with self._lock:
+            png = self._workspace.rotate_result(index, azimuth_delta, elevation_delta)
+            self._dirty = True
+            return png
+
     def write_factor_scores(self, index):
         with self._lock:
             name = self._workspace.write_factor_scores(index)

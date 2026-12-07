@@ -7,8 +7,8 @@ import os
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from pandastable_local import import_limits
-from pandastable_local.util import atomic_output
+from worksheet_core import import_limits
+from worksheet_core.table_export import atomic_output
 from project_results import png_image, read_snapshot, write_results
 
 

@@ -240,10 +240,6 @@ $pyinstallerArgs = @(
     '--noconfirm', '--clean', '--onedir', '--windowed', '--noupx',
     '--contents-directory', '_internal', '--name', 'MiniJMP',
     '--icon', (Join-Path $root 'icon\icon_big.ico'),
-    # Startup wait image: shown by the bootloader before any Python code runs.
-    # 'active' centers it on the monitor the user launched it from.
-    '--splash', (Join-Path $root 'packaging\windows\splash.png'),
-    '--splash-center', 'active',
     '--version-file', $versionInfo,
     '--specpath', $specPath, '--workpath', $workPath, '--distpath', $rawDist,
     '--paths', (Join-Path $root 'code'),
@@ -281,7 +277,12 @@ if ($WebPreview) {
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $license)) { throw 'Web frontend asset or license check failed.' }
     $pyinstallerArgs = @('--paths', $root, '--paths', $buildRoot,
         '--exclude-module', 'webview.platforms.cef', '--exclude-module', 'webview.platforms.qt',
-        '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa') + $pyinstallerArgs
+        '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa',
+        '--exclude-module', 'tkinter', '--exclude-module', '_tkinter',
+        '--exclude-module', 'pandastable_local', '--exclude-module', 'pandastable') + $pyinstallerArgs
+} else {
+    $pyinstallerArgs = @('--splash', (Join-Path $root 'packaging\windows\splash.png'),
+        '--splash-center', 'active') + $pyinstallerArgs
 }
 if ($PlotlyPilot) {
     & $python -c "import plotly, tkwry"
@@ -359,7 +360,7 @@ if ($isPublicPackage) {
     $usageText += $nl + $nl + '本公开候选包包含自研 PIReader.exe，不提供三个 OSIsoft 专有 SDK DLL；使用 PI 需要目标电脑合法安装兼容的 PI SDK/PIPC。默认配置为 PIReader/config.txt。PIReader 版本和摘要见 BUILD-INFO.txt。'
 }
 if ($WebPreview) {
-    $usageText += $nl + $nl + 'Web 开发预览。需要系统安装 Microsoft Edge WebView2 Runtime。需要使用原版功能时，运行 MiniJMP.exe --tk。'
+    $usageText += $nl + $nl + 'Web 开发预览。需要系统安装 Microsoft Edge WebView2 Runtime。'
     Copy-Item -LiteralPath $license -Destination (Join-Path $releaseDir 'WEB-THIRD-PARTY-LICENSES.md')
     Copy-Item -LiteralPath (Join-Path $webDir 'node_modules\echarts\NOTICE') -Destination (Join-Path $releaseDir 'ECHARTS-NOTICE.txt')
 }
@@ -462,7 +463,7 @@ $buildInfoLines = @(
     "Origin/main: $originMain",
     "Working tree: $treeState",
     "Python: $pythonVersion",
-    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, splash, icon)",
+    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, icon$(if (!$WebPreview) { ', splash' }))",
     "Windows: $($os.Caption), version $($os.Version), build $($os.BuildNumber), $($os.OSArchitecture)",
     "Core dependencies: $coreVersions"
 )
@@ -502,7 +503,6 @@ $buildInfoLines += @(
 if ($WebPreview) {
     $buildInfoLines += @(
         'Web Preview: offline embedded HTML; pywebview 6.2.1; Microsoft Edge WebView2 Runtime required.',
-        'Legacy Tk workspace entry: MiniJMP.exe --tk.',
         "Frontend SHA256: $((Get-FileHash -LiteralPath $page -Algorithm SHA256).Hash)"
     )
 }

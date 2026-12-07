@@ -60,7 +60,7 @@ def mca(frame, columns, options, emit):
 
     from correspondence_analysis import multiple_correspondence
     from correspondence_report import report_correspondence
-    from pandastable_local.import_limits import MAX_METADATA_BYTES
+    from worksheet_core.import_limits import MAX_METADATA_BYTES
     from project_results import report_block
 
     result = multiple_correspondence(frame, columns)

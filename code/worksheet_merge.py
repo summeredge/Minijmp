@@ -3,7 +3,7 @@
 import pandas as pd
 
 from df_combine import _nullable_dtype
-from pandastable_local.import_limits import check_shape
+from worksheet_core.import_limits import check_shape
 
 
 JOIN_TYPES = {"全外连接": "outer", "内连接": "inner", "左连接": "left", "右连接": "right"}

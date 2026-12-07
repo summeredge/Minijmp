@@ -15,7 +15,7 @@ from xml.etree import ElementTree as ET
 import pandas as pd
 import numpy as np
 
-from pandastable_local import import_limits
+from worksheet_core import import_limits
 from project_results import read_results, write_results
 
 

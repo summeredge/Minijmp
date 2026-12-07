@@ -63,6 +63,11 @@ def archive_problems(names, root, kind, *, web_preview=False):
             problems.append(f'proprietary PI SDK component in the archive: {name}')
         elif base == 'SDK-COMPONENTS.json':
             problems.append(f'proprietary SDK inventory in the archive: {name}')
+        elif web_preview and kind == 'runtime' and (
+            {'_tcl_data', '_tk_data', 'pandastable_local', 'pandastable'}.intersection(parts)
+            or base.lower().startswith(('_tkinter.', 'tcl86', 'tk86'))
+        ):
+            problems.append(f'legacy GUI runtime component in the Web archive: {name}')
         elif kind == 'source' and relative in ('PIReader/PIReader.exe', 'PIReader/config.txt', 'PIReader/tags.txt', PI_INPUT):
             problems.append(f'PIReader runtime or local PI settings in the archive: {name}')
         elif kind == 'runtime' and relative.startswith('PIReader/') and relative not in RUNTIME_FILES:
@@ -204,13 +209,20 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
     from PyInstaller.archive.readers import CArchiveReader
     archive = CArchiveReader(str(executable))
     toc = archive.toc
-    if not any('splash' in str(name).lower() for name in toc):
+    has_splash = any('splash' in str(name).lower() for name in toc)
+    if not web_preview and not has_splash:
         problems.append('EXE embeds no startup splash payload')
     if web_preview:
+        if has_splash:
+            problems.append('EXE embeds the Tcl/Tk startup splash payload')
         if 'windows_web_entrypoint' not in toc:
             problems.append('EXE has no Web preview entry point')
-        if 'minijmp_web_assets' not in archive.open_embedded_archive('PYZ.pyz').toc:
+        modules = archive.open_embedded_archive('PYZ.pyz').toc
+        if 'minijmp_web_assets' not in modules:
             problems.append('EXE does not embed the offline Web frontend')
+        for module in modules:
+            if module.split('.')[0] in {'tkinter', '_tkinter', 'pandastable', 'pandastable_local', 'MiniJMP'}:
+                problems.append(f'EXE embeds legacy GUI module {module}')
     return problems
 
 

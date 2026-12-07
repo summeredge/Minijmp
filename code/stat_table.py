@@ -1,7 +1,7 @@
 """可复用统计表格；str(table) 保留 print_port / TXT 的文本协议。"""
 import math
 from numbers import Real
-from pandastable_local.util import atomic_output
+from worksheet_core.table_export import atomic_output
 
 RESULT_BACKGROUND = '#FFFFFF'
 LABEL_CELL_LIMIT = 1000

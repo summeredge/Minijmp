@@ -10,7 +10,7 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 from industrial_filter import NONE, filter_column, finite_numeric
-from pandastable_local import import_limits
+from worksheet_core import import_limits
 
 PRESET_RULES = ("30s", "1min", "5min", "15min", "1h", "1D", "1W", "1ME")
 AGGREGATIONS = ("mean", "sum", "count", "max", "min", "std", "first", "last")

@@ -21,7 +21,7 @@ export type CsvOptions = {
 }
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
-export type Analysis = { report: Block[]; result_index: number; png: string | null; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
+export type Analysis = { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
 export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean }
 export type ParameterValue = number | boolean | string | null
@@ -350,6 +350,7 @@ interface DesktopApi {
   analysis_guide(): Promise<AnalysisGuide>
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<Analysis | null>
+  rotate_result(index: number, azimuthDelta: number, elevationDelta: number): Promise<string>
   cancel_analysis(): Promise<boolean>
   scatter(name: string, x: number, y: number, group?: number | null,
           options?: Record<string, ParameterValue>): Promise<ChartData>

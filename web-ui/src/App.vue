@@ -180,7 +180,7 @@ const scatterOption: AnalysisOption = {
   ],
 }
 const dialog = ref<HTMLDialogElement>()
-const report = shallowRef<Pick<Analysis, 'report' | 'confirmation_snapshot' | 'cluster_writeback' | 'cluster_plot' | 'factor_writeback' | 'mca_export'>>()
+const report = shallowRef<Omit<Analysis, 'png' | 'result_index'> & Partial<Pick<Analysis, 'result_index'>>>()
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number; group?: number
@@ -758,6 +758,36 @@ function runAnalysis() {
 }
 
 const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…'].includes(busy.value))
+
+const canRotate = computed(() => resultIndex.value !== undefined
+  && report.value?.result_index === resultIndex.value && report.value?.rotatable)
+
+function rotateResult(azimuth: number, elevation: number) {
+  const index = resultIndex.value
+  if (!canRotate.value || index === undefined) return
+  void action('正在旋转图形…', async () => {
+    const png = await (await desktop()).rotate_result(index, azimuth, elevation)
+    resultImage.value = `data:image/png;base64,${png}`
+  })
+}
+
+let rotationStart: { x: number; y: number } | undefined
+
+function beginRotation(event: PointerEvent) {
+  if (!canRotate.value || busy.value || event.button !== 0 || !event.isPrimary) return
+  rotationStart = { x: event.clientX, y: event.clientY }
+  const image = event.currentTarget as HTMLElement
+  image.setPointerCapture(event.pointerId)
+}
+
+function finishRotation(event: PointerEvent) {
+  if (!event.isPrimary || !rotationStart) return
+  const azimuth = (rotationStart.x - event.clientX) / 3
+  const elevation = (event.clientY - rotationStart.y) / 3
+  rotationStart = undefined
+  if (Math.max(Math.abs(azimuth), Math.abs(elevation)) < 1) return
+  rotateResult(Math.max(-180, Math.min(180, azimuth)), Math.max(-90, Math.min(90, elevation)))
+}
 
 async function cancelAnalysis() {
   if (await (await desktop()).cancel_analysis() && cancelableAnalysis.value) {
@@ -1555,7 +1585,16 @@ onMounted(async () => {
                      @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
         <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"
                    @source-row="row => trend?.source && trend.source_snapshot && locatePlotSource(trend.source, trend.source_snapshot, row)" />
-        <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle">
+        <div v-if="resultImage && canRotate" role="group" aria-label="三维图旋转">
+          <button :disabled="!!busy" @click="rotateResult(-15, 0)">向左旋转</button>
+          <button :disabled="!!busy" @click="rotateResult(15, 0)">向右旋转</button>
+          <button :disabled="!!busy" @click="rotateResult(0, 15)">抬高视角</button>
+          <button :disabled="!!busy" @click="rotateResult(0, -15)">降低视角</button>
+        </div>
+        <img v-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle"
+          :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : undefined"
+          draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
+          @lostpointercapture="rotationStart = undefined">
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>

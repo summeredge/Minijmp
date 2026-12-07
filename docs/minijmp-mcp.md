@@ -1,5 +1,7 @@
 # MiniJMP 本地 MCP
 
+从候选版本对应的源码归档使用项目 Python 运行 `start_mcp.py`。stdio 服务使用统一工作区 API，应用窗口、WebView2 Runtime 和旧 Tk GUI 均无需启动。
+
 在开发机器使用项目的 Python 3.11 环境，从项目根目录安装项目依赖和 `requirements-mcp.txt` 中的官方 SDK。
 
 ```powershell

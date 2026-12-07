@@ -9,9 +9,9 @@ import math
 import pandas as pd
 import numpy as np
 
-from pandastable_local import import_limits
-from pandastable_local.csv_import import csv_sample, detect_csv, preview_csv, read_csv, read_worksheet_csv
-from pandastable_local.util import atomic_output, save_frame
+from worksheet_core import import_limits
+from worksheet_core.csv_import import csv_sample, detect_csv, preview_csv, read_csv, read_worksheet_csv
+from worksheet_core.table_export import atomic_output, save_frame
 from worksheet_io import _read_excel, read_project_file, unique_sheet_name, valid_sheet_name, write_project_file
 
 
@@ -169,6 +169,7 @@ class Workspace:
         self._views = {}
         self._undo = {}
         self._redo = {}
+        self._rotatable_plot = None
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -229,9 +230,8 @@ class Workspace:
         return added
 
     def new_dataset(self):
-        from pandastable_local.data_orig import TableModel
-
-        return self._add({'工作表': TableModel().df})[0]
+        frame = pd.DataFrame(index=range(20), columns=list('abcde'))
+        return self._add({'工作表': frame})[0]
 
     def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=()):
         from web_doe import create_two_level
@@ -1031,7 +1031,7 @@ class Workspace:
         return self._add({title: updated})[0]
 
     def subset_dataset(self, name, columns, *, rows=None, conditions=(), match_all=True, exclude=False):
-        from pandastable_local.worksheet_selection import subset_row_mask
+        from worksheet_core.worksheet_selection import subset_row_mask
 
         frame = self._frame(name)
         for column in columns:
@@ -1068,7 +1068,7 @@ class Workspace:
         return dict(name=output, count=count, removed=remove)
 
     def split_dataset(self, name, columns):
-        from pandastable_local.worksheet_selection import split_worksheet_groups
+        from worksheet_core.worksheet_selection import split_worksheet_groups
 
         frame = self._frame(name)
         for column in columns:
@@ -1149,8 +1149,8 @@ class Workspace:
 
     @staticmethod
     def _advanced_csv_frame(filename, options, *, preview=False):
-        from pandastable_local.csv_import import infer_numeric_columns
-        from pandastable_local.import_limits import read_csv_bounded
+        from worksheet_core.csv_import import infer_numeric_columns
+        from worksheet_core.import_limits import read_csv_bounded
 
         encoding = options.get('encoding', 'utf-8-sig')
         delimiter = options.get('delimiter', ',')
@@ -1283,13 +1283,13 @@ class Workspace:
         if operator == '包含文本':
             mask = original.iloc[:, column].astype('string').str.contains(text, regex=False, na=False)
         else:
-            from pandastable_local.worksheet_selection import subset_row_mask
+            from worksheet_core.worksheet_selection import subset_row_mask
 
             mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
         self._views[name] = original.loc[mask]
 
     def query_dataset(self, name, expression='', conditions=(), *, show_only=True):
-        from pandastable_local.worksheet_selection import worksheet_query_mask
+        from worksheet_core.worksheet_selection import worksheet_query_mask
 
         self._frame(name)
         frame = self._project[name]['table']
@@ -1331,7 +1331,7 @@ class Workspace:
         self._project[name] = {'table': updated, 'meta': record['meta'] if meta is None else meta}
 
     def copy_cells(self, name, row, column, height, width):
-        from pandastable_local.util import protected_frame
+        from worksheet_core.table_export import protected_frame
 
         frame = self._frame(name)
         self._check_cell_range(frame, row, column, height, width)
@@ -1339,7 +1339,7 @@ class Workspace:
             index=False, header=False, sep='\t', na_rep='', lineterminator='\n')
 
     def copy_table(self, name):
-        from pandastable_local.util import protected_frame
+        from worksheet_core.table_export import protected_frame
 
         return protected_frame(self._frame(name)).to_csv(
             index=True, header=True, sep='\t', na_rep='', lineterminator='\n')
@@ -1353,7 +1353,7 @@ class Workspace:
             raise ValueError('选区超出工作表范围。')
 
     def paste_cells(self, name, row, column, height, width, text):
-        from pandastable_local.worksheet_selection import parse_clipboard
+        from worksheet_core.worksheet_selection import parse_clipboard
 
         expected = None if (height, width) == (1, 1) else (height, width)
         values = parse_clipboard(text.lstrip('\ufeff'), expected)
@@ -1477,7 +1477,7 @@ class Workspace:
         })
 
     def _apply_column_updates(self, name, record, updates):
-        from pandastable_local.data_orig import _commit_cell_updates, _prepare_cell_updates
+        from worksheet_core.cell_updates import _commit_cell_updates, _prepare_cell_updates
 
         frame = record['table']
         meta = record['meta']
@@ -1530,7 +1530,7 @@ class Workspace:
         self._replace_frame(name, record, updated, meta)
 
     def paste_with_header(self, name, column, text):
-        from pandastable_local.csv_import import read_records
+        from worksheet_core.csv_import import read_records
         from worksheet_editing import clipboard_header_frame, paste_header_frame
 
         record = self._editable_record(name)
@@ -1550,7 +1550,7 @@ class Workspace:
         self._save_cell_edit(name, record, updated, dict(zip(frame.columns, updated.columns)))
 
     def delete_cells_up(self, name, row, column, height, width, *, whole_columns=False):
-        from pandastable_local.data_orig import _commit_cell_updates
+        from worksheet_core.cell_updates import _commit_cell_updates
         from worksheet_editing import prepare_delete_up
 
         record = self._editable_record(name)
@@ -1863,10 +1863,19 @@ class Workspace:
                                           reference=reference, adjusted=result['adjusted'])
                 record['meta']['doe'] = validate_worksheet_metadata(
                     record['table'], {**record['meta']['doe'], 'analysis': design_options})
-            plot = self._plot_result(method, result, options)
+            from project_results import figure_png
+
+            figure = self._analysis_figure(method, result, options)
+            plot = figure_png(figure) if figure is not None else None
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
+            axes = [axis for axis in figure.axes if axis.name == '3d'] if figure is not None else []
+            self._rotatable_plot = None
+            if axes:
+                record = self._project['meta']['results'][response['result_index']]
+                self._rotatable_plot = record, figure, axes
+                response['rotatable'] = True
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -1910,11 +1919,22 @@ class Workspace:
                 text.set_fontfamily(font_families(text.get_fontfamily()))
         return figure
 
-    def _plot_result(self, method, result, parameters):
+    def rotate_result(self, index, azimuth_delta, elevation_delta):
         from project_results import figure_png
 
-        figure = self._analysis_figure(method, result, parameters)
-        return figure_png(figure) if figure is not None else None
+        history = self._project['meta'].get('results', [])
+        if self._rotatable_plot is None or not 0 <= index < len(history):
+            raise ValueError('当前没有可旋转的三维图。')
+        record, figure, axes = self._rotatable_plot
+        if history[index] is not record or 'png' not in record:
+            raise ValueError('当前没有可旋转的三维图。')
+        if not all(np.isfinite(value) and abs(value) <= 360 for value in (azimuth_delta, elevation_delta)):
+            raise ValueError('旋转角度须在 ±360° 范围内。')
+        for axis in axes:
+            axis.view_init(elev=axis.elev + elevation_delta, azim=axis.azim + azimuth_delta, roll=axis.roll)
+        png = figure_png(figure)
+        record['png'] = png
+        return b64encode(png).decode('ascii')
 
     def export_analysis_chart(self, name, method, columns, filename, *, parameters=None):
         suffix = Path(filename).suffix.lower()

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from pandastable_local.util import escape_text
+from worksheet_core.table_export import escape_text
 from stat_table import StatTable
 
 def _frequency_headers(columns):
