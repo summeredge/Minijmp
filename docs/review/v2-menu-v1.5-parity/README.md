@@ -2,6 +2,8 @@
 
 对照日期为 2026-12-07。V1.5.0 基准为 `6572719`；V2.0 截图来自当前 `next/web-ui` 构建后的实际 WebView2 窗口。
 
+WebView2 验收从 `start_web.py` 和最终 `web-ui/dist` 启动。深菜单核对展开后的实际 `top`/`bottom` 与视口边界；留档截图使用 WebView2/CDP 页面截图。CUA 展示图只用于交互观察，其缩放比例不等同于窗口坐标。
+
 ## 对照图
 
 - [文件菜单对照](menu-comparison.png)
