@@ -221,7 +221,7 @@ def _rank_interval(interval):
 
 
 def analyze_ranks(frame, kind, cols, *, group="", block="", target=0, direction="双侧",
-                  alpha=.05, emit=print, title=None):
+                  alpha=.05, emit=print, title=None, column_labels=None):
     from math import isfinite
     from stat_table import StatTable
 
@@ -231,7 +231,8 @@ def analyze_ranks(frame, kind, cols, *, group="", block="", target=0, direction=
     if not cols or (not grouped and len(cols) != 1):
         raise ValueError("请选择所需样本列。")
     title = title or NONPARAMETRIC_TITLES[kind]
-    names = cols
+    column_labels = column_labels or {}
+    names = [column_labels.get(col, col) for col in cols]
     alternative = _DIRECTION[direction]
     notes = []
     groups = None
@@ -263,10 +264,11 @@ def analyze_ranks(frame, kind, cols, *, group="", block="", target=0, direction=
                 headers = ("组", "N", "中位数", "平均秩")
             groups = StatTable(title="各组统计", headers=headers, values=rows)
     elif kind == "friedman":
-        names = [cols[0], group, block]
-        if len(set(names)) != 3 or not all(names):
+        roles = [cols[0], group, block]
+        if len(set(roles)) != 3 or not all(roles):
             raise ValueError("请选择三个不同的响应、处理及区组列。")
-        result = friedman_test(frame, *names)
+        result = friedman_test(frame, *roles)
+        names = [column_labels.get(col, col) for col in roles]
         groups = StatTable(title="处理秩统计", headers=("处理", "秩和", "平均秩"),
                            values=result.pop("groups"))
     else:

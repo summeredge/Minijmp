@@ -2268,6 +2268,35 @@ def test_pair_regression_adapters_preserve_legacy_coefficients_and_diagnostics()
     assert result['png'].startswith('iVBOR')
 
 
+@pytest.mark.parametrize(('method', 'grouped', 'kind', 'count'), [
+    ('mann_whitney', 'mann_whitney_grouped', 'mann', 2),
+    ('kruskal_wallis_columns', 'kruskal_wallis', 'kruskal', 3),
+    ('mood_median_columns', 'mood_median', 'mood', 3),
+])
+def test_web_rank_input_modes_preserve_results_and_sample_names(method, grouped, kind, count):
+    import pandas as pd
+    from nonparametric_tests import analyze_ranks
+    from workspace_api import wire_result
+
+    raw = pd.DataFrame({'甲': [1, 2, 5, None], '乙': [4, 7, 8, 9], '丙': [12, 13, 16, None]})
+    raw = raw.iloc[:, :count]
+    stacked = raw.melt(var_name='组别', value_name='读数')
+    api = Workspace()
+    raw_name, grouped_name = api._add({'分列': raw, '分组': stacked})
+    expected = wire_result(analyze_ranks(raw, kind, raw.columns.tolist(), emit=lambda _: None))
+    reports = [
+        api.analyze(raw_name, method, list(range(count)), remember=True),
+        api.analyze(grouped_name, grouped, [1, 0], remember=True),
+    ]
+    for result in reports:
+        assert result['statistics'] == expected
+        assert any('、'.join(raw.columns) in block.get('text', '') for block in result['report'])
+    with pytest.raises(ValueError, match='不同'):
+        api.analyze(raw_name, method, [0, 0], remember=True)
+    with pytest.raises(ValueError, match='数值样本'):
+        api.analyze(grouped_name, grouped, [0, 1], remember=True)
+
+
 @pytest.mark.parametrize('kind', ['one', 'independent', 'paired'])
 def test_equivalence_workspace_preserves_direction_and_row_pairing(kind):
     import numpy as np
@@ -2283,6 +2312,8 @@ def test_equivalence_workspace_preserves_direction_and_row_pairing(kind):
     if kind == 'one':
         columns = [0]
         expected = equivalence_tost(first, target=11, **options)
+        with pytest.raises(ValueError, match='目标值'):
+            api.analyze(name, 'equivalence_one', columns, parameters={**options, 'target': ''})
         options['target'] = 11
     else:
         columns = [0, 1]

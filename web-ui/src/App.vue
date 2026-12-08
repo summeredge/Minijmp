@@ -404,11 +404,10 @@ const menus = computed<MenuDefinition[]>(() => {
           option('sign', '单样本符号检验'),
           option('wilcoxon', '单样本 Wilcoxon 符号秩检验'),
           option('mann_whitney', 'Mann–Whitney 检验'),
-          option('kruskal_wallis', 'Kruskal–Wallis 检验'),
-          option('mood_median', 'Mood 中位数检验'),
+          option('kruskal_wallis_columns', 'Kruskal–Wallis 检验'),
+          option('mood_median_columns', 'Mood 中位数检验'),
           option('friedman', 'Friedman 检验'),
           option('runs', '游程检验'),
-          option('mann_whitney_grouped'),
         ]),
         group('等效性检验', [
           option('equivalence_one', '单样本等效性检验'),
@@ -745,6 +744,9 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  { title: 'Mann–Whitney 检验', choices: { mann_whitney: '数据位于不同列', mann_whitney_grouped: '数据与分组列' } },
+  { title: 'Kruskal–Wallis 检验', choices: { kruskal_wallis_columns: '数据位于不同列', kruskal_wallis: '数据与分组列' } },
+  { title: 'Mood 中位数检验', choices: { mood_median_columns: '数据位于不同列', mood_median: '数据与分组列' } },
   { title: '列联表与卡方检验', choices: { chi_square_contingency: '原始分类数据', chi_square_contingency_summary: '汇总频数' } },
   { title: '比率卡方检验', choices: { chi_square_proportions: '原始分类数据', chi_square_proportions_summary: '汇总计数' } },
   { title: '单因子方差分析', choices: { one_way_anova: '堆叠数据', one_way_anova_columns: '数据位于不同列' } },

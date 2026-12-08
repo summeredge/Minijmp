@@ -698,7 +698,7 @@ for kind, label in EQUIVALENCE_TITLES.items():
         dict(id="alpha", label="显著性水平（α）", type="number", default=.05),
     ]
     if kind == "one":
-        options.insert(0, dict(id="target", label="目标值", type="number", default=0))
+        options.insert(0, dict(id="target", label="目标值", type="number", default=0, required=True))
     else:
         options.insert(0, dict(id="direction", label="差值方向", type="select",
                               default="第二列减第一列", choices=["第二列减第一列", "第一列减第二列"]))
