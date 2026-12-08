@@ -523,7 +523,7 @@ ANALYSES = {
         "label": "配对 t 检验",
         "columns": ["样本 1", "样本 2"],
         "parameters": [
-            {"id": "u0", "label": "假设差值均值", "type": "number", "default": 0},
+            {"id": "u0", "label": "假设差值均值（样本 1 - 样本 2）", "type": "number", "default": 0},
             {"id": "alpha", "label": "显著性水平", "type": "number", "default": 0.05},
         ],
         "run": _paired_t,
@@ -629,11 +629,12 @@ ANALYSES["variance_ratio"] = dict(
     optional_columns=2, run=_variance_ratio, parameters=[
         dict(id="input_mode", label="输入方式", type="select", default="两个样本列",
              choices=["两个样本列", "数值列和分组列", "汇总"]),
-        dict(id="summary_scale", label="汇总离散度", type="select", default="标准差", choices=["标准差", "方差"]),
-        dict(id="n_1", label="样本 1 数量", type="number", default=None),
-        dict(id="value_1", label="样本 1 离散度", type="number", default=None),
-        dict(id="n_2", label="样本 2 数量", type="number", default=None),
-        dict(id="value_2", label="样本 2 离散度", type="number", default=None),
+        dict(id="summary_scale", label="汇总离散度", type="select", default="标准差", choices=["标准差", "方差"],
+             visible_when=dict(parameter="input_mode", values=["汇总"])),
+        *(dict(id=key, label=label, type="number", default=None,
+               visible_when=dict(parameter="input_mode", values=["汇总"]))
+          for key, label in [("n_1", "样本 1 数量"), ("value_1", "样本 1 离散度"),
+                             ("n_2", "样本 2 数量"), ("value_2", "样本 2 离散度")]),
         dict(id="method", label="方法", type="select", default="经典 F", choices=["经典 F", "Bonett", "Levene"]),
         dict(id="scale", label="比较尺度", type="select", default="方差比", choices=["方差比", "标准差比"]),
         dict(id="target", label="假设比值", type="number", default=1),

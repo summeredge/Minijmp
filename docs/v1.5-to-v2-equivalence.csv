@@ -65,10 +65,10 @@ EQ-063,从列随机抽样,code/MiniJMP.py:185 · lambda: self.worksheet_calculat
 EQ-064,生成随机数据,code/MiniJMP.py:186 · lambda: self.worksheet_calculation('生成随机数据'),"web-ui/src/App.vue:349 · command('生成随机数据', () => worksheetCalculation.value?.show('random'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-065,概率分布,code/MiniJMP.py:187 · lambda: self.worksheet_calculation('概率分布'),"web-ui/src/App.vue:350 · command('概率分布', () => worksheetCalculation.value?.show('probability'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-066,统计分析指南,code/MiniJMP.py:192 · self.analysis_guide,"web-ui/src/App.vue:356 · command('统计分析指南', openAnalysisGuide, !!busy.value || !connected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-067,描述性统计,code/MiniJMP.py:195 · self.describe,"web-ui/src/App.vue:358 · option('describe', '描述性统计'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-068,多变量描述性统计,code/MiniJMP.py:196 · self.multi_describe,"web-ui/src/App.vue:359 · option('describe_multiple', '多变量描述性统计'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-069,置信区间,code/MiniJMP.py:197 · self.confidence_interval,"web-ui/src/App.vue:360 · option('confidence_intervals', '置信区间'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-070,分布拟合,code/MiniJMP.py:198 · self.fit_dist,"web-ui/src/App.vue:361 · option('fit_distributions', '分布拟合'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-067,描述性统计,code/basic_dialogs.py · DescribeDialog.apply → describe,App.vue → web_describe._single → describe_column 与 print_percentiles,选一列；百分位数默认序列与解析一致；排除非有限数值并报告 N*,中,等价,test_descriptive_workspace_custom_percentiles_and_column_selection 核对自定义和越界百分位
+EQ-068,多变量描述性统计,code/basic_dialogs.py · MultiDescribeDialog.apply → describe,App.vue → web_describe._multiple → describe_column 与 print_descriptive,多选数据列；默认启用同一组 18 项统计量；可关闭指定统计量并报告缺失,中,等价,test_descriptive_workspace_custom_percentiles_and_column_selection 核对取消均值和缺失计数
+EQ-069,置信区间,code/basic_dialogs.py · CIDialog.apply → mean_std_CIs,App.vue → web_hypothesis_analyses._confidence_intervals → mean_std_CIs,选一列；α 默认 0.05；均值和标准差的单侧与双侧区间使用同一引擎,中,等价,test_confidence_intervals_keep_legacy_one_and_two_sided_bounds 比较 α=0.1 结果
+EQ-070,分布拟合,code/basic_dialogs.py · FitDistDialog.apply → compare_dist,App.vue → web_distributions._compare → compare_dist,相同六种候选分布且默认均未选；要求至少选择一种；拟合参数与 AICc/BIC 使用同一函数,中,等价,test_distribution_comparison_and_histogram_use_existing_fits 核对正态与 Gamma 拟合
 EQ-071,相关分析,code/MiniJMP.py:201 · self.correlation,"web-ui/src/App.vue:363 · group('相关分析', [",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-072,相关系数矩阵,code/MiniJMP.py:202 · self.multi_cor,"web-ui/src/App.vue:365 · option('correlation_matrix', '相关系数矩阵'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-073,线性回归,code/MiniJMP.py:205 · self.linear_fit,"web-ui/src/App.vue:368 · option('linear_fit', '线性回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
@@ -79,15 +79,15 @@ EQ-077,名义多分类 Logistic 回归,code/MiniJMP.py:209 · lambda: self.advan
 EQ-078,有序 Logistic 回归,code/MiniJMP.py:210 · lambda: self.advanced_regression(model='Ordinal'),"web-ui/src/App.vue:373 · option('regression_ordinal', '有序 Logistic 回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-079,偏最小二乘回归（PLS）,code/MiniJMP.py:211 · lambda: self.advanced_regression(model='PLS'),"web-ui/src/App.vue:374 · option('regression_pls', '偏最小二乘回归（PLS）'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-080,残差图,code/MiniJMP.py:212 · self.resid,"web-ui/src/App.vue:375 · option('regression_residuals', '残差图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-081,正态性检验,code/MiniJMP.py:215 · self.norm_test,"web-ui/src/App.vue:381 · option('normality', '正态性检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-082,单样本均值 t 检验,code/MiniJMP.py:216 · self.mean_1sample,"web-ui/src/App.vue:382 · option('t_test', '单样本均值 t 检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-083,单样本均值 Z 检验,code/MiniJMP.py:217 · self.mean_1sampleZ,"web-ui/src/App.vue:383 · option('z_test', '单样本均值 Z 检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-084,单样本标准差检验,code/MiniJMP.py:218 · self.var_1sample,"web-ui/src/App.vue:384 · option('single_std_test', '单样本标准差检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-081,正态性检验,code/basic_dialogs.py · NormTestDialog.apply,App.vue → web_hypothesis_analyses._normality 与 _plot_normality,默认 Shapiro–Wilk/Anderson–Darling；另有 Ryan–Joiner 与 KS；α=0.05 并可选 QQ 图,中,等价,test_normality_can_use_each_legacy_method_and_plot_qq 覆盖备选方法与 QQ 图
+EQ-082,单样本均值 t 检验,code/sample_test_dialog.py · Mean1SampleDialog.apply → t_test_1sample,App.vue → web_hypothesis_analyses._single_sample → t_test_1sample,假设均值由用户填写；完整汇总优先且不记录数据列；保留 α=0.05 和样本有效性边界,高,已修复并验证,WebView2 验证假设均值为空禁用与完整汇总；定向测试同输入比较
+EQ-083,单样本均值 Z 检验,code/sample_test_dialog.py · Mean1SampleZDialog.apply → z_test_1sample,App.vue → web_hypothesis_analyses._single_sample → z_test_1sample,必填假设均值与已知总体标准差；完整汇总优先；允许单个观测且默认 α=0.05,高,已修复并验证,与 t 共用对话框校验；test_single_sample_adapters_match_old_calculations 比较原始与汇总数据
+EQ-084,单样本标准差检验,code/sample_test_dialog.py · Var1SampleDialog.apply → var_1sample,App.vue → web_hypothesis_analyses._single_sample → var_1sample,必填假设标准差；完整汇总优先；原始数据附 Bonett 并保留卡方输出,中,已修复并验证,test_single_sample_adapters_match_old_calculations 比较原始与汇总数据
 EQ-085,单比率检验,code/MiniJMP.py:219 · self.prop_1sample,"web-ui/src/App.vue:385 · option('proportion_1', '单比率检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-086,双样本 t 检验,code/MiniJMP.py:220 · self.mean_2samples,"web-ui/src/App.vue:386 · option('two_sample_t', '双样本 t 检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-087,配对 t 检验,code/MiniJMP.py:221 · self.paired_t,"web-ui/src/App.vue:387 · option('paired_t', '配对 t 检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-086,双样本 t 检验,code/sample_test_dialog.py · Mean2SampleDialog.apply → t_test_2samples,App.vue → web_hypothesis_analyses._two_sample_t → t_test_2samples,支持逐组混用原始列和汇总数据；默认 Welch、零假设差及 α=0.05；差值为样本 2 减样本 1,中,等价,test_two_sample_t_can_mix_summary_and_raw_groups 覆盖三种汇总组合与等方差路径
+EQ-087,配对 t 检验,code/sample_test_dialog.py · PairedTDialog.apply → paired_t_test,App.vue → web_hypothesis_analyses._paired_t → paired_t_test,以同一行的两个有限值配对；差值为样本 1 减样本 2，默认假设差 0 及 α=0.05,中,等价,test_paired_t_uses_pairwise_finite_observations_and_existing_report 比较配对结果与报告
 EQ-088,双比率检验,code/MiniJMP.py:222 · self.prop_2samples,"web-ui/src/App.vue:388 · option('proportion_2', '双比率检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-089,双样本离散度检验,code/MiniJMP.py:223 · self.variance_ratio,"web-ui/src/App.vue:389 · option('variance_ratio', '双样本离散度检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-089,双样本离散度检验,code/sample_test_dialog.py · VarianceRatioDialog.apply → variance_ratio_test,App.vue → web_hypothesis_analyses._variance_ratio → variance_ratio_test,恢复按输入模式启用样本列或汇总字段；默认经典 F 和方差比 1；保留 Bonett 与 Levene 的原始观测要求,高,已修复并验证,test_variance_ratio_keeps_group_order_and_summary_scale 核对两个输入口径
 EQ-090,多样本标准差检验,code/MiniJMP.py:224 · self.multi_var,"web-ui/src/App.vue:390 · option('multi_variance', '多样本标准差检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-091,单样本泊松率检验,code/MiniJMP.py:225 · self.poisson_rate_1sample,"web-ui/src/App.vue:391 · option('poisson_rates_1', '单样本泊松率检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-092,双样本泊松率检验,code/MiniJMP.py:226 · self.poisson_rate_2samples,"web-ui/src/App.vue:392 · option('poisson_rates_2', '双样本泊松率检验'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,

@@ -728,11 +728,20 @@ const piImportSession = `${Date.now().toString(36)}-${Math.random().toString(36)
 let activePiImportId: string | null = null
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
+const singleSampleSummaries: Record<string, string[]> = {
+  t_test: ['sample_n', 'sample_mean', 'sample_std'],
+  z_test: ['sample_n', 'sample_mean'],
+  single_std_test: ['sample_n', 'sample_std'],
+}
+const singleSampleSummary = computed(() =>
+  singleSampleSummaries[method.value?.id ?? '']?.every(key => typeof parameters.value[key] === 'number') ?? false)
+const varianceSummary = computed(() => method.value?.id === 'variance_ratio' && parameters.value.input_mode === '汇总')
 const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
   ? [1, 2].map(group => ['n', 'u', 's'].every(key => typeof parameters.value[`${key}${group}`] === 'number'))
   : [])
 const selectedAnalysisColumns = computed(() =>
-  [...analysisColumns.value.filter((_, index) => !summarizedTSamples.value[index]), ...analysisMultiple.value]
+  [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
+      && !summarizedTSamples.value[index]), ...analysisMultiple.value]
     .filter(index => index >= 0))
 const validColumns = computed(() => {
   if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
@@ -744,6 +753,16 @@ const validColumns = computed(() => {
   }
   if (method.value?.id === 'doe_variability' && parameters.value.mode === '独立运行单响应') {
     return chosen.length === 1
+  }
+  if (method.value?.id && method.value.id in singleSampleSummaries) {
+    if (method.value.id !== 'single_std_test' && typeof parameters.value.target !== 'number') return false
+    return singleSampleSummary.value || chosen.length === 1
+  }
+  if (method.value?.id === 'variance_ratio') {
+    if (varianceSummary.value) {
+      return ['n_1', 'n_2', 'value_1', 'value_2'].every(key => typeof parameters.value[key] === 'number')
+    }
+    return chosen.length === 2 && new Set(chosen).size === 2
   }
   const minimum = method.value?.id === 'two_sample_t'
     ? summarizedTSamples.value.filter(summarized => !summarized).length
@@ -1027,6 +1046,9 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   analysisMultiple.value = option.multiple_columns && (which !== 'pca' || columns.value.length > 0)
     ? [fixed.length] : []
   parameters.value = { ...Object.fromEntries(option.parameters.map(field => [field.id, field.default])), ...presets }
+  if ((which === 't_test' || which === 'z_test') && !Object.hasOwn(presets, 'target')) {
+    parameters.value.target = null
+  }
   if (which === 'discriminant_prediction') {
     void action('正在读取判别模型…', async () => {
       const model = await (await desktop()).discriminant_model_info()
@@ -2349,7 +2371,7 @@ onMounted(async () => {
       <h2>{{ method?.label }}</h2>
       <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
              :key="role">{{ role }}
-        <select v-model="analysisColumns[index]" :disabled="summarizedTSamples[index]">
+        <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="!binaryMethod || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>
