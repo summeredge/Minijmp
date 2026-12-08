@@ -16,6 +16,12 @@ from chart_style import style_axes
 
 _KINDS = ('series', 'acf', 'pacf', 'ccf', 'decomposition', 'trend',
           'residual', 'residual_qq', 'forecast', 'smoothing')
+_TABLE_NAMES = {'series': 'data', 'residual': 'residuals', 'residual_qq': 'residuals'}
+
+
+def available_charts(tables):
+    return [kind for kind in _KINDS if (table := tables.get(_TABLE_NAMES.get(kind, kind))) is not None
+            and not table.empty]
 
 
 def _time_values(axis, table, mode):
@@ -61,8 +67,7 @@ def time_series_analysis_plot(result, kind, figure, on_pick=None):
     """
     if kind not in _KINDS:
         raise ValueError('未知时间序列图形：' + str(kind))
-    table_name = {'series': 'data', 'residual': 'residuals',
-                  'residual_qq': 'residuals'}.get(kind, kind)
+    table_name = _TABLE_NAMES.get(kind, kind)
     table = result.tables.get(table_name)
     if table is None or table.empty:
         raise ValueError('此分析没有可用的' + table_name + '数据。')

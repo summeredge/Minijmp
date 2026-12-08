@@ -2036,6 +2036,41 @@ def test_workspace_time_series_matches_headless_calculation(tmp_path):
     assert workspace.result_history() == []
 
 
+def test_time_series_switches_chart_and_exports_fitted_forecast(tmp_path):
+    import pandas as pd
+    from time_series_analysis import analyze_time_series
+    from time_series_report import export_frame
+
+    frame = pd.DataFrame({'y': [1, 5, 3, 9, 8, 10],
+                          'time': pd.date_range('2025-01-01', periods=6, freq='min', tz='Asia/Shanghai')})
+    workspace = Workspace()
+    name, = workspace._add({'时序': frame.copy()})
+    options = dict(analysis='moving_average', window=3, forecast_steps=2, smoothing_interval=True)
+    result = workspace.analyze(name, 'dated_time_series', [0, 1], parameters=options, remember=True)
+    index = result['result_index']
+    before = workspace.result_snapshot(index)
+    assert before['time_series_chart']['charts'] == ['series', 'forecast', 'smoothing', '无']
+    workspace.edit_cell(name, 0, 0, '500')
+    switched = workspace.update_time_series_chart(index, 'forecast')
+    assert switched['png'] != before['png']
+    assert switched['report'] == before['report']
+    assert len(workspace.result_history()) == 1
+    forecast = next(i for i, block in enumerate(switched['report']) if block.get('title') == '预测')
+    expected = export_frame(analyze_time_series(frame, 'y', time='time', **options).tables['forecast'])
+    output = tmp_path / 'forecast.xlsx'
+    workspace.export_result_table(index, forecast, output)
+    exported = pd.read_excel(output)
+    assert exported['实际时间'].tolist() == expected['实际时间'].tolist()
+    assert exported['预测值'].tolist() == pytest.approx(expected['预测值'].tolist())
+    output_sheet = workspace.result_table_to_dataset(index, forecast)
+    assert workspace._frame(output_sheet)['预测值'].tolist() == pytest.approx(expected['预测值'].tolist())
+    project = tmp_path / 'forecast.dexpl'
+    workspace.save_project(project)
+    workspace.open_project(project)
+    assert workspace.result_snapshot(index)['png'] == switched['png']
+    assert workspace.result_snapshot(index)['time_series_chart'] is None
+
+
 def test_workspace_round_trip_and_analysis(tmp_path):
     source = tmp_path / 'measurements.csv'
     source.write_text('X,Y\n1,3\n2,5\n3,8\n4,9\n', encoding='utf-8')

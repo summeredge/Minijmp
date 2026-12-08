@@ -249,6 +249,14 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
     table = pa.Table.from_batches(batches, schema=pq.read_schema(source))
     table = table.replace_schema_metadata({b'pandas': json.dumps(pandas_metadata).encode('utf-8')})
     frame = table.to_pandas()
+    declared_types = {column['field_name']: column['numpy_type'] for column in column_metadata
+                      if isinstance(column.get('field_name'), str)}
+    for position, (name, dtype) in enumerate(zip(frame.columns, frame.dtypes)):
+        if isinstance(dtype, pd.DatetimeTZDtype):
+            declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', declared_types.get(name, ''))
+            unit = declared[1] if declared else dtype.unit
+            if unit != dtype.unit:
+                frame.isetitem(position, frame.iloc[:, position].dt.as_unit(unit, round_ok=False))
     object_fields = {c.get('field_name') for c in column_metadata if c['numpy_type'] == 'object'}
     for position in mixed_columns:
         if not 0 <= position < frame.shape[1]:

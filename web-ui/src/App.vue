@@ -1787,6 +1787,22 @@ function updatePcaChart() {
   })
 }
 
+function changeTimeSeriesChart(event: Event) {
+  const index = resultIndex.value
+  const current = report.value?.time_series_chart
+  if (index === undefined || !current) return
+  const dropdown = event.target as HTMLSelectElement
+  const chart = dropdown.value
+  dropdown.value = current.chart
+  void action('正在绘制时间序列图…', async () => {
+    const api = await desktop()
+    const snapshot = await api.update_time_series_chart(index, chart)
+    report.value = { ...snapshot, result_index: index }
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+    results.value = await api.result_history()
+  })
+}
+
 async function loadResult(index: number, open: boolean) {
   const snapshot = await (await desktop()).result_snapshot(index)
   report.value = { ...snapshot, result_index: index }
@@ -2615,6 +2631,13 @@ onMounted(async () => {
           <button :disabled="!!busy || !regressionPredictionSheet"
                   @click="updateRegressionResult(report.regression.chart, regressionPredictionSheet)">预测</button>
         </div>
+        <label v-if="report?.time_series_chart" class="result-actions">图形
+          <select :value="report.time_series_chart.chart" :disabled="!!busy" @change="changeTimeSeriesChart">
+            <option v-for="chart in report.time_series_chart.charts" :key="chart" :value="chart">
+              {{ chart === 'decomposition' ? '季节分解' : timeSeriesLabels[chart] ?? chart }}
+            </option>
+          </select>
+        </label>
         <form v-if="report?.pca_chart && pcaChartInput" class="result-actions" @submit.prevent="updatePcaChart">
           <label>图形 <select v-model="pcaChartInput.chart">
             <option v-for="chart in report.pca_chart.charts" :key="chart" :value="chart">{{ pcaChartLabels[chart] ?? chart }}</option>

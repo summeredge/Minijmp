@@ -127,6 +127,7 @@ class Workspace:
         self._pickable_plot = None
         self._regression_fit = None
         self._mca_details = None
+        self._time_series_result = None
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -1318,6 +1319,7 @@ class Workspace:
         self._project = project
         self._regression_fit = None
         self._mca_details = None
+        self._time_series_result = None
         self._pca_model = model
         self._pca_source = None
         self._pca_views.clear()
@@ -2145,7 +2147,8 @@ class Workspace:
             if axes:
                 self._rotatable_plot = record, figure, axes
                 response['rotatable'] = True
-            if regression or (plot and pickable):
+            time_series = method in ('time_series', 'dated_time_series')
+            if regression or time_series or (plot and pickable):
                 from doe_predict import snapshot_id
 
                 source_snapshot = snapshot_id(self._frame(name), {})
@@ -2155,6 +2158,9 @@ class Workspace:
             if regression:
                 self._regression_fit = record, method, result, source_snapshot
                 response['regression'] = self._regression_controls(record)
+            if time_series:
+                self._time_series_result = record, method, result, source_snapshot
+                response['time_series_chart'] = self._time_series_controls(record)
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -2391,6 +2397,7 @@ class Workspace:
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
+                    time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export=(self._mca_details is not None and self._mca_details[0] is record
@@ -2416,6 +2423,33 @@ class Workspace:
                 return dict(options=options, charts=charts, components=model.n_components,
                             columns=list(map(str, frame.columns)))
         return None
+
+    def _time_series_controls(self, record):
+        from time_series_analysis_plots import available_charts
+
+        if self._time_series_result is None or self._time_series_result[0] is not record:
+            return None
+        _, _, result, _ = self._time_series_result
+        return dict(chart=record['parameters'].get('chart', 'series'),
+                    charts=[*available_charts(result['tables']), '无'])
+
+    def update_time_series_chart(self, index, chart):
+        from project_results import figure_png
+
+        record = self._result(index)
+        controls = self._time_series_controls(record)
+        if controls is None or chart not in controls['charts']:
+            raise ValueError('请选择当前时间序列结果可用的图形。')
+        _, method, result, source_snapshot = self._time_series_result
+        picked = []
+        figure = self._analysis_figure(method, result, {'chart': chart}, on_pick=picked.append)
+        if figure is None:
+            record.pop('png', None)
+        else:
+            record['png'] = figure_png(figure)
+        record['parameters']['chart'] = chart
+        self._pickable_plot = (record, figure, picked, source_snapshot) if figure is not None else None
+        return self.result_snapshot(index, report_limit=100)
 
     def update_pca_chart(self, index, options):
         from project_results import figure_png
@@ -2696,6 +2730,8 @@ class Workspace:
 
     def remove_result(self, index):
         record = self._result(index)
+        if self._time_series_result is not None and self._time_series_result[0] is record:
+            self._time_series_result = None
         self._pca_views = {method: view for method, view in self._pca_views.items() if view[0] is not record}
         if self._mca_details is not None and self._mca_details[0] is record:
             self._mca_details = None
