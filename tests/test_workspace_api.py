@@ -2185,16 +2185,18 @@ def test_workspace_linear_fit_intervals_and_constant_response_validation(tmp_pat
         assert scatter['png'].startswith('iVBORw0KGgo')
 
 
-def test_workspace_pareto_reference_line_option_reaches_plot(monkeypatch):
+@pytest.mark.parametrize('method', ['pareto', 'pareto_grouped'])
+def test_workspace_pareto_plot_options_reach_plot(monkeypatch, method):
     calls = []
 
-    def plot_quality(result, reference=True):
-        calls.append((result, reference))
+    def plot_quality(result, **options):
+        calls.append((result, options))
 
     monkeypatch.setattr('quality_tools_plots.plot_quality', plot_quality)
     result = {'kind': 'pareto'}
-    assert Workspace._analysis_figure('pareto', result, {'reference': False}) is None
-    assert calls == [(result, False)]
+    options = dict(reference=False, title='缺陷分析', xlabel='缺陷', ylabel='频数')
+    assert Workspace._analysis_figure(method, result, options) is None
+    assert calls == [(result, options)]
 
 
 def test_analysis_and_project_import_without_legacy_gui():

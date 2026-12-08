@@ -228,7 +228,7 @@ def _plot_quality(result, options):
 
     if result['kind'] == 'multi_vari' and multi_vari_plot_warning(result['levels']):
         return None
-    return plot_quality(result, **{key: options[key] for key in ('title', 'xlabel', 'ylabel', 'raw', 'legend')
+    return plot_quality(result, **{key: options[key] for key in ('title', 'xlabel', 'ylabel', 'raw', 'legend', 'reference')
                                   if key in options})
 
 
@@ -362,11 +362,13 @@ ANALYSES = {
         'label': '帕累托图',
         'columns': ['缺陷类别列', '频数列'],
         'optional_columns': 1,
+        'plot': _plot_quality,
         'parameters': [
             {'id': 'threshold', 'label': '合并阈值 %（空白不合并）', 'type': 'number', 'default': 95, 'required': False},
             {'id': 'max_categories', 'label': '显示类别数（空白不限）', 'type': 'number', 'default': None, 'required': False},
             {'id': 'reference', 'label': '显示 80% 参考线', 'type': 'boolean', 'default': True,
              'required': False},
+            *_QUALITY_LABELS,
         ],
         'run': _run_pareto,
     },

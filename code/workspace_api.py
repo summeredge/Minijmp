@@ -2193,10 +2193,6 @@ class Workspace:
         plot = spec.get('plot')
         if plot:
             figure = plot(result, options, on_pick=on_pick) if on_pick is not None else plot(result, options)
-        elif method in {'pareto', 'pareto_grouped'}:
-            from quality_tools_plots import plot_quality
-
-            figure = plot_quality(result, reference=options.get('reference', True))
         else:
             return None
         if figure is not None:
