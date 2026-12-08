@@ -61,7 +61,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
     if model == 'PLS':
         other = options.pop('responses')
         response = list(dict.fromkeys([response, *(name.strip() for name in other.split(',') if name.strip())]))
-    if model == 'WLS':
+    if model == 'WLS' and options['weight'] not in frame.columns:
         options['weight'] = options['weight'].strip()
     result = fit_regression(frame, response, columns[1:], model=model, **options)
     prediction = None
@@ -296,8 +296,8 @@ for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小�
                    field('cv', '交叉验证折数', 'number', 5),
                    field('scale', '标准化变量', 'boolean', True)]
     elif model == 'nonlinear':
-        fields += [field('formula', '模型公式', 'text', None, required=True),
-                   field('initial', '参数初值（JSON 对象）', 'text', None, required=True)]
+        fields += [field('formula', '模型公式', 'text', 'a*exp(b*x)+c', required=True),
+                   field('initial', '参数初值（JSON 对象）', 'text', '{"a":1,"b":0.1,"c":0}', required=True)]
     fields.append(field('chart', '诊断图', 'select', charts[0], choices=[*charts, '无']))
     ANALYSES[f'regression_{model.lower()}'] = dict(
         label=label, columns=['响应 Y', '解释变量 X'], multiple_columns=True,

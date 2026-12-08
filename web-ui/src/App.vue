@@ -751,6 +751,22 @@ const inputModeGroups = [
   { title: '比率卡方检验', choices: { chi_square_proportions: '原始分类数据', chi_square_proportions_summary: '汇总计数' } },
   { title: '单因子方差分析', choices: { one_way_anova: '堆叠数据', one_way_anova_columns: '数据位于不同列' } },
 ]
+const regressionModels = {
+  regression_ols: '普通最小二乘（OLS）',
+  regression_wls: '加权最小二乘（WLS）',
+  regression_logistic: '二元 Logistic',
+  regression_nonlinear: '非线性',
+  regression_poisson: '泊松',
+  regression_nominal: '名义 Logistic',
+  regression_ordinal: '有序 Logistic',
+  regression_pls: '偏最小二乘（PLS）',
+}
+const regressionModel = computed(() => Object.hasOwn(regressionModels, method.value?.id ?? ''))
+const nonlinearPresets: Record<string, string> = {
+  'a*exp(b*x)+c': '{"a":1,"b":0.1,"c":0}',
+  'a*x**b': '{"a":1,"b":1}',
+  'a/(1+exp(-b*(x-c)))': '{"a":1,"b":1,"c":0}',
+}
 const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
 const inputModeSelections = new Map<string, { columns: number[]; multiple: number[]; parameters: Record<string, ParameterValue> }>()
 const fixedEffects = computed(() => method.value?.id === 'regression_fixed_effects')
@@ -1087,16 +1103,24 @@ function switchAnalysisInput(id: string) {
   const next = methodOption(id)
   if (!previous || !next || previous.id === next.id) return
   const shared = { ...parameters.value }
-  inputModeSelections.set(previous.id, {
+  const selection = {
     columns: [...analysisColumns.value], multiple: [...analysisMultiple.value], parameters: shared,
-  })
+  }
+  inputModeSelections.set(previous.id, selection)
   const saved = inputModeSelections.get(id)
-  const defaults = Object.fromEntries(next.parameters.flatMap(field =>
-    field.id in shared && field.id !== 'probabilities' ? [[field.id, shared[field.id]]] : []))
+  const defaults = Object.fromEntries(next.parameters.flatMap(field => {
+    const value = shared[field.id]
+    if (!(field.id in shared) || field.id === 'probabilities'
+        || (field.choices && (typeof value !== 'string' || !field.choices.includes(value)))) return []
+    return [[field.id, value]]
+  }))
   setupAnalysisInput(next, { ...saved?.parameters, ...defaults })
   if (saved) {
     analysisColumns.value = saved.columns
     analysisMultiple.value = saved.multiple
+  } else if (regressionModel.value) {
+    analysisColumns.value = selection.columns
+    analysisMultiple.value = selection.multiple
   }
 }
 
@@ -1294,6 +1318,9 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (choice.id === 'regression_wls' && parameters.value.prediction_dataset) {
+    parameters.value.prediction_weight = parameters.value.weight
+  }
   if (fixedEffects.value) {
     parameters.value.fixed_roles = JSON.stringify({
       factors: fixedFactorColumns.value.map(index => fixedPredictors.value.indexOf(index)),
@@ -2453,6 +2480,11 @@ onMounted(async () => {
   <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization' }">
     <form @submit.prevent="runAnalysis">
       <h2>{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <label v-if="regressionModel">模型类型
+        <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
+          <option v-for="(label, id) in regressionModels" :key="id" :value="id">{{ label }}</option>
+        </select>
+      </label>
       <label v-if="inputModeGroup">输入方式
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
@@ -2607,6 +2639,35 @@ onMounted(async () => {
             </option>
           </select>
         </label>
+        <label v-else-if="field.id === 'prediction_dataset'">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option :value="null">不预测</option>
+            <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+          </select>
+        </label>
+        <template v-else-if="method?.id === 'regression_wls' && field.id === 'prediction_weight'"></template>
+        <label v-else-if="method?.id === 'regression_wls' && field.id === 'weight'">{{ field.label }}
+          <select v-model="parameters[field.id]" required>
+            <option :value="null" disabled>请选择</option>
+            <option v-for="column in columns" :key="column.name" :value="column.name">{{ column.name }}</option>
+          </select>
+        </label>
+        <template v-else-if="method?.id === 'regression_nonlinear' && field.id === 'formula'">
+          <label>曲线预置
+            <select :value="Object.hasOwn(nonlinearPresets, String(parameters.formula)) ? parameters.formula : ''"
+                    @change="(event) => {
+                      const formula = (event.target as HTMLSelectElement).value
+                      if (formula) {
+                        parameters.formula = formula
+                        parameters.initial = nonlinearPresets[formula]
+                      }
+                    }">
+              <option value="">自定义</option>
+              <option v-for="(_, formula) in nonlinearPresets" :key="formula" :value="formula">{{ formula }}</option>
+            </select>
+          </label>
+          <label>{{ field.label }} <input v-model="parameters.formula" required></label>
+        </template>
         <label v-else-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
