@@ -335,6 +335,7 @@ interface DesktopApi {
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
     overlay_ranges?: Record<string, [number, number]>
+    overlay_responses?: string[]
     overlay_fixed?: Record<string, number>
     overlay_categories?: Record<string, string | number>
   }>

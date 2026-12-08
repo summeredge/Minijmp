@@ -95,6 +95,8 @@ type ResponseObjective = {
   power_low: number; power_high: number; weight: number
 }
 const responseObjectives = ref<Record<string, ResponseObjective>>({})
+const overlayLimits = ref<Record<string, { enabled: boolean; low: number | ''; high: number | '' }>>({})
+const overlayMethod = computed(() => method.value?.id === 'doe_overlay_contours')
 const factorialSumsOfSquares = ref<string[]>([])
 const designResponses = ref<string[]>([])
 const factorialAnalysis = computed(() => method.value?.id === 'doe_two_level' || method.value?.id === 'doe_general_factorial')
@@ -922,6 +924,12 @@ watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option,
   }
 })
 const validColumns = computed(() => {
+  if (overlayMethod.value) {
+    const selected = Object.values(overlayLimits.value).filter(range => range.enabled)
+    return designFactors.value.length >= 2 && parameters.value.main_factor !== parameters.value.interaction_factor
+      && selected.length >= 2
+      && selected.every(({ low, high }) => typeof low === 'number' && typeof high === 'number' && low < high)
+  }
   if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
@@ -1419,9 +1427,12 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
       if (family === 'overlay_contours') {
         parameters.value.main_factor = designFactors.value[0]?.id ?? ''
         parameters.value.interaction_factor = designFactors.value[1]?.id ?? ''
-        parameters.value.ranges = JSON.stringify(options.overlay_ranges ?? {})
-        parameters.value.fixed = JSON.stringify(options.overlay_fixed ?? {})
-        parameters.value.categories = JSON.stringify(options.overlay_categories ?? {})
+        overlayLimits.value = Object.fromEntries((options.overlay_responses ?? []).map((response, index) => [response, {
+          enabled: index < 2, low: options.overlay_ranges?.[response]?.[0] ?? '',
+          high: options.overlay_ranges?.[response]?.[1] ?? '',
+        }]))
+        predictionFactors.value = options.prediction_factors ?? []
+        predictionSettings.value = { ...options.overlay_fixed, ...options.overlay_categories }
         analysisColumns.value = []
         analysisMultiple.value = []
       }
@@ -1640,6 +1651,14 @@ function runAnalysis() {
       })))
   }
   if (choice.id === 'doe_continuous_rsm') parameters.value.fixed = JSON.stringify(predictionSettings.value)
+  if (choice.id === 'doe_overlay_contours') {
+    parameters.value.ranges = JSON.stringify(Object.fromEntries(Object.entries(overlayLimits.value)
+      .filter(([, range]) => range.enabled).map(([name, range]) => [name, [range.low, range.high]])))
+    parameters.value.fixed = JSON.stringify(Object.fromEntries(surfaceFixedFactors.value
+      .filter(factor => !factor.levels.length).map(factor => [factor.id, predictionSettings.value[factor.id]])))
+    parameters.value.categories = JSON.stringify(Object.fromEntries(predictionFactors.value
+      .filter(factor => factor.levels.length).map(factor => [factor.id, predictionSettings.value[factor.id]])))
+  }
   if (choice.id === 'doe_binary_optimization') {
     parameters.value.constraints = JSON.stringify({
       bounds: optimizationBounds.value, categories: optimizationCategories.value,
@@ -3039,13 +3058,23 @@ onMounted(async () => {
             <label>上限 <input v-model.number="objective.high" type="number" step="any" required></label>
           </div>
         </fieldset>
-        <div v-else-if="method?.id === 'doe_continuous_rsm' && field.id === 'fixed'" class="paired-fields">
+        <fieldset v-else-if="overlayMethod && field.id === 'ranges'">
+          <legend>响应可接受范围</legend>
+          <div v-for="(range, name) in overlayLimits" :key="name" class="paired-fields">
+            <label class="checkbox"><input v-model="range.enabled" type="checkbox">{{ name }}</label>
+            <label>下限 <input v-model.number="range.low" type="number" step="any" :disabled="!range.enabled" required></label>
+            <label>上限 <input v-model.number="range.high" type="number" step="any" :disabled="!range.enabled" required></label>
+          </div>
+        </fieldset>
+        <template v-else-if="overlayMethod && field.id === 'categories'"></template>
+        <div v-else-if="(continuousSurface || overlayMethod) && field.id === 'fixed'" class="paired-fields">
           <label v-for="factor in surfaceFixedFactors" :key="factor.id">
             {{ factor.name }} ({{ factor.id }}){{ factor.levels.length ? '' : ' 编码值' }}
             <select v-if="factor.levels.length" v-model="predictionSettings[factor.id]">
               <option v-for="level in factor.levels" :key="level" :value="level">{{ level }}</option>
             </select>
-            <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any" required>
+            <input v-else v-model.number="predictionSettings[factor.id]" type="number" step="any"
+                   :min="overlayMethod ? -1 : undefined" :max="overlayMethod ? 1 : undefined" required>
           </label>
         </div>
         <div v-else-if="(method?.id === 'doe_continuous_rsm_optimization' || method?.id === 'doe_mixture_optimization')
@@ -3219,7 +3248,7 @@ onMounted(async () => {
                            && (field.id === 'main_factor' || field.id === 'interaction_factor')"
                v-show="field.id === 'main_factor' || parameters.interaction_plot !== false">{{ field.label }}
           <select v-model="parameters[field.id]">
-            <option v-if="!continuousSurface" value="">自动</option>
+            <option v-if="!continuousSurface && !overlayMethod" value="">自动</option>
             <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">
               {{ factor.name }} ({{ factor.id }})
             </option>

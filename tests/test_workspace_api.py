@@ -1137,28 +1137,30 @@ def test_workspace_overlay_contours_matches_core_and_plots():
 
     workspace = Workspace()
     spec = DesignSpec(
-        'ccd', tuple(FactorSpec(key, key, -1, 1) for key in 'AB'), ('Y', 'Z'),
+        'ccd', tuple(FactorSpec(key, key, -1, 1) for key in 'AB'), ('Y', 'Z', 'W'),
         seed=3, design_type='central_composite', ccd_alpha=1,
         ccd_center_points=5, ccd_axial_points=4)
     frame, metadata = create_ccd(spec)
     frame['响应_Y'] = 10 + 2 * frame['编码_A'] - frame['编码_B']
     frame['响应_Z'] = 20 - frame['编码_A'] + 3 * frame['编码_B']
+    frame['响应_W'] = 30 + frame['编码_B']
     name, = workspace._add({'叠加': frame})
     workspace._project[name]['meta']['doe'] = metadata
 
     options = workspace.design_analysis_options(name, 'overlay_contours')
     assert [factor['id'] for factor in options['factors']] == ['A', 'B']
-    assert options['overlay_ranges'] == {'Y': [7.0, 13.0], 'Z': [16.0, 24.0]}
+    assert options['overlay_responses'] == ['Y', 'Z', 'W']
+    assert options['overlay_ranges'] == {'Y': [7.0, 13.0], 'Z': [16.0, 24.0], 'W': [29.0, 31.0]}
     assert options['overlay_fixed'] == {'A': 0, 'B': 0}
 
     parameters = dict(
         main_factor='A', interaction_factor='B',
-        ranges=json.dumps({'Y': [8, 12], 'Z': [16, 24]}),
+        ranges=json.dumps({'Y': [8, 12], 'W': [29, 30]}),
         fixed='{}', categories='{}', grid=11)
     actual = workspace.analyze(
         name, 'doe_overlay_contours', [], parameters=parameters, remember=True)
     expected = overlay_contours(
-        frame, metadata, {'Y': (8, 12), 'Z': (16, 24)}, 'A', 'B', grid=11)
+        frame, metadata, {'Y': (8, 12), 'W': (29, 30)}, 'A', 'B', grid=11)
     expected_statistics = {key: value for key, value in expected.items()
                            if key not in {'xx', 'yy', 'z', 'feasible'}}
     assert actual['statistics'] == wire_result(expected_statistics)

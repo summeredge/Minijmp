@@ -822,13 +822,14 @@ class Workspace:
                 record = self._unfiltered_record(name)
                 metadata = record['meta']['doe']
                 ranges = {}
-                for response in design['response_names'][:2]:
+                for response in design['response_names']:
                     label = metadata['column_map']['responses'][response]
                     values = pd.to_numeric(record['table'][label], errors='coerce').dropna()
                     values = values[np.isfinite(values)]
                     if len(values) and float(values.min()) < float(values.max()):
                         ranges[response] = [float(values.min()), float(values.max())]
                 result['overlay_ranges'] = ranges
+                result['overlay_responses'] = design['response_names']
                 result['overlay_fixed'] = {
                     factor['factor_id']: 0 for factor in design['factors']
                     if factor['factor_type'] == 'continuous'
