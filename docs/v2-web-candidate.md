@@ -1,6 +1,6 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 收尾轮修改了 Field Matrix 触发、几何验收和代表性场景；当前候选包号见文首各轮记录，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
+验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 收尾提交为 `5ac4878`，本地候选 `WebPreview-5ac4878`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
 
 ## 2026-12-09 Phase 2 收尾：Field Matrix 与几何验收
 
@@ -11,6 +11,14 @@
 - 26 个采集场景全部通过几何检查，且无对话框滚动；直方图标签列 114px（190/522px 控件）、回归 133px（331/823px）、PCA 179px（285px）、两水平创建 220px（224/696px）、BBD 分析 153px（311/803px）、BBD 优化 96px（122/368px）、PCA 样本探索 96px（248px）。截图与 `geometry.json` 在 [V2.0 UI 重构记录](review/v2-ui-redesign/README.md)。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。`pytest tests/test_web_project.py tests/test_web_quality_analyses.py` 为 25 passed。原质量分析失败系测试仍断言旧帕累托参数表且缺 `required` 键；运行图恢复标题与轴标签后新增三个可选文本参数，已按实际元数据修正断言，统计逻辑未改。
 - `AGENTS.md` 固化 Web UI/CSS/布局/交互修改必须先读 `web-ui/DESIGN.md`，并保留 Field Matrix 强制约束；`DESIGN.md` 同步清理写死标签列宽、补充触发时机、测量范围、几何检查规则。
+- 候选从干净提交 `5ac4878` 构建。原 `minijmp` 项目环境与 `packaging/windows/requirements-py311.lock` 版本不符且缺 PyInstaller；为不修改测试环境，使用独立 `PythonEnvs/minijmp-release-validation`，按 `release_env.py --download-wheelhouse/--install-wheelhouse` 从 43 个 SHA-256 校验的 Windows wheel 安装。构建脚本的版本、哈希锁、pip check、PyInstaller 及版本标识检查均通过；构建日志在候选目录。
+- 候选运行归档 1,322 个文件、源码归档 1,250 个文件，SBOM 384 项组件，无加密文件、无 PI SDK 组件；归档 CRC、公开候选一致性与解压 EXE 的实际 WebView2 启动 `MiniJMP · 工作区` 通过。包内 `minijmp_web_assets.HTML` 与截图所用 `web-ui/dist/index.html` 字节一致（均为 1,064,729 字节，SHA-256 `DBF37AF66A83CC6990C8F590CD9FDF9185360CCE66CFBA81A19CF6A58EAC7D26`）。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-5ac4878-Windows-x64-portable.zip` | 117,782,920 | `8F26C348904BF96C0F83FFCE25017FDE844947ACE298631E95DE473B4506797A` |
+| `MiniJMP-WebPreview-5ac4878-Source.zip` | 20,778,291 | `2CC790E517B219138BBE5CB3500D4C5DD61B6C2F8F6E9F7D4241E48BA12F09A6` |
+| `SBOM.cdx.json` | 618,330 | `104F568B7CD6BD1B30E2C46EC0966C5F22D829DD7B3DD4F11A996461CEB4C915` |
 
 
 ## 2026-12-09 时间序列图与散点图结果管理
