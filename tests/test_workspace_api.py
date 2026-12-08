@@ -1733,6 +1733,9 @@ def test_workspace_find_replace_exact_page_order_and_atomic_types():
     assert [(cell['row'], cell['column']) for cell in second['matches']] == [(1, 0), (1, 1)]
     assert workspace.find_cells(name, 'foo', offset=6)['matches'] == []
     assert workspace.find_cells(name, 'foo', case_sensitive=True)['total'] == 3
+    assert workspace.grid_page(name, 1, 2, 0, 2, {'query': 'foo', 'caseSensitive': False})['matches'] == [
+        [True, True], [False, False],
+    ]
     assert workspace.find_cells(name, ' ')['total'] == 0
     with pytest.raises(ValueError, match='整数'):
         workspace.replace_cells(name, '5', 'text')
@@ -1743,6 +1746,7 @@ def test_workspace_find_replace_exact_page_order_and_atomic_types():
     assert workspace._frame(name).equals(frame)
     workspace.filter_dataset(name, 0, 'FOO', '=')
     assert workspace.find_cells(name, 'FOO')['total'] == 2
+    assert workspace.grid_page(name, 0, 1, 0, 2, {'query': 'FOO', 'caseSensitive': True})['matches'] == [[True, False]]
     with pytest.raises(ValueError, match='筛选'):
         workspace.replace_cells(name, 'FOO', 'new')
 

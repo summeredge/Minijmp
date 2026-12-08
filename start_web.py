@@ -816,9 +816,9 @@ class Desktop:
         with self._lock:
             return self._workspace.cause_columns_csv(name, columns)
 
-    def grid_page(self, name, row, rows, col, cols):
+    def grid_page(self, name, row, rows, col, cols, search=None):
         with self._lock:
-            return self._workspace.grid_page(name, row, rows, col, cols)
+            return self._workspace.grid_page(name, row, rows, col, cols, search)
 
     def worksheet_index(self, name, operation, value=None):
         with self._lock:

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { desktop, type Column, type Dataset, type GridOperation, type GridPage, type IndexOperation } from './bridge'
+import { desktop, type CellSearch, type Column, type Dataset, type GridOperation, type GridPage, type IndexOperation } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
   queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
-  wrapHeaders?: boolean }>()
+  wrapHeaders?: boolean; cellSearch?: CellSearch }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
@@ -60,13 +60,13 @@ function columnWidth(index: number) {
     ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? COL) * zoomFactor.value)
 }
 
-watch([range, () => props.revision, formatRevision], ([key], _, onCleanup) => {
+watch([range, () => props.revision, formatRevision, () => props.cellSearch], ([key, , , search], _, onCleanup) => {
   if (!key) return
   let current = true
   const request = window.setTimeout(async () => {
     const [row, rows, col, cols] = key.split(':').map(Number)
     try {
-      const data = await (await desktop()).grid_page(props.dataset.name, row, rows, col, cols)
+      const data = await (await desktop()).grid_page(props.dataset.name, row, rows, col, cols, search)
       if (current) page.value = { row, col, ...data }
     } catch (error) {
       if (current) emit('error', (error as Error).message)
@@ -83,6 +83,11 @@ function cell(row: number, col: number) {
 function cellColor(row: number, col: number) {
   const data = page.value
   return data?.colors[row + rowOffset.value - data.row]?.[col - data.col]
+}
+
+function cellMatches(row: number, col: number) {
+  const data = page.value
+  return props.cellSearch && data?.matches?.[row + rowOffset.value - data.row]?.[col - data.col]
 }
 
 function rowLabel(row: number) {
@@ -369,7 +374,8 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px',
                 '--cell-fill': cellColor(row.index, col.index) || undefined,
                 textAlign: page?.alignments[col.index - page.col] || undefined }"
-              :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
+              :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index),
+                        'search-match': cellMatches(row.index, col.index) }"
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
               @contextmenu.prevent="openContext($event, 'cell', row.index + rowOffset, col.index)"
               @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
@@ -463,6 +469,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
 <style scoped>
 .grid-row.queried, .grid-row.queried :deep(.index) { background: var(--query-row-color); }
 .grid-cell.selected { background: var(--selected-cell); }
+.grid-cell.search-match { box-shadow: inset 0 0 0 2px var(--accent); }
 .grid-row .grid-cell:not(.selected) { background-color: var(--cell-fill, transparent); }
 .grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }
 .grid-header .grid-cell { overflow: visible; }

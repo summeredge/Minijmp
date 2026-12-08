@@ -207,7 +207,7 @@ class Workspace:
 
         return cause_columns_csv(self._frame(name), columns)
 
-    def grid_page(self, name, row, rows, column, columns):
+    def grid_page(self, name, row, rows, column, columns, search=None):
         cells = self.page(name, row, rows, column, columns)
         frame = self._frame(name)
         meta = self._project[name]['meta']
@@ -218,6 +218,11 @@ class Workspace:
             'index_name': ' / '.join(str(label) for label in frame.index.names if label is not None),
             'index_labels': [str(label) for label in frame.index[row:row + len(cells)]]
             if self._show_index(meta) else None}
+        if search and search['query'].replace(' ', ''):
+            from worksheet_editing import exact_cell_matches
+
+            block = frame.iloc[row:row + rows, column:column + columns]
+            result['matches'] = exact_cell_matches(block, search['query'], search['caseSensitive']).to_numpy().tolist()
         colors = meta.get('cell_colors', {})
         if not colors:
             return result

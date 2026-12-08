@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { desktop, type CellMatchPage, type Column } from './bridge'
+import { desktop, type CellMatchPage, type CellSearch, type Column } from './bridge'
 
 defineProps<{ columns: Column[] }>()
-const emit = defineEmits<{ locate: [row: number, column: number]; replaced: [] }>()
+const emit = defineEmits<{ locate: [row: number, column: number]; replaced: []; highlight: [search?: CellSearch] }>()
 const limit = 100
 const dialog = ref<HTMLDialogElement>()
 const name = ref('')
@@ -17,6 +17,7 @@ const busy = ref(false)
 const error = ref('')
 const count = ref<number>()
 watch([query, caseSensitive], () => {
+  emit('highlight')
   result.value = undefined
   count.value = undefined
   error.value = ''
@@ -28,6 +29,7 @@ async function find(start = 0) {
   count.value = undefined
   try {
     result.value = await (await desktop()).find_cells(name.value, query.value, caseSensitive.value, start, limit)
+    emit('highlight', result.value.total ? { query: query.value, caseSensitive: caseSensitive.value } : undefined)
     offset.value = start
   } catch (reason) {
     error.value = (reason as Error).message || String(reason)
@@ -42,6 +44,7 @@ async function replaceAll() {
   try {
     count.value = await (await desktop()).replace_cells(name.value, query.value, replacement.value, caseSensitive.value)
     result.value = undefined
+    emit('highlight')
     if (count.value) emit('replaced')
   } catch (reason) {
     error.value = (reason as Error).message || String(reason)
@@ -95,6 +98,7 @@ defineExpose({ open })
       </template>
       <div class="dialog-actions">
         <button type="button" :disabled="busy" @click="dialog?.close()">关闭</button>
+        <button v-if="result?.total" type="button" :disabled="busy" @click="emit('highlight')">清除高亮</button>
         <button v-if="!filtered" type="button" :disabled="busy || !query.trim()" @click="replaceAll">全部替换</button>
         <button class="primary" :disabled="busy || !query.trim()">查找全部</button>
       </div>

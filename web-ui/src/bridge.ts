@@ -1,4 +1,5 @@
 export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
+export type CellSearch = { query: string; caseSensitive: boolean }
 export type DuplicateRows = { name: string | null; count: number; removed: boolean; datasets: Dataset[] }
 export type SheetCleaning = {
   method: '' | 'fill scalar' | 'interpolate' | 'ffill' | 'bfill'; symbol: string | number;
@@ -14,6 +15,7 @@ export type IndexOperation = 'sort' | 'reset' | 'toggle' | 'copy' | 'rename'
 export type GridPage = {
   cells: Cell[][]; colors: string[][]; alignments: ('' | 'left' | 'center' | 'right')[]
   index_name: string; index_labels: string[] | null
+  matches?: boolean[][]
 }
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
@@ -393,7 +395,7 @@ interface DesktopApi {
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
   cause_columns_csv(name: string, columns: number[]): Promise<string>
-  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<GridPage>
+  grid_page(name: string, row: number, rows: number, col: number, cols: number, search?: CellSearch): Promise<GridPage>
   worksheet_index(name: string, operation: IndexOperation, value?: string | boolean): Promise<Dataset[]>
   format_cells(name: string, row: number, col: number, rows: number, cols: number,
     mode: 'color' | 'values' | 'clear' | 'align', color?: string): Promise<void>

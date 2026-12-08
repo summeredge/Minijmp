@@ -66,7 +66,8 @@ const panel = ref<'data' | 'result'>('data')
 const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
 const queryDialog = ref<InstanceType<typeof QueryDialog>>()
 const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
-watch(revision, () => { queryMark.value = undefined })
+const cellSearch = shallowRef<{ query: string; caseSensitive: boolean }>()
+watch([revision, () => selected.value?.name], () => { queryMark.value = cellSearch.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
 const plotBuilder = ref<InstanceType<typeof PlotBuilder>>()
 const graphLayouts = ref<InstanceType<typeof GraphLayouts>>()
@@ -2854,7 +2855,7 @@ onMounted(async () => {
       </div>
       <DataGrid ref="dataGrid" v-else-if="panel === 'data' && selected" :key="gridInstance" :dataset="selected"
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
-                :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
+                :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders" :cell-search="cellSearch"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
                 @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
@@ -3011,7 +3012,7 @@ onMounted(async () => {
   <FoldoverDialog ref="foldoverDialog" @create="createFoldover" />
   <ModifyDesignDialog ref="modifyDesignDialog" @create="createModifiedDesign" />
   <QueryDialog ref="queryDialog" :columns="columns" @apply="applyWorksheetQuery" />
-  <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace"
+  <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace" @highlight="cellSearch = $event"
                      @locate="(row, column) => dataGrid?.locateCell(row, column)" />
   <dialog ref="clusterDialog" class="cluster-dialog" @close="clusterChart = undefined">
     <h2>聚类散点图</h2>
