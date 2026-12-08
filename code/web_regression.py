@@ -107,7 +107,10 @@ def _run_pair(series, options, emit, *, residual=False):
     predictor, response = series
     x, y = number_2lists(predictor, response, col_name1=predictor.name, col_name2=response.name,
                          print_out=True, print_port=emit)
-    if len(x) < 3 or len(set(x)) < 2 or len(set(y)) < 2:
+    if not x:
+        raise ValueError('没有可用的成对观测。')
+    if (residual or options['linear'] or options['ortho']) and (
+            len(x) < 3 or len(set(x)) < 2 or len(set(y)) < 2):
         raise ValueError('回归分析至少需要三对数据，且 X 和 Y 均不能为常量。')
     figure = Figure(figsize=(10, 6), layout='constrained')
     if residual:
@@ -239,6 +242,20 @@ ANALYSES = {
                                  run=partial(_run_pair, residual=True), plot=_pair_plot,
                                  statistics=lambda result: result[0]),
 }
+def _linear_statistics(data):
+    results, _ = data
+    return {**results.get('Linear Regression', {}),
+            **{key: value for key, value in results.items() if key != 'Linear Regression'}}
+
+
+ANALYSES['linear_fit'] = dict(
+    ANALYSES['orthogonal_fit'], label='一元线性回归', statistics=_linear_statistics,
+    parameters=[
+        {**field, 'default': field['id'] == 'linear'} if field['id'] in ('linear', 'ortho') else field
+        for field in ANALYSES['orthogonal_fit']['parameters']
+    ],
+)
+
 for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小二乘回归'),
                      ('Logistic', '二元 Logistic 回归'), ('Poisson', '泊松回归'),
                      ('Nominal', '名义 Logistic 回归'), ('Ordinal', '有序 Logistic 回归'),

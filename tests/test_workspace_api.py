@@ -1812,13 +1812,25 @@ def test_workspace_linear_fit_intervals_and_constant_response_validation(tmp_pat
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
     result = workspace.analyze(
         name, 'linear_fit', [0, 1], remember=True,
-        parameters={'alpha': .1, 'show_CI': True, 'show_PI': True, 'xlabel': '预测', 'ylabel': '响应'})
+        parameters={'alpha': .1, 'show_CI': True, 'show_PI': True, 'xlabel': '预测', 'ylabel': '响应',
+                    'ortho': True, 'ortho_ratio': 2, 'ortho_resid': True})
+    from ortho_fit import orthogonal_fit
+    from workspace_api import wire_result
+
+    expected = orthogonal_fit([1, 2, 3, 4, 5], [2, 3, 5, 8, 9], error_ratio=2, alpha=.1, print_out=False)
     assert result['statistics']['slope'] == pytest.approx(1.9)
+    assert result['statistics']['Orthogonal Regression'] == wire_result(expected)
+    assert any(block.get('title') == '逐观测诊断' for block in result['report'])
+    assert any('90.0%' in block.get('text', '') for block in result['report'])
     assert result['png'].startswith('iVBORw0KGgo')
 
     constant, = workspace._add({'常数响应': pd.DataFrame({'X': [1, 2, 3, 4], 'Y': [5, 5, 5, 5]})})
     with pytest.raises(ValueError, match='均不能为常量'):
         workspace.analyze(constant, 'linear_fit', [0, 1])
+    for method, options in [('linear_fit', {'linear': False}), ('orthogonal_fit', {'ortho': False})]:
+        scatter = workspace.analyze(constant, method, [0, 1], parameters=options, remember=True)
+        assert scatter['statistics'] == {}
+        assert scatter['png'].startswith('iVBORw0KGgo')
 
 
 def test_workspace_pareto_reference_line_option_reaches_plot(monkeypatch):

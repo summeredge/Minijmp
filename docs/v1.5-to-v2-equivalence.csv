@@ -71,14 +71,14 @@ EQ-069,置信区间,code/basic_dialogs.py · CIDialog.apply → mean_std_CIs,App
 EQ-070,分布拟合,code/basic_dialogs.py · FitDistDialog.apply → compare_dist,App.vue → web_distributions._compare → compare_dist,相同六种候选分布且默认均未选；要求至少选择一种；拟合参数与 AICc/BIC 使用同一函数,中,等价,test_distribution_comparison_and_histogram_use_existing_fits 核对正态与 Gamma 拟合
 EQ-071,相关分析,code/MiniJMP.py:201 · self.correlation,"web-ui/src/App.vue:363 · group('相关分析', [",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-072,相关系数矩阵,code/MiniJMP.py:202 · self.multi_cor,"web-ui/src/App.vue:365 · option('correlation_matrix', '相关系数矩阵'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-073,线性回归,code/MiniJMP.py:205 · self.linear_fit,"web-ui/src/App.vue:368 · option('linear_fit', '线性回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-074,正交回归,code/MiniJMP.py:206 · self.ortho_fit,"web-ui/src/App.vue:369 · option('orthogonal_fit', '正交回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-073,线性回归,code/fit_dialog.py · LinearFitDialog → linear_plot.fit_plot,App.vue → web_regression.py · linear_fit → linear_plot.fit_plot,默认显示散点和线性拟合；α 默认 0.05；保留 CI/PI、椭圆、正交误差比、坐标范围、边距及图例网格,高,已修复并验证,统一统计与绘图调用；同一输入核对正交统计、残差表及 90% 区间说明；两种拟合都关闭时允许仅绘散点
+EQ-074,正交回归,code/fit_dialog.py · OrthoFitDialog → linear_plot.fit_plot,App.vue → web_regression.py · orthogonal_fit → linear_plot.fit_plot,默认正交开、线性关、散点开；误差方差比 1；α 0.05；使用同一有效配对及残差表；拟合关闭时可仅绘散点,中,已修复并验证,配对回归定向测试核对误差比 2、α 0.1、残差表及图像；常量响应可绘纯散点
 EQ-075,完整回归分析,code/MiniJMP.py:207 · self.advanced_regression,"web-ui/src/App.vue:370 · option('regression_ols', '完整回归分析'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-076,泊松回归,code/MiniJMP.py:208 · lambda: self.advanced_regression(model='Poisson'),"web-ui/src/App.vue:371 · option('regression_poisson', '泊松回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-077,名义多分类 Logistic 回归,code/MiniJMP.py:209 · lambda: self.advanced_regression(model='Nominal'),"web-ui/src/App.vue:372 · option('regression_nominal', '名义多分类 Logistic 回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-078,有序 Logistic 回归,code/MiniJMP.py:210 · lambda: self.advanced_regression(model='Ordinal'),"web-ui/src/App.vue:373 · option('regression_ordinal', '有序 Logistic 回归'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-079,偏最小二乘回归（PLS）,code/MiniJMP.py:211 · lambda: self.advanced_regression(model='PLS'),"web-ui/src/App.vue:374 · option('regression_pls', '偏最小二乘回归（PLS）'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-080,残差图,code/MiniJMP.py:212 · self.resid,"web-ui/src/App.vue:375 · option('regression_residuals', '残差图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-080,残差图,code/fit_dialog.py · ResidDialog → Residual.linear_fit_resid_test,App.vue → web_regression.py · regression_residuals → Residual.linear_fit_resid_test,两个配对变量；至少三对且均不可为常量；调用同一四联诊断图和残差正态性报告,中,等价,test_pair_regression_adapters_preserve_legacy_coefficients_and_diagnostics 同输入核对统计量和图像
 EQ-081,正态性检验,code/basic_dialogs.py · NormTestDialog.apply,App.vue → web_hypothesis_analyses._normality 与 _plot_normality,默认 Shapiro–Wilk/Anderson–Darling；另有 Ryan–Joiner 与 KS；α=0.05 并可选 QQ 图,中,等价,test_normality_can_use_each_legacy_method_and_plot_qq 覆盖备选方法与 QQ 图
 EQ-082,单样本均值 t 检验,code/sample_test_dialog.py · Mean1SampleDialog.apply → t_test_1sample,App.vue → web_hypothesis_analyses._single_sample → t_test_1sample,假设均值由用户填写；完整汇总优先且不记录数据列；保留 α=0.05 和样本有效性边界,高,已修复并验证,WebView2 验证假设均值为空禁用与完整汇总；定向测试同输入比较
 EQ-083,单样本均值 Z 检验,code/sample_test_dialog.py · Mean1SampleZDialog.apply → z_test_1sample,App.vue → web_hypothesis_analyses._single_sample → z_test_1sample,必填假设均值与已知总体标准差；完整汇总优先；允许单个观测且默认 α=0.05,高,已修复并验证,与 t 共用对话框校验；test_single_sample_adapters_match_old_calculations 比较原始与汇总数据

@@ -44,29 +44,6 @@ def wire_result(value):
     return wire_cell(value)
 
 
-def plot_linear_fit(result, options):
-    """Plot the same fitted-line view used by the legacy dialog."""
-    from matplotlib.figure import Figure
-    from linear_plot import fit_plot
-
-    values = result['_plot']
-    figure = Figure(layout='constrained')
-    fit_plot(
-        values['x'], values['y'], ax=figure.subplots(),
-        alpha=options['alpha'], ellipse=options['ellipse'], linear=options['linear'],
-        ortho=options['ortho'], ortho_ratio=options['ortho_ratio'],
-        show_CI=options['show_CI'], show_PI=options['show_PI'],
-        xlabel=options['xlabel'] or values['xlabel'],
-        ylabel=options['ylabel'] or values['ylabel'],
-        x_min=options['x_min'], x_max=options['x_max'],
-        y_min=options['y_min'], y_max=options['y_max'],
-        ax_margin=options['ax_margin'], show_legend=options['show_legend'],
-        grid=options['grid'], scatter=options['scatter'], ortho_resid=options['ortho_resid'],
-        red_ellipse=options['red_ellipse'], print_out=False,
-    )
-    return figure
-
-
 def analysis_catalog():
     from web_advanced_spc import ANALYSES as advanced_spc
     from web_basic_plots import ANALYSES as plots
@@ -93,39 +70,11 @@ def analysis_catalog():
     from web_rank_analyses import ANALYSES as ranks
     from web_time_series import ANALYSES as time_series
 
-    builtins = {
-        'linear_fit': {
-            'label': '一元线性回归', 'columns': ['X 列', 'Y 列'],
-            'parameters': [
-                {'id': 'scatter', 'label': '显示散点', 'type': 'boolean', 'default': True},
-                {'id': 'linear', 'label': '显示拟合线', 'type': 'boolean', 'default': True},
-                {'id': 'ellipse', 'label': '显示相关椭圆', 'type': 'boolean', 'default': False},
-                {'id': 'red_ellipse', 'label': '显示椭圆轮廓', 'type': 'boolean', 'default': False},
-                {'id': 'ortho', 'label': '显示正交回归', 'type': 'boolean', 'default': False},
-                {'id': 'ortho_ratio', 'label': '误差方差比（Y/X）', 'type': 'number', 'default': 1},
-                {'id': 'ortho_resid', 'label': '正交回归残差表', 'type': 'boolean', 'default': False},
-                {'id': 'show_CI', 'label': '显示置信区间', 'type': 'boolean', 'default': False},
-                {'id': 'show_PI', 'label': '显示预测区间', 'type': 'boolean', 'default': False},
-                {'id': 'alpha', 'label': '显著性水平', 'type': 'number', 'default': .05},
-                {'id': 'xlabel', 'label': 'X 轴名称', 'type': 'text', 'default': ''},
-                {'id': 'ylabel', 'label': 'Y 轴名称', 'type': 'text', 'default': ''},
-                {'id': 'x_min', 'label': 'X 轴下限', 'type': 'number', 'default': None},
-                {'id': 'x_max', 'label': 'X 轴上限', 'type': 'number', 'default': None},
-                {'id': 'y_min', 'label': 'Y 轴下限', 'type': 'number', 'default': None},
-                {'id': 'y_max', 'label': 'Y 轴上限', 'type': 'number', 'default': None},
-                {'id': 'ax_margin', 'label': '轴边距比例', 'type': 'number', 'default': .1},
-                {'id': 'show_legend', 'label': '显示图例', 'type': 'boolean', 'default': False},
-                {'id': 'grid', 'label': '显示网格', 'type': 'boolean', 'default': False},
-            ],
-            'statistics': lambda result: {key: value for key, value in result.items() if key != '_plot'},
-            'plot': plot_linear_fit,
-        },
-    }
     charts = {method: dict(spec, menu='plot') for method, spec in {**distributions, **plots, **stat_plots}.items()
               if method != 'fit_distributions'}
     return {**descriptive, 'fit_distributions': distributions['fit_distributions'],
-            **builtins, **inference, **ranks, **quality, **capability, **time_series,
-            **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
+             **inference, **ranks, **quality, **capability, **time_series,
+             **control_charts, **advanced_spc, **regression, **charts, 'pca': PCA, 'pca_projection': PCA_PROJECTION,
             'pca_explore': PCA_EXPLORATION, 'cluster_observations': OBSERVATIONS,
             'cluster_variables': VARIABLES, 'kmeans': KMEANS,
             'factor_analysis': FACTOR, 'correspondence': CA, 'multiple_correspondence': MCA,
@@ -2632,8 +2581,6 @@ class Workspace:
         return str(filename)
 
     def _analyze(self, name, method, columns, options, *, cancel=None):
-        from utilities import number_2lists
-
         blocks = []
         spec = analysis_catalog().get(method)
         if spec is None:
@@ -2793,17 +2740,7 @@ class Workspace:
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
             return spec['run'](selected, parameters, blocks.append), blocks
-        if method == 'linear_fit' and len(columns) == 2:
-            from linear_fit import linear_fit
-
-            x_series, y_series = (self._series(name, column) for column in columns)
-            x, y = number_2lists(x_series, y_series)
-            if len(x) < 3 or len(set(x)) < 2 or len(set(y)) < 2:
-                raise ValueError('线性回归需要至少三对观测，且 X 和 Y 均不能为常量')
-            result = linear_fit(x, y, print_port=blocks.append)
-            result['_plot'] = dict(x=x, y=y, xlabel=str(x_series.name), ylabel=str(y_series.name))
-            return result, blocks
-        raise ValueError('线性回归需要两个数据列。')
+        raise ValueError(f'分析方法缺少执行入口：{method}')
 
     def export_report(self, name, method, columns, filename, *, target=0.0, alpha=0.05, parameters=None):
         options = dict(parameters or {})
