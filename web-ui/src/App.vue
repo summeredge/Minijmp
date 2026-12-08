@@ -96,8 +96,9 @@ type ResponseObjective = {
 }
 const responseObjectives = ref<Record<string, ResponseObjective>>({})
 const factorialSumsOfSquares = ref<string[]>([])
-const factorialResponses = ref<string[]>([])
+const designResponses = ref<string[]>([])
 const factorialAnalysis = computed(() => method.value?.id === 'doe_two_level' || method.value?.id === 'doe_general_factorial')
+const continuousSurface = computed(() => method.value?.id === 'doe_continuous_rsm')
 const factorPlotFamilies: Record<string, string> = {
   doe_two_level: 'two_level',
   doe_general_factorial: 'general_full_factorial',
@@ -142,6 +143,8 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (continuousSurface.value && designFactors.value.length < 2 &&
+      ['main_factor', 'interaction_factor', 'fixed'].includes(field.id)) return false
   if (method.value?.id === 'basic_power') {
     const proportion = ['单样本比例', '双样本比例'].includes(String(parameters.value.method))
     if (field.id === 'p0' || field.id === 'p1') return proportion
@@ -923,6 +926,8 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (continuousSurface.value && designFactors.value.length >= 2 &&
+      parameters.value.main_factor === parameters.value.interaction_factor) return false
   if (method.value?.id === 'six_sigma_metrics') {
     return [0, 1, 2, 3].some(index => String(parameters.value[`total_${index}`] ?? '').trim()
       || parameters.value[`count_${index}_column`] != null)
@@ -1401,11 +1406,15 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
+      designResponses.value = options.responses
       if (factorialAnalysis.value) {
         factorialSumsOfSquares.value = options.ss_types ?? ['I']
-        factorialResponses.value = options.responses
         parameters.value.ss_type = factorialSumsOfSquares.value[0]
         parameters.value.order = options.model_order ?? 2
+      }
+      if (continuousSurface.value) {
+        parameters.value.main_factor = designFactors.value[0]?.id ?? ''
+        parameters.value.interaction_factor = designFactors.value[1]?.id ?? ''
       }
       if (family === 'overlay_contours') {
         parameters.value.main_factor = designFactors.value[0]?.id ?? ''
@@ -1472,7 +1481,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         }
       } else if (family !== 'overlay_contours' && family !== 'mixture' && family !== 'mixture_optimization'
                  && family !== 'mixture_plot' && family !== 'taguchi') {
-        analysisColumns.value[0] = columns.value.findIndex(column => options.responses.includes(column.name))
+        analysisColumns.value[0] = columns.value.findIndex(column => column.name === options.responses[0])
         if (['continuous_rsm', 'continuous_rsm_prediction', 'continuous_rsm_optimization'].includes(family)) {
           predictionFactors.value = options.prediction_factors ?? []
           predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
@@ -2898,7 +2907,7 @@ onMounted(async () => {
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
-                         && (!factorialAnalysis || factorialResponses.includes(column.name))" :value="i"
+                         && (!(factorialAnalysis || continuousSurface) || designResponses.includes(column.name))" :value="i"
                     :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>
         </select>
@@ -3204,8 +3213,10 @@ onMounted(async () => {
                            && (field.id === 'main_factor' || field.id === 'interaction_factor')"
                v-show="field.id === 'main_factor' || parameters.interaction_plot !== false">{{ field.label }}
           <select v-model="parameters[field.id]">
-            <option value="">自动</option>
-            <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">{{ factor.name }} ({{ factor.id }})</option>
+            <option v-if="!continuousSurface" value="">自动</option>
+            <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">
+              {{ factor.name }} ({{ factor.id }})
+            </option>
           </select>
         </label>
         <fieldset v-else-if="method?.id === 'doe_taguchi_noise_model' && field.id === 'interactions'">

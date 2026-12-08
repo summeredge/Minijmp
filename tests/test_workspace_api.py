@@ -1073,6 +1073,8 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     for key in ('coefficients', 'anova', 'diagnostics', 'residuals'):
         assert actual['statistics'][key] == wire_result(expected_fit[key])
     assert actual['png'].startswith('iVBORw0KGgo')
+    with pytest.raises(ValueError, match='两个不同的连续因子'):
+        Workspace._analysis_figure('doe_continuous_rsm', expected_fit, dict(main_factor='A', interaction_factor='A'))
     settings = {'A': .75, 'B': 1., 'C': 1.25}
     parameters = dict(settings=json.dumps(settings), omit_terms=excluded, confidence=.9, side='upper')
     result = workspace.analyze(name, 'doe_continuous_rsm_prediction', [response], parameters=parameters, remember=True)

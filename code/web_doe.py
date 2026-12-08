@@ -760,7 +760,7 @@ def plot_continuous_rsm(result, options):
         return None
     first = options.get('main_factor') or next(iter(positions))
     second = options.get('interaction_factor') or next(factor for factor in positions if factor != first)
-    if first not in positions or second not in positions:
+    if first not in positions or second not in positions or first == second:
         raise ValueError('响应面绘图需要选择两个不同的连续因子。')
     try:
         fixed = json.loads(options.get('fixed') or '{}')
