@@ -641,6 +641,27 @@ def test_attribute_spc_workspace_matches_legacy_reports(tmp_path, chart):
     assert result['png'].startswith('iVBORw0KGgo')
 
 
+def test_attribute_agreement_explicit_and_inferred_trials(tmp_path):
+    source = tmp_path / 'agreement.csv'
+    rows = ['sample,rater,rating,trial,standard']
+    for sample, rating in enumerate(['低', '中', '高', '中'], start=1):
+        for rater in ('A', 'B'):
+            for trial in (1, 2):
+                response = '低' if (sample, rater, trial) == (2, 'B', 2) else rating
+                rows.append(f'{sample},{rater},{response},{trial},{rating}')
+    source.write_text('\n'.join(rows), encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    options = dict(standard_column=4, scale='有序', order='低，中，高')
+    explicit = workspace.analyze(name, 'attribute_agreement', [0, 1, 2],
+                                 parameters=dict(options, trial_column=3), remember=True)
+    inferred = workspace.analyze(name, 'attribute_agreement', [0, 1, 2],
+                                 parameters=options, remember=True)
+    assert explicit['statistics']['tables'] == inferred['statistics']['tables']
+    assert inferred['statistics']['warnings'][1:] == explicit['statistics']['warnings']
+    assert explicit['png'].startswith('iVBORw0KGgo')
+
+
 def test_gage_reports_and_charts_share_core(tmp_path):
     from GRR import gage_linearity, type1_gage
     from workspace_api import wire_result

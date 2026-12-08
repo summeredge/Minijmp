@@ -912,6 +912,12 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'attribute_agreement') {
+    const roles = [...chosen, parameters.value.trial_column, parameters.value.standard_column]
+      .filter(value => value != null)
+    return chosen.length === 3 && new Set(roles).size === roles.length
+      && (parameters.value.scale !== '有序' || String(parameters.value.order ?? '').trim().length > 0)
+  }
   if (phaseComparison.value) {
     const { column, split, cutoff } = phaseSettings.value
     return column >= 0 && !chosen.includes(column) && (split !== 'time' || !!cutoff.trim())
@@ -3176,7 +3182,15 @@ onMounted(async () => {
           </label>
         </fieldset>
         <label v-else-if="method?.id === 'attribute_agreement' &&
-                          ['trial_column', 'standard_column'].includes(field.id) ||
+                          ['trial_column', 'standard_column'].includes(field.id)">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option :value="null">不指定</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index"
+                    :disabled="selectedAnalysisColumns.includes(index) ||
+                      parameters[field.id === 'trial_column' ? 'standard_column' : 'trial_column'] === index">{{ column.name }}</option>
+          </select>
+        </label>
+        <label v-else-if="
                           ['six_sigma_metrics', 'proportion_1', 'proportion_2', 'chi_square_contingency_summary'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
           <select v-model="parameters[field.id]"
                   :disabled="proportionGroups.some(group => field.id === `proportion_${group}_column` && hasProportionSummary(group))">
