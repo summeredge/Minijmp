@@ -1,6 +1,22 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收日期为 2026-12-07。分支为 `next/web-ui`，当前候选的应用构建来源为 `33e0f0b813d5f50bab336b59609cf0f9337e59d2`，本地候选为 `WebPreview-33e0f0b`，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。候选构建后的本页补充只更新验收记录，不改变包内二进制。
+验收记录更新于 2026-12-08。分支为 `next/web-ui`，当前已提交的应用构建来源为 `6f1694f6177f40add7d995100b590cb8976b0411`，本地候选为 `WebPreview-6f1694f`，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
+
+## 2026-12-08 PI 取消修复与候选包
+
+- Web PI 导入先由 `Workspace.read_pi()` 读取，并暂存于真实 `Desktop`；前端请求仍有效时才调用 `commit_pi()`。取消或迟到读取会清除/丢弃待提交数据，不新增工作表，也不将工程标记为未保存。`Workspace.import_pi()` 仍按原同步语义执行读取并立即提交。
+- `tests/test_web_project.py` 只替换底层 `pi_reader.read_pi_data()`，通过真实 `Desktop` 和 `Workspace` 覆盖正常提交、读取期间取消、结果暂存后取消及同步 `Workspace.import_pi()`；8 项定向测试通过。Vue/TypeScript 检查与 Vite 构建通过，共 674 modules。
+- Windows 候选从提交 `6f1694f` 的干净 `next/web-ui` 检出构建。归档 CRC、公开候选一致性检查及构建脚本的 WebView2 启动冒烟通过；运行归档 1,351 个文件，源码归档 1,205 个文件，SBOM 记录 412 项组件。
+- 本机复制目录为 `dist/MiniJMP-WebPreview-6f1694f-Release/`。候选文件摘要如下：
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-6f1694f-Windows-x64-portable.zip` | 121,885,480 | `BCD4E8885C312E1730BC3D1B4AEDB493D6691DC56AD11A70FBF8046E73481765` |
+| `MiniJMP-WebPreview-6f1694f-Source.zip` | 19,270,335 | `827C26D7434B6D94201C7F7B8211F24457B4AC88DF5F88BBC4493998EF90ACA8` |
+| `SBOM.cdx.json` | 649,078 | `C74C2E955799575433F31407F269491593CA5CCA42306A63E8978E54B3FE998B` |
+
+- 真实窗口的最小化、最大化/还原、关闭确认、拖动、双击及边缘尺寸调整未完成验收。Computer Use 在重新选择桌面后仍返回 `GetCursorPos failed: 拒绝访问 (0x80070005)`，因此没有对现有窗口进行输入操作；启动冒烟不代表这些交互通过。
+- 构建只包含已提交的 PI 修复。共享工作区里随后出现的 PCA 草稿保留在原处，未纳入本候选。
 
 ## 开发与验收结果
 
