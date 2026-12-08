@@ -912,6 +912,7 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'cause_effect') return chosen.length === 0 || canImportCauses.value
   if (method.value?.id === 'attribute_agreement') {
     const roles = [...chosen, parameters.value.trial_column, parameters.value.standard_column]
       .filter(value => value != null)
@@ -1006,6 +1007,24 @@ watch([csvOptions, csvNames], ([options], _, onCleanup) => {
   }, 40)
   onCleanup(() => { current = false; clearTimeout(refresh) })
 }, { deep: true })
+
+const canImportCauses = computed(() => {
+  const [category, cause, child] = analysisColumns.value
+  return category >= 0 && cause >= 0 && category !== cause && child !== category && child !== cause
+})
+
+function importCauses() {
+  const name = selected.value?.name
+  if (!name || !canImportCauses.value) return
+  const indices = selectedAnalysisColumns.value
+  void action('正在导入原因…', async () => {
+    const csv = await (await desktop()).cause_columns_csv(name, indices)
+    if (method.value?.id !== 'cause_effect' || selected.value?.name !== name) return
+    parameters.value.causes = [String(parameters.value.causes ?? '').trimEnd(), csv.trimEnd()]
+      .filter(Boolean).join('\n')
+    analysisColumns.value = analysisColumns.value.map(() => -1)
+  })
+}
 
 async function action(label: string, fn: () => Promise<void>) {
   if (busy.value) return
@@ -3202,6 +3221,8 @@ onMounted(async () => {
         <label v-else-if="['causes', 'stages', 'probabilities'].includes(field.id)">{{ field.label }}
           <textarea :value="String(parameters[field.id] ?? '')" rows="5"
                     @input="parameters[field.id] = ($event.target as HTMLTextAreaElement).value"></textarea>
+          <button v-if="field.id === 'causes'" type="button" :disabled="!!busy || !canImportCauses"
+                  @click="importCauses">从所选列导入并编辑</button>
         </label>
         <label v-else-if="field.type === 'text'">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"

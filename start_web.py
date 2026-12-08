@@ -789,6 +789,10 @@ class Desktop:
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)
 
+    def cause_columns_csv(self, name, columns):
+        with self._lock:
+            return self._workspace.cause_columns_csv(name, columns)
+
     def grid_page(self, name, row, rows, col, cols):
         with self._lock:
             return self._workspace.grid_page(name, row, rows, col, cols)

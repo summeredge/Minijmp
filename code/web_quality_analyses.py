@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 import pandas as pd
-from quality_tools import SIX_SIGMA_LABELS
+from quality_tools import CAUSE_CATEGORIES, SIX_SIGMA_LABELS
 
 
 def _run_pareto(series: list[pd.Series], parameters: dict, emit: Callable, *, grouped=False) -> dict:
@@ -166,10 +166,23 @@ def _multi_vari(frame, columns, _options, emit):
     return _emit_quality(result, emit)
 
 
+def cause_columns_csv(frame, columns):
+    from quality_tools import cause_effect
+
+    if len(columns) not in (2, 3) or len(set(columns)) != len(columns) or any(
+        not 0 <= column < frame.shape[1] for column in columns
+    ):
+        raise ValueError('请选择不同的类别、原因及可选子原因列。')
+    keys = ['类别', '原因', '子原因']
+    data = frame.iloc[:, list(columns)].set_axis(keys[:len(columns)], axis=1).reindex(columns=keys)
+    rows = cause_effect(data, '导入')['tables']['原因结构']
+    return rows.to_csv(index=False, header=False, lineterminator='\r\n')
+
+
 def _cause_effect(series, options, emit):
     import csv
     from io import StringIO
-    from quality_tools import CAUSE_CATEGORIES, cause_effect
+    from quality_tools import cause_effect
 
     if len(series) == 1:
         raise ValueError('从工作表导入时请选择类别和原因列。')
@@ -188,7 +201,15 @@ def _cause_effect(series, options, emit):
     if series:
         imported = pd.concat([item.rename(key) for item, key in zip(series, keys)], axis=1)
         data = pd.concat([data, imported.reindex(columns=keys)], ignore_index=True)
-    return _emit_quality(cause_effect(data, options['problem']), emit)
+    result = cause_effect(data, options['problem'])
+    structure = result['tables']['原因结构']
+    category, cause, child = (structure[key] for key in keys)
+    populated_roots = category[cause.ne('')]
+    populated_causes = pd.MultiIndex.from_frame(structure.loc[child.ne(''), keys[:2]])
+    branches = pd.MultiIndex.from_frame(structure[keys[:2]])
+    redundant = (cause.eq('') & category.isin(populated_roots)) | (child.eq('') & branches.isin(populated_causes))
+    result['tables']['原因结构'] = structure.loc[~redundant].reset_index(drop=True)
+    return _emit_quality(result, emit)
 
 
 def _attribute_agreement(frame, columns, options, emit):
@@ -356,7 +377,8 @@ ANALYSES = {
     'cause_effect': dict(label='因果图', columns=['类别列', '原因列', '子原因列'], optional_columns=3,
                          run=_cause_effect, plot=_plot_quality, parameters=[
                              dict(id='problem', label='问题或结果', type='text', default=None, required=True),
-                             dict(id='causes', label='原因（每行：类别,原因,子原因）', type='text', default=''),
+                             dict(id='causes', label='原因（每行：类别,原因,子原因）', type='text',
+                                  default='\n'.join(CAUSE_CATEGORIES), required=False),
                              _QUALITY_LABELS[0]]),
     'pareto': {
         'label': '帕累托图',

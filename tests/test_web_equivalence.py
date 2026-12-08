@@ -4,6 +4,25 @@ import pytest
 from start_web import Desktop
 
 
+def test_cause_import_can_be_edited_before_analysis():
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({
+        'category': ['设备', '删除', '设备'],
+        'cause': ['轴承, 型号 A', '无关', '轴承, 型号 A'],
+        'detail': ['磨损', None, '磨损'],
+    })})
+    imported = desktop.cause_columns_csv('A', [0, 1, 2])
+    assert imported.count('轴承') == 1
+    edited = imported.splitlines()[0].replace('磨损', '安装偏差')
+    result = workspace.analyze('A', 'cause_effect', [], parameters={
+        'problem': '振动', 'causes': '设备\n设备,"轴承, 型号 A"\n' + edited + '\n人员,操作,交接',
+    }, remember=True)
+    table = next(block for block in result['report'] if block.get('title') == '原因结构')
+    assert table['rows'] == [['设备', '轴承, 型号 A', '安装偏差'], ['人员', '操作', '交接']]
+    assert result['png'].startswith('iVBORw0KGgo')
+
+
 def test_proportion_fit_levels_match_report_with_duplicate_and_quoted_levels():
     import csv
     from io import StringIO

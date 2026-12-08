@@ -374,6 +374,7 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
+  cause_columns_csv(name: string, columns: number[]): Promise<string>
   grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<GridPage>
   worksheet_index(name: string, operation: IndexOperation, value?: string | boolean): Promise<Dataset[]>
   format_cells(name: string, row: number, col: number, rows: number, cols: number,

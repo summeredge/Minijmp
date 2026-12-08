@@ -198,6 +198,11 @@ class Workspace:
         return [[wire_cell(cell) for cell in row]
                 for row in frame.itertuples(index=False, name=None)]
 
+    def cause_columns_csv(self, name, columns):
+        from web_quality_analyses import cause_columns_csv
+
+        return cause_columns_csv(self._frame(name), columns)
+
     def grid_page(self, name, row, rows, column, columns):
         cells = self.page(name, row, rows, column, columns)
         frame = self._frame(name)
