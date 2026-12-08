@@ -816,6 +816,28 @@ const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
       && !summarizedTSamples.value[index]), ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
+const clustering = computed(() => ['cluster_observations', 'cluster_variables', 'kmeans'].includes(method.value?.id ?? ''))
+const kmeansAxes = ref<number[]>([])
+watch(selectedAnalysisColumns, indices => {
+  if (method.value?.id !== 'kmeans') return
+  const [x, y] = kmeansAxes.value
+  const nextX = indices.includes(x) ? x : indices.find(index => index !== y) ?? -1
+  const nextY = indices.includes(y) && y !== nextX ? y : indices.find(index => index !== nextX) ?? -1
+  kmeansAxes.value = [nextX, nextY]
+})
+watch(() => parameters.value.metric, metric => {
+  if (method.value?.id === 'cluster_observations' && metric === 'cityblock' && parameters.value.method === 'ward') {
+    parameters.value.method = 'single'
+  }
+})
+const clusterLabels: Record<string, string> = {
+  euclidean: '欧氏距离', cityblock: '曼哈顿距离', pearson: '1 − r', absolute_pearson: '1 − |r|',
+  ward: 'Ward 法', single: '单连接', complete: '完全连接', average: '平均连接',
+  clusters: '聚类数', height: '切割高度',
+}
+function clusterNumericColumn(column: Column) {
+  return /^(?:u?int\d+|float\d+|double|decimal\d+)(?:\[|$)/i.test(column.dtype)
+}
 watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option, indices], _, onCleanup) => {
   probabilityLevels.value = []
   probabilityError.value = ''
@@ -835,6 +857,13 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (clustering.value) {
+    return chosen.length >= 2
+      && (method.value?.id !== 'kmeans' || (kmeansAxes.value[0] !== kmeansAxes.value[1]
+        && kmeansAxes.value.length === 2 && kmeansAxes.value.every(index => chosen.includes(index))))
+      && (method.value?.id !== 'cluster_observations' || parameters.value.metric !== 'cityblock'
+        || parameters.value.method !== 'ward')
+  }
   if (method.value?.id === 'regression_nominal' && regressionReference.value === null) return false
   if (method.value?.id === 'regression_ordinal' && (regressionLevelOrder.value.length < 3
       || regressionLevelOrder.value.some(level => level === null)
@@ -1185,6 +1214,10 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  if (clustering.value) {
+    analysisMultiple.value = []
+    kmeansAxes.value = []
+  }
   if (fixedEffects.value) analysisMultiple.value = []
   if ((which === 't_test' || which === 'z_test') && !Object.hasOwn(presets, 'target')) {
     parameters.value.target = null
@@ -1361,6 +1394,10 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (choice.id === 'kmeans') {
+    parameters.value.x = indices.indexOf(kmeansAxes.value[0]) + 1
+    parameters.value.y = indices.indexOf(kmeansAxes.value[1]) + 1
+  }
   if (regressionModel.value) {
     const columnNames = (positions: number[]) =>
       positions.map(index => '"' + columns.value[index].name.replaceAll('"', '""') + '"').join(',')
@@ -2635,8 +2672,10 @@ onMounted(async () => {
       </template>
       <label v-else-if="method?.multiple_columns">{{ method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
-          <option v-for="(column, i) in columns" :key="i" :value="i"
-                  :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i">{{ column.name }}</option>
+          <template v-for="(column, i) in columns" :key="i">
+            <option v-if="!clustering || clusterNumericColumn(column)" :value="i"
+                    :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i">{{ column.name }}</option>
+          </template>
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
@@ -2730,8 +2769,8 @@ onMounted(async () => {
           </select>
         </label>
         <label v-else-if="method?.id === 'kmeans' && (field.id === 'x' || field.id === 'y')">{{ field.label }}
-          <select v-model="parameters[field.id]">
-            <option v-for="(column, index) in selectedAnalysisColumns" :key="column" :value="index + 1">
+          <select v-model="kmeansAxes[field.id === 'x' ? 0 : 1]">
+            <option v-for="column in selectedAnalysisColumns" :key="column" :value="column">
               {{ columns[column]?.name }}
             </option>
           </select>
@@ -2803,8 +2842,11 @@ onMounted(async () => {
           <select v-model="parameters[field.id]">
             <option v-for="choice in field.choices" :key="choice" :value="choice"
                     :disabled="method?.id === 'doe_mixture_plot' && field.id === 'kind'
-                      && designFactors.length < 3 && choice !== 'Trace'">
-              {{ field.id === 'selection_method' ? selectionLabels[choice] ?? choice
+                      && designFactors.length < 3 && choice !== 'Trace'
+                      || method?.id === 'cluster_observations' && field.id === 'method'
+                      && choice === 'ward' && parameters.metric === 'cityblock'">
+              {{ clustering ? clusterLabels[choice] ?? choice
+                : field.id === 'selection_method' ? selectionLabels[choice] ?? choice
                 : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
             </option>
           </select>
