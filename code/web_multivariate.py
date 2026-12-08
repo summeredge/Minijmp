@@ -11,7 +11,9 @@ def factor(frame, columns, options, emit):
     names = [f'因子{i + 1}' for i in range(result.loadings.shape[1])]
     columns = list(map(str, columns))
     parameters = {'提取方法': options['method'], '因子数': int(factors), '旋转': options['rotation']}
-    report_factor(result, columns, names, parameters, emit)
+    positions = options.get('row_positions')
+    rows = positions[result.valid] + 1 if positions is not None else None
+    report_factor(result, columns, names, parameters, emit, rows=rows)
     return dict(result=result, columns=columns, names=names)
 
 

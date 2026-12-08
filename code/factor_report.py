@@ -30,8 +30,9 @@ def render_factor(figure, result, columns, names):
         scores.set(title='因子得分分布', xlabel=names[0], ylabel='频数')
 
 
-def report_factor(result, columns, names, parameters, emit):
-    rows = np.flatnonzero(result.valid) + 1
+def report_factor(result, columns, names, parameters, emit, rows=None):
+    if rows is None:
+        rows = np.flatnonzero(result.valid) + 1
     p = len(columns)
     summary = {'有效观测数': len(rows), '排除观测数': len(result.valid)-len(rows),
                **parameters, '模型状态': '已收敛', '总体 KMO': result.kmo,

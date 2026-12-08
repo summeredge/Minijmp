@@ -835,7 +835,7 @@ const clusterLabels: Record<string, string> = {
   ward: 'Ward 法', single: '单连接', complete: '完全连接', average: '平均连接',
   clusters: '聚类数', height: '切割高度',
 }
-function clusterNumericColumn(column: Column) {
+function realNumericColumn(column: Column) {
   return /^(?:u?int\d+|float\d+|double|decimal\d+)(?:\[|$)/i.test(column.dtype)
 }
 watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option, indices], _, onCleanup) => {
@@ -857,6 +857,15 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'factor_analysis') {
+    const factors = parameters.value.factors
+    return chosen.length >= 3 && typeof factors === 'number' && Number.isInteger(factors)
+      && factors >= 1 && factors < chosen.length
+      && (parameters.value.method !== 'ml' || (chosen.length - factors) ** 2 >= chosen.length + factors)
+  }
+  if (method.value?.id === 'discriminant_analysis') {
+    return chosen.length >= 3 && new Set(chosen).size === chosen.length
+  }
   if (clustering.value) {
     return chosen.length >= 2
       && (method.value?.id !== 'kmeans' || (kmeansAxes.value[0] !== kmeansAxes.value[1]
@@ -1214,7 +1223,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
-  if (clustering.value) {
+  if (clustering.value || option.id === 'factor_analysis' || option.id === 'discriminant_analysis') {
     analysisMultiple.value = []
     kmeansAxes.value = []
   }
@@ -2673,7 +2682,8 @@ onMounted(async () => {
       <label v-else-if="method?.multiple_columns">{{ method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
           <template v-for="(column, i) in columns" :key="i">
-            <option v-if="!clustering || clusterNumericColumn(column)" :value="i"
+            <option v-if="!(clustering || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
+                          || realNumericColumn(column)" :value="i"
                     :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i">{{ column.name }}</option>
           </template>
         </select>
@@ -2846,6 +2856,8 @@ onMounted(async () => {
                       || method?.id === 'cluster_observations' && field.id === 'method'
                       && choice === 'ward' && parameters.metric === 'cityblock'">
               {{ clustering ? clusterLabels[choice] ?? choice
+                : method?.id === 'factor_analysis' && field.id === 'method' ? (choice === 'pa' ? '主轴因子法' : '最大似然因子法')
+                : method?.id === 'factor_analysis' && field.id === 'rotation' && choice === 'none' ? '不旋转'
                 : field.id === 'selection_method' ? selectionLabels[choice] ?? choice
                 : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
             </option>

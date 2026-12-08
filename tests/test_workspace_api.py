@@ -1791,6 +1791,36 @@ def test_workspace_factor_scores_and_correspondence_details(tmp_path):
         workspace.export_mca_result(mca['result_index'], details)
 
 
+def test_filtered_factor_scores_keep_source_positions(tmp_path):
+    import pandas as pd
+    from factor_analysis import fit_factors
+    from test_factor_analysis import known_population
+
+    frame, _, _ = known_population()
+    keep = list(range(0, len(frame), 2))
+    frame['group'] = ['keep' if i in keep else 'skip' for i in range(len(frame))]
+    frame.index = frame.index // 2
+    expected = fit_factors(frame.iloc[keep], list('abcdef'), 2)
+    workspace = Workspace()
+    name, = workspace._add({'因子': frame})
+    workspace.filter_dataset(name, 6, 'keep')
+    result = workspace.analyze(name, 'factor_analysis', list(range(6)), remember=True)
+    assert result['factor_writeback']
+    scores = next(block for block in result['report'] if block.get('title') == '因子得分')
+    assert [row[0] for row in scores['rows']] == [index + 1 for index in keep]
+    workspace.write_factor_scores(result['result_index'])
+    assert workspace._frame(name)['因子1得分'].tolist() == pytest.approx(expected.scores[:, 0])
+    workspace.filter_dataset(name, 6, '')
+    assert workspace._frame(name)['因子1得分'].iloc[1::2].isna().all()
+    output = tmp_path / 'factor.dexpl'
+    workspace.save_project(output)
+    reopened = Workspace()
+    reopened.open_project(output)
+    pd.testing.assert_frame_equal(reopened._frame(name), workspace._frame(name))
+    assert workspace.edit_history(name)
+    pd.testing.assert_frame_equal(workspace._frame(name), frame)
+
+
 def test_workspace_clustering_and_writeback(tmp_path):
     import pandas as pd
     from multivariate_cluster import hierarchical_cluster, kmeans_cluster

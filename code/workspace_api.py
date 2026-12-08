@@ -1408,10 +1408,13 @@ class Workspace:
             raise ValueError('此表含 DOE 设计，请使用 Tk 工作表编辑。')
         return record
 
-    def _replace_frame(self, name, record, updated, meta=None):
+    def _replace_frame(self, name, record, updated, meta=None, *, preserve_filter=False):
         frames = self._frames()
         frames[name] = updated
         import_limits.check_frames(frames)
+        if preserve_filter and name in self._views:
+            positions = self._views[name][1]
+            self._views[name] = updated.iloc[positions], positions
         history = self._undo.setdefault(name, [])
         history.append(record)
         del history[:-5]
@@ -2071,16 +2074,18 @@ class Workspace:
                 if method == 'kmeans':
                     options['cluster_plot_columns'] = f"{columns[result['x']]},{columns[result['y']]}"
                     response['cluster_plot'] = True
-            if method in ('factor_analysis', 'multiple_correspondence') and name not in self._views:
+            if method == 'multiple_correspondence' and name not in self._views:
                 from doe_predict import snapshot_id
 
-                if method == 'multiple_correspondence':
-                    options = {**options, 'mca_source_snapshot': snapshot_id(self._frame(name), {}),
-                               'mca_columns': ','.join(map(str, columns))}
-                    response['mca_export'] = True
-                elif not self._project[name]['meta'].get('doe'):
-                    options = {**options, 'factor_source_snapshot': snapshot_id(self._frame(name), {})}
-                    response['factor_writeback'] = True
+                options = {**options, 'mca_source_snapshot': snapshot_id(self._frame(name), {}),
+                           'mca_columns': ','.join(map(str, columns))}
+                response['mca_export'] = True
+            if method == 'factor_analysis' and not any(
+                    self._project[name]['meta'].get(key) for key in ('doe', 'mixture')):
+                from doe_predict import snapshot_id
+
+                options = {**options, 'factor_source_snapshot': snapshot_id(self._project[name]['table'], {})}
+                response['factor_writeback'] = True
             if method == 'doe_mixture_fit':
                 from doe_mixture import mixture_model_config
 
@@ -2505,7 +2510,7 @@ class Workspace:
         expected = result['parameters'].get('factor_source_snapshot')
         if not name or not expected:
             raise ValueError('此结果没有可写回的来源工作表。')
-        record = self._editable_record(name)
+        record = self._editable_record(name, allow_filtered=True)
         frame = record['table']
         if snapshot_id(frame, {}) != expected:
             raise ValueError('来源工作表已更改，请重新运行因子分析。')
@@ -2525,7 +2530,7 @@ class Workspace:
                 column = f'{base}_{suffix}'
                 suffix += 1
             updated[column] = values
-        self._replace_frame(name, record, updated)
+        self._replace_frame(name, record, updated, preserve_filter=True)
         return name
 
     def write_cluster_assignments(self, index):
@@ -2560,14 +2565,7 @@ class Workspace:
                 column = f'{base}_{suffix}'
                 suffix += 1
             updated[column] = values
-        if name in self._views:
-            positions = self._views[name][1]
-            view = updated.iloc[positions], positions
-        else:
-            view = None
-        self._replace_frame(name, record, updated)
-        if view is not None:
-            self._views[name] = view
+        self._replace_frame(name, record, updated, preserve_filter=True)
         return name
 
     def result_table_to_dataset(self, index, block_index):
@@ -2819,7 +2817,7 @@ class Workspace:
                     destination = parameters['prediction_dataset']
                     parameters['prediction_dataset'] = self._frame(destination) if destination else None
                     parameters['cancel'] = cancel
-                if method in ('cluster_observations', 'kmeans') and name in self._views:
+                if method in ('cluster_observations', 'kmeans', 'factor_analysis') and name in self._views:
                     parameters['row_positions'] = self._views[name][1]
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
