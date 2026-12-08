@@ -342,7 +342,14 @@ def analyze_definitive_screening(frame, metadata, column, options, emit):
         show_selection_tables(selection, lambda title, headers, values: emit(
             StatTable(title=title, headers=headers, values=values)))
     else:
-        result = analyze_dsd(frame, metadata, response, terms=screening_terms(options['terms']))
+        terms = screening_terms(options['terms'])
+        if options.get('screening_model') == '主效应与平方':
+            factors = metadata['design']['factors']
+            terms = [(factor['factor_id'],) for factor in factors]
+            terms += [(factor['factor_id'],) * 2 for factor in factors if factor['factor_type'] == 'continuous']
+        elif options.get('screening_model') == '自定义' and terms is None:
+            raise ValueError('请填写自定义模型项。')
+        result = analyze_dsd(frame, metadata, response, terms=terms)
     result['plot_factors'] = plot_factors(result, options)
     screening_report(result, emit, definitive=True)
     if options['contrast'].strip():
@@ -517,7 +524,10 @@ def plot_definitive_screening(result, options):
 
 
 DEFINITIVE_SCREENING = {**PLACKETT_BURMAN, 'label': '确定性筛选设计分析', 'plot': plot_definitive_screening,
-                        'parameters': [dict(id='terms', label='模型项（如 F1;F2;F1*F2）', type='text', default=''),
+                        'parameters': [dict(id='screening_model', label='模型', type='select', default='主效应',
+                                            choices=['主效应', '主效应与平方', '自定义']),
+                                       dict(id='terms', label='模型项（如 F1;F2;F1*F2）', type='text', default='',
+                                            visible_when=dict(parameter='screening_model', values=['自定义'])),
                                        dict(id='contrast', label='系数对比（如 F1=1;F2=-1）', type='text', default=''),
                                        *PLACKETT_BURMAN['parameters']]}
 
@@ -532,7 +542,7 @@ DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动�
                      dict(id='initial', label='初始项（分号分隔）', type='text', default=''),
                      dict(id='forced', label='强制项（分号分隔）', type='text', default=''),
                      dict(id='max_steps', label='最大步骤数', type='number', default=200),
-                     *DEFINITIVE_SCREENING['parameters'][1:],
+                     *DEFINITIVE_SCREENING['parameters'][2:],
                  ]}
 
 

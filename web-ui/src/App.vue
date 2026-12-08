@@ -782,6 +782,7 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  { title: '确定性筛选设计分析', choices: { doe_definitive_screening: '指定模型', doe_dsd_selection: '自动选模' } },
   { title: '六西格玛质量指标', choices: { six_sigma_metrics: '单工序指标', six_sigma_yields: '多工序良率' } },
   { title: '高级 SPC 控制图', choices: { spc_ewma: 'EWMA', spc_cusum: 'CUSUM', spc_nelson: 'Nelson', spc_t2: 'Hotelling T²' } },
   { title: '罕见事件控制图', choices: { spc_rare_g: 'G 控制图', spc_rare_t: 'T 控制图' } },
@@ -1339,7 +1340,7 @@ function switchAnalysisInput(id: string) {
   if (saved) {
     analysisColumns.value = saved.columns
     analysisMultiple.value = saved.multiple
-  } else if (regressionModel.value) {
+  } else if (regressionModel.value || previous.id === 'doe_definitive_screening' || previous.id === 'doe_dsd_selection') {
     analysisColumns.value = selection.columns
     analysisMultiple.value = selection.multiple
   } else if (advancedSpc.value) {
@@ -1733,7 +1734,7 @@ function runAnalysis() {
       resultIndex.value = undefined
       resultImage.value = ''
     } else {
-      const options = advancedTimeSeries.value || choice.id === 'basic_power'
+      const options = advancedTimeSeries.value || choice.id === 'basic_power' || choice.id === 'doe_definitive_screening'
         ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
         : parameters.value
       if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
@@ -2979,7 +2980,8 @@ onMounted(async () => {
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
-                         && (!(factorialAnalysis || continuousSurface || method?.id === 'doe_continuous_rsm_prediction')
+                         && (!(factorialAnalysis || continuousSurface || method?.id === 'doe_continuous_rsm_prediction'
+                               || method?.id === 'doe_definitive_screening' || method?.id === 'doe_dsd_selection')
                              || designResponses.includes(column.name))" :value="i"
                     :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>

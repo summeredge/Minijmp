@@ -913,6 +913,12 @@ def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
     weights = [1 if term == 'F1' else -1 if term == 'F2' else 0 for term in expected['names']]
     assert actual['statistics']['contrast'] == wire_result(screening_contrast(expected, weights))
     assert actual['png'].startswith('iVBORw0KGgo')
+    quadratic = workspace.analyze(name, 'doe_definitive_screening', [response],
+                                  parameters={'screening_model': '主效应与平方'})
+    expected_quadratic = analyze_dsd(record['table'], record['meta']['doe'], 'Y',
+                                     terms=[('F1',), ('F2',), ('F3',), ('F1', 'F1'), ('F2', 'F2')])
+    assert quadratic['statistics']['names'] == wire_result(expected_quadratic['names'])
+    assert quadratic['statistics']['coefficients'] == wire_result(expected_quadratic['coefficients'])
     for method, criterion in [('stepwise', None), ('forward', None), ('backward', None),
                               ('information_criteria', 'aicc'), ('information_criteria', 'bic')]:
         candidates = [('F1',), ('F2',), ('F3',), ('F1', 'F1'), ('F1', 'F2')]
