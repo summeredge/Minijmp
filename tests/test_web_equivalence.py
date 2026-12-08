@@ -16,6 +16,8 @@ def test_two_level_creation_preserves_legacy_blocks(generators, blocked, confoun
 
     desktop = Desktop(None)
     factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in ('ABCD' if generators else 'ABC')]
+    preview = desktop.preview_two_level_design(factors, ['Y'], 1, repeats, 0, generators, blocked, confounded)
+    assert desktop.datasets() == []
     result = desktop.create_two_level_design(factors, ['Y'], 1, repeats, 0, generators, blocked, confounded)
     design_type = 'two_level_fractional' if generators else 'two_level_full'
     spec = DesignSpec('DOE', tuple(FactorSpec(**factor) for factor in factors), ('Y',), seed=1,
@@ -27,6 +29,13 @@ def test_two_level_creation_preserves_legacy_blocks(generators, blocked, confoun
     frame, metadata = create(spec, repeats, 0)
     pd.testing.assert_frame_equal(desktop._workspace._frame(result['name']), frame)
     assert desktop._workspace._project[result['name']]['meta']['doe'] == metadata
+    assert preview['rows'] == len(frame) and preview['blocks'] == 2
+    assert preview['columns'] == list(frame.columns)
+    assert preview['sample'] == desktop.page(result['name'], 0, 12, 0, len(frame.columns))
+    if generators:
+        assert preview['resolution'] == 4 and preview['relations'] == ['I=ABCD']
+    if confounded:
+        assert preview['confounded_effects'] == ['ABC']
 
 
 def test_cause_import_can_be_edited_before_analysis():

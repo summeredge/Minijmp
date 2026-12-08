@@ -317,11 +317,25 @@ class Workspace:
         return self._add({name: frame})[0]
 
     def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=(),
-                                block_replicates=False, confounded=''):
+                                block_replicates=False, confounded='', *, preview=False):
         from web_doe import create_two_level
 
-        return self._add_design(*create_two_level(factors, responses, seed, replicates, center_points, generators,
-                                                   block_replicates, confounded))
+        frame, metadata = create_two_level(factors, responses, seed, replicates, center_points, generators,
+                                           block_replicates, confounded)
+        if preview:
+            from doe_core import DesignSpec
+            from doe_factorial import confounded_block_effects
+
+            design = metadata['design']
+            relations = design.get('defining_relations', [])
+            effects = confounded_block_effects(DesignSpec.from_dict(design)) if confounded.strip() else ()
+            return wire_result(dict(rows=len(frame), alpha=None, axial=[], blocks=design.get('block_count'),
+                                    points={}, columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist(),
+                                    resolution=min((len(item.split('=', 1)[1].lstrip('-')) for item in relations),
+                                                   default=None),
+                                    relations=relations[:6], aliases=design.get('aliases', [])[:6],
+                                    confounded_effects=[''.join(term) for term in effects]))
+        return self._add_design(frame, metadata)
 
     def create_general_factorial_design(self, factors, responses, seed=0, replicates=1, block_replicates=False):
         from web_doe import create_general

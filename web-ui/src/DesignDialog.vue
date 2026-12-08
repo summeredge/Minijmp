@@ -31,6 +31,13 @@ const centers = ref(0)
 const family = ref('full')
 const blocked = ref(false)
 const generators = ref('')
+const fractionalPresets = [
+  { count: 3, generators: 'C=AB' }, { count: 4, generators: 'D=ABC' },
+  { count: 5, generators: 'E=ABCD' }, { count: 5, generators: 'D=AB;E=AC' },
+]
+const fractionalPreset = computed(() => fractionalPresets.findIndex(preset =>
+  preset.count === factorCount.value && preset.generators === generators.value))
+const twoLevel = computed(() => family.value === 'full' || family.value === 'fractional')
 const confounded = ref('')
 const runCount = ref(12)
 const blocks = ref(1)
@@ -50,7 +57,8 @@ const factorCounts = computed(() => {
   if (family.value === 'box_behnken') return [3, 4, 5, 6, 7, 9, 10]
   const limit = family.value === 'pb' ? runCount.value - 1 : family.value === 'dsd' ? 48
     : family.value === 'general' || rsm.value ? 10 : family.value === 'split_plot' ? 8 : 6
-  return Array.from({ length: limit - 1 }, (_, index) => index + 2)
+  const minimum = family.value === 'fractional' ? 3 : 2
+  return Array.from({ length: limit - minimum + 1 }, (_, index) => index + minimum)
 })
 const rsmBlockChoices = computed(() => {
   if (family.value === 'central_composite') return ccdType.value === 'CCC' ? [2, 3, 5] : []
@@ -96,14 +104,16 @@ function splitRequest(): [SplitPlotFactor[], string[], number, number] {
 
 async function previewDesign() {
   if (!dialog.value?.querySelector('form')?.reportValidity()) return
-  const signature = () => JSON.stringify([family.value, family.value === 'split_plot' ? splitRequest() : rsmRequest()])
+  const signature = () => JSON.stringify([family.value, twoLevel.value ? twoLevelRequest()
+    : family.value === 'split_plot' ? splitRequest() : rsmRequest()])
   const requested = signature()
   previewBusy.value = true
   preview.value = undefined
   previewError.value = ''
   try {
     const api = await desktop()
-    const result = family.value === 'split_plot' ? await api.preview_split_plot_design(...splitRequest())
+    const result = twoLevel.value ? await api.preview_two_level_design(...twoLevelRequest())
+      : family.value === 'split_plot' ? await api.preview_split_plot_design(...splitRequest())
       : await api.preview_rsm_design(...rsmRequest())
     if (requested === signature()) preview.value = result
   } catch (reason) {
@@ -111,6 +121,22 @@ async function previewDesign() {
   } finally {
     previewBusy.value = false
   }
+}
+
+function applyFractionalPreset(event: Event) {
+  const preset = fractionalPresets[Number((event.target as HTMLSelectElement).value)]
+  if (!preset) return
+  factorCount.value = preset.count
+  generators.value = preset.generators
+}
+
+function twoLevelRequest(): [ContinuousFactor[], string[], number, number, number, string[], boolean, string] {
+  return [
+    factors.value.slice(0, factorCount.value).map(({ factor_id, name, low, high }) => ({ factor_id, name, low, high })),
+    responses.value.split(/[,，]/).map(text => text.trim()), seed.value, replicates.value, centers.value,
+    family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [],
+    blocked.value, family.value === 'full' ? confounded.value : '',
+  ]
 }
 
 function submit() {
@@ -141,14 +167,12 @@ function submit() {
     else emit('createDsd', definitions, names, seed.value, replicates.value, blocks.value, centers.value)
     return
   }
-  emit('create', selected.map(({ factor_id, name, low, high }) => ({ factor_id, name, low, high })),
-    names, seed.value, replicates.value, centers.value,
-    family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [],
-    blocked.value, family.value === 'full' ? confounded.value : '')
+  emit('create', ...twoLevelRequest())
 }
 
 defineExpose({ open: (preset?: string) => {
   if (preset) family.value = preset
+  if (preset === 'fractional') factorCount.value = 4
   preview.value = undefined
   previewError.value = ''
   dialog.value?.showModal()
@@ -201,6 +225,14 @@ defineExpose({ open: (preset?: string) => {
           <select v-model="factor.role"><option value="hard_to_change">整区因子</option><option value="easy_to_change">子区因子</option></select>
         </label>
       </div>
+      <label v-if="family === 'fractional'">部分因子预设
+        <select :value="fractionalPreset" @change="applyFractionalPreset">
+          <option :value="-1">自定义</option>
+          <option v-for="(preset, index) in fractionalPresets" :key="preset.generators" :value="index">
+            {{ preset.count }} 因子（{{ preset.generators }}）
+          </option>
+        </select>
+      </label>
       <label v-if="family === 'fractional'">生成元（如 D=ABC，多个用分号） <input v-model="generators" required></label>
       <label v-if="family === 'full'">混杂生成元（如 ABC，多个用分号）
         <input v-model="confounded" :disabled="blocked">
@@ -240,6 +272,11 @@ defineExpose({ open: (preset?: string) => {
       <p v-if="previewError" role="alert">{{ previewError }}</p>
       <div v-if="preview" class="report-table">
         <p>运行数 {{ preview.rows }}{{ preview.alpha === null ? '' : ` · α = ${preview.alpha.toPrecision(8)}` }}{{ preview.blocks ? ` · 区组数 ${preview.blocks}` : '' }}</p>
+        <template v-if="preview.resolution">
+          <p>分辨度 {{ preview.resolution }} · 定义字 {{ preview.relations?.join('；') }}</p>
+          <p v-if="preview.aliases?.length">别名组 {{ preview.aliases.join('；') }}</p>
+        </template>
+        <p v-if="preview.confounded_effects?.length">与区组混杂 {{ preview.confounded_effects.join('、') }}</p>
         <p v-if="preview.whole_plots !== undefined">
           整区 {{ preview.whole_plots }} · 每整区 {{ preview.subplots }} 子区 · 整区误差 df {{ preview.whole_df }} · 子区误差 df {{ preview.subplot_df }}
         </p>
@@ -257,7 +294,7 @@ defineExpose({ open: (preset?: string) => {
       </label>
       <div class="dialog-actions">
         <button type="button" :disabled="previewBusy" @click="dialog?.close()">取消</button>
-        <button v-if="rsm || family === 'split_plot'" type="button" :disabled="previewBusy" @click="previewDesign">{{ previewBusy ? '正在预览…' : '预览' }}</button>
+        <button v-if="twoLevel || rsm || family === 'split_plot'" type="button" :disabled="previewBusy" @click="previewDesign">{{ previewBusy ? '正在预览…' : '预览' }}</button>
         <button class="primary" :disabled="previewBusy">创建</button>
       </div>
     </form>

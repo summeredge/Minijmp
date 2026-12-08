@@ -222,6 +222,7 @@ export type RsmDesignPreview = {
   axial: { factor: string; unit: string | null; levels: (number | string)[] }[]
   columns: string[]; sample: Cell[][]
   whole_plots?: number; subplots?: number; whole_df?: number; subplot_df?: number
+  resolution?: number | null; relations?: string[]; aliases?: string[]; confounded_effects?: string[]
 }
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
@@ -295,6 +296,9 @@ interface DesktopApi {
   create_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
                           centerPoints: number, generators: string[], blockReplicates?: boolean,
                           confounded?: string): Promise<NewSheet>
+  preview_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
+                           centerPoints: number, generators: string[], blockReplicates: boolean,
+                           confounded: string): Promise<RsmDesignPreview>
   create_general_factorial_design(factors: CategoricalFactor[], responses: string[], seed: number,
                                   replicates: number, blockReplicates: boolean): Promise<NewSheet>
   create_plackett_burman_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],

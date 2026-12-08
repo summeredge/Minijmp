@@ -521,6 +521,12 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def preview_two_level_design(self, factors, responses, seed, replicates, center_points, generators,
+                                 block_replicates, confounded):
+        with self._lock:
+            return self._workspace.create_two_level_design(factors, responses, seed, replicates, center_points,
+                                                           generators, block_replicates, confounded, preview=True)
+
     def create_general_factorial_design(self, factors, responses, seed, replicates, block_replicates):
         with self._lock:
             name = self._workspace.create_general_factorial_design(
