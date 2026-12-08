@@ -798,6 +798,12 @@ def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, gen
     assert actual['statistics']['anova'] == wire_result(expected['anova'])
     assert actual['statistics']['coefficients'] == wire_result(expected['coefficients'])
     assert actual['png'].startswith('iVBORw0KGgo')
+    assert actual['statistics']['plot_factors'] == ['A', 'B']
+    figure = Workspace._analysis_figure('doe_two_level', dict(expected, plot_factors=['A', 'B']), {})
+    titles = [axis.get_title() for axis in figure.axes]
+    assert any('主效应' in title for title in titles)
+    assert any('A × B 交互图' in title for title in titles)
+    assert any('Pareto' in title for title in titles)
     from doe_analysis import cube_plot_points
 
     cube = reopened.analyze(name, 'doe_two_level', [response], remember=True, parameters={

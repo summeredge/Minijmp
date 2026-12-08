@@ -62,6 +62,8 @@ def analyze(frame, metadata, column, options, emit):
             raise ValueError('固定高水平的因子须在显示因子之外。')
         fitted = options['cube_fitted']
         result['cube'] = dict(axes=axes, fixed=fixed, fitted=fitted, points=cube_plot_points(result, axes, fixed, fitted))
+    elif options['plot_kind'] == '因子分析图':
+        result['plot_factors'] = plot_factors(result, options)
     emit(result['status'])
     emit(result['assumption'])
     emit(StatTable(title='诊断', headers=['项目', '值', '说明'],
@@ -358,11 +360,15 @@ def statistics(result):
 def plot(result, _):
     from matplotlib.figure import Figure
 
-    from doe_residual_plot import plot_factorial_cube, plot_residuals
+    from doe_residual_plot import plot_factorial, plot_factorial_cube, plot_residuals
 
     if 'cube' in result:
         figure = Figure(figsize=(8, 6), layout='tight')
         plot_factorial_cube(figure.add_subplot(), result, **result['cube'])
+        return figure
+    if 'plot_factors' in result:
+        figure = Figure(figsize=(12, 8), layout='tight')
+        plot_factorial(figure, result, *result['plot_factors'], 'Pareto')
         return figure
     figure = Figure(figsize=(11, 4))
     plot_residuals(figure.subplots(1, 3), result)
@@ -374,10 +380,15 @@ FACTORIAL_MODEL_FIELDS = [
     dict(id='ss_type', label='平方和类型', type='select', default='I', choices=['I', 'III']),
 ]
 
+MAIN_FACTOR = dict(id='main_factor', label='主效应因子 ID', type='text', default='')
+INTERACTION_FACTOR = dict(id='interaction_factor', label='交互因子 ID', type='text', default='')
 
 TWO_LEVEL = dict(label='两水平因子试验分析', columns=['响应列'], statistics=statistics, plot=plot,
                  parameters=[*FACTORIAL_MODEL_FIELDS,
-                     dict(id='plot_kind', label='图形', type='select', default='残差图', choices=['残差图', '因子立方体图']),
+                     dict(id='plot_kind', label='图形', type='select', default='因子分析图',
+                          choices=['因子分析图', '残差图', '因子立方体图']),
+                     *[dict(field, visible_when=dict(parameter='plot_kind', values=['因子分析图']))
+                       for field in (MAIN_FACTOR, INTERACTION_FACTOR)],
                      dict(id='cube_axes', label='显示因子 ID（2 或 3 个，分号分隔）', type='text', default='',
                           visible_when=dict(parameter='plot_kind', values=['因子立方体图'])),
                      dict(id='cube_high', label='固定高水平因子 ID（分号分隔）', type='text', default='',
@@ -396,9 +407,6 @@ def plot_general(result, _):
     plot_general_factorial(figure, result, *result['plot_factors'])
     return figure
 
-
-MAIN_FACTOR = dict(id='main_factor', label='主效应因子 ID', type='text', default='')
-INTERACTION_FACTOR = dict(id='interaction_factor', label='交互因子 ID', type='text', default='')
 
 GENERAL = {**TWO_LEVEL, 'label': '一般全因子试验分析', 'plot': plot_general,
            'parameters': [*FACTORIAL_MODEL_FIELDS,
