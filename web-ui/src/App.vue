@@ -127,6 +127,7 @@ const factorPlotFamilies: Record<string, string> = {
   doe_continuous_rsm_optimization: 'continuous_rsm_optimization',
   doe_overlay_contours: 'overlay_contours',
   doe_split_plot: 'split_plot',
+  doe_variability: 'variability',
   doe_power: 'power',
   doe_taguchi_static: 'taguchi',
   doe_taguchi_dynamic: 'taguchi',
@@ -1024,8 +1025,8 @@ const validColumns = computed(() => {
     return !!discriminantTarget.value && chosen.length === discriminantPredictors.value.length
       && new Set(chosen).size === chosen.length
   }
-  if (method.value?.id === 'doe_variability' && parameters.value.mode === '独立运行单响应') {
-    return chosen.length === 1
+  if (method.value?.id === 'doe_variability') {
+    return parameters.value.mode === '独立运行单响应' ? chosen.length === 1 : chosen.length > 0
   }
   if (method.value?.id && method.value.id in singleSampleSummaries) {
     if (method.value.id !== 'single_std_test' && typeof parameters.value.target !== 'number') return false
@@ -1466,6 +1467,12 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
       }
       if (family === 'power') {
         parameters.value.main_factor = designFactors.value[0]?.id ?? ''
+        dialog.value?.showModal()
+        return
+      }
+      if (family === 'variability') {
+        analysisColumns.value = []
+        analysisMultiple.value = []
         dialog.value?.showModal()
         return
       }
@@ -3079,6 +3086,19 @@ onMounted(async () => {
           <button type="button" :disabled="fixedPredictors.length < 2" @click="fixedInteractions.push([])">添加交互项</button>
         </fieldset>
       </template>
+      <label v-else-if="method?.id === 'doe_variability'">响应列
+        <select v-if="parameters.mode === '独立运行单响应'" v-model="analysisMultiple[0]">
+          <option :value="-1">请选择</option>
+          <template v-for="(column, i) in columns" :key="i">
+            <option v-if="designResponses.includes(column.name)" :value="i">{{ column.name }}</option>
+          </template>
+        </select>
+        <select v-else v-model="analysisMultiple" multiple size="5">
+          <template v-for="(column, i) in columns" :key="i">
+            <option v-if="designResponses.includes(column.name)" :value="i">{{ column.name }}</option>
+          </template>
+        </select>
+      </label>
       <label v-else-if="method?.multiple_columns">{{ method.id === 'correspondence'
         ? (frequencyCorrespondence ? '频数列' : '分类变量') : method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
@@ -3304,6 +3324,13 @@ onMounted(async () => {
           </label>
           <label>{{ field.label }} <input v-model="parameters.formula" required></label>
         </template>
+        <label v-else-if="method?.id === 'doe_variability' && field.id === 'mode'">{{ field.label }}
+          <select v-model="parameters.mode"
+                  @change="analysisMultiple = parameters.mode === '独立运行单响应'
+                    ? [analysisMultiple[0] ?? -1] : selectedAnalysisColumns">
+            <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
+          </select>
+        </label>
         <label v-else-if="field.type === 'boolean'" class="checkbox">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>

@@ -735,6 +735,8 @@ class Workspace:
         return dict(name=name)
 
     def design_analysis_options(self, name, family):
+        if family == 'variability':
+            return self._design_options(name, ('two_level_full', 'two_level_fractional', 'general_full_factorial'))
         if family in ('two_level', 'general_full_factorial'):
             families = ('two_level_full', 'two_level_fractional') if family == 'two_level' else (family,)
             result = self._design_options(name, families)

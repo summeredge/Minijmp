@@ -3285,6 +3285,8 @@ def test_workspace_doe_variability_reuses_core_fit_and_plot(tmp_path, mode):
     from doe_variability import analyze_variability
 
     workspace, frame, metadata, columns = _variability_project(tmp_path, mode)
+    assert workspace.design_analysis_options('Design', 'variability')['responses'] == list(
+        metadata['column_map']['responses'].values())
     expected = analyze_variability(
         frame, metadata, tuple(metadata['column_map']['responses']),
         mode='within_run' if mode == '同次运行多响应' else 'independent_runs')
