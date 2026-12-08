@@ -238,7 +238,7 @@ EQ-236,显示图形,code/pandastable_local/core_orig.py:3425 · self.showPlot,Da
 EQ-237,首选项,code/pandastable_local/core_orig.py:3426 · self.showPreferences,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-238,表格转换为文本,code/pandastable_local/core_orig.py:3427 · self.showasText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-239,清理数据,code/pandastable_local/core_orig.py:3428 · self.cleanData,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-240,清除格式,code/pandastable_local/core_orig.py:3429 · self.clearFormatting,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,清除工作表的背景色及列对齐并纳入编辑历史；旧版全局显示默认值另待审计,中,待审计,格式定向测试覆盖清除与撤销重做
+EQ-240,清除格式,code/pandastable_local/core_orig.py:4283 clearFormatting → set_defaults,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,清除背景色和列对齐并恢复列宽及索引显示默认值；Web 保留自身字号和网格样式,中,已修复并验证,tests/test_web_equivalence.py 覆盖清除、撤销重做和工程重开
 EQ-241,撤销上次更改,code/pandastable_local/core_orig.py:3430 · self.undo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-242,复制整表,code/pandastable_local/core_orig.py:3431 · self.copyTable,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-243,查找/替换,code/pandastable_local/core_orig.py:3432 · self.findText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,

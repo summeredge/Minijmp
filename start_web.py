@@ -830,6 +830,7 @@ class Desktop:
         with self._lock:
             if self._workspace.format_cells(name, row, col, rows, cols, mode, color):
                 self._dirty = True
+            return self._workspace.display_settings(name)
 
     def open_help(self):
         from help_link import launch_help

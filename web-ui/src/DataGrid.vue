@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { desktop, type CellSearch, type Column, type Dataset, type GridOperation, type GridPage, type IndexOperation } from './bridge'
+import { desktop, type CellSearch, type Column, type Dataset, type DisplaySettings, type GridOperation, type GridPage, type IndexOperation } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
   queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
@@ -16,6 +16,7 @@ const emit = defineEmits<{
   indexAction: [operation: IndexOperation, value?: boolean | string]
   plot: []
   history: [redo: boolean]
+  displayChange: [name: string, settings: DisplaySettings]
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round(27 * zoomFactor.value))
@@ -148,8 +149,10 @@ async function applyColors(mode: FormatMode | 'clear') {
   closeContext()
   colorDialog.value?.close()
   try {
-    await (await desktop()).format_cells(props.dataset.name, box.row, box.column, box.height, box.width,
+    const name = props.dataset.name
+    const settings = await (await desktop()).format_cells(name, box.row, box.column, box.height, box.width,
       mode, mode === 'color' ? cellFill.value : mode === 'values' ? palette.value : mode === 'align' ? alignment.value : undefined)
+    if (mode === 'clear') emit('displayChange', name, settings)
     formatRevision.value++
   } catch (failure) {
     emit('error', (failure as Error).message || String(failure))

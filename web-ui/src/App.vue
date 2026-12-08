@@ -2521,6 +2521,7 @@ function editHistory(redo: boolean) {
         await updateDataset(items, name)
       } else {
         columns.value = await api.schema(name)
+        display.value = await api.display_settings(name)
         revision.value++
       }
     }
@@ -2859,6 +2860,7 @@ onMounted(async () => {
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
                 @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
+                @display-change="(name, settings) => { if (selected?.name === name) display = settings }"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">

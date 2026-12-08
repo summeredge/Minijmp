@@ -280,9 +280,15 @@ class Workspace:
 
         record = self._unfiltered_record(name)
         frame = record['table']
-        colors = dict(record['meta'].get('cell_colors', {}))
-        alignments = dict(record['meta'].get('column_alignment', {}))
+        previous = record['meta']
+        meta = dict(previous)
+        colors = dict(previous.get('cell_colors', {}))
+        alignments = dict(previous.get('column_alignment', {}))
         if mode == 'clear':
+            if previous.get('columnwidths'):
+                meta['columnwidths'] = {}
+            if self._show_index(previous):
+                meta['show_index'] = False
             colors.clear()
             alignments.clear()
         else:
@@ -304,9 +310,10 @@ class Workspace:
                 alignments.update(dict.fromkeys(frame.columns[column:column + width], color))
             else:
                 raise ValueError('请选择有效的格式操作。')
-        if colors == record['meta'].get('cell_colors', {}) and alignments == record['meta'].get('column_alignment', {}):
+        if (colors == previous.get('cell_colors', {}) and alignments == previous.get('column_alignment', {})
+                and meta == previous):
             return False
-        meta = {**record['meta'], 'cell_colors': colors, 'column_alignment': alignments}
+        meta.update(cell_colors=colors, column_alignment=alignments)
         self._replace_frame(name, record, frame, meta)
         return True
 

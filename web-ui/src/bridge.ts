@@ -398,7 +398,7 @@ interface DesktopApi {
   grid_page(name: string, row: number, rows: number, col: number, cols: number, search?: CellSearch): Promise<GridPage>
   worksheet_index(name: string, operation: IndexOperation, value?: string | boolean): Promise<Dataset[]>
   format_cells(name: string, row: number, col: number, rows: number, cols: number,
-    mode: 'color' | 'values' | 'clear' | 'align', color?: string): Promise<void>
+    mode: 'color' | 'values' | 'clear' | 'align', color?: string): Promise<DisplaySettings>
   open_help(): Promise<void>
   error_log(): Promise<string>
   license_text(): Promise<string>

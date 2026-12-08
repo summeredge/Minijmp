@@ -322,9 +322,19 @@ def test_column_alignment_and_rename_survive_project_round_trip(tmp_path):
     reopened.open_project(path)
     assert reopened.grid_page('A', 0, 2, 0, 2)['alignments'] == ['center', '']
     assert reopened.display_settings('A')['column_widths'] == {'新列名': 200}
-    desktop.format_cells('A', 0, 0, 1, 1, 'clear')
+    workspace.worksheet_index('A', 'toggle')
+    assert desktop.grid_page('A', 0, 2, 0, 2)['index_labels'] == ['0', '1']
+    assert desktop.format_cells('A', 0, 0, 1, 1, 'clear')['column_widths'] == {}
+    assert desktop.grid_page('A', 0, 2, 0, 2)['index_labels'] is None
     assert desktop.grid_page('A', 0, 2, 0, 2)['alignments'] == []
     assert workspace.edit_history('A')
+    assert workspace.display_settings('A')['column_widths'] == {'新列名': 200}
+    assert desktop.grid_page('A', 0, 2, 0, 2)['index_labels'] == ['0', '1']
+    assert workspace.edit_history('A', redo=True)
+    workspace.save_project(path)
+    reopened.open_project(path)
+    assert reopened.display_settings('A')['column_widths'] == {}
+    assert reopened.grid_page('A', 0, 2, 0, 2)['index_labels'] is None
     workspace.delete_cells_up('A', 0, 0, 2, 1, whole_columns=True)
     assert desktop.grid_page('A', 0, 2, 0, 1)['alignments'] == []
 
