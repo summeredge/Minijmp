@@ -303,7 +303,7 @@ const menus = computed<MenuDefinition[]>(() => {
         command('撤销', () => editHistory(false),
           !!busy.value || !selected.value || selected.value.filtered, 'Ctrl+Z'),
         command('重做', () => editHistory(true),
-          !!busy.value || !selected.value || selected.value.filtered),
+          !!busy.value || !selected.value || selected.value.filtered, 'Ctrl+Y'),
         command('粘贴（不含表头）', () => dataGrid.value?.runRange('paste'),
           !!busy.value || panel.value !== 'data' || !selected.value || selected.value.filtered, 'Ctrl+V'),
         command('粘贴（含表头）', () => dataGrid.value?.runRange('header'),
@@ -2857,7 +2857,7 @@ onMounted(async () => {
                 :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
-                @index-action="changeWorksheetIndex" @plot="openPlotBuilder"
+                @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">

@@ -15,6 +15,7 @@ const emit = defineEmits<{
   sort: [ascending: boolean]
   indexAction: [operation: IndexOperation, value?: boolean | string]
   plot: []
+  history: [redo: boolean]
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round(27 * zoomFactor.value))
@@ -245,6 +246,12 @@ function contextRange(op: GridOperation) {
 
 function handleKey(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
+  if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+    if (props.busy || props.dataset.filtered) return
+    event.preventDefault()
+    emit('history', key === 'y' || event.shiftKey)
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && key === 'f') {
     event.preventDefault()
     emit('find')

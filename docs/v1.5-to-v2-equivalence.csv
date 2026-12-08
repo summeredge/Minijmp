@@ -9,8 +9,8 @@ EQ-007,导入 PI 数据,code/MiniJMP.py:74 · self.import_pi_data,"web-ui/src/Ap
 EQ-008,高级导入,code/MiniJMP.py:75 · lambda: self.import_csv(advanced=True),"web-ui/src/App.vue:226 · command('高级导入', importAdvancedData, !!busy.value || !connected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-009,导出工作表,code/worksheets.py · Worksheets.export_sheet,App.vue → Desktop.export_dataset_dialog → Workspace.export_dataset,恢复 Excel 默认格式及两种格式选项；筛选时 CSV 导出可见行,中,已修复并验证,test_web_export_defaults_to_excel_and_accepts_csv 核对默认值与可见行
 EQ-010,退出,code/worksheets.py · Worksheets.quit,App.vue → Desktop.exit_app 或原生 closing → Desktop._closing,菜单和原生退出均询问保存、放弃或取消,高,已修复并验证,真实 WinForms 保存提示及定向工程测试；原生锁占用时拦截退出
-EQ-011,撤销 (Ctrl+Z),code/MiniJMP.py:82 · self.undo,待核对替代入口,旧版入口已定位；Web 路径和参数尚未核查,中,待审计,
-EQ-012,重做,code/MiniJMP.py:83 · lambda: self._call('redo'),"web-ui/src/App.vue:237 · command('重做', () => editHistory(true),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-011,撤销 (Ctrl+Z),code/pandastable_local/app.py · undo / code/modified_table.py · undo,web-ui/src/DataGrid.vue · handleKey / App.vue · editHistory / code/workspace_api.py · edit_history,菜单和数据表 Ctrl+Z 均调用当前工作表撤销；筛选时不执行；操作后刷新表格尺寸和数据,中,已修复并验证,WebView2 从表格触发快捷键并核对工作区原值；tests/test_workspace_api.py · test_edit_filter_formula_history_and_result_persistence
+EQ-012,重做,code/MiniJMP.py · redo 菜单 / code/modified_table.py · redo,web-ui/src/DataGrid.vue · handleKey / App.vue · editHistory / code/workspace_api.py · edit_history,菜单和数据表 Ctrl+Y 或 Ctrl+Shift+Z 对当前表重做；筛选时不执行；操作后刷新表格尺寸和数据,中,已修复并验证,WebView2 核对两种快捷键恢复编辑值
 EQ-013,粘贴（不含表头）(Ctrl+V),code/MiniJMP.py:84 · lambda: self._call('paste'),待核对替代入口,旧版入口已定位；Web 路径和参数尚未核查,中,待审计,
 EQ-014,粘贴（含表头）,code/MiniJMP.py:85 · lambda: self._call('paste_header'),"web-ui/src/App.vue:241 · command('粘贴（含表头）', () => dataGrid.value?.runRange('header'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-015,复制整表,code/MiniJMP.py:86 · self.copyTable,"web-ui/src/App.vue:243 · command('复制整表', copyTable, !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
