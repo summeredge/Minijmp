@@ -1352,6 +1352,21 @@ def test_workspace_mixture_chart_export(tmp_path, kind):
     assert path.read_bytes().startswith(bytes.fromhex('89504e470d0a1a0a'))
 
 
+def test_mixture_overlay_draws_an_isolated_feasible_point():
+    workspace = Workspace()
+    components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+    name = workspace.create_mixture_design(components, ['Y'])
+    frame = workspace._frame(name)
+    response = frame.columns.get_loc('响应_Y')
+    for index, value in enumerate(frame['设定_A'] + frame['设定_B'] + 10):
+        workspace.edit_cell(name, index, response, value)
+    report = workspace.analyze(name, 'doe_mixture_plot', [response], remember=True,
+                               parameters={'kind': '叠加等高线', 'degree': 1, 'limits': '{"Y": [9.99, 10.01]}',
+                                           'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}'})
+    assert '1 个网格点' in report['statistics']['status']
+    assert report['png'].startswith('iVBORw0KGgo')
+
+
 def test_workspace_mixture_select_evaluate_and_augment():
     workspace = Workspace()
     components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']

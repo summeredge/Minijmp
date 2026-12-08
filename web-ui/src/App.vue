@@ -938,6 +938,13 @@ watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option,
   }
 })
 const validColumns = computed(() => {
+  if (method.value?.id === 'doe_mixture_plot' && parameters.value.kind !== 'Trace') {
+    if (designFactors.value.length < 3 || (designFactors.value.length > 3 &&
+        parameters.value.axis_first === parameters.value.axis_second)) return false
+    if (parameters.value.kind === '叠加等高线' &&
+        Object.values(responseObjectives.value).some(({ low, high }) =>
+          typeof low !== 'number' || typeof high !== 'number' || low >= high)) return false
+  }
   if (overlayMethod.value) {
     const selected = Object.values(overlayLimits.value).filter(range => range.enabled)
     return designFactors.value.length >= 2 && parameters.value.main_factor !== parameters.value.interaction_factor

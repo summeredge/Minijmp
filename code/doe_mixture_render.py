@@ -57,10 +57,15 @@ def plot_mixture(figure, frame, metadata, doe_metadata, response, kind, referenc
             status = '多个响应区间没有共同可行区域'
         else:
             triangulation = grid_triangulation(grid)
-            triangulation.set_mask(triangulation.mask |
-                                   ~overlay['intersection'][triangulation.triangles].all(axis=1))
-            axis.tricontourf(triangulation, values, levels=[0.5, 1.5],
-                             colors=['#8fb8a8'])
+            mask = triangulation.mask | ~overlay['intersection'][triangulation.triangles].all(axis=1)
+            if not mask.all():
+                triangulation.set_mask(mask)
+                axis.tricontourf(triangulation, values, levels=[0.5, 1.5], colors=['#8fb8a8'])
+            isolated = overlay['intersection'].copy()
+            isolated[triangulation.triangles[~mask].ravel()] = False
+            if isolated.any():
+                x, y = grid['xy'][isolated].T
+                axis.scatter(x, y, color='#8fb8a8', zorder=3)
             status = (f"可行交集包含 {overlay['count']} 个网格点；"
                             + '；'.join(f'{key}={value:g}'
                                        for key, value in conditions.items()))
