@@ -27,10 +27,10 @@ export type CsvOptions = {
 export type Block = { kind: 'text'; text: string } |
   { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
 type RegressionControls = { chart: string; charts: string[] }
-export type Analysis = { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null }
+export type Analysis = { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean }
+export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'

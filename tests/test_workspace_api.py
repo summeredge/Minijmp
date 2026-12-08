@@ -1735,7 +1735,7 @@ def test_workspace_pca_exploration_matches_contributions_and_group_statistics():
 
 
 @pytest.mark.parametrize('method', ['lda', 'qda'])
-def test_workspace_discriminant_fit_and_mapping(method):
+def test_workspace_discriminant_fit_and_mapping(method, tmp_path):
     from discriminant_analysis import fit_discriminant
     from test_discriminant_analysis import training_frame
 
@@ -1747,15 +1747,26 @@ def test_workspace_discriminant_fit_and_mapping(method):
     options = dict(method=method, prior='empirical', loo=True)
     fit = workspace.analyze(train, 'discriminant_analysis', [2, 0, 1], parameters=options, remember=True)
     assert fit['png']
+    assert fit['discriminant_prediction']
+    assert workspace.result_snapshot(fit['result_index'])['discriminant_prediction']
     model_info = workspace.discriminant_model_options()
     assert model_info == dict(method=method, columns=['x', 'y'])
     expected = fit_discriminant(frame, '状态', ['x', 'y'], **options)
     assert fit['statistics']['cross_validation']['predicted'] == expected.cross_validation.predicted.tolist()
-    result = workspace.analyze(test, 'discriminant_prediction', [1, 0])
+    result = workspace.analyze(test, 'discriminant_prediction', [1, 0], remember=True)
     prediction = expected.model.predict(sample, ['new X', 'new Y'])
     assert result['statistics']['predicted'] == prediction.predicted.tolist()
     assert result['statistics']['valid'] == [True, False, True, True]
     assert result['report'][0]['rows'][1] == [2, None, None, None, None]
+    assert workspace.result_history()[-1]['sheet'] == test
+    exported = tmp_path / 'prediction.csv'
+    workspace.export_result_table(result['result_index'], 0, exported)
+    assert exported.read_text(encoding='utf-8-sig').splitlines()[2].startswith('2,')
+    project = tmp_path / 'discriminant.dexpl'
+    workspace.save_project(project)
+    workspace.open_project(project)
+    assert not workspace.result_snapshot(fit['result_index'])['discriminant_prediction']
+    assert workspace.result_snapshot(result['result_index'])['report'][0]['rows'][1] == [2, None, None, None, None]
 
 
 def test_workspace_factor_scores_and_correspondence_details(tmp_path):

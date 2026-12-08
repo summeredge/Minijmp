@@ -1962,7 +1962,7 @@ class Workspace:
     def discriminant_model_options(self):
         if self._discriminant is None:
             raise ValueError('请先运行判别分析。')
-        model, columns = self._discriminant
+        model, columns, _ = self._discriminant
         return dict(columns=columns, method=model.method)
 
     def load_pca_model(self, filename):
@@ -2064,6 +2064,12 @@ class Workspace:
         if method == 'doe_binary' and remember:
             self._project[name]['meta']['binary_analysis_order'] = result['model_order']
         if remember:
+            if method == 'discriminant_prediction':
+                model, predictors, _ = self._discriminant
+                options = {**options, '模型': model.method.upper(), '变量映射': [
+                    f'{predictor} → {self._series(name, column).name}'
+                    for predictor, column in zip(predictors, columns)
+                ]}
             writeback = (method in ('cluster_observations', 'kmeans')
                          and not any(self._project[name]['meta'].get(key) for key in ('doe', 'mixture')))
             if writeback:
@@ -2141,7 +2147,10 @@ class Workspace:
             self._pca_source = (name, snapshot_id(self._frame(name), {}))
             self._pca_model = result
         if method == 'discriminant_analysis':
-            self._discriminant = result['result'].model, result['columns']
+            record = self._result(response['result_index']) if remember else None
+            self._discriminant = result['result'].model, result['columns'], record
+            if remember:
+                response['discriminant_prediction'] = True
         return response
 
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
@@ -2365,6 +2374,7 @@ class Workspace:
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image,
+                    discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -2708,7 +2718,7 @@ class Workspace:
             from web_multivariate import discriminant_prediction
 
             self.discriminant_model_options()
-            model, predictors = self._discriminant
+            model, predictors, _ = self._discriminant
             if len(columns) != len(predictors):
                 raise ValueError('请选择各训练变量的对应列。')
             labels = [self._series(name, index).name for index in columns]

@@ -75,6 +75,8 @@ const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const discriminantPredictors = ref<string[]>([])
+const discriminantTarget = ref('')
+const discriminantTargetColumns = shallowRef<Column[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const taguchiInteractions = ref<[string, string][]>([])
 const selectedTaguchiInteractions = ref<string[]>([])
@@ -890,7 +892,8 @@ const validColumns = computed(() => {
       || typeof parameters.value[`proportion_${group}_column`] === 'number')
   }
   if (method.value?.id === 'discriminant_prediction') {
-    return chosen.length === discriminantPredictors.value.length && new Set(chosen).size === chosen.length
+    return !!discriminantTarget.value && chosen.length === discriminantPredictors.value.length
+      && new Set(chosen).size === chosen.length
   }
   if (method.value?.id === 'doe_variability' && parameters.value.mode === '独立运行单响应') {
     return chosen.length === 1
@@ -1202,6 +1205,21 @@ function switchAnalysisInput(id: string) {
   }
 }
 
+async function loadDiscriminantTarget(name: string) {
+  const targetColumns = await (await desktop()).schema(name)
+  discriminantTargetColumns.value = targetColumns
+  discriminantTarget.value = name
+  analysisColumns.value = discriminantPredictors.value.map(predictor =>
+    targetColumns.findIndex(column => column.name === predictor && realNumericColumn(column)))
+}
+
+function changeDiscriminantTarget(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const name = select.value
+  select.value = discriminantTarget.value
+  void action('正在读取待预测工作表…', () => loadDiscriminantTarget(name))
+}
+
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {}) {
   if (which === 'pca_explore') {
     const name = selected.value!.name
@@ -1235,8 +1253,8 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
     void action('正在读取判别模型…', async () => {
       const model = await (await desktop()).discriminant_model_info()
       discriminantPredictors.value = model.columns
-      analysisColumns.value = model.columns.map(name => columns.value.findIndex(column => column.name === name))
       analysisMultiple.value = []
+      await loadDiscriminantTarget(selected.value!.name)
       dialog.value?.showModal()
     })
     return
@@ -1400,8 +1418,8 @@ function runPcaExploration(name: string, options: Record<string, ParameterValue>
 }
 
 function runAnalysis() {
-  const name = selected.value!.name
   const choice = method.value!
+  const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value : selected.value!.name
   const indices = selectedAnalysisColumns.value
   if (choice.id === 'kmeans') {
     parameters.value.x = indices.indexOf(kmeansAxes.value[0]) + 1
@@ -2510,6 +2528,8 @@ onMounted(async () => {
             <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
+            <button v-if="report?.discriminant_prediction" :disabled="!!busy || !selected"
+                    @click="openAnalysis('discriminant_prediction')">预测新观测</button>
             <button v-if="report?.mca_export" :disabled="!!busy" @click="exportMcaDetails">导出完整 CSV 明细</button>
             <button v-if="report?.cluster_plot" :disabled="!!busy" @click="openClusterPlot">交互聚类散点</button>
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
@@ -2644,10 +2664,17 @@ onMounted(async () => {
         </select>
       </label>
       <template v-if="method?.id === 'discriminant_prediction'">
+        <label>待预测工作表
+          <select :value="discriminantTarget" :disabled="!!busy" @change="changeDiscriminantTarget">
+            <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+          </select>
+        </label>
         <label v-for="(predictor, index) in discriminantPredictors" :key="predictor">{{ predictor }}
-          <select v-model="analysisColumns[index]">
+          <select v-model="analysisColumns[index]" :disabled="!!busy">
             <option :value="-1" disabled>请选择对应列</option>
-            <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
+            <template v-for="(column, i) in discriminantTargetColumns" :key="i">
+              <option v-if="realNumericColumn(column)" :value="i">{{ column.name }}</option>
+            </template>
           </select>
         </label>
       </template>
@@ -2915,7 +2942,7 @@ onMounted(async () => {
           <button type="button" :disabled="!!busy || !pcaModelAvailable" @click="savePcaModel">保存模型</button>
         </template>
         <button type="button" @click="dialog?.close()">取消</button>
-        <button class="primary" :disabled="!validColumns">运行</button>
+        <button class="primary" :disabled="!validColumns || !!busy">运行</button>
       </div>
     </form>
   </dialog>
