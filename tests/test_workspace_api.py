@@ -2867,8 +2867,12 @@ def test_chi_square_adapters_keep_raw_and_summarized_results():
 
 
 @pytest.mark.parametrize('label, method, options', [
+    ('单样本 t', 't1', dict(n=16, effect=.5, alternative='less')),
     ('双样本 t', 't2', dict(n=20, target=.8, sigma=2)),
+    ('单样本 Z', 'z1', dict(target=.85, effect=.35)),
+    ('双样本 Z', 'z2', dict(n=24, effect=.6)),
     ('单样本比例', 'p1', dict(p0=.3, p1=.45, target=.85)),
+    ('双样本比例', 'p2', dict(p0=.25, p1=.4, n=60)),
     ('单因子方差分析', 'anova', dict(n=12, effect=.7, groups=3)),
 ])
 def test_basic_power_workspace_preserves_results_and_curve(label, method, options):
@@ -2878,7 +2882,10 @@ def test_basic_power_workspace_preserves_results_and_curve(label, method, option
 
     api = Workspace()
     name, = api._add({'设计': pd.DataFrame()})
-    result = api.analyze(name, 'basic_power', [], parameters={'method': label, **options}, remember=True)
+    parameters = {key: value for key, value in options.items() if key != 'alternative'}
+    if options.get('alternative') == 'less':
+        parameters['direction'] = '小于'
+    result = api.analyze(name, 'basic_power', [], parameters={'method': label, **parameters}, remember=True)
     assert result['statistics'] == wire_result(basic_power(method, **options))
     assert result['png'].startswith('iVBOR')
     assert any(block.get('title') == '基础功效与样本量' for block in result['report'])

@@ -138,6 +138,12 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'basic_power') {
+    const proportion = ['单样本比例', '双样本比例'].includes(String(parameters.value.method))
+    if (field.id === 'p0' || field.id === 'p1') return proportion
+    if (field.id === 'effect' || field.id === 'sigma') return !proportion
+    if (field.id === 'groups') return parameters.value.method === '单因子方差分析'
+  }
   if (method.value?.id === 'gage_rr_crossed') {
     const mode = parameters.value.mode
     const hasOperator = (analysisColumns.value[2] ?? -1) >= 0
@@ -1666,7 +1672,7 @@ function runAnalysis() {
       resultIndex.value = undefined
       resultImage.value = ''
     } else {
-      const options = advancedTimeSeries.value
+      const options = advancedTimeSeries.value || choice.id === 'basic_power'
         ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
         : parameters.value
       if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
