@@ -20,7 +20,7 @@ const dialog = ref<HTMLDialogElement>()
 const factorCount = ref(2)
 const factors = ref(Array.from({ length: 48 }, (_, index) => {
   const id = index < 26 ? String.fromCharCode(65 + index) : `F${index + 1}`
-  return { factor_id: id, name: id, low: -1, high: 1, unit: '', levels: '低;高',
+  return { factor_id: id, name: id, low: 0, high: 1, unit: '', levels: '低;高',
     level_type: 'text' as 'text' | 'numeric', categorical: false,
     role: (index === 0 ? 'hard_to_change' : 'easy_to_change') as SplitPlotFactor['randomization_role'] }
 }))
@@ -194,6 +194,8 @@ defineExpose({ open: (preset?: string) => {
   if (preset === 'pb') factorCount.value = 3
   if (preset === 'dsd') factorCount.value = 6
   if (preset === 'general') factorCount.value = 2
+  if (preset === 'central_composite' || preset === 'split_plot') factorCount.value = 2
+  if (preset === 'box_behnken') factorCount.value = 3
   preview.value = undefined
   previewError.value = ''
   dialog.value?.showModal()
@@ -297,6 +299,13 @@ defineExpose({ open: (preset?: string) => {
           <span v-if="preview.points.center">中心点 {{ preview.points.center }} </span>
           <span v-if="preview.points.pseudo_center">伪中心点 {{ preview.points.pseudo_center }}</span>
         </p>
+        <p v-if="family === 'central_composite'">
+          因子点 {{ preview.points.factorial ?? 0 }} · 轴点 {{ preview.points.axial ?? 0 }} · 中心点 {{ preview.points.center ?? 0 }}
+        </p>
+        <p v-if="family === 'box_behnken'">
+          边点 {{ preview.points.edge ?? 0 }} · 中心点 {{ preview.points.center ?? 0 }}
+        </p>
+        <p v-if="preview.alpha !== null && preview.alpha > 1" role="status">轴点超出低高水平</p>
         <template v-if="preview.resolution">
           <p>分辨度 {{ preview.resolution }} · 定义字 {{ preview.relations?.join('；') }}</p>
           <p v-if="preview.aliases?.length">别名组 {{ preview.aliases.join('；') }}</p>

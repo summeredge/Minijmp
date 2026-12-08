@@ -555,7 +555,7 @@ class Workspace:
 
             spec = DesignSpec.from_dict(metadata['design'])
             axial = []
-            if spec.ccd_alpha and spec.ccd_alpha > 1:
+            if spec.ccd_alpha:
                 axial = [dict(factor=factor.name, unit=factor.unit, levels=list(axial_levels(factor, spec.ccd_alpha)))
                          for factor in spec.factors if factor.factor_type == 'continuous']
             labels = metadata['column_map']

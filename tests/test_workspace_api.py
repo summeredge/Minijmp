@@ -1026,6 +1026,10 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     if family == 'central_composite':
         assert preview['alpha'] == pytest.approx(8 ** .25)
         assert preview['axial'][0]['levels'] == pytest.approx([1 - 8 ** .25, 1 + 8 ** .25])
+        face_centered = workspace.create_rsm_design(family, factors, ['Y'], preview=True)
+        assert face_centered['alpha'] == 1
+        assert face_centered['axial'][0]['levels'] == [0, 2]
+        assert face_centered['points'] == {'factorial': 8, 'axial': 6, 'center': 5}
         details = dict(ccd_alpha=8 ** .25, ccd_center_points=5, ccd_axial_points=6)
         create = create_ccd
     else:
