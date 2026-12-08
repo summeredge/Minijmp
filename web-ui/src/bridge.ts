@@ -9,7 +9,7 @@ export type ConversionAction = 'numeric' | 'categorical' | 'string' | 'datetime'
 export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean;
   output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
   pattern: string; replacement: string; inplace: boolean; date_format: string; component: string; force: boolean }
-export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up' | 'fill'
+export type GridOperation = 'copy' | 'paste' | 'paste-exact' | 'clear' | 'cut' | 'header' | 'up' | 'fill'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
@@ -249,12 +249,14 @@ interface DesktopApi {
   set_column_widths(name: string, widths: Record<string, number>): Promise<DisplaySettings>
   query_sheet(name: string, expression: string, conditions: QueryCondition[], showOnly: boolean): Promise<QueryResult>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>
-  sort_sheet(name: string, column: number, ascending: boolean): Promise<void>
+  sort_sheet(name: string, column: number | number[], ascending: boolean): Promise<void>
+  rename_column(name: string, column: number, newName: string): Promise<Column[]>
+  duplicate_selected_rows(name: string, row: number, count: number): Promise<Dataset[]>
   find_cells(name: string, query: string, caseSensitive: boolean, offset: number, limit: number): Promise<CellMatchPage>
   replace_cells(name: string, query: string, replacement: string, caseSensitive: boolean): Promise<number>
   copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   copy_table(name: string): Promise<void>
-  paste_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  paste_cells(name: string, row: number, column: number, height: number, width: number, exact?: boolean): Promise<void>
   paste_with_header(name: string, column: number): Promise<Dataset[]>
   delete_cells_up(name: string, row: number, column: number, height: number, width: number,
                   wholeColumns: boolean): Promise<Dataset[] | null>
@@ -359,9 +361,11 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
-  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<{ cells: Cell[][]; colors: string[][] }>
+  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<{
+    cells: Cell[][]; colors: string[][]; alignments: ('' | 'left' | 'center' | 'right')[]
+  }>
   format_cells(name: string, row: number, col: number, rows: number, cols: number,
-    mode: 'color' | 'values' | 'clear', color?: string): Promise<void>
+    mode: 'color' | 'values' | 'clear' | 'align', color?: string): Promise<void>
   open_help(): Promise<void>
   error_log(): Promise<string>
   license_text(): Promise<string>

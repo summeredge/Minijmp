@@ -693,7 +693,7 @@ const mixtureModificationDialog = ref<InstanceType<typeof MixtureModificationDia
 const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
-const tableAction = ref<'filter' | 'edit' | 'rename' | 'formula' | 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column'>('filter')
+const tableAction = ref<'filter' | 'edit' | 'rename' | 'rename-column' | 'formula' | 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
 const tableText = ref('')
@@ -1458,18 +1458,40 @@ function showTableAction(kind: typeof tableAction.value) {
   tableDialog.value?.showModal()
 }
 
-function showRowAction(kind: 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column') {
-  tableAction.value = kind
-  tableRow.value = (dataGrid.value?.selection?.row ?? 0) + 1
+function showRowAction(kind: 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column' | 'append-rows' | 'duplicate-selected-rows') {
+  if (kind === 'duplicate-selected-rows') {
+    const name = selected.value?.name
+    const selection = dataGrid.value?.selection
+    if (name && selection) {
+      void action('正在复制所选行…', async () => {
+        await updateDataset(await (await desktop()).duplicate_selected_rows(name, selection.row, selection.height), name)
+      })
+    }
+    return
+  }
+  tableAction.value = kind === 'append-rows' ? 'insert-rows' : kind
+  tableRow.value = (kind === 'append-rows' ? selected.value?.rows ?? 0 : dataGrid.value?.selection?.row ?? 0) + 1
   rowCount.value = kind === 'delete-rows' ? (dataGrid.value?.selection?.height ?? 1) : 1
   tableText.value = ''
   tableDialog.value?.showModal()
 }
 
-function showColumnAction(kind: 'filter' | 'formula', column: number) {
+function showColumnAction(kind: 'filter' | 'formula' | 'rename-column', column: number) {
   showTableAction(kind)
   tableColumn.value = column
   if (kind === 'formula') loadFormulaExpression()
+  if (kind === 'rename-column') tableText.value = columns.value[column]?.name ?? ''
+}
+
+function sortGridColumns(ascending: boolean) {
+  const selection = dataGrid.value?.selection
+  if (!selected.value || !selection) return
+  const name = selected.value.name
+  const keys = Array.from({ length: selection.width }, (_, offset) => selection.column + offset)
+  void action('正在排序工作表…', async () => {
+    await (await desktop()).sort_sheet(name, keys, ascending)
+    revision.value++
+  })
 }
 
 function currentFormula() {
@@ -1565,7 +1587,9 @@ function gridRangeAction(operation: GridOperation, row: number, column: number, 
     }
     if (operation === 'copy' || operation === 'cut') await api.copy_cells(name, row, column, height, width)
     if (operation === 'clear' || operation === 'cut') await api.clear_cells(name, row, column, height, width)
-    if (operation === 'paste') await api.paste_cells(name, row, column, height, width)
+    if (operation === 'paste' || operation === 'paste-exact') {
+      await api.paste_cells(name, row, column, height, width, operation === 'paste-exact')
+    }
     if (operation === 'fill') await api.fill_down(name, row, column, height, width)
     if (operation !== 'copy') {
       columns.value = await api.schema(name)
@@ -1808,6 +1832,10 @@ function applyTableAction() {
       const result = await api.append_column(name, tableText.value.trim())
       await updateDataset(result.datasets, name)
       columns.value = result.columns
+    } else if (tableAction.value === 'rename-column') {
+      columns.value = await api.rename_column(name, tableColumn.value, tableText.value)
+      display.value = await api.display_settings(name)
+      revision.value++
     } else {
       await updateDataset(await api.rename_sheet(name, tableText.value), tableText.value)
       results.value = await api.result_history()
@@ -2185,7 +2213,7 @@ onMounted(async () => {
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
                 :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
-                @row-action="showRowAction" @column-action="showColumnAction" @plot="openPlotBuilder"
+                @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns" @plot="openPlotBuilder"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
@@ -2593,7 +2621,7 @@ onMounted(async () => {
   </dialog>
   <dialog ref="tableDialog">
     <form @submit.prevent="applyTableAction">
-      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', formula: '列公式',
+      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', 'rename-column': '重命名列', formula: '列公式',
         'insert-rows': '插入行', 'copy-rows': '复制行', 'delete-rows': '删除行', 'append-column': '追加空列' }[tableAction] }}</h2>
       <label v-if="tableAction === 'filter' || (tableAction === 'formula' && !formulaColumn.trim())">列
         <select v-model="tableColumn" @change="tableAction === 'formula' && loadFormulaExpression()">
@@ -2616,6 +2644,7 @@ onMounted(async () => {
         <label>行数<input v-model.number="rowCount" type="number" min="1" max="1000" required></label>
       </template>
       <label v-else-if="tableAction === 'append-column'">列名（可空）<input v-model="tableText"></label>
+      <label v-else-if="tableAction === 'rename-column'">列名<input v-model="tableText" required></label>
       <label v-if="['filter', 'edit', 'rename', 'formula'].includes(tableAction) &&
                     (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
         <input v-model="tableText" :required="tableAction !== 'edit'">

@@ -243,15 +243,21 @@ class Workspace:
 
     def grid_page(self, name, row, rows, column, columns):
         cells = self.page(name, row, rows, column, columns)
-        colors = self._project[name]['meta'].get('cell_colors', {})
+        meta = self._project[name]['meta']
+        alignments = meta.get('column_alignment', {})
+        result = {'cells': cells, 'colors': [], 'alignments': [
+            alignments.get(label, '') for label in self._frame(name).columns[column:column + columns]
+        ] if alignments else []}
+        colors = meta.get('cell_colors', {})
         if not colors:
-            return {'cells': cells, 'colors': []}
+            return result
         positions = (self._views[name][1][row:row + len(cells)] if name in self._views
                      else range(row, row + len(cells)))
-        return {'cells': cells, 'colors': [
+        result['colors'] = [
             [colors.get((int(position), column + offset), '') for offset in range(len(line))]
             for position, line in zip(positions, cells)
-        ]}
+        ]
+        return result
 
     def format_cells(self, name, row, column, height, width, mode, color=None):
         import re
@@ -259,8 +265,10 @@ class Workspace:
         record = self._unfiltered_record(name)
         frame = record['table']
         colors = dict(record['meta'].get('cell_colors', {}))
+        alignments = dict(record['meta'].get('column_alignment', {}))
         if mode == 'clear':
             colors.clear()
+            alignments.clear()
         else:
             self._check_cell_range(frame, row, column, height, width)
             if mode == 'color':
@@ -274,11 +282,15 @@ class Workspace:
                 for c in range(column, column + width):
                     values = colors_by_value(frame.iloc[row:row + height, c], color)
                     colors.update({(r, c): value for r, value in enumerate(values, row)})
+            elif mode == 'align':
+                if color not in ('left', 'center', 'right'):
+                    raise ValueError('请选择有效的列对齐方式。')
+                alignments.update(dict.fromkeys(frame.columns[column:column + width], color))
             else:
                 raise ValueError('请选择有效的格式操作。')
-        if colors == record['meta'].get('cell_colors', {}):
+        if colors == record['meta'].get('cell_colors', {}) and alignments == record['meta'].get('column_alignment', {}):
             return False
-        meta = {**record['meta'], 'cell_colors': colors}
+        meta = {**record['meta'], 'cell_colors': colors, 'column_alignment': alignments}
         self._replace_frame(name, record, frame, meta)
         return True
 
@@ -1424,10 +1436,10 @@ class Workspace:
                 or row + height > len(frame) or column + width > frame.shape[1]):
             raise ValueError('选区超出工作表范围。')
 
-    def paste_cells(self, name, row, column, height, width, text):
+    def paste_cells(self, name, row, column, height, width, text, *, exact=False):
         from worksheet_core.worksheet_selection import parse_clipboard
 
-        expected = None if (height, width) == (1, 1) else (height, width)
+        expected = None if not exact and (height, width) == (1, 1) else (height, width)
         values = parse_clipboard(text.lstrip('\ufeff'), expected)
         if expected is not None and (len(values), len(values[0])) != expected:
             raise ValueError('剪贴板尺寸与所选单元格范围不一致。')
@@ -1498,6 +1510,14 @@ class Workspace:
         self._save_cell_edit(name, record, updated, color_rows=sources)
         return self._frame(name)
 
+    def duplicate_selected_rows(self, name, row, count):
+        record = self._editable_record(name)
+        frame = record['table']
+        self._check_cell_range(frame, row, 0, count, 1)
+        updated = pd.concat((frame, frame.iloc[row:row + count]))
+        sources = (*range(len(frame)), *range(row, row + count)) if record['meta'].get('cell_colors') else None
+        self._save_cell_edit(name, record, updated, color_rows=sources)
+
     def append_column(self, name, new_name=None):
         record = self._editable_record(name)
         frame = record['table']
@@ -1513,6 +1533,23 @@ class Workspace:
         updated[new_name] = pd.Series([pd.NA] * len(frame), dtype=object)
         self._save_cell_edit(name, record, updated)
         return self._frame(name)
+
+    def rename_column(self, name, column, new_name):
+        record = self._editable_record(name)
+        frame = record['table']
+        old = self._series(name, column).name
+        new = new_name.strip()
+        if not new:
+            raise ValueError('列名不能为空。')
+        if new == old:
+            return False
+        if new in frame.columns:
+            raise ValueError(f'列名已存在：{new}')
+        labels = list(frame.columns)
+        labels[column] = new
+        updated = frame.set_axis(labels, axis=1)
+        self._save_cell_edit(name, record, updated, {old: new})
+        return True
 
     def find_cells(self, name, query, *, case_sensitive=False, offset=0, limit=100):
         from worksheet_editing import exact_cell_matches
@@ -1623,6 +1660,15 @@ class Workspace:
             meta = {**meta, 'cell_colors': remap_colors(
                 meta['cell_colors'], record['table'], updated, mapping,
                 color_rows, color_columns, moving_columns)}
+        if meta.get('column_alignment'):
+            renames = mapping or {}
+            alignments = {renames.get(key, key): value for key, value in meta['column_alignment'].items()
+                          if renames.get(key, key) in updated.columns}
+            meta = {**meta, 'column_alignment': alignments}
+        if mapping and meta.get('columnwidths'):
+            display_names = {str(old): str(new) for old, new in mapping.items()}
+            widths = {display_names.get(label, label): width for label, width in meta['columnwidths'].items()}
+            meta = {**meta, 'columnwidths': widths}
         self._replace_frame(name, record, updated, meta)
 
     def paste_with_header(self, name, column, text):
@@ -1766,16 +1812,20 @@ class Workspace:
     def sort_dataset(self, name, column, ascending=True):
         self.sort_dataset_by(name, [column], [ascending])
 
-    def sort_dataset_by(self, name, keys, ascending, *, selected=()):
+    def sort_dataset_by(self, name, keys, ascending, *, selected=(), context=False):
         from worksheet_columns import sort_columns
 
         record = self._editable_record(name)
         frame = record['table']
+        if not context and len(keys) > 3:
+            raise ValueError('请选择一至三个不同的排序键，并分别指定顺序。')
         for column in (*keys, *selected):
             self._series(name, column)
         if any(frame.columns[column] in record['meta'].get('formulas', {}) for column in selected):
             raise ValueError('所选列含公式列，请通过列公式修改其值。')
         updated, order = sort_columns(frame, keys, ascending, selected, return_order=True)
+        if context:
+            updated = updated.reset_index(drop=True)
         if selected:
             self._save_cell_edit(name, record, updated, color_rows=order, moving_columns=selected)
         else:

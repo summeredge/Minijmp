@@ -280,12 +280,12 @@ class Desktop:
             text = self._workspace.copy_table(name)
         self._clipboard(text)
 
-    def paste_cells(self, name, row, column, height, width):
+    def paste_cells(self, name, row, column, height, width, exact=False):
         text = self._clipboard()
         if text is None:
             raise ValueError('剪贴板不含文本数据。')
         with self._lock:
-            self._workspace.paste_cells(name, row, column, height, width, text)
+            self._workspace.paste_cells(name, row, column, height, width, text, exact=exact)
             self._dirty = True
 
     def paste_with_header(self, name, column):
@@ -347,6 +347,12 @@ class Desktop:
             self._dirty = True
             return self._workspace.list_datasets()
 
+    def duplicate_selected_rows(self, name, row, count):
+        with self._lock:
+            self._workspace.duplicate_selected_rows(name, row, count)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
     def append_column(self, name, new_name):
         with self._lock:
             self._workspace.append_column(name, new_name)
@@ -356,8 +362,15 @@ class Desktop:
 
     def sort_sheet(self, name, column, ascending):
         with self._lock:
-            self._workspace.sort_dataset(name, column, ascending)
+            keys = column if isinstance(column, list) else [column]
+            self._workspace.sort_dataset_by(name, keys, [ascending] * len(keys), context=isinstance(column, list))
             self._dirty = True
+
+    def rename_column(self, name, column, new_name):
+        with self._lock:
+            if self._workspace.rename_column(name, column, new_name):
+                self._dirty = True
+            return self._workspace.schema(name)
 
     def edit_history(self, name, redo):
         with self._lock:

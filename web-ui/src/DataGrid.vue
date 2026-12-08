@@ -10,8 +10,9 @@ const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
   resize: [column: number, width: number]
-  rowAction: [operation: 'insert-rows' | 'copy-rows' | 'delete-rows']
-  columnAction: [operation: 'filter' | 'formula', column: number]
+  rowAction: [operation: 'insert-rows' | 'duplicate-selected-rows' | 'delete-rows' | 'append-rows' | 'append-column']
+  columnAction: [operation: 'filter' | 'formula' | 'rename-column', column: number]
+  sort: [ascending: boolean]
   plot: []
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
@@ -48,7 +49,8 @@ const range = computed(() => {
   const cols = Math.min(props.columns.length - col, Math.ceil((lastCol + 1 - col) / 16) * 16)
   return [row + rowOffset.value, rows, col, cols].join(':')
 })
-const page = shallowRef<{ row: number; col: number; cells: Cell[][]; colors: string[][] }>()
+const page = shallowRef<{ row: number; col: number; cells: Cell[][]; colors: string[][];
+  alignments: ('' | 'left' | 'center' | 'right')[] }>()
 const formatRevision = ref(0)
 const renderWidths = ref<Record<number, number>>({})
 
@@ -94,24 +96,27 @@ const endpoint = ref<Position>()
 const wholeColumns = ref(false)
 const context = ref<{ kind: 'cell' | 'row' | 'column'; row: number; column: number; x: number; y: number }>()
 const colorDialog = ref<HTMLDialogElement>()
-const colorMode = ref<'color' | 'values'>('color')
+type FormatMode = 'color' | 'values' | 'align'
+const colorMode = ref<FormatMode>('color')
+const formatLabels = { color: '设置颜色', values: '按值配色', align: '设置对齐方式' }
 const cellFill = ref('#dcf1fc')
 const palette = ref('jet')
+const alignment = ref('left')
 
-function openColors(mode: 'color' | 'values') {
+function openColors(mode: FormatMode) {
   closeContext()
   colorMode.value = mode
   colorDialog.value?.showModal()
 }
 
-async function applyColors(mode: 'color' | 'values' | 'clear') {
+async function applyColors(mode: FormatMode | 'clear') {
   const box = selection.value
   if (!box || props.busy || props.dataset.filtered) return
   closeContext()
   colorDialog.value?.close()
   try {
     await (await desktop()).format_cells(props.dataset.name, box.row, box.column, box.height, box.width,
-      mode, mode === 'color' ? cellFill.value : mode === 'values' ? palette.value : undefined)
+      mode, mode === 'color' ? cellFill.value : mode === 'values' ? palette.value : mode === 'align' ? alignment.value : undefined)
     formatRevision.value++
   } catch (failure) {
     emit('error', (failure as Error).message || String(failure))
@@ -317,7 +322,9 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)"
               @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px', '--cell-fill': cellColor(row.index, col.index) || undefined }"
+              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px',
+                '--cell-fill': cellColor(row.index, col.index) || undefined,
+                textAlign: page?.alignments[col.index - page.col] || undefined }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
               @contextmenu.prevent="openContext($event, 'cell', row.index + rowOffset, col.index)"
@@ -335,7 +342,10 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
          @keydown.esc.stop="closeContext">
       <div ref="contextMenu" class="grid-context" tabindex="-1" aria-label="工作表右键操作"
            :style="{ left: `clamp(0px, ${context.x}px, 100vw - 180px)`, top: `clamp(0px, ${context.y}px, 100vh - 300px)` }">
-        <button @click="contextRange('copy')">复制所选</button>
+        <button @click="contextRange('copy')">{{ { cell: '复制所选', row: '复制整行', column: '复制整列' }[context.kind] }}</button>
+        <button v-if="context.kind !== 'cell'" :disabled="dataset.filtered" @click="contextRange('paste-exact')">
+          {{ context.kind === 'row' ? '粘贴整行' : '粘贴整列' }}
+        </button>
         <template v-if="context.kind === 'cell'">
           <button :disabled="dataset.filtered" @click="edit(context.row - rowOffset, context.column); closeContext()">编辑单元格</button>
           <button :disabled="dataset.filtered" @click="contextRange('cut')">剪切</button>
@@ -346,12 +356,18 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
         </template>
         <template v-else-if="context.kind === 'row'">
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'insert-rows'); closeContext()">插入行</button>
-          <button :disabled="dataset.filtered" @click="emit('rowAction', 'copy-rows'); closeContext()">复制行</button>
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'append-rows'); closeContext()">在末尾添加行</button>
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'duplicate-selected-rows'); closeContext()">复制行</button>
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'delete-rows'); closeContext()">删除行</button>
         </template>
         <template v-else>
+          <button :disabled="dataset.filtered" @click="emit('sort', true); closeContext()">按所选列升序排序全表</button>
+          <button :disabled="dataset.filtered" @click="emit('sort', false); closeContext()">按所选列降序排序全表</button>
           <button @click="emit('columnAction', 'filter', context.column); closeContext()">筛选列</button>
+          <button :disabled="dataset.filtered" @click="emit('columnAction', 'rename-column', context.column); closeContext()">重命名列</button>
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'append-column'); closeContext()">添加列</button>
           <button :disabled="dataset.filtered" @click="emit('columnAction', 'formula', context.column); closeContext()">编辑列公式</button>
+          <button :disabled="dataset.filtered" @click="openColors('align')">设置对齐方式</button>
           <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选列</button>
         </template>
         <button :disabled="dataset.filtered" @click="openColors('color')">设置颜色</button>
@@ -363,13 +379,18 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
   </Teleport>
   <dialog ref="colorDialog">
     <form @submit.prevent="applyColors(colorMode)">
-      <h2>{{ colorMode === 'color' ? '设置颜色' : '按值配色' }}</h2>
+      <h2>{{ formatLabels[colorMode] }}</h2>
       <label v-if="colorMode === 'color'">背景色 <input v-model="cellFill" type="color"></label>
-      <label v-else>色图<select v-model="palette">
+      <label v-else-if="colorMode === 'values'">色图<select v-model="palette">
         <option value="jet">Jet</option>
         <option value="viridis">Viridis</option>
         <option value="plasma">Plasma</option>
         <option value="coolwarm">Coolwarm</option>
+      </select></label>
+      <label v-else>对齐方式<select v-model="alignment">
+        <option value="left">左对齐</option>
+        <option value="center">居中</option>
+        <option value="right">右对齐</option>
       </select></label>
       <footer>
         <button type="button" @click="colorDialog?.close()">取消</button>

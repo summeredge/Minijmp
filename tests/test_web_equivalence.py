@@ -171,3 +171,52 @@ def test_selected_sort_and_delete_up_move_only_selected_cell_colors():
     assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [['', '#123456'], ['', ''], ['#123456', '']]
     workspace.delete_cells_up('A', 1, 0, 1, 1)
     assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [['', '#123456'], ['#123456', ''], ['', '']]
+
+
+def test_column_alignment_and_rename_survive_project_round_trip(tmp_path):
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({'x': [3, 1], 'y': [2, 4]})})
+    desktop.format_cells('A', 0, 0, 2, 1, 'align', 'center')
+    workspace.set_column_widths('A', {'x': 200})
+    desktop.rename_column('A', 0, '新列名')
+    assert desktop.grid_page('A', 0, 2, 0, 2)['alignments'] == ['center', '']
+    path = tmp_path / 'alignment.dexpl'
+    workspace.save_project(path)
+    reopened = type(workspace)()
+    reopened.open_project(path)
+    assert reopened.grid_page('A', 0, 2, 0, 2)['alignments'] == ['center', '']
+    assert reopened.display_settings('A')['column_widths'] == {'新列名': 200}
+    desktop.format_cells('A', 0, 0, 1, 1, 'clear')
+    assert desktop.grid_page('A', 0, 2, 0, 2)['alignments'] == []
+    assert workspace.edit_history('A')
+    workspace.delete_cells_up('A', 0, 0, 2, 1, whole_columns=True)
+    assert desktop.grid_page('A', 0, 2, 0, 1)['alignments'] == []
+
+
+def test_context_row_duplication_and_exact_single_cell_paste(monkeypatch):
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({'x': [3, 1, 2]})})
+    desktop.format_cells('A', 0, 0, 1, 1, 'color', '#123456')
+    desktop.duplicate_selected_rows('A', 0, 2)
+    assert workspace._frame('A')['x'].tolist() == [3, 1, 2, 3, 1]
+    assert desktop.grid_page('A', 3, 2, 0, 1)['colors'] == [['#123456'], ['']]
+    monkeypatch.setattr(desktop, '_clipboard', lambda: '8\n9')
+    with pytest.raises(ValueError):
+        desktop.paste_cells('A', 0, 0, 1, 1, exact=True)
+    assert workspace._frame('A')['x'].tolist() == [3, 1, 2, 3, 1]
+    desktop.paste_cells('A', 0, 0, 1, 1)
+    assert workspace._frame('A')['x'].tolist() == [8, 9, 2, 3, 1]
+
+
+def test_context_sort_uses_all_selected_keys_and_resets_index():
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    frame = pd.DataFrame({'A': [1, 1], 'B': [2, 2], 'C': [3, 3], 'D': [8, 4]}, index=[11, 22])
+    workspace._add({'A': frame})
+    desktop.format_cells('A', 0, 3, 1, 1, 'color', '#123456')
+    desktop.sort_sheet('A', [0, 1, 2, 3], True)
+    assert workspace._frame('A')['D'].tolist() == [4, 8]
+    assert workspace._frame('A').index.tolist() == [0, 1]
+    assert desktop.grid_page('A', 0, 2, 3, 1)['colors'] == [[''], ['#123456']]

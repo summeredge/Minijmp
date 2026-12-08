@@ -87,8 +87,8 @@ def convert_column_names(frame, pattern='', replacement='', prefix='', case='kee
 
 
 def sort_columns(frame, keys, ascending, selected=(), *, return_order=False):
-    if not 1 <= len(keys) <= 3 or len(ascending) != len(keys) or len(set(keys)) != len(keys):
-        raise ValueError('请选择一至三个不同的排序键，并分别指定顺序。')
+    if not keys or len(ascending) != len(keys) or len(set(keys)) != len(keys):
+        raise ValueError('请选择不同的排序键，并分别指定顺序。')
     if selected and not set(keys).issubset(selected):
         raise ValueError('排序键必须属于所选列。')
     values = frame.iloc[:, list(keys)].set_axis(range(len(keys)), axis='columns').reset_index(drop=True)
