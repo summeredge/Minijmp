@@ -1887,13 +1887,21 @@ class Workspace:
         self._project[name] = source[name].pop()
         return True
 
-    def save_project(self, filename):
+    def active_sheet(self):
+        return self._project['meta'].get('active')
+
+    def save_project(self, filename, *, active_sheet=None):
         if Path(filename).suffix.lower() != '.dexpl':
             raise ValueError('请使用 .dexpl 扩展名保存工程。')
         project = self._project
+        if active_sheet is not None:
+            self._frame(active_sheet)
+            project = {**project, 'meta': {**project['meta'], 'active': active_sheet}}
         if self._pca_model is not None:
             project = {**project, 'meta': {**project['meta'], 'pca_model': self._pca_model.encode()}}
         write_project_file(filename, project)
+        if active_sheet is not None:
+            self._project['meta']['active'] = active_sheet
 
     def pca_model_options(self):
         model = self._pca_model

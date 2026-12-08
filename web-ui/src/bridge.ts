@@ -243,7 +243,8 @@ interface DesktopApi {
   save_pca_model(): Promise<boolean>
   new_project(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
-  save_project(saveAs?: boolean): Promise<boolean>
+  active_sheet(): Promise<string | null>
+  save_project(saveAs?: boolean, activeSheet?: string): Promise<boolean>
   choose_import(advanced?: boolean, kind?: 'csv' | 'excel'): Promise<{ csv: CsvOptions | null } | null>
   import_file(options: CsvOptions | null): Promise<Dataset[]>
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>

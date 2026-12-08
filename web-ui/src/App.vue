@@ -880,14 +880,16 @@ function finishCsv() {
 
 function openProject() {
   void action('正在打开工程…', async () => {
-    const items = await (await desktop()).open_project()
+    const api = await desktop()
+    const items = await api.open_project()
     if (items) {
-      await replace(items)
+      const active = await api.active_sheet()
+      await updateDataset(items, active ?? '')
       report.value = scatter.value = undefined
       trend.value = undefined
       resultImage.value = ''
       resultIndex.value = undefined
-      results.value = await (await desktop()).result_history()
+      results.value = await api.result_history()
     }
   })
 }
@@ -929,7 +931,7 @@ function newProject() {
 
 function saveProject(saveAs = false) {
   void action(saveAs ? '正在另存工程…' : '正在保存工程…', async () => {
-    if (await (await desktop()).save_project(saveAs)) notice.value = '工程已保存'
+    if (await (await desktop()).save_project(saveAs, selected.value?.name)) notice.value = '工程已保存'
   })
 }
 

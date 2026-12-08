@@ -98,14 +98,18 @@ class Desktop:
             self._project_path = None
             return True
 
-    def save_project(self, save_as=False):
+    def active_sheet(self):
+        with self._lock:
+            return self._workspace.active_sheet()
+
+    def save_project(self, save_as=False, active_sheet=None):
         with self._lock:
             path = None if save_as or not self._project_path else self._project_path
             if path is None:
                 path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
             if not path:
                 return False
-            self._workspace.save_project(path)
+            self._workspace.save_project(path, active_sheet=active_sheet)
             self._dirty = False
             self._project_path = path
             return True

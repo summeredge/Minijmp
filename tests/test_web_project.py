@@ -61,6 +61,18 @@ def test_web_project_opens_and_keeps_path_for_save(tmp_path):
     assert Path(reopened._project_path) == source
 
 
+def test_web_project_persists_selected_worksheet(tmp_path):
+    path = tmp_path / 'active.dexpl'
+    source = Desktop(None)
+    source._workspace._add({'First': pd.DataFrame({'x': [1]}), 'Second': pd.DataFrame({'x': [2]})})
+    source._file = lambda *args, **kwargs: str(path)
+    assert source.save_project(active_sheet='Second')
+    target = Desktop(None)
+    target._file = lambda *args, **kwargs: str(path)
+    assert [item['name'] for item in target.open_project()] == ['First', 'Second']
+    assert target.active_sheet() == 'Second'
+
+
 def test_web_pi_connection_masks_password_and_preserves_it_when_blank(tmp_path, monkeypatch):
     from pi_config import read_connection
 
