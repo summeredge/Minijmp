@@ -344,6 +344,13 @@ def test_workspace_classification_regressions(tmp_path, model, options, core_opt
     expected = fit_regression(frame, 'y', ['x'], model=model, **core_options)
     assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
     assert result['png'].startswith('iVBORw0KGgo')
+    if model in ('Nominal', 'Ordinal'):
+        assert workspace.regression_response_levels(name, 1) == ["'A'", "'B'", "'C'"]
+        field = 'reference' if model == 'Nominal' else 'order'
+        indices = [0] if model == 'Nominal' else [0, 1, 2]
+        selected = workspace.analyze(name, f'regression_{model.lower()}', [1, 0],
+                                     parameters={field: json.dumps({'indices': indices})})
+        assert selected['statistics'] == result['statistics']
 
 
 @pytest.mark.parametrize('model', ['OLS', 'WLS', 'Poisson', 'PLS', 'nonlinear'])
@@ -377,6 +384,27 @@ def test_regression_workspace_fits_and_predicts_existing_models(tmp_path, model)
     assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
     assert result['statistics']['tables']['prediction'] == wire_result(predicted)
     assert result['png'].startswith('iVBORw0KGgo')
+
+
+@pytest.mark.parametrize('model', ['ols', 'pls'])
+def test_regression_workspace_accepts_selected_column_names_with_csv_punctuation(model):
+    import pandas as pd
+    from advanced_regression import fit_regression
+    from workspace_api import wire_result
+
+    special = '额外, "列"'
+    frame = pd.DataFrame({'y': [3, 6, 7, 12, 12, 17], 'x': [1, 2, 3, 4, 5, 6],
+                          special: ['a', 'b'] * 3 if model == 'ols' else [2, 6, 7, 4, 10, 8]})
+    workspace = Workspace()
+    name, = workspace._add({'回归': frame})
+    encoded = '"额外, ""列"""'
+    if model == 'ols':
+        expected = fit_regression(frame, 'y', ['x', special], categorical=[special])
+        result = workspace.analyze(name, 'regression_ols', [0, 1, 2], parameters={'categorical': encoded})
+    else:
+        expected = fit_regression(frame, ['y', special], ['x'], model='PLS', n_components=1)
+        result = workspace.analyze(name, 'regression_pls', [0, 1], parameters={'responses': encoded, 'n_components': 1})
+    assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
 
 
 def test_workspace_plot_picks_training_row_and_rejects_changed_source(tmp_path):

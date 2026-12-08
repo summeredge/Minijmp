@@ -143,6 +143,10 @@ class Desktop:
         with self._lock:
             return self._workspace.proportion_fit_levels(name, columns, summarized)
 
+    def regression_response_levels(self, name, column):
+        with self._lock:
+            return self._workspace.regression_response_levels(name, column)
+
     def project_navigation(self):
         with self._lock:
             return self._workspace.project_navigation()

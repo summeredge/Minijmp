@@ -2033,6 +2033,11 @@ class Workspace:
             raise ValueError(f'列位置超出范围：{column}')
         return frame.iloc[:, column]
 
+    def regression_response_levels(self, name, column):
+        from web_regression import response_levels
+
+        return [repr(value) for value in response_levels(self._series(name, column))]
+
     def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
                 remember=False, include_statistics=True, report_limit=None, cancel=None):
         options = dict(parameters or {})

@@ -1,6 +1,19 @@
 """现有回归模型、诊断与预测的工作区入口。"""
 from functools import partial
+import csv
+from io import StringIO
 import json
+
+
+def _column_names(value, columns):
+    if not value:
+        return []
+    names = next(csv.reader(StringIO(value), skipinitialspace=True))
+    return [name if name in columns else name.strip() for name in names if name.strip()]
+
+
+def response_levels(series):
+    return series.dropna().unique().tolist()
 
 
 def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
@@ -13,7 +26,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
     chart = options.pop('chart')
     categorical = options.get('categorical')
     if categorical is not None:
-        options['categorical'] = [name.strip() for name in categorical.split(',') if name.strip()]
+        options['categorical'] = _column_names(categorical, frame.columns)
     for key in ('initial', 'reference', 'order', 'terms'):
         if key in options:
             value = options[key]
@@ -31,6 +44,17 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
                 raise ValueError(f'{key} 必须为整数。')
             options[key] = int(value)
     response = columns[0]
+    if model in ('Nominal', 'Ordinal'):
+        key = 'reference' if model == 'Nominal' else 'order'
+        value = options[key]
+        if isinstance(value, dict):
+            levels = response_levels(frame[response])
+            indices = value.get('indices')
+            if (not isinstance(indices, list) or len(indices) != (1 if model == 'Nominal' else len(levels))
+                    or any(type(index) is not int or not 0 <= index < len(levels) for index in indices)
+                    or len(set(indices)) != len(indices)):
+                raise ValueError('请选择有效的参考类别或按顺序指定全部类别。')
+            options[key] = levels[indices[0]] if model == 'Nominal' else [levels[index] for index in indices]
     if fixed_effects:
         terms = options.pop('terms') or []
         if not isinstance(terms, list) or any(
@@ -60,7 +84,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
         options['terms'] = [(column,) for column in columns[1:]] + terms
     if model == 'PLS':
         other = options.pop('responses')
-        response = list(dict.fromkeys([response, *(name.strip() for name in other.split(',') if name.strip())]))
+        response = list(dict.fromkeys([response, *_column_names(other, frame.columns)]))
     if model == 'WLS' and options['weight'] not in frame.columns:
         options['weight'] = options['weight'].strip()
     result = fit_regression(frame, response, columns[1:], model=model, **options)

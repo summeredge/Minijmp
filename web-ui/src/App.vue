@@ -762,6 +762,33 @@ const regressionModels = {
   regression_pls: '偏最小二乘（PLS）',
 }
 const regressionModel = computed(() => Object.hasOwn(regressionModels, method.value?.id ?? ''))
+const regressionCategorical = ref<number[]>([])
+const regressionResponses = ref<number[]>([])
+const regressionLevels = ref<string[]>([])
+const regressionLevelOrder = ref<(number | null)[]>([])
+const regressionReference = ref<number | null>(null)
+const regressionLevelError = ref('')
+const regressionInputRevision = ref(0)
+const classificationResponse = computed(() => ['regression_nominal', 'regression_ordinal'].includes(method.value?.id ?? '')
+  ? analysisColumns.value[0] : undefined)
+watch([classificationResponse, () => selected.value?.name, regressionInputRevision], async ([column, name], _, onCleanup) => {
+  regressionLevels.value = []
+  regressionLevelOrder.value = []
+  regressionReference.value = null
+  regressionLevelError.value = ''
+  if (column === undefined || !name) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const levels = await (await desktop()).regression_response_levels(name, column)
+    if (current) {
+      regressionLevels.value = levels
+      regressionLevelOrder.value = levels.map(() => null)
+    }
+  } catch (reason) {
+    if (current) regressionLevelError.value = (reason as Error).message ?? String(reason)
+  }
+})
 const nonlinearPresets: Record<string, string> = {
   'a*exp(b*x)+c': '{"a":1,"b":0.1,"c":0}',
   'a*x**b': '{"a":1,"b":1}',
@@ -799,6 +826,10 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'regression_nominal' && regressionReference.value === null) return false
+  if (method.value?.id === 'regression_ordinal' && (regressionLevelOrder.value.length < 3
+      || regressionLevelOrder.value.some(level => level === null)
+      || new Set(regressionLevelOrder.value).size !== regressionLevelOrder.value.length)) return false
   if (fixedEffects.value) {
     return chosen.length >= 2 && new Set(chosen).size === chosen.length
       && fixedInteractions.value.every(term => term.length >= 2 && term.every(index => fixedPredictors.value.includes(index)))
@@ -1139,6 +1170,9 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   predictionFactors.value = []
   responseObjectives.value = {}
   inputModeSelections.clear()
+  regressionInputRevision.value++
+  regressionCategorical.value = []
+  regressionResponses.value = []
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
@@ -1318,6 +1352,22 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (regressionModel.value) {
+    const columnNames = (positions: number[]) =>
+      positions.map(index => '"' + columns.value[index].name.replaceAll('"', '""') + '"').join(',')
+    if ('categorical' in parameters.value) {
+      parameters.value.categorical = columnNames(regressionCategorical.value.filter(index => analysisMultiple.value.includes(index)))
+    }
+    if (choice.id === 'regression_pls') {
+      parameters.value.responses = columnNames(regressionResponses.value.filter(index => !indices.includes(index)))
+    }
+    if (choice.id === 'regression_nominal') {
+      parameters.value.reference = JSON.stringify({ indices: [regressionReference.value] })
+    }
+    if (choice.id === 'regression_ordinal') {
+      parameters.value.order = JSON.stringify({ indices: regressionLevelOrder.value })
+    }
+  }
   if (choice.id === 'regression_wls' && parameters.value.prediction_dataset) {
     parameters.value.prediction_weight = parameters.value.weight
   }
@@ -2639,6 +2689,37 @@ onMounted(async () => {
             </option>
           </select>
         </label>
+        <label v-else-if="regressionModel && field.id === 'categorical'">分类因子
+          <select v-model="regressionCategorical" multiple size="4">
+            <option v-for="index in analysisMultiple" :key="index" :value="index">{{ columns[index].name }}</option>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'regression_pls' && field.id === 'responses'">其他响应列
+          <select v-model="regressionResponses" multiple size="4">
+            <option v-for="(column, index) in columns" :key="index" :value="index"
+                    :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'regression_nominal' && field.id === 'reference'">参考类别
+          <select v-model="regressionReference" required>
+            <option :value="null" disabled>请选择</option>
+            <option v-for="(level, index) in regressionLevels" :key="index" :value="index">{{ level }}</option>
+          </select>
+          <span v-if="regressionLevelError" role="alert">{{ regressionLevelError }}</span>
+        </label>
+        <fieldset v-else-if="method?.id === 'regression_ordinal' && field.id === 'order'">
+          <legend>类别顺序（低到高）</legend>
+          <p v-if="regressionLevelError" role="alert">{{ regressionLevelError }}</p>
+          <label v-for="(_, rank) in regressionLevelOrder" :key="rank">第 {{ rank + 1 }} 级
+            <select v-model="regressionLevelOrder[rank]" required>
+              <option :value="null" disabled>请选择</option>
+              <option v-for="(level, index) in regressionLevels" :key="index" :value="index"
+                      :disabled="regressionLevelOrder.some((choice, position) => position !== rank && choice === index)">
+                {{ level }}
+              </option>
+            </select>
+          </label>
+        </fieldset>
         <label v-else-if="field.id === 'prediction_dataset'">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option :value="null">不预测</option>
