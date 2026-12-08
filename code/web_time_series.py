@@ -15,7 +15,13 @@ def run(series, parameters, emit, *, dated):
     options['arima_boxcox'] = options['arima_boxcox'] or None
     if options['analysis'] not in ('correlation', 'all'):
         other = None
-    for name in ('order', 'seasonal_order'):
+    for name, active, default in (
+        ('order', ('ARIMA', 'SARIMA', 'auto_arima', 'all'), (1, 0, 0)),
+        ('seasonal_order', ('SARIMA', 'auto_arima', 'all'), (0, 0, 0, 0)),
+    ):
+        if options['analysis'] not in active:
+            options[name] = default
+            continue
         try:
             options[name] = tuple(int(value.strip()) for value in options[name].split(','))
         except ValueError as exc:
@@ -53,6 +59,14 @@ def field(id, label, kind, default, **extra):
     return dict(id=id, label=label, type=kind, default=default, **extra)
 
 
+MODELS = ('ARIMA', 'SARIMA', 'auto_arima')
+SMOOTHING = ('moving_average', 'single_exponential', 'double_exponential', 'winters')
+
+
+def visible_for(*methods):
+    return dict(parameter='analysis', values=list(methods))
+
+
 PARAMETERS = [
     field('analysis', '分析方法', 'select', 'all', choices=[
         'all', 'correlation', 'decomposition', 'stationarity', 'ARIMA', 'SARIMA',
@@ -62,23 +76,28 @@ PARAMETERS = [
     field('duplicates', '重复时间', 'select', 'error', choices=['error', 'first', 'last', 'mean']),
     field('irregular', '不规则时间', 'select', 'error', choices=['error', 'sequence']),
     field('lags', '最大滞后阶数', 'number', 20),
-    field('period', '周期', 'number', None),
-    field('decomposition', '季节分解', 'select', 'additive', choices=['additive', 'multiplicative']),
-    field('order', 'ARIMA 阶数 (p,d,q)', 'text', '1,0,0'),
-    field('seasonal_order', '季节阶数 (P,D,Q,s)', 'text', '0,0,0,0'),
-    field('forecast_steps', '预测步数', 'number', 10),
+    field('period', '周期', 'number', None, visible_when=visible_for('all', 'decomposition', 'winters')),
+    field('decomposition', '季节模式', 'select', 'additive', choices=['additive', 'multiplicative'],
+          visible_when=visible_for('all', 'decomposition', 'winters')),
+    field('order', 'ARIMA 阶数 (p,d,q)', 'text', '1,0,0', visible_when=visible_for(*MODELS, 'all')),
+    field('seasonal_order', '季节阶数 (P,D,Q,s)', 'text', '0,0,0,0',
+          visible_when=visible_for('SARIMA', 'auto_arima', 'all')),
+    field('forecast_steps', '预测步数', 'number', 10, visible_when=visible_for(*MODELS, *SMOOTHING, 'all')),
     field('alpha', '显著性水平', 'number', .05),
-    field('window', '移动平均窗口', 'number', 3),
-    field('level_weight', '水平权重', 'number', .2),
-    field('trend_weight', '趋势权重', 'number', .2),
-    field('seasonal_weight', '季节权重', 'number', .2),
-    field('centered', '居中移动平均', 'boolean', False),
-    field('smoothing_interval', '平滑预测区间', 'boolean', False),
-    field('origin', '预测起点', 'number', None),
-    field('winters_init', 'Winters 初始化', 'select', 'two_cycle', choices=['two_cycle', 'regression']),
-    field('arima_criterion', 'ARIMA 比较准则', 'select', 'AICc', choices=['AICc', 'AIC', 'BIC']),
-    field('arima_constant', 'ARIMA 常数项', 'select', 'default', choices=['default', 'search', 'include', 'exclude']),
-    field('arima_boxcox', '自动 ARIMA Box–Cox', 'text', None),
+    field('window', '移动平均窗口', 'number', 3, visible_when=visible_for('moving_average')),
+    field('level_weight', '水平权重', 'number', .2, visible_when=visible_for(*SMOOTHING[1:])),
+    field('trend_weight', '趋势权重', 'number', .2, visible_when=visible_for('double_exponential', 'winters')),
+    field('seasonal_weight', '季节权重', 'number', .2, visible_when=visible_for('winters')),
+    field('centered', '居中移动平均', 'boolean', False, visible_when=visible_for('moving_average')),
+    field('smoothing_interval', '平滑预测区间', 'boolean', False, visible_when=visible_for(*SMOOTHING)),
+    field('origin', '预测起点', 'number', None, visible_when=visible_for(*MODELS, *SMOOTHING)),
+    field('winters_init', 'Winters 初始化', 'select', 'two_cycle', choices=['two_cycle', 'regression'],
+          visible_when=visible_for('winters')),
+    field('arima_criterion', 'ARIMA 比较准则', 'select', 'AICc', choices=['AICc', 'AIC', 'BIC'],
+          visible_when=visible_for('auto_arima')),
+    field('arima_constant', 'ARIMA 常数项', 'select', 'default', choices=['default', 'search', 'include', 'exclude'],
+          visible_when=visible_for('auto_arima')),
+    field('arima_boxcox', '自动 ARIMA Box–Cox', 'text', None, visible_when=visible_for('auto_arima')),
     field('chart', '图表', 'select', 'series', choices=[
         'series', 'acf', 'pacf', 'ccf', 'trend', 'decomposition', 'residual',
         'residual_qq', 'forecast', 'smoothing', '无']),

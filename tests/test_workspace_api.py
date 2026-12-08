@@ -2010,6 +2010,7 @@ def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_
 
 
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
+    from threading import Event
     import pandas as pd
 
     from time_series_analysis import analyze_time_series
@@ -2020,7 +2021,7 @@ def test_workspace_time_series_matches_headless_calculation(tmp_path):
     frame.to_csv(source, index=False)
     workspace = Workspace()
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
-    parameters = {'analysis': 'correlation', 'lags': 2, 'chart': 'acf'}
+    parameters = {'analysis': 'correlation', 'lags': 2, 'chart': 'acf', 'order': 'unused', 'seasonal_order': 'unused'}
     result = workspace.analyze(name, 'time_series', [0, 1], parameters=parameters)
     expected = analyze_time_series(frame, 'X', other='Y', analysis='correlation', lags=2)
     assert result['statistics']['tables'] == wire_result(expected.tables)
@@ -2028,6 +2029,11 @@ def test_workspace_time_series_matches_headless_calculation(tmp_path):
     chart = tmp_path / 'acf.png'
     workspace.export_analysis_chart(name, 'time_series', [0, 1], chart, parameters=parameters)
     assert chart.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+    canceled = Event()
+    canceled.set()
+    with pytest.raises(InterruptedError, match='时间序列分析已取消'):
+        workspace.analyze(name, 'time_series', [0, 1], parameters=parameters, remember=True, cancel=canceled)
+    assert workspace.result_history() == []
 
 
 def test_workspace_round_trip_and_analysis(tmp_path):

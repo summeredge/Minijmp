@@ -138,6 +138,8 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'time_series' && ['duplicates', 'irregular'].includes(field.id)) return false
+  if (method.value?.id === 'dated_time_series' && field.id === 'interval') return false
   if (method.value?.id === 'correspondence' && field.id === 'input') return false
   if (method.value?.id === 'regression_fixed_effects' && ['categorical', 'terms', 'fixed_roles'].includes(field.id)) return false
   const visibility = field.visible_when
@@ -434,7 +436,6 @@ const menus = computed<MenuDefinition[]>(() => {
         ]),
         group('时间序列分析', [
           option('time_series'),
-          option('dated_time_series'),
         ]),
         group('功效与样本量', [
           option('basic_power', '基础功效与样本量'),
@@ -767,6 +768,7 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  { title: '时间序列分析', choices: { time_series: '固定周期', dated_time_series: '时间戳列' } },
   { title: 'Mann–Whitney 检验', choices: { mann_whitney: '数据位于不同列', mann_whitney_grouped: '数据与分组列' } },
   { title: 'Kruskal–Wallis 检验', choices: { kruskal_wallis_columns: '数据位于不同列', kruskal_wallis: '数据与分组列' } },
   { title: 'Mood 中位数检验', choices: { mood_median_columns: '数据位于不同列', mood_median: '数据与分组列' } },
@@ -819,6 +821,14 @@ const nonlinearPresets: Record<string, string> = {
 }
 const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
 const inputModeSelections = new Map<string, { columns: number[]; multiple: number[]; parameters: Record<string, ParameterValue> }>()
+const advancedTimeSeries = computed(() => ['time_series', 'dated_time_series'].includes(method.value?.id ?? ''))
+const usesTimeSeriesPair = computed(() => ['correlation', 'all'].includes(String(parameters.value.analysis)))
+const timeSeriesLabels: Record<string, string> = { all: '全部分析', correlation: '相关分析',
+  decomposition: '趋势与季节分解', stationarity: '平稳性检验', ARIMA: 'ARIMA 建模',
+  SARIMA: 'SARIMA 建模', auto_arima: '自动选择 ARIMA', moving_average: '移动平均',
+  single_exponential: '简单指数平滑', double_exponential: '双指数平滑', winters: 'Winters 平滑',
+  series: '原始序列', acf: '自相关 ACF', pacf: '偏自相关 PACF', ccf: '交叉相关 CCF',
+  trend: '趋势分析', residual: '模型残差', residual_qq: '残差 QQ', forecast: '模型预测', smoothing: '平滑与预测' }
 const fixedEffects = computed(() => method.value?.id === 'regression_fixed_effects')
 const fixedFactorColumns = ref<number[]>([])
 const fixedInteractions = ref<number[][]>([])
@@ -828,7 +838,9 @@ const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
   : [])
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
-      && !summarizedTSamples.value[index]), ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
+      && !summarizedTSamples.value[index]
+      && !(advancedTimeSeries.value && !usesTimeSeriesPair.value && index === (method.value?.columns.length ?? 0) - 1)),
+  ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
 const frequencyCorrespondence = computed(() => method.value?.id === 'correspondence'
   && parameters.value.input === 'frequencies')
@@ -1260,6 +1272,9 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  if (advancedTimeSeries.value) {
+    parameters.value = { ...parameters.value, analysis: 'correlation', interval: '1min', period: 12, ...presets }
+  }
   if (option.id === 'pca_projection') pcaProjectionTarget.value = selected.value?.name ?? ''
   if (option.id === 'correspondence' || option.id === 'multiple_correspondence') {
     analysisColumns.value = []
@@ -1529,7 +1544,8 @@ function runAnalysis() {
   const fittingRegression = regressionModel.value || fixedEffects.value
   const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
     : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
-      : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…' : '正在计算…'
+      : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…'
+        : advancedTimeSeries.value ? '正在分析时间序列…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -1550,10 +1566,14 @@ function runAnalysis() {
       resultIndex.value = undefined
       resultImage.value = ''
     } else {
-      const result = await api.analyze(name, choice.id, indices, parameters.value)
+      const options = advancedTimeSeries.value
+        ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
+        : parameters.value
+      const result = await api.analyze(name, choice.id, indices, options)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
-          : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消' : '属性一致性分析已取消'
+          : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
+            : advancedTimeSeries.value ? '时间序列分析已取消' : '属性一致性分析已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -1574,7 +1594,8 @@ function runAnalysis() {
   })
 }
 
-const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…', '正在拟合 PCA…'].includes(busy.value))
+const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…',
+  '正在拟合 PCA…', '正在分析时间序列…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -2725,6 +2746,7 @@ onMounted(async () => {
       </label>
       <label v-for="(role, index) in method?.id === 'correspondence' ? []
                     : method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
+             v-show="!(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')"
              :key="role">{{ role }}
         <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
@@ -2955,7 +2977,8 @@ onMounted(async () => {
                       && designFactors.length < 3 && choice !== 'Trace'
                       || method?.id === 'cluster_observations' && field.id === 'method'
                       && choice === 'ward' && parameters.metric === 'cityblock'">
-              {{ clustering ? clusterLabels[choice] ?? choice
+              {{ advancedTimeSeries ? timeSeriesLabels[choice] ?? optimizationLabels[choice] ?? choice
+                : clustering ? clusterLabels[choice] ?? choice
                 : method?.id === 'factor_analysis' && field.id === 'method' ? (choice === 'pa' ? '主轴因子法' : '最大似然因子法')
                 : method?.id === 'factor_analysis' && field.id === 'rotation' && choice === 'none' ? '不旋转'
                 : field.id === 'selection_method' ? selectionLabels[choice] ?? choice
