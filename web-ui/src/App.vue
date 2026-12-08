@@ -173,6 +173,12 @@ const visibleParameters = computed(() => method.value?.parameters.filter(field =
     return parameters.value.reference_mode === '固定参考点'
   }
   if (method.value?.id === 'doe_taguchi_noise' && field.id === 'sn_kind') return taguchiKind.value !== 'dynamic'
+  if (method.value?.id === 'doe_taguchi_noise_model') {
+    const constraint = parameters.value.constraint_mode
+    if (field.id === 'target') return constraint === '目标均值±容差'
+    if (field.id === 'lower') return constraint !== '无'
+    if (field.id === 'upper') return constraint === '均值范围'
+  }
   if (binaryFitIndex.value !== undefined && field.id === 'order') return false
   if (continuousSurface.value && designFactors.value.length < 2 &&
       ['main_factor', 'interaction_factor', 'fixed'].includes(field.id)) return false
@@ -1408,7 +1414,7 @@ function changeDiscriminantTarget(event: Event) {
 }
 
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {},
-                      binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }) {
+                      binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }, responseColumn?: string) {
   binaryFitIndex.value = binaryFit?.index
   if (which === 'pca_explore') {
     const name = selected.value!.name
@@ -1545,7 +1551,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         selectedTaguchiInteractions.value = []
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
-        analysisColumns.value = [columns.value.findIndex(column => column.name === options.responses[0])]
+        analysisColumns.value = [columns.value.findIndex(column => column.name === (responseColumn ?? options.responses[0]))]
       }
       if (family === 'binary' || family === 'binary_prediction') {
         binaryResponses.value = options.responses
@@ -2016,6 +2022,20 @@ async function openBinaryFollowup(which: 'doe_binary_prediction' | 'doe_binary_o
   if (!sheet) return
   if (selected.value?.name !== sheet.name) await action('正在定位拟合来源…', () => select(sheet))
   if (selected.value?.name === sheet.name) openAnalysis(which, {}, { ...fit, index })
+}
+
+const taguchiActions: Record<string, string> = {
+  doe_taguchi_best: '最佳设置', doe_taguchi_noise: '噪声稳健性',
+  doe_taguchi_noise_model: '噪声响应模型', doe_taguchi_prediction: '指定设置预测',
+}
+
+async function openTaguchiFollowup(which: string) {
+  const followup = report.value?.taguchi_followup
+  if (!followup || !followup.actions[which]) return
+  const sheet = datasets.value.find(item => item.name === followup.source)
+  if (!sheet) return
+  if (selected.value?.name !== sheet.name) await action('正在定位分析来源…', () => select(sheet))
+  if (selected.value?.name === sheet.name) openAnalysis(which, followup.actions[which], undefined, followup.column)
 }
 
 function updateOptimizationChart() {
@@ -2884,6 +2904,10 @@ onMounted(async () => {
         <div v-if="report?.binary_followup" class="result-actions">
           <button type="button" :disabled="!!busy" @click="openBinaryFollowup('doe_binary_prediction')">预测概率</button>
           <button type="button" :disabled="!!busy" @click="openBinaryFollowup('doe_binary_optimization')">优化二元响应</button>
+        </div>
+        <div v-if="report?.taguchi_followup" class="result-actions">
+          <button v-for="(_, id) in report.taguchi_followup.actions" :key="id" type="button" :disabled="!!busy"
+                  @click="openTaguchiFollowup(id)">{{ taguchiActions[id] }}</button>
         </div>
         <form v-if="report?.optimization_chart && optimizationChartInput" class="result-actions" @submit.prevent="updateOptimizationChart">
           <label>响应 <select v-model="optimizationChartInput.plot_response">

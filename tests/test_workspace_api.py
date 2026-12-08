@@ -1503,12 +1503,16 @@ def test_workspace_taguchi_noise_model():
                                    parameters={'settings': '{"A": -1, "B": 1}', 'confidence': .9})
     assert prediction['statistics']['prediction'] == expected['prediction']
     assert prediction['statistics']['intervals']['ci_low'] == expected['intervals']['ci_low']
-    workspace.analyze(name, 'doe_taguchi_static', [response], remember=True,
-                      parameters={'sn_kind': 'larger'})
+    static = workspace.analyze(name, 'doe_taguchi_static', [response], remember=True,
+                               parameters={'sn_kind': 'larger'})
+    assert static['taguchi_followup']['column'] == '响应_Y'
+    assert static['taguchi_followup']['actions']['doe_taguchi_noise'] == {'sn_kind': 'larger'}
+    assert workspace.result_snapshot(static['result_index'])['taguchi_followup'] == static['taguchi_followup']
     metadata = record['meta']['doe']
     assert metadata['analysis']['sn_kind'] == 'larger'
     expected_best = best_settings(frame, metadata, 'Y', selection_mode='sn_maximum')
-    best = workspace.analyze(name, 'doe_taguchi_best', [response])
+    best = workspace.analyze(name, 'doe_taguchi_best', [response], remember=True)
+    assert best['taguchi_followup']['actions']['doe_taguchi_prediction'] == {'terms': '', 'confidence': .95}
     assert best['statistics']['best'] == expected_best['best']
     assert best['statistics']['predicted_sn'] == expected_best['predicted_sn']
     snapshot = best['confirmation_snapshot']

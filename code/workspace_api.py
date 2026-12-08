@@ -2200,6 +2200,10 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if method in ('doe_taguchi_static', 'doe_taguchi_dynamic', 'doe_taguchi_noise', 'doe_taguchi_best'):
+                if method == 'doe_taguchi_best' and result.get('model'):
+                    record['parameters']['prediction_terms'] = ';'.join('*'.join(term) for term in (result['model_terms'] or ()))
+                response['taguchi_followup'] = self._taguchi_followup(record)
             if method == 'doe_binary' and result['family'] == 'rsm':
                 self._binary_rsm_fit = record, result
                 response['binary_followup'] = self._binary_followup(record)
@@ -2467,6 +2471,7 @@ class Workspace:
                     pca_chart=self._pca_chart_controls(record),
                     optimization_chart=self._optimization_chart_controls(record),
                     binary_followup=self._binary_followup(record),
+                    taguchi_followup=self._taguchi_followup(record),
                     time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -2480,6 +2485,32 @@ class Workspace:
                              display=block['display'][:report_limit], total_rows=len(block['display']))
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
+
+    def _taguchi_followup(self, record):
+        from web_taguchi import TAGUCHI_BEST, TAGUCHI_DYNAMIC, TAGUCHI_NOISE, TAGUCHI_STATIC
+
+        source = record['source']
+        if source is None or len(record['columns']) != 1:
+            return None
+        metadata = self._project.get(source, {}).get('meta', {}).get('doe', {})
+        taguchi = metadata.get('design', {}).get('taguchi')
+        if not taguchi:
+            return None
+        title = record['title']
+        actions = {}
+        if title in (TAGUCHI_STATIC['label'], TAGUCHI_DYNAMIC['label']):
+            actions['doe_taguchi_best'] = {}
+            if taguchi['noise_columns']:
+                actions['doe_taguchi_noise'] = {'sn_kind': record['parameters'].get('sn_kind', 'smaller')}
+        elif title == TAGUCHI_NOISE['label'] and taguchi['noise_columns']:
+            if taguchi['kind'] == 'static':
+                actions['doe_taguchi_noise_model'] = {}
+        elif title == TAGUCHI_BEST['label'] and 'prediction_terms' in record['parameters']:
+            actions['doe_taguchi_prediction'] = {
+                'terms': record['parameters']['prediction_terms'],
+                'confidence': float(record['parameters'].get('confidence', .95)),
+            }
+        return dict(source=source, column=record['columns'][0], actions=actions) if actions else None
 
     def _binary_followup(self, record):
         if self._binary_rsm_fit is None or self._binary_rsm_fit[0] is not record or record['source'] is None:

@@ -30,7 +30,9 @@ type RegressionControls = { chart: string; charts: string[] }
 type TimeSeriesChart = { chart: string; charts: string[] }
 export type PcaChartOptions = { chart: string; pc_x: number; pc_y: number; confidence: string; color: number | null }
 export type OptimizationChartOptions = { plot_response: string; main_factor: string; interaction_factor: string }
-type DoeResultControls = { binary_followup?: { source: string; columns: string[]; order: number } | null; optimization_chart?: {
+type DoeResultControls = {
+  taguchi_followup?: { source: string; column: string; actions: Record<string, Record<string, ParameterValue>> } | null
+  binary_followup?: { source: string; columns: string[]; order: number } | null; optimization_chart?: {
   options: OptimizationChartOptions; factors: DesignFactor[]; responses: string[]
 } | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
