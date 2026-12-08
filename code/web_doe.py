@@ -810,14 +810,16 @@ def predict_continuous_rsm(frame, metadata, column, options, emit):
                            confidence=options['confidence'] if options['show_intervals'] else None,
                            side=options['side'])
     emit(point_prediction_table(result))
+    if result['block'] is not None:
+        emit(f"区组参考：{result['block']}")
     return {key: value for key, value in result.items() if key not in {'model', 'design'}}
 
 
 CONTINUOUS_RSM_PREDICTION = dict(
     label='连续响应面点预测', columns=['响应列'],
-    parameters=[*CONTINUOUS_RSM['parameters'][:2], BINARY_PREDICTION['parameters'][0],
+    parameters=[*CONTINUOUS_RSM['parameters'][:2], BINARY_PREDICTION['parameters'][1],
                 dict(id='show_intervals', label='计算 CI 和 PI', type='boolean', default=True),
-                *BINARY_PREDICTION['parameters'][1:]])
+                *BINARY_PREDICTION['parameters'][2:]])
 
 
 def optimize_continuous_rsm(frame, metadata, options, emit):

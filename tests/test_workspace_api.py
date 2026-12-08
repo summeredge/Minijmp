@@ -1086,6 +1086,9 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     no_interval = workspace.analyze(name, 'doe_continuous_rsm_prediction', [response],
                                     parameters={**parameters, 'show_intervals': False})
     assert 'intervals' not in no_interval['statistics']
+    with pytest.raises(ValueError, match='超出 low/high 范围'):
+        workspace.analyze(name, 'doe_continuous_rsm_prediction', [response],
+                          parameters={**parameters, 'settings': json.dumps({**settings, 'A': 2.01})})
     from doe_optimize import actual_rsm_bounds, optimize_rsm
 
     objective = dict(mode='maximize', low=0, high=20, target=None, power_low=1, power_high=1, weight=1)

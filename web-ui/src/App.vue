@@ -2907,7 +2907,8 @@ onMounted(async () => {
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
-                         && (!(factorialAnalysis || continuousSurface) || designResponses.includes(column.name))" :value="i"
+                         && (!(factorialAnalysis || continuousSurface || method?.id === 'doe_continuous_rsm_prediction')
+                             || designResponses.includes(column.name))" :value="i"
                     :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>
         </select>
@@ -3106,6 +3107,11 @@ onMounted(async () => {
             <input v-model="selectedNelsonRules" type="checkbox" :value="index + 1">{{ rule }}
           </label>
         </fieldset>
+        <label v-else-if="method?.id === 'doe_continuous_rsm_prediction' && field.id === 'confidence'">置信水平
+          <select v-model="parameters.confidence">
+            <option v-for="level in [0.9, 0.95, 0.99]" :key="level" :value="level">{{ Math.round(level * 100) }}%</option>
+          </select>
+        </label>
         <label v-else-if="method?.id === 'spc_t2' && field.id === 'confidence'">{{ field.label }}
           <select v-model="parameters.confidence"><option :value=".95">95%</option><option :value=".99">99%</option></select>
         </label>
