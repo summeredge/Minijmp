@@ -86,6 +86,7 @@ const designFactors = ref<{ id: string; name: string }[]>([])
 const binaryDesignType = ref('')
 const binaryResponses = ref<string[]>([])
 const binaryFitIndex = ref<number>()
+const taguchiKind = ref<'static' | 'dynamic'>()
 const predictionFactors = ref<PredictionFactor[]>([])
 const predictionSettings = ref<Record<string, string | number>>({})
 const optimizationBounds = ref<Record<string, (string | number | null)[]>>({})
@@ -111,6 +112,8 @@ const usesDesignResponse = computed(() => factorialAnalysis.value || [
   'doe_continuous_rsm', 'doe_continuous_rsm_prediction', 'doe_split_plot', 'doe_plackett_burman',
   'doe_definitive_screening', 'doe_dsd_selection', 'doe_custom_factorial', 'doe_custom_screening',
   'doe_mixture_fit', 'doe_mixture_prediction', 'doe_mixture_plot',
+  'doe_taguchi_static', 'doe_taguchi_dynamic', 'doe_taguchi_noise', 'doe_taguchi_noise_model',
+  'doe_taguchi_best', 'doe_taguchi_prediction',
 ].includes(method.value?.id ?? ''))
 const factorPlotFamilies: Record<string, string> = {
   doe_two_level: 'two_level',
@@ -157,6 +160,10 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_taguchi_dynamic' && ['signal_reference', 'response_reference'].includes(field.id)) {
+    return parameters.value.reference_mode === '固定参考点'
+  }
+  if (method.value?.id === 'doe_taguchi_noise' && field.id === 'sn_kind') return taguchiKind.value !== 'dynamic'
   if (binaryFitIndex.value !== undefined && field.id === 'order') return false
   if (continuousSurface.value && designFactors.value.length < 2 &&
       ['main_factor', 'interaction_factor', 'fixed'].includes(field.id)) return false
@@ -526,7 +533,7 @@ const menus = computed<MenuDefinition[]>(() => {
             command('分析因子与响应面设计', () => openDesignAnalysis('continuous'), !!busy.value || !selected.value),
             command('分析筛选设计', () => openDesignAnalysis('continuous_screening'), !!busy.value || !selected.value),
             option('doe_mixture_fit', '分析混料设计'),
-            option('doe_taguchi_static', '分析 Taguchi 设计'),
+            command('分析 Taguchi 设计', () => openDesignAnalysis('taguchi'), !!busy.value || !selected.value),
             command('因子设计二元响应分析', () => openDesignAnalysis('factorial'), !!busy.value || !selected.value),
             command('筛选设计二元响应分析', () => openDesignAnalysis('screening'), !!busy.value || !selected.value),
             command('响应面二元响应分析', () => openDesignAnalysis('rsm'), !!busy.value || !selected.value),
@@ -1515,6 +1522,10 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         }
       }
       if (family === 'taguchi') {
+        taguchiKind.value = options.taguchi_kind
+        if (which === 'doe_taguchi_static' || which === 'doe_taguchi_dynamic') {
+          Object.assign(parameters.value, options.taguchi_analysis)
+        }
         taguchiInteractions.value = options.taguchi_interactions ?? []
         selectedTaguchiInteractions.value = []
         predictionFactors.value = options.prediction_factors ?? []

@@ -338,6 +338,8 @@ interface DesktopApi {
     mixture_objectives?: Record<string, [number, number]>
     mixture_model?: { response: string; degree: number; terms: string }
     taguchi_interactions?: [string, string][]
+    taguchi_kind?: 'static' | 'dynamic'
+    taguchi_analysis?: Record<string, ParameterValue>
     overlay_ranges?: Record<string, [number, number]>
     overlay_responses?: string[]
     overlay_fixed?: Record<string, number>

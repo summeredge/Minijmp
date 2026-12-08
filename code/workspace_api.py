@@ -149,6 +149,8 @@ class Workspace:
         self._frame(name)
         metadata = self._project[name]['meta'].get('doe') or {}
         kind = metadata.get('design', {}).get('design_type')
+        if entry == 'taguchi' and kind == 'taguchi':
+            return 'doe_taguchi_dynamic' if metadata['design']['taguchi']['kind'] == 'dynamic' else 'doe_taguchi_static'
         if entry in BINARY_FAMILIES and kind in BINARY_FAMILIES[entry]:
             return 'doe_binary'
         if entry == 'continuous_screening' and kind == 'definitive_screening':
@@ -853,7 +855,19 @@ class Workspace:
             return result
         result = self._design_options(name, (family,))
         if family == 'taguchi':
-            taguchi = self._project[name]['meta']['doe']['design']['taguchi']
+            metadata = self._project[name]['meta']['doe']
+            taguchi = metadata['design']['taguchi']
+            result['taguchi_kind'] = taguchi['kind']
+            saved = metadata.get('analysis')
+            if saved and saved['kind'] == taguchi['kind']:
+                result['taguchi_analysis'] = {'adjusted': saved['adjusted']}
+                if taguchi['kind'] == 'static':
+                    result['taguchi_analysis'].update(sn_kind=saved['sn_kind'], ln_sd=saved['ln_sd'])
+                else:
+                    reference = saved['reference']
+                    result['taguchi_analysis']['reference_mode'] = '固定参考点' if reference is not None else '自由截距'
+                    if reference is not None:
+                        result['taguchi_analysis'].update(signal_reference=reference[0], response_reference=reference[1])
             result['prediction_factors'] = [
                 dict(id=factor['factor_id'], name=factor['name'], unit=factor['unit'],
                      levels=factor['levels'], default=factor['levels'][0], low=None, high=None)
