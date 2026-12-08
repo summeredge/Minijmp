@@ -1485,6 +1485,48 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     assert separate.load_pca_model(model_file)['n_components'] == 2
 
 
+def test_workspace_pca_redraw_keeps_fitted_rows_and_category_snapshot(tmp_path, monkeypatch):
+    import pandas as pd
+    import pca_plots
+
+    workspace = Workspace()
+    training = pd.DataFrame({'A': [1, 4, 2, 6, 7, 3], 'B': [5, 4, 7, 1, 2, 8]})
+    target = pd.DataFrame({'A': [2, None, 8], 'B': [4, 6, 9], 'group': ['first', 'skip', 'last']})
+    source, destination = workspace._add({'Training': training, 'Target': target})
+    fit = workspace.analyze(source, 'pca', [0, 1], parameters={'n_components': 2}, remember=True)
+    projected = workspace.analyze(destination, 'pca_projection', [], parameters={'missing': 'drop'}, remember=True)
+    index = projected['result_index']
+    initial_report = workspace.result_snapshot(index)['report']
+    assert workspace.result_snapshot(fit['result_index'])['pca_chart']['components'] == 2
+    assert projected['pca_chart']['columns'] == ['A', 'B', 'group']
+    workspace.edit_cell(destination, 0, 2, 'revised')
+    original = pca_plots.pca_plot
+    calls = []
+
+    def plot(*args, **kwargs):
+        calls.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(pca_plots, 'pca_plot', plot)
+    options = dict(chart='biplot', pc_x=2, pc_y=1, confidence='0.99', color=2)
+    rendered = workspace.update_pca_chart(index, options)
+    assert calls[-1]['labels'].tolist() == ['first', 'last']
+    assert calls[-1]['components'] == (2, 1)
+    assert calls[-1]['confidence'] == .99
+    assert rendered['report'] == initial_report
+    assert rendered['png'] != projected['png']
+    assert workspace.result_snapshot(index)['pca_chart']['options'] == options
+    with pytest.raises(ValueError, match='轮廓覆盖率'):
+        workspace.update_pca_chart(index, {**options, 'confidence': '0.90'})
+    assert workspace.result_snapshot(index)['png'] == rendered['png']
+    assert len(workspace.result_history()) == 2
+    output = tmp_path / 'pca-plot.dexpl'
+    workspace.save_project(output)
+    workspace.open_project(output)
+    assert workspace.result_snapshot(index)['pca_chart'] is None
+    assert workspace.result_snapshot(index)['png'] == rendered['png']
+
+
 def test_workspace_advanced_query_preserves_order_and_export_contract(tmp_path):
     import base64
 

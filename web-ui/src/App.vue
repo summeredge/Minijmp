@@ -19,6 +19,7 @@ import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
+import type { PcaChartOptions } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetCleaning from './WorksheetCleaning.vue'
@@ -652,6 +653,15 @@ const menus = computed<MenuDefinition[]>(() => {
 
 const dialog = ref<HTMLDialogElement>()
 const report = shallowRef<Omit<Analysis, 'png' | 'result_index'> & Partial<Pick<Analysis, 'result_index'>>>()
+const pcaChartInput = ref<PcaChartOptions>()
+const pcaChartLabels: Record<string, string> = { auto: '自动', score: '得分图', loading: '载荷图',
+  biplot: '双标图', scree: '碎石图', cumulative: '累计贡献率', t2: 'T² 统计量', q: 'Q 统计量' }
+watch(() => report.value?.pca_chart, chart => {
+  pcaChartInput.value = chart ? { ...chart.options } : undefined
+})
+const pcaScoreAxes = computed(() => ['auto', 'score', 'loading', 'biplot'].includes(pcaChartInput.value?.chart ?? '')
+  && (report.value?.pca_chart?.components ?? 0) > 1)
+const pcaColorAvailable = computed(() => pcaScoreAxes.value && pcaChartInput.value?.chart !== 'loading')
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
 const scatterRequest = shallowRef<{ name: string; x: number; y: number; group?: number
@@ -1743,6 +1753,19 @@ function changeRegressionChart(event: Event) {
   updateRegressionResult(chart)
 }
 
+function updatePcaChart() {
+  const index = resultIndex.value
+  if (index === undefined || !pcaChartInput.value) return
+  const options = { ...pcaChartInput.value }
+  void action('正在绘制 PCA 图…', async () => {
+    const api = await desktop()
+    const snapshot = await api.update_pca_chart(index, options)
+    report.value = { ...snapshot, result_index: index }
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+    results.value = await api.result_history()
+  })
+}
+
 async function loadResult(index: number, open: boolean) {
   const snapshot = await (await desktop()).result_snapshot(index)
   report.value = { ...snapshot, result_index: index }
@@ -2571,6 +2594,27 @@ onMounted(async () => {
           <button :disabled="!!busy || !regressionPredictionSheet"
                   @click="updateRegressionResult(report.regression.chart, regressionPredictionSheet)">预测</button>
         </div>
+        <form v-if="report?.pca_chart && pcaChartInput" class="result-actions" @submit.prevent="updatePcaChart">
+          <label>图形 <select v-model="pcaChartInput.chart">
+            <option v-for="chart in report.pca_chart.charts" :key="chart" :value="chart">{{ pcaChartLabels[chart] ?? chart }}</option>
+          </select></label>
+          <template v-if="pcaScoreAxes">
+            <label>横轴 <select v-model="pcaChartInput.pc_x">
+              <option v-for="pc in report.pca_chart.components" :key="pc" :value="pc">PC{{ pc }}</option>
+            </select></label>
+            <label>纵轴 <select v-model="pcaChartInput.pc_y">
+              <option v-for="pc in report.pca_chart.components" :key="pc" :value="pc">PC{{ pc }}</option>
+            </select></label>
+          </template>
+          <label v-if="pcaColorAvailable">分类上色 <select v-model="pcaChartInput.color">
+            <option :value="null">无</option>
+            <option v-for="(column, index) in report.pca_chart.columns" :key="index" :value="index">{{ column }}</option>
+          </select></label>
+          <label v-if="pcaColorAvailable || ['t2', 'q'].includes(pcaChartInput.chart)">覆盖率
+            <select v-model="pcaChartInput.confidence"><option value="0.95">95%</option><option value="0.99">99%</option></select>
+          </label>
+          <button :disabled="!!busy || (pcaScoreAxes && pcaChartInput.pc_x === pcaChartInput.pc_y)">更新图形</button>
+        </form>
         <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter"
                      @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
         <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"

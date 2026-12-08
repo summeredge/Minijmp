@@ -43,7 +43,7 @@ def plot(model, options, projection=None):
         components = tuple(map(int, components))
     figure = Figure(figsize=(8, 6))
     pca_plot(model, kind, figure, projection=projection, components=components,
-             confidence=float(options.get('confidence', '.95')))
+             confidence=float(options.get('confidence', '.95')), labels=options.get('labels'))
     return figure
 
 

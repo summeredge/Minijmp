@@ -118,6 +118,7 @@ class Workspace:
         self._project = {'meta': {}}
         self._pca_model = None
         self._pca_source = None
+        self._pca_views = {}
         self._discriminant = None
         self._views = {}
         self._undo = {}
@@ -1319,6 +1320,7 @@ class Workspace:
         self._mca_details = None
         self._pca_model = model
         self._pca_source = None
+        self._pca_views.clear()
         self._discriminant = None
         self._views.clear()
         self._undo.clear()
@@ -2130,6 +2132,13 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if method in ('pca', 'pca_projection'):
+                fields = ('chart', 'pc_x', 'pc_y', 'confidence')
+                chart_options = {field['id']: options.get(field['id'], field['default'])
+                                 for field in spec['parameters'] if field['id'] in fields}
+                chart_options['color'] = None
+                self._pca_views[method] = record, result, self._frame(name).copy(deep=False), chart_options
+                response['pca_chart'] = self._pca_chart_controls(record)
             if method == 'multiple_correspondence':
                 self._mca_details = record, result['result']
                 response['mca_export'] = True
@@ -2381,6 +2390,7 @@ class Workspace:
         return dict(title=record['title'], source=record['source_label'], png=image,
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
+                    pca_chart=self._pca_chart_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export=(self._mca_details is not None and self._mca_details[0] is record
@@ -2393,6 +2403,51 @@ class Workspace:
                              display=block['display'][:report_limit], total_rows=len(block['display']))
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
+
+    def _pca_chart_controls(self, record):
+        from web_pca import PCA
+
+        for method, (entry, result, frame, options) in self._pca_views.items():
+            if entry is record:
+                model = result if method == 'pca' else result[0]
+                charts = next(field['choices'] for field in PCA['parameters'] if field['id'] == 'chart')
+                if model.n_components < 2:
+                    charts = [chart for chart in charts if chart not in ('score', 'loading', 'biplot')]
+                return dict(options=options, charts=charts, components=model.n_components,
+                            columns=list(map(str, frame.columns)))
+        return None
+
+    def update_pca_chart(self, index, options):
+        from project_results import figure_png
+
+        record = self._result(index)
+        controls = self._pca_chart_controls(record)
+        if controls is None:
+            raise ValueError('请先重新运行 PCA 拟合或投影。')
+        if set(options) != set(controls['options']) or options['chart'] not in controls['charts']:
+            raise ValueError('请选择有效的 PCA 图形。')
+        if any(type(options[axis]) is not int for axis in ('pc_x', 'pc_y')):
+            raise ValueError('主成分编号必须为整数。')
+        if options['confidence'] not in ('0.95', '0.99'):
+            raise ValueError('轮廓覆盖率请选择 95% 或 99%。')
+        method, (_, result, frame, _) = next(
+            (method, view) for method, view in self._pca_views.items() if view[0] is record)
+        figure_options = options.copy()
+        color = options['color']
+        if color is not None:
+            if type(color) is not int or not 0 <= color < frame.shape[1]:
+                raise ValueError('请选择有效的分类列。')
+            data = result.training if method == 'pca' else result[1]
+            positions = data.source['source_row'].to_numpy(dtype=int) - 1
+            figure_options['labels'] = frame.iloc[positions, color].to_numpy(dtype=object)
+        figure = self._analysis_figure(method, result, figure_options)
+        if figure is None:
+            record.pop('png', None)
+        else:
+            record['png'] = figure_png(figure)
+        record['parameters'].update({key: str(value) for key, value in options.items() if key != 'color'})
+        self._pca_views[method] = record, result, frame, options.copy()
+        return self.result_snapshot(index, report_limit=100)
 
     def _regression_controls(self, record):
         if self._regression_fit is None or self._regression_fit[0] is not record:
@@ -2641,6 +2696,7 @@ class Workspace:
 
     def remove_result(self, index):
         record = self._result(index)
+        self._pca_views = {method: view for method, view in self._pca_views.items() if view[0] is not record}
         if self._mca_details is not None and self._mca_details[0] is record:
             self._mca_details = None
         if self._regression_fit is not None and self._regression_fit[0] is record:

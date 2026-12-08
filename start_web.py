@@ -969,6 +969,12 @@ class Desktop:
             self._dirty = True
             return snapshot
 
+    def update_pca_chart(self, index, options):
+        with self._lock:
+            snapshot = self._workspace.update_pca_chart(index, options)
+            self._dirty = True
+            return snapshot
+
     def cluster_plot_data(self, index):
         with self._lock:
             return self._workspace.cluster_plot_data(index)
