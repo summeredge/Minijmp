@@ -219,10 +219,10 @@ EQ-217,添加行,code/pandastable_local/core_orig.py:3404 · lambda: self.addRow
 EQ-218,添加列,code/pandastable_local/core_orig.py:3406 · lambda: self.addColumn(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-219,删除列,code/pandastable_local/core_orig.py:3407 · lambda: self.deleteColumn(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-220,清除数据,"code/pandastable_local/core_orig.py:3408 · lambda: self.deleteCells(rows, cols)",DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-221,全选,code/pandastable_local/core_orig.py:3409 · self.selectAll,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-222,表格信息,code/pandastable_local/core_orig.py:3411 · self.showInfo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
+EQ-221,全选,code/pandastable_local/core_orig.py:3409 · self.selectAll,DataGrid.vue 单元格右键菜单 · selectAll,选择整张工作表的单元格矩形；筛选视图下仍可选择当前显示数据,中,等价,源码核对；Vue 类型检查及 Vite 构建通过
+EQ-222,表格信息,code/pandastable_local/core_orig.py:3411 · showInfo → DataFrame.info(verbose=True, memory_usage=True),DataGrid.vue → WorksheetText.vue · Desktop.worksheet_info → worksheet_text.table_info,单元格右键菜单打开同一 verbose 与内存统计输出,低,等价,两端均直接调用 DataFrame.info；Vue 类型检查及 Vite 构建通过
 EQ-223,设置颜色,code/pandastable_local/core_orig.py:3412 · self.setRowColors,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,可对单元格选区或整行设色；颜色随工程与编辑历史保存,中,已修复并验证,test_worksheet_formats_follow_data_and_round_trip 覆盖同索引行排序、筛选、复制和删除及工程重开
-EQ-224,显示为文本,code/pandastable_local/core_orig.py:3413 · self.showasText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
+EQ-224,显示为文本,code/pandastable_local/core_orig.py:3413 · showasText,DataGrid.vue → WorksheetText.vue · Desktop.worksheet_text → DataFrame.to_string,右键菜单打开文本预览；保留对齐、表头、索引、稀疏索引、缺失值、最大列数及选区选项,低,等价,源码逐项核对参数；Vue 类型检查及 Vite 构建通过
 EQ-225,筛选行,code/pandastable_local/core_orig.py:3414 · self.queryBar,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-226,新建,code/pandastable_local/core_orig.py:3415 · self.new,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-227,打开,code/pandastable_local/core_orig.py:3416 · self.load,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
@@ -241,7 +241,7 @@ EQ-239,清理数据,code/pandastable_local/core_orig.py:3428 · self.cleanData,D
 EQ-240,清除格式,code/pandastable_local/core_orig.py:4283 clearFormatting → set_defaults,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,清除背景色和列对齐并恢复列宽及索引显示默认值；Web 保留自身字号和网格样式,中,已修复并验证,tests/test_web_equivalence.py 覆盖清除、撤销重做和工程重开
 EQ-241,撤销上次更改,code/pandastable_local/core_orig.py:3430 · self.undo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-242,复制整表,code/pandastable_local/core_orig.py:3431 · self.copyTable,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-243,查找/替换,code/pandastable_local/core_orig.py:3432 · self.findText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
+EQ-243,查找/替换,code/pandastable_local/core_orig.py:3432 · self.findText,DataGrid.vue 单元格右键菜单 → App.vue.openFindReplace → FindReplaceDialog,右键菜单打开 Web 查找替换并保留单元格匹配高亮,中,等价,源码入口核对；Vue 类型检查及 Vite 构建通过
 EQ-244,按索引排序,code/pandastable_local/headers.py:970 · lambda: self.table.sortTable(index=True),DataGrid.vue → Desktop.worksheet_index → Workspace.worksheet_index,按旧版操作升序排列并重建顺序索引；颜色随行移动,中,已修复并验证,真实 WebView2 行标题菜单；定向验证颜色及撤销
 EQ-245,重置索引,code/pandastable_local/headers.py:971 · lambda: self.table.resetIndex(),DataGrid.vue → Desktop.worksheet_index → DataFrame.reset_index,重置时可保留原索引列或丢弃索引；筛选后拒绝写入,中,已修复并验证,test_worksheet_index_menu_round_trip_and_preserves_format 验证两种重置及颜色位置
 EQ-246,显示/隐藏索引,code/pandastable_local/headers.py:972 · lambda: self.toggleIndex(),DataGrid.vue → Desktop.worksheet_index → Workspace.grid_page,显示实际索引或恢复行号；开关随工程保存且适用于筛选视图,中,已修复并验证,真实 WebView2 行标题显示；定向验证筛选及工程重开

@@ -2861,6 +2861,7 @@ onMounted(async () => {
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
                 @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
                 @display-change="(name, settings) => { if (selected?.name === name) display = settings }"
+                @worksheet-text="mode => worksheetText?.show(mode, dataGrid?.selection)"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">

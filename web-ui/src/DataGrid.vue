@@ -17,6 +17,7 @@ const emit = defineEmits<{
   plot: []
   history: [redo: boolean]
   displayChange: [name: string, settings: DisplaySettings]
+  worksheetText: [mode: 'info' | 'text']
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round(27 * zoomFactor.value))
@@ -171,6 +172,14 @@ function selected(row: number, column: number) {
   const box = selection.value
   return !!box && row >= box.row && row < box.row + box.height
     && column >= box.column && column < box.column + box.width
+}
+
+function selectAll() {
+  closeContext()
+  if (!props.dataset.rows || !props.columns.length) return
+  selectionKind.value = 'cell'
+  anchor.value = { row: 0, column: 0 }
+  endpoint.value = { row: props.dataset.rows - 1, column: props.columns.length - 1 }
 }
 
 function startSelection(event: PointerEvent, row: number, column: number) {
@@ -406,6 +415,10 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
           <button :disabled="dataset.filtered || (selection?.height ?? 0) < 2" @click="contextRange('fill')">向下填充</button>
           <button :disabled="dataset.filtered" @click="contextRange('clear')">清除所选</button>
           <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选并上移</button>
+          <button @click="selectAll">全选</button>
+          <button @click="emit('worksheetText', 'info'); closeContext()">表格信息</button>
+          <button @click="emit('worksheetText', 'text'); closeContext()">显示为文本</button>
+          <button @click="emit('find'); closeContext()">查找/替换</button>
         </template>
         <template v-else-if="context.kind === 'row'">
           <button :disabled="dataset.filtered" @click="runIndex('sort')">按索引排序</button>
