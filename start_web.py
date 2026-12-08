@@ -139,6 +139,10 @@ class Desktop:
         with self._lock:
             return self._workspace.active_sheet()
 
+    def proportion_fit_levels(self, name, columns, summarized=False):
+        with self._lock:
+            return self._workspace.proportion_fit_levels(name, columns, summarized)
+
     def project_navigation(self):
         with self._lock:
             return self._workspace.project_navigation()

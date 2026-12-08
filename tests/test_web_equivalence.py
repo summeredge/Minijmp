@@ -4,6 +4,27 @@ import pytest
 from start_web import Desktop
 
 
+def test_proportion_fit_levels_match_report_with_duplicate_and_quoted_levels():
+    import csv
+    from io import StringIO
+
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    label = '甲, "一"'
+    workspace._add({'A': pd.DataFrame({'level': [label, label, '乙', '丢弃'],
+                                      'count': [7, 2, 5, None]})})
+    levels = desktop.proportion_fit_levels('A', [0, 1], True)
+    assert [(item['label'], item['count']) for item in levels] == [(label, 7), (label, 2), ('乙', 5)]
+    text = StringIO()
+    csv.writer(text).writerows((item['label'], probability)
+                              for item, probability in zip(levels, [.5, .15, .35]))
+    result = workspace.analyze('A', 'chi_square_proportions_summary', [0, 1],
+                               parameters={'probabilities': text.getvalue()})
+    report = next(block for block in result['report'] if block.get('title') == '各水平概率')
+    assert [(row[0], row[1], row[3]) for row in report['rows']] == [
+        (label, 7, .5), (label, 2, .15), ('乙', 5, .35)]
+
+
 def test_legacy_cpk_menu_methods_use_legacy_estimators():
     from cpk import cpk
 

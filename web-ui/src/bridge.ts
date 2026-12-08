@@ -244,6 +244,7 @@ interface DesktopApi {
   new_project(): Promise<boolean>
   open_project(): Promise<Dataset[] | null>
   active_sheet(): Promise<string | null>
+  proportion_fit_levels(name: string, columns: number[], summarized: boolean): Promise<{ label: string; count: number | string }[]>
   project_navigation(): Promise<{ visible: boolean; selected: number | null }>
   save_project(saveAs?: boolean, activeSheet?: string, navigation?: { visible: boolean; selected: number | null }): Promise<boolean>
   choose_import(advanced?: boolean, kind?: 'csv' | 'excel'): Promise<{ csv: CsvOptions | null } | null>

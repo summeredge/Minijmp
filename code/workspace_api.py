@@ -1898,6 +1898,15 @@ class Workspace:
     def active_sheet(self):
         return self._project['meta'].get('active')
 
+    def proportion_fit_levels(self, name, columns, summarized=False):
+        from web_hypothesis_analyses import fit_proportion_counts
+
+        if len(columns) != (2 if summarized else 1) or len(set(columns)) != len(columns):
+            raise ValueError('请选择所需的不同数据列。')
+        series = [self._series(name, column) for column in columns]
+        counts, labels = fit_proportion_counts(series, lambda _: None, summarized=summarized)
+        return [{'label': str(label), 'count': wire_cell(count)} for label, count in zip(labels, counts)]
+
     def activate_sheet(self, name):
         self._frame(name)
         self._project['meta']['active'] = name

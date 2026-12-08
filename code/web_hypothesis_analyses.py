@@ -260,12 +260,8 @@ def _contingency(frame, columns, options, emit, *, summarized=False):
                       rKeys=row_labels, cKeys=col_labels)
 
 
-def _fit_proportions(series, options, emit, *, summarized=False):
-    import csv
-    from io import StringIO
-    from math import isfinite
-
-    from chi_square_reports import chi_square_fit, contingency_counts
+def fit_proportion_counts(series, emit, *, summarized=False):
+    from chi_square_reports import contingency_counts
     from utilities import count_1factor
 
     if summarized:
@@ -276,15 +272,30 @@ def _fit_proportions(series, options, emit, *, summarized=False):
         counts, levels = count_1factor(series[0])
     if len(levels) < 2 or sum(counts) <= 0:
         raise ValueError("至少需要两个水平和正的总频数。")
+    return counts, levels
+
+
+def _fit_proportions(series, options, emit, *, summarized=False):
+    import csv
+    from io import StringIO
+    from math import isfinite
+
+    from chi_square_reports import chi_square_fit
+
+    counts, levels = fit_proportion_counts(series, emit, summarized=summarized)
     try:
         rows = [row for row in csv.reader(StringIO(options["probabilities"]), strict=True) if row]
-        probabilities = {level.strip(): float(value) for level, value in rows}
+        pairs = [(level.strip(), float(value)) for level, value in rows]
     except (ValueError, csv.Error) as error:
         raise ValueError("每行须填写水平及其假设概率，使用逗号分隔。") from error
     keys = [str(level).strip() for level in levels]
-    if len(rows) != len(keys) or len(probabilities) != len(keys) or set(keys) != probabilities.keys():
-        raise ValueError("请为每个观测水平填写一项对应的假设概率。")
-    values = [probabilities[key] for key in keys]
+    if [level for level, _ in pairs] == keys:
+        values = [value for _, value in pairs]
+    else:
+        probabilities = dict(pairs)
+        if len(pairs) != len(keys) or len(probabilities) != len(keys) or set(keys) != probabilities.keys():
+            raise ValueError("请为每个观测水平填写一项对应的假设概率。")
+        values = [probabilities[key] for key in keys]
     if any(not isfinite(value) or value <= 0 for value in values):
         raise ValueError("假设概率必须为有限正数。")
     total = sum(values)

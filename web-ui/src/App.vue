@@ -736,6 +736,16 @@ const singleSampleSummaries: Record<string, string[]> = {
 const singleSampleSummary = computed(() =>
   singleSampleSummaries[method.value?.id ?? '']?.every(key => typeof parameters.value[key] === 'number') ?? false)
 const varianceSummary = computed(() => method.value?.id === 'variance_ratio' && parameters.value.input_mode === '汇总')
+const proportionGroups = computed(() => method.value?.id === 'proportion_2' ? [1, 2]
+  : method.value?.id === 'proportion_1' ? [1] : [])
+function hasProportionSummary(group: number) {
+  return typeof parameters.value[`events_${group}`] === 'number'
+    && typeof parameters.value[`trials_${group}`] === 'number'
+}
+const proportionFit = computed(() => method.value?.id === 'chi_square_proportions'
+  || method.value?.id === 'chi_square_proportions_summary')
+const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
+const probabilityError = ref('')
 const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
   ? [1, 2].map(group => ['n', 'u', 's'].every(key => typeof parameters.value[`${key}${group}`] === 'number'))
   : [])
@@ -743,11 +753,33 @@ const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
       && !summarizedTSamples.value[index]), ...analysisMultiple.value]
     .filter(index => index >= 0))
+watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option, indices], _, onCleanup) => {
+  probabilityLevels.value = []
+  probabilityError.value = ''
+  const name = selected.value?.name
+  if (!enabled || !name || indices.length !== option?.columns.length || new Set(indices).size !== indices.length) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const levels = await (await desktop()).proportion_fit_levels(name, indices, option.id.endsWith('_summary'))
+    if (current) probabilityLevels.value = levels.map(level => ({ ...level, value: '' }))
+  } catch (reason) {
+    if (current) probabilityError.value = (reason as Error).message ?? String(reason)
+  }
+})
 const validColumns = computed(() => {
   if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (proportionFit.value) {
+    return probabilityLevels.value.length >= 2
+      && probabilityLevels.value.every(level => typeof level.value === 'number' && level.value > 0)
+  }
+  if (proportionGroups.value.length) {
+    return proportionGroups.value.every(group => hasProportionSummary(group)
+      || typeof parameters.value[`proportion_${group}_column`] === 'number')
+  }
   if (method.value?.id === 'discriminant_prediction') {
     return chosen.length === discriminantPredictors.value.length && new Set(chosen).size === chosen.length
   }
@@ -1221,6 +1253,11 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (proportionFit.value) {
+    parameters.value.probabilities = probabilityLevels.value.map(
+      level => `"${level.label.replaceAll('"', '""')}",${level.value}`,
+    ).join('\n')
+  }
   if (choice.id === 'doe_taguchi_noise_model') {
     parameters.value.interactions = selectedTaguchiInteractions.value.join(';')
   }
@@ -2517,10 +2554,19 @@ onMounted(async () => {
             {{ control }} × {{ noise }}
           </label>
         </fieldset>
+        <fieldset v-else-if="proportionFit && field.id === 'probabilities'">
+          <legend>假设概率</legend>
+          <p v-if="probabilityError" role="alert">{{ probabilityError }}</p>
+          <label v-for="(level, index) in probabilityLevels" :key="index">
+            {{ level.label }}（频数 {{ level.count }}）
+            <input v-model.number="level.value" type="number" step="any" min="0" required>
+          </label>
+        </fieldset>
         <label v-else-if="method?.id === 'attribute_agreement' &&
                           ['trial_column', 'standard_column'].includes(field.id) ||
                           ['six_sigma_metrics', 'proportion_1', 'proportion_2', 'chi_square_contingency_summary'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
-          <select v-model="parameters[field.id]">
+          <select v-model="parameters[field.id]"
+                  :disabled="proportionGroups.some(group => field.id === `proportion_${group}_column` && hasProportionSummary(group))">
             <option :value="null">不指定</option>
             <option v-for="(column, index) in columns" :key="index" :value="index"
                     :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
