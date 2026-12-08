@@ -98,8 +98,10 @@ function edit(row: number, col: number) {
 type Position = { row: number; column: number }
 const anchor = ref<Position>()
 const endpoint = ref<Position>()
-const wholeColumns = ref(false)
-const context = ref<{ kind: 'cell' | 'row' | 'column'; row: number; column: number; x: number; y: number }>()
+type SelectionKind = 'cell' | 'row' | 'column'
+const selectionKind = ref<SelectionKind>('cell')
+const wholeColumns = computed(() => selectionKind.value === 'column')
+const context = ref<{ kind: SelectionKind; row: number; column: number; x: number; y: number }>()
 const colorDialog = ref<HTMLDialogElement>()
 type FormatMode = 'color' | 'values' | 'align'
 const colorMode = ref<FormatMode>('color')
@@ -165,7 +167,7 @@ function selected(row: number, column: number) {
 
 function startSelection(event: PointerEvent, row: number, column: number) {
   if (event.button !== 0) return
-  wholeColumns.value = false
+  selectionKind.value = 'cell'
   const cell = { row, column }
   if (!event.shiftKey || !anchor.value) anchor.value = cell
   endpoint.value = cell
@@ -173,12 +175,12 @@ function startSelection(event: PointerEvent, row: number, column: number) {
 }
 
 function extendSelection(event: PointerEvent, row: number, column: number) {
-  if (event.buttons === 1 && anchor.value && !wholeColumns.value) endpoint.value = { row, column }
+  if (event.buttons === 1 && anchor.value && selectionKind.value === 'cell') endpoint.value = { row, column }
 }
 
 function selectRow(event: PointerEvent, row: number) {
   if (event.button !== 0 || !props.columns.length) return
-  wholeColumns.value = false
+  selectionKind.value = 'row'
   if (!event.shiftKey || !anchor.value) anchor.value = { row, column: 0 }
   else anchor.value = { row: anchor.value.row, column: 0 }
   endpoint.value = { row, column: props.columns.length - 1 }
@@ -187,7 +189,7 @@ function selectRow(event: PointerEvent, row: number) {
 
 function selectColumn(event: PointerEvent, column: number) {
   if (event.button !== 0 || !props.dataset.rows) return
-  wholeColumns.value = true
+  selectionKind.value = 'column'
   if (!event.shiftKey || !anchor.value) anchor.value = { row: 0, column }
   else anchor.value = { row: 0, column: anchor.value.column }
   endpoint.value = { row: props.dataset.rows - 1, column }
@@ -205,7 +207,8 @@ function runRange(op: GridOperation) {
     emit('error', '请先选择单元格范围。')
     return
   }
-  emit('rangeAction', op, box?.row ?? 0, box?.column ?? 0, box?.height ?? 1, box?.width ?? 1,
+  const operation = op === 'paste' && selectionKind.value !== 'cell' ? 'paste-exact' : op
+  emit('rangeAction', operation, box?.row ?? 0, box?.column ?? 0, box?.height ?? 1, box?.width ?? 1,
     wholeColumns.value)
 }
 
@@ -221,8 +224,8 @@ function openContext(event: MouseEvent, kind: 'cell' | 'row' | 'column', row: nu
       row: kind === 'column' ? props.dataset.rows - 1 : row,
       column: kind === 'row' ? props.columns.length - 1 : column,
     }
-    wholeColumns.value = kind === 'column'
   }
+  if (kind !== 'cell' || !keep) selectionKind.value = kind
   context.value = { kind, row, column, x: event.clientX, y: event.clientY }
   void nextTick(() => {
     const menu = contextMenu.value
@@ -283,7 +286,7 @@ async function locateRows(rows: number[]) {
 
 async function locateCell(row: number, column: number) {
   anchor.value = endpoint.value = { row, column }
-  wholeColumns.value = false
+  selectionKind.value = 'cell'
   await locateRow(row)
   colVirtual.value.scrollToIndex(column, { align: 'center' })
 }
