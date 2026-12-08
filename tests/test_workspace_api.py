@@ -1798,8 +1798,44 @@ def test_workspace_factor_scores_and_correspondence_details(tmp_path):
     detail_rows = pd.read_csv(details)
     assert len(detail_rows) == sum(expected_mca.frequencies.shape) * len(expected_mca.eigenvalues)
     workspace.edit_cell(names[1], 0, 0, 'y')
+    original = details.read_bytes()
+    workspace.export_mca_result(mca['result_index'], details)
+    assert details.read_bytes() == original
+    project = tmp_path / 'changed-source.dexpl'
+    workspace.save_project(project)
+    workspace.open_project(project)
     with pytest.raises(ValueError, match='已更改'):
         workspace.export_mca_result(mca['result_index'], details)
+
+
+def test_correspondence_frequency_labels_and_filtered_mca_export(tmp_path):
+    import pandas as pd
+    from correspondence_analysis import correspondence_table
+
+    frequency = pd.DataFrame({'region': ['North', 'South', 'West'], 'A': [10, 2, 8],
+                              'B': [3, 9, 5], 'C': [4, 7, 1]})
+    categories = pd.DataFrame({'A': ['x', 'x', 'y', 'y', 'x', 'y'],
+                               'B': ['p', 'q', 'p', 'q', 'p', 'q'],
+                               'group': ['keep', 'keep', 'keep', 'keep', 'skip', 'skip']})
+    workspace = Workspace()
+    frequency_name, category_name = workspace._add({'Frequency': frequency, 'Categories': categories})
+    ca = workspace.analyze(frequency_name, 'correspondence', [1, 2, 3], remember=True,
+                           parameters={'input': 'frequencies', 'row_label': 0})
+    assert ca['statistics']['eigenvalues'] == pytest.approx(
+        correspondence_table(frequency.set_index('region')).eigenvalues)
+    block = next(block for block in ca['report'] if block.get('title') == '有效频数列联表')
+    assert [row[0] for row in block['rows']] == frequency['region'].tolist()
+
+    workspace.filter_dataset(category_name, 2, 'keep')
+    mca = workspace.analyze(category_name, 'multiple_correspondence', [0, 1], remember=True)
+    assert mca['mca_export']
+    assert workspace.result_snapshot(mca['result_index'])['mca_export']
+    workspace.filter_dataset(category_name, 2, '')
+    detail = tmp_path / 'filtered-mca.csv'
+    workspace.export_mca_result(mca['result_index'], detail)
+    individual_rows = pd.read_csv(detail).query("类型 == '个体'")
+    assert set(individual_rows['来源行号']) == {1, 2, 3, 4}
+    assert individual_rows['维度'].max() == len(mca['statistics']['eigenvalues'])
 
 
 def test_filtered_factor_scores_keep_source_positions(tmp_path):

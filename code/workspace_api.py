@@ -125,6 +125,7 @@ class Workspace:
         self._rotatable_plot = None
         self._pickable_plot = None
         self._regression_fit = None
+        self._mca_details = None
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -1315,6 +1316,7 @@ class Workspace:
             model = decode_pca(encoded)
         self._project = project
         self._regression_fit = None
+        self._mca_details = None
         self._pca_model = model
         self._pca_source = None
         self._discriminant = None
@@ -2128,6 +2130,9 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if method == 'multiple_correspondence':
+                self._mca_details = record, result['result']
+                response['mca_export'] = True
             if axes:
                 self._rotatable_plot = record, figure, axes
                 response['rotatable'] = True
@@ -2378,7 +2383,8 @@ class Workspace:
                     regression=self._regression_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
-                    mca_export='mca_source_snapshot' in record['parameters'] and record['source'] is not None,
+                    mca_export=(self._mca_details is not None and self._mca_details[0] is record
+                                or 'mca_source_snapshot' in record['parameters'] and record['source'] is not None),
                     cluster_writeback='cluster_source_snapshot' in record['parameters'] and record['source'] is not None,
                     cluster_plot='cluster_plot_columns' in record['parameters'] and record['source'] is not None,
                     report=[
@@ -2446,14 +2452,19 @@ class Workspace:
         return self._result_table(index, block_index)['display'][offset:offset + limit]
 
     def export_correspondence_details(self, name, columns, filename):
-        import csv
         from correspondence_analysis import multiple_correspondence
+
+        labels = [self._series(name, column).name for column in columns]
+        result = multiple_correspondence(self._frame(name), labels)
+        self._write_mca_details(result, filename)
+
+    @staticmethod
+    def _write_mca_details(result, filename):
+        import csv
         from correspondence_report import write_details
 
         if Path(filename).suffix.lower() != '.csv':
             raise ValueError('请指定 .csv 文件。')
-        labels = [self._series(name, column).name for column in columns]
-        result = multiple_correspondence(self._frame(name), labels)
         with atomic_output(filename) as temporary, open(temporary, 'w', newline='', encoding='utf-8-sig') as stream:
             write_details(csv.writer(stream), result)
 
@@ -2461,6 +2472,9 @@ class Workspace:
         from doe_predict import snapshot_id
 
         record = self._result(index)
+        if self._mca_details is not None and self._mca_details[0] is record:
+            self._write_mca_details(self._mca_details[1], filename)
+            return
         name = record['source']
         expected = record['parameters'].get('mca_source_snapshot')
         if not name or not expected or snapshot_id(self._frame(name), {}) != expected:
@@ -2627,6 +2641,8 @@ class Workspace:
 
     def remove_result(self, index):
         record = self._result(index)
+        if self._mca_details is not None and self._mca_details[0] is record:
+            self._mca_details = None
         if self._regression_fit is not None and self._regression_fit[0] is record:
             self._regression_fit = None
         meta = self._project['meta']

@@ -136,6 +136,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'correspondence' && field.id === 'input') return false
   if (method.value?.id === 'regression_fixed_effects' && ['categorical', 'terms', 'fixed_roles'].includes(field.id)) return false
   const visibility = field.visible_when
   if (visibility) return visibility.values.includes(String(parameters.value[visibility.parameter]))
@@ -818,6 +819,8 @@ const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
       && !summarizedTSamples.value[index]), ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
+const frequencyCorrespondence = computed(() => method.value?.id === 'correspondence'
+  && parameters.value.input === 'frequencies')
 const clustering = computed(() => ['cluster_observations', 'cluster_variables', 'kmeans'].includes(method.value?.id ?? ''))
 const kmeansAxes = ref<number[]>([])
 watch(selectedAnalysisColumns, indices => {
@@ -859,6 +862,11 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'correspondence') {
+    return frequencyCorrespondence.value ? chosen.length >= 2 && !chosen.includes(Number(parameters.value.row_label ?? -1))
+      : chosen.length === 2
+  }
+  if (method.value?.id === 'multiple_correspondence') return chosen.length >= 2
   if (method.value?.id === 'factor_analysis') {
     const factors = parameters.value.factors
     return chosen.length >= 3 && typeof factors === 'number' && Number.isInteger(factors)
@@ -1241,6 +1249,10 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  if (option.id === 'correspondence' || option.id === 'multiple_correspondence') {
+    analysisColumns.value = []
+    analysisMultiple.value = []
+  }
   if (clustering.value || option.id === 'factor_analysis' || option.id === 'discriminant_analysis') {
     analysisMultiple.value = []
     kmeansAxes.value = []
@@ -2653,7 +2665,14 @@ onMounted(async () => {
           <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
         </select>
       </label>
-      <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
+      <label v-if="method?.id === 'correspondence'">输入方式
+        <select v-model="parameters.input" @change="analysisMultiple = []; parameters.row_label = null">
+          <option value="categories">分类变量</option>
+          <option value="frequencies">频数列联表</option>
+        </select>
+      </label>
+      <label v-for="(role, index) in method?.id === 'correspondence' ? []
+                    : method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
              :key="role">{{ role }}
         <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
@@ -2706,12 +2725,14 @@ onMounted(async () => {
           <button type="button" :disabled="fixedPredictors.length < 2" @click="fixedInteractions.push([])">添加交互项</button>
         </fieldset>
       </template>
-      <label v-else-if="method?.multiple_columns">{{ method.columns.at(-1) }}
+      <label v-else-if="method?.multiple_columns">{{ method.id === 'correspondence'
+        ? (frequencyCorrespondence ? '频数列' : '分类变量') : method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
           <template v-for="(column, i) in columns" :key="i">
-            <option v-if="!(clustering || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
+            <option v-if="!(clustering || frequencyCorrespondence || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
                           || realNumericColumn(column)" :value="i"
-                    :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i">{{ column.name }}</option>
+                    :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i
+                      || frequencyCorrespondence && parameters.row_label === i">{{ column.name }}</option>
           </template>
         </select>
       </label>
