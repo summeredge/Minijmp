@@ -1271,6 +1271,7 @@ def test_workspace_mixture_design_roundtrip(tmp_path, design_type):
     assert preview['rows'] == sum(preview['counts'].values())
     assert not workspace.list_datasets()
     name = workspace.create_mixture_design(components, ['Y'], **options)
+    assert preview['sample'] == workspace.page(name, 0, 100, 0, len(preview['columns']))
     path = tmp_path / 'mixture.dexpl'
     workspace.save_project(path)
     record = read_project_file(path)[name]

@@ -32,7 +32,7 @@ import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import AppMenu from './AppMenu.vue'
 import type { MenuDefinition, MenuNode } from './menu'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
-  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
+  type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData, type FormulaInfo,
   type PiConfigInfo, type ReportTableFormat, type IndexOperation } from './bridge'
@@ -2372,13 +2372,6 @@ function closeWindow() {
   exitApp()
 }
 
-function createMixtureDesign(components: MixtureComponent[], responses: string[], options: MixtureOptions) {
-  void action('正在生成混料设计…', async () => {
-    const result = await (await desktop()).create_mixture_design(components, responses, options)
-    await updateDataset(result.datasets, result.name)
-  })
-}
-
 function createTaguchiConfirmation() {
   const request = taguchiConfirmation.value
   if (!request) return
@@ -2973,7 +2966,7 @@ onMounted(async () => {
   <PlotBuilder ref="plotBuilder" :columns="columns" @saved="showSavedPlot" />
   <PcaExplorer ref="pcaExplorer" :datasets="datasets" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
-  <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
+  <MixtureDesignDialog ref="mixtureDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />

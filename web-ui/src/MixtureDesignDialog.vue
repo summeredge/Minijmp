@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { desktop, type MixtureComponent, type MixtureOptions, type MixturePreview } from './bridge'
+import { desktop, type MixtureComponent, type MixtureOptions, type MixturePreview, type NewSheet } from './bridge'
 
-const emit = defineEmits<{ create: [components: MixtureComponent[], responses: string[], options: MixtureOptions] }>()
+const emit = defineEmits<{ created: [result: NewSheet] }>()
 const dialog = ref<HTMLDialogElement>()
 const type = ref('simplex_lattice')
 const count = ref(3)
@@ -63,10 +63,19 @@ async function showPreview() {
   }
 }
 
-function submit() {
-  if (!preview.value) return
-  emit('create', ...request())
-  dialog.value?.close()
+async function submit() {
+  if (loading.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await (await desktop()).create_mixture_design(...request())
+    dialog.value?.close()
+    emit('created', result)
+  } catch (reason) {
+    error.value = (reason as Error).message || String(reason)
+  } finally {
+    loading.value = false
+  }
 }
 
 function open() {
@@ -141,7 +150,7 @@ defineExpose({ open })
       <div class="dialog-actions">
         <button type="button" :disabled="loading" @click="dialog?.close()">取消</button>
         <button type="button" :disabled="loading" @click="showPreview">预览</button>
-        <button class="primary" :disabled="loading || !preview">创建</button>
+        <button class="primary" :disabled="loading">创建</button>
       </div>
     </form>
   </dialog>
