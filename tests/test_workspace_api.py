@@ -1212,6 +1212,11 @@ def test_workspace_creates_mixed_split_plot_and_matches_core(tmp_path):
                                parameters={'main_factor': 'B', 'interaction_factor': 'A'})
     for key in ('anova', 'error_strata', 'fitted', 'residuals'):
         assert result['statistics'][key] == wire_result(expected[key])
+    from doe_diagnostics import contract
+
+    diagnostic = next(block for block in result['report'] if block.get('title') == '诊断')
+    assert diagnostic['rows'] == wire_result([[row['item'], row['value'], row['note']]
+                                             for row in contract(expected, 'split_plot')['rows']])
     assert result['png'].startswith('iVBORw0KGgo')
     original = workspace.page(name)
     summary = workspace.design_modification_options(name)

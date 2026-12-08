@@ -547,6 +547,7 @@ DSD_SELECTION = {**DEFINITIVE_SCREENING, 'label': '确定性筛选设计自动�
 
 
 def analyze_split_plot(frame, metadata, column, options, emit):
+    from doe_diagnostics import contract
     from doe_residual_plot import show_split_plot_tables
     from doe_splitplot_analysis import analyze_split_plot as fit
     from stat_table import StatTable
@@ -555,6 +556,8 @@ def analyze_split_plot(frame, metadata, column, options, emit):
     result['plot_factors'] = plot_factors(result, options)
     emit(result['status'])
     emit(result['assumption'])
+    emit(StatTable(title='诊断', headers=['项目', '值', '说明'],
+                   values=[[row['item'], row['value'], row['note']] for row in contract(result, 'split_plot')['rows']]))
     show_split_plot_tables(result, lambda title, headers, values: emit(StatTable(title=title, headers=headers, values=values)))
     return result
 

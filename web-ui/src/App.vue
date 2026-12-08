@@ -106,6 +106,10 @@ const factorialSumsOfSquares = ref<string[]>([])
 const designResponses = ref<string[]>([])
 const factorialAnalysis = computed(() => method.value?.id === 'doe_two_level' || method.value?.id === 'doe_general_factorial')
 const continuousSurface = computed(() => method.value?.id === 'doe_continuous_rsm')
+const usesDesignResponse = computed(() => factorialAnalysis.value || [
+  'doe_continuous_rsm', 'doe_continuous_rsm_prediction', 'doe_split_plot', 'doe_plackett_burman',
+  'doe_definitive_screening', 'doe_dsd_selection', 'doe_custom_factorial', 'doe_custom_screening',
+].includes(method.value?.id ?? ''))
 const factorPlotFamilies: Record<string, string> = {
   doe_two_level: 'two_level',
   doe_general_factorial: 'general_full_factorial',
@@ -2980,9 +2984,7 @@ onMounted(async () => {
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
-                         && (!(factorialAnalysis || continuousSurface || method?.id === 'doe_continuous_rsm_prediction'
-                               || method?.id === 'doe_definitive_screening' || method?.id === 'doe_dsd_selection')
-                             || designResponses.includes(column.name))" :value="i"
+                         && (!usesDesignResponse || designResponses.includes(column.name))" :value="i"
                     :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>
         </select>
