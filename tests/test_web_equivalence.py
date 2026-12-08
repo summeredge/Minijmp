@@ -4,6 +4,29 @@ import pytest
 from start_web import Desktop
 
 
+@pytest.mark.parametrize('family', ['general_factorial', 'plackett_burman', 'definitive_screening'])
+def test_factorial_previews_match_created_runs(family):
+    desktop = Desktop(None)
+    categorical = dict(factor_id='F3', name='工艺', level_type='text', levels=['甲', '乙'])
+    continuous = [dict(factor_id=f'F{i}', name=f'因子{i}', low=-1, high=1) for i in (1, 2)]
+    if family == 'general_factorial':
+        factors = [dict(categorical, factor_id='F1', name='班组'), categorical]
+        options = [1, 2, True]
+    elif family == 'plackett_burman':
+        factors = [*continuous, categorical]
+        options = [12, 1, 2, 1, True]
+    else:
+        factors = [*continuous, categorical]
+        options = [1, 2, 2, 2]
+    preview = getattr(desktop, f'preview_{family}_design')(factors, ['Y'], *options)
+    assert desktop.datasets() == []
+    name = getattr(desktop, f'create_{family}_design')(factors, ['Y'], *options)['name']
+    assert preview['rows'] == len(desktop._workspace._frame(name))
+    assert preview['sample'] == desktop.page(name, 0, 100, 0, len(preview['columns']))
+    if family != 'general_factorial':
+        assert sum(preview['points'].values()) == preview['rows']
+
+
 @pytest.mark.parametrize('generators, blocked, confounded, repeats, expected', [
     ([], True, '', 2, 'block'),
     (['D=ABC'], True, '', 2, 'block'),

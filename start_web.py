@@ -549,6 +549,22 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
+    def preview_general_factorial_design(self, factors, responses, seed, replicates, block_replicates):
+        with self._lock:
+            return self._workspace.create_general_factorial_design(
+                factors, responses, seed, replicates, block_replicates, preview=True)
+
+    def preview_plackett_burman_design(self, factors, responses, run_count, seed, replicates, center_points,
+                                      block_replicates):
+        with self._lock:
+            return self._workspace.create_plackett_burman_design(
+                factors, responses, run_count, seed, replicates, center_points, block_replicates, preview=True)
+
+    def preview_definitive_screening_design(self, factors, responses, seed, replicates, blocks, center_points):
+        with self._lock:
+            return self._workspace.create_definitive_screening_design(
+                factors, responses, seed, replicates, blocks, center_points, preview=True)
+
     def create_rsm_design(self, family, factors, responses, options):
         with self._lock:
             if family == 'central_composite' and options['ccd_type'] == 'CCC':

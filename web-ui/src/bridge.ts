@@ -306,6 +306,9 @@ interface DesktopApi {
                                blockReplicates: boolean): Promise<NewSheet>
   create_definitive_screening_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],
                                      seed: number, replicates: number, blocks: number, centerPoints: number): Promise<NewSheet>
+  preview_general_factorial_design(...args: Parameters<DesktopApi['create_general_factorial_design']>): Promise<RsmDesignPreview>
+  preview_plackett_burman_design(...args: Parameters<DesktopApi['create_plackett_burman_design']>): Promise<RsmDesignPreview>
+  preview_definitive_screening_design(...args: Parameters<DesktopApi['create_definitive_screening_design']>): Promise<RsmDesignPreview>
   create_rsm_design(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],
                     responses: string[], options: RsmDesignOptions): Promise<NewSheet | null>
   preview_rsm_design(family: RsmDesignFamily, factors: (ContinuousFactor | CategoricalFactor)[],

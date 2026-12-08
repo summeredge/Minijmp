@@ -337,10 +337,20 @@ class Workspace:
                                     confounded_effects=[''.join(term) for term in effects]))
         return self._add_design(frame, metadata)
 
-    def create_general_factorial_design(self, factors, responses, seed=0, replicates=1, block_replicates=False):
+    def create_general_factorial_design(self, factors, responses, seed=0, replicates=1, block_replicates=False,
+                                        *, preview=False):
         from web_doe import create_general
 
-        return self._add_design(*create_general(factors, responses, seed, replicates, block_replicates))
+        design = create_general(factors, responses, seed, replicates, block_replicates)
+        return self._factorial_preview(*design) if preview else self._add_design(*design)
+
+    @staticmethod
+    def _factorial_preview(frame, metadata):
+        design = metadata['design']
+        point_column = metadata['column_map'].get('point_type')
+        points = frame[point_column].value_counts().to_dict() if point_column in frame else {}
+        return wire_result(dict(rows=len(frame), alpha=None, axial=[], blocks=design.get('block_count'),
+                                points=points, columns=list(frame.columns), sample=frame.head(100).to_numpy().tolist()))
 
     def _add_design(self, frame, metadata, name='DOE'):
         name, = self._add({name: frame})
@@ -518,18 +528,18 @@ class Workspace:
         return self._add_design(updated, design, name=f'{name} {suffix}')
 
     def create_plackett_burman_design(self, factors, responses, run_count=12, seed=0, replicates=1,
-                                     center_points=0, block_replicates=False):
+                                     center_points=0, block_replicates=False, *, preview=False):
         from web_doe import create_plackett_burman
 
-        return self._add_design(*create_plackett_burman(
-            factors, responses, run_count, seed, replicates, center_points, block_replicates))
+        design = create_plackett_burman(factors, responses, run_count, seed, replicates, center_points, block_replicates)
+        return self._factorial_preview(*design) if preview else self._add_design(*design)
 
     def create_definitive_screening_design(self, factors, responses, seed=0, replicates=1, blocks=1,
-                                            center_points=0):
+                                            center_points=0, *, preview=False):
         from web_doe import create_definitive_screening
 
-        return self._add_design(*create_definitive_screening(factors, responses, seed, replicates, blocks,
-                                                             center_points))
+        design = create_definitive_screening(factors, responses, seed, replicates, blocks, center_points)
+        return self._factorial_preview(*design) if preview else self._add_design(*design)
 
     def create_rsm_design(self, family, factors, responses, *, seed=1, replicates=1, center_points=None,
                           blocks=None, ccd_type='CCF', fraction='full', measured=False, preview=False):

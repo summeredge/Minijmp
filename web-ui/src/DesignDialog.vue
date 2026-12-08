@@ -44,6 +44,8 @@ const blocks = ref(1)
 const splitBlocks = ref(3)
 const splitSeed = ref(1)
 const screening = computed(() => family.value === 'pb' || family.value === 'dsd')
+const responseNames = computed(() => responses.value.split(/[,，]/).map(text => text.trim()))
+const selectedFactors = computed(() => factors.value.slice(0, factorCount.value))
 const rsm = computed(() => family.value === 'central_composite' || family.value === 'box_behnken')
 const rsmCenters = ref<number | ''>('')
 const rsmBlocks = ref<number | null>(null)
@@ -102,10 +104,32 @@ function splitRequest(): [SplitPlotFactor[], string[], number, number] {
   return [definitions, responses.value.split(/[,，]/).map(text => text.trim()), splitSeed.value, splitBlocks.value]
 }
 
+function generalRequest(): [CategoricalFactor[], string[], number, number, boolean] {
+  return [selectedFactors.value.map(factor => categoricalSpec(factor)), responseNames.value,
+    seed.value, replicates.value, blocked.value]
+}
+
+function screeningFactors() {
+  return selectedFactors.value.map((factor, index) => {
+    const id = `F${index + 1}`
+    return factor.categorical ? categoricalSpec(factor, id)
+      : { factor_id: id, name: factor.name, low: factor.low, high: factor.high }
+  })
+}
+
+function pbRequest(): [(ContinuousFactor | CategoricalFactor)[], string[], number, number, number, number, boolean] {
+  return [screeningFactors(), responseNames.value, runCount.value, seed.value, replicates.value, centers.value, blocked.value]
+}
+
+function dsdRequest(): [(ContinuousFactor | CategoricalFactor)[], string[], number, number, number, number] {
+  return [screeningFactors(), responseNames.value, seed.value, replicates.value, blocks.value, centers.value]
+}
+
 async function previewDesign() {
   if (!dialog.value?.querySelector('form')?.reportValidity()) return
-  const signature = () => JSON.stringify([family.value, twoLevel.value ? twoLevelRequest()
-    : family.value === 'split_plot' ? splitRequest() : rsmRequest()])
+  const signature = () => JSON.stringify([family.value, selectedFactors.value, responseNames.value, seed.value,
+    replicates.value, centers.value, blocked.value, generators.value, confounded.value, runCount.value, blocks.value,
+    splitSeed.value, splitBlocks.value, rsmCenters.value, rsmBlocks.value, ccdType.value, fraction.value, measured.value])
   const requested = signature()
   previewBusy.value = true
   preview.value = undefined
@@ -114,6 +138,9 @@ async function previewDesign() {
     const api = await desktop()
     const result = twoLevel.value ? await api.preview_two_level_design(...twoLevelRequest())
       : family.value === 'split_plot' ? await api.preview_split_plot_design(...splitRequest())
+      : family.value === 'general' ? await api.preview_general_factorial_design(...generalRequest())
+      : family.value === 'pb' ? await api.preview_plackett_burman_design(...pbRequest())
+      : family.value === 'dsd' ? await api.preview_definitive_screening_design(...dsdRequest())
       : await api.preview_rsm_design(...rsmRequest())
     if (requested === signature()) preview.value = result
   } catch (reason) {
@@ -141,11 +168,8 @@ function twoLevelRequest(): [ContinuousFactor[], string[], number, number, numbe
 
 function submit() {
   dialog.value?.close()
-  const selected = factors.value.slice(0, factorCount.value)
-  const names = responses.value.split(/[,，]/).map(text => text.trim())
   if (family.value === 'general') {
-    emit('createGeneral', selected.map(factor => categoricalSpec(factor)),
-         names, seed.value, replicates.value, blocked.value)
+    emit('createGeneral', ...generalRequest())
     return
   }
   if (rsm.value) {
@@ -157,14 +181,8 @@ function submit() {
     return
   }
   if (screening.value) {
-    const definitions = selected.map((factor, index) => {
-      const id = `F${index + 1}`
-      return factor.categorical ? categoricalSpec(factor, id)
-        : { factor_id: id, name: factor.name, low: factor.low, high: factor.high }
-    })
-    if (family.value === 'pb') emit('createPb', definitions, names, runCount.value, seed.value,
-                                    replicates.value, centers.value, blocked.value)
-    else emit('createDsd', definitions, names, seed.value, replicates.value, blocks.value, centers.value)
+    if (family.value === 'pb') emit('createPb', ...pbRequest())
+    else emit('createDsd', ...dsdRequest())
     return
   }
   emit('create', ...twoLevelRequest())
@@ -173,6 +191,9 @@ function submit() {
 defineExpose({ open: (preset?: string) => {
   if (preset) family.value = preset
   if (preset === 'fractional') factorCount.value = 4
+  if (preset === 'pb') factorCount.value = 3
+  if (preset === 'dsd') factorCount.value = 6
+  if (preset === 'general') factorCount.value = 2
   preview.value = undefined
   previewError.value = ''
   dialog.value?.showModal()
@@ -272,6 +293,10 @@ defineExpose({ open: (preset?: string) => {
       <p v-if="previewError" role="alert">{{ previewError }}</p>
       <div v-if="preview" class="report-table">
         <p>运行数 {{ preview.rows }}{{ preview.alpha === null ? '' : ` · α = ${preview.alpha.toPrecision(8)}` }}{{ preview.blocks ? ` · 区组数 ${preview.blocks}` : '' }}</p>
+        <p v-if="screening && (preview.points.center || preview.points.pseudo_center)">
+          <span v-if="preview.points.center">中心点 {{ preview.points.center }} </span>
+          <span v-if="preview.points.pseudo_center">伪中心点 {{ preview.points.pseudo_center }}</span>
+        </p>
         <template v-if="preview.resolution">
           <p>分辨度 {{ preview.resolution }} · 定义字 {{ preview.relations?.join('；') }}</p>
           <p v-if="preview.aliases?.length">别名组 {{ preview.aliases.join('；') }}</p>
@@ -294,7 +319,7 @@ defineExpose({ open: (preset?: string) => {
       </label>
       <div class="dialog-actions">
         <button type="button" :disabled="previewBusy" @click="dialog?.close()">取消</button>
-        <button v-if="twoLevel || rsm || family === 'split_plot'" type="button" :disabled="previewBusy" @click="previewDesign">{{ previewBusy ? '正在预览…' : '预览' }}</button>
+        <button type="button" :disabled="previewBusy" @click="previewDesign">{{ previewBusy ? '正在预览…' : '预览' }}</button>
         <button class="primary" :disabled="previewBusy">创建</button>
       </div>
     </form>
