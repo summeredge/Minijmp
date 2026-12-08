@@ -660,6 +660,15 @@ const resultTitle = ref('')
 const resultSource = ref('')
 const results = ref<ResultItem[]>([])
 const resultIndex = ref<number>()
+const regressionPredictionSheet = ref('')
+const regressionPredictionRevision = ref(0)
+watch(resultIndex, () => { regressionPredictionSheet.value = '' })
+const regressionCharts: Record<string, string> = {
+  observed: '实测与预测', residual: '残差与拟合值', qq: '残差 QQ', sequence: '残差序列',
+  influence: '影响点诊断', coefficients: '系数置信区间', comparison: '模型比较',
+  prediction: '预测图', roc: 'ROC 曲线', probabilities: '类别概率', confusion: '分类矩阵',
+  cv: '交叉验证误差', scores: '潜变量得分', loadings: '潜变量载荷', vip: '变量重要性（VIP）',
+}
 const taguchiConfirmation = ref<{
   result: number; name: string; column: number; parameters: Record<string, ParameterValue>; snapshot: string
 }>()
@@ -1428,8 +1437,10 @@ function runAnalysis() {
     }
   }
   dialog.value?.close()
+  const fittingRegression = regressionModel.value || fixedEffects.value
   const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
-    : choice.id === 'attribute_agreement' ? '正在计算属性一致性…' : '正在计算…'
+    : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
+      : fittingRegression ? '正在拟合回归…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -1452,7 +1463,8 @@ function runAnalysis() {
     } else {
       const result = await api.analyze(name, choice.id, indices, parameters.value)
       if (!result) {
-        notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消' : '属性一致性分析已取消'
+        notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
+          : fittingRegression ? '回归拟合已取消' : '属性一致性分析已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -1473,7 +1485,7 @@ function runAnalysis() {
   })
 }
 
-const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…'].includes(busy.value))
+const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -1632,9 +1644,29 @@ function showResult(index: number) {
   void action('正在读取工程结果…', () => loadResult(index, true))
 }
 
+function updateRegressionResult(chart: string, predictionSheet: string | null = null) {
+  const index = resultIndex.value
+  if (index === undefined) return
+  void action(predictionSheet ? '正在预测…' : '正在绘制诊断图…', async () => {
+    const api = await desktop()
+    const snapshot = await api.update_regression_result(index, chart, predictionSheet)
+    report.value = { ...snapshot, result_index: index }
+    if (predictionSheet) regressionPredictionRevision.value++
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+    results.value = await api.result_history()
+  })
+}
+
+function changeRegressionChart(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const chart = select.value
+  select.value = report.value?.regression?.chart ?? ''
+  updateRegressionResult(chart)
+}
+
 async function loadResult(index: number, open: boolean) {
   const snapshot = await (await desktop()).result_snapshot(index)
-  report.value = snapshot
+  report.value = { ...snapshot, result_index: index }
   scatter.value = undefined
   trend.value = undefined
   resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
@@ -2443,6 +2475,21 @@ onMounted(async () => {
             <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult">删除结果</button>
           </div>
         </div>
+        <div v-if="report?.regression" class="result-actions">
+          <label>诊断图
+            <select :value="report.regression.chart" :disabled="!!busy" @change="changeRegressionChart">
+              <option v-for="chart in report.regression.charts" :key="chart" :value="chart">{{ regressionCharts[chart] ?? chart }}</option>
+            </select>
+          </label>
+          <label>预测工作表
+            <select v-model="regressionPredictionSheet" :disabled="!!busy">
+              <option value="">请选择</option>
+              <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+            </select>
+          </label>
+          <button :disabled="!!busy || !regressionPredictionSheet"
+                  @click="updateRegressionResult(report.regression.chart, regressionPredictionSheet)">预测</button>
+        </div>
         <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter"
                      @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
         <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"
@@ -2460,7 +2507,7 @@ onMounted(async () => {
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && lines(block)">{{ lines(block) }}</p>
-            <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}`"
+            <ReportTable v-else-if="block.kind === 'table'" :key="`${resultIndex}-${idx}-${regressionPredictionRevision}`"
                          :block="block" :result="resultIndex" :index="idx" :busy="!!busy"
                          @error="error = $event" @create="resultToSheet" @export="exportResultTable" @copy="copyResultTable" />
           </template>

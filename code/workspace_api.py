@@ -124,6 +124,7 @@ class Workspace:
         self._redo = {}
         self._rotatable_plot = None
         self._pickable_plot = None
+        self._regression_fit = None
 
     def _frames(self):
         return {name: record['table'] for name, record in self._project.items() if name != 'meta'}
@@ -1313,6 +1314,7 @@ class Workspace:
 
             model = decode_pca(encoded)
         self._project = project
+        self._regression_fit = None
         self._pca_model = model
         self._pca_source = None
         self._discriminant = None
@@ -2099,13 +2101,10 @@ class Workspace:
             from project_results import figure_png
 
             picked = []
-            pickable = analysis_catalog()[method].get('pickable', False)
+            spec = analysis_catalog()[method]
+            pickable = spec.get('pickable', False)
+            regression = any(field['id'] == 'prediction_dataset' for field in spec['parameters'])
             figure = self._analysis_figure(method, result, options, on_pick=picked.append if pickable else None)
-            if figure is not None and pickable:
-                from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-                figure.set_dpi(min(110., 2300. / max(figure.get_size_inches())))
-                FigureCanvasAgg(figure)
             plot = figure_png(figure) if figure is not None else None
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot)
@@ -2117,11 +2116,16 @@ class Workspace:
             if axes:
                 self._rotatable_plot = record, figure, axes
                 response['rotatable'] = True
-            if plot and pickable:
+            if regression or (plot and pickable):
                 from doe_predict import snapshot_id
 
-                self._pickable_plot = record, figure, picked, snapshot_id(self._frame(name), {})
+                source_snapshot = snapshot_id(self._frame(name), {})
+            if plot and pickable:
+                self._pickable_plot = record, figure, picked, source_snapshot
                 response['pickable'] = True
+            if regression:
+                self._regression_fit = record, method, result, source_snapshot
+                response['regression'] = self._regression_controls(record)
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -2163,6 +2167,11 @@ class Workspace:
 
             for text in figure.findobj(match=Text):
                 text.set_fontfamily(font_families(text.get_fontfamily()))
+            if on_pick is not None:
+                from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+                figure.set_dpi(min(110., 2300. / max(figure.get_size_inches())))
+                FigureCanvasAgg(figure)
         return figure
 
     def rotate_result(self, index, azimuth_delta, elevation_delta):
@@ -2347,6 +2356,8 @@ class Workspace:
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image,
+                    regression=self._regression_controls(record),
+                    pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export='mca_source_snapshot' in record['parameters'] and record['source'] is not None,
                     cluster_writeback='cluster_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -2357,6 +2368,49 @@ class Workspace:
                              display=block['display'][:report_limit], total_rows=len(block['display']))
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
+
+    def _regression_controls(self, record):
+        if self._regression_fit is None or self._regression_fit[0] is not record:
+            return None
+        _, method, (_, _, chart), _ = self._regression_fit
+        field = next(field for field in analysis_catalog()[method]['parameters'] if field['id'] == 'chart')
+        return dict(chart=chart, charts=field['choices'])
+
+    def update_regression_result(self, index, chart, prediction_sheet=None):
+        from project_results import figure_png, report_block
+        from regression_report import TABLE_TITLES, report_table
+
+        record = self._result(index)
+        controls = self._regression_controls(record)
+        if controls is None:
+            raise ValueError('请先拟合回归模型。')
+        if chart not in controls['charts']:
+            raise ValueError('请选择此模型可用的诊断图。')
+        _, method, (model, prediction, _), source_snapshot = self._regression_fit
+        blocks = record['blocks']
+        if prediction_sheet is not None:
+            parameters = record['parameters']
+            alpha = float(parameters.get('alpha', '.05'))
+            weight = parameters.get('weight') if model.model == 'WLS' else None
+            frame = self._frame(prediction_sheet)
+            if weight and weight not in frame.columns:
+                weight = weight.strip()
+            prediction = model.predict(frame, alpha=alpha, weight=weight)
+            blocks = [block for block in blocks if block.get('title') != TABLE_TITLES['prediction']]
+            blocks.append(report_block(report_table('prediction', prediction), '\n'))
+        data = model, prediction, chart
+        picked = []
+        figure = self._analysis_figure(method, data, {}, on_pick=picked.append)
+        png = figure_png(figure) if figure is not None else None
+        record['blocks'] = blocks
+        record['parameters']['chart'] = chart
+        if png is None:
+            record.pop('png', None)
+        else:
+            record['png'] = png
+        self._pickable_plot = (record, figure, picked, source_snapshot) if png else None
+        self._regression_fit = record, method, data, source_snapshot
+        return self.result_snapshot(index, report_limit=100)
 
     def _result_table(self, index, block_index):
         blocks = self._result(index)['blocks']
@@ -2544,7 +2598,9 @@ class Workspace:
                 raise ValueError('所选结果不支持该文件格式。')
 
     def remove_result(self, index):
-        self._result(index)
+        record = self._result(index)
+        if self._regression_fit is not None and self._regression_fit[0] is record:
+            self._regression_fit = None
         meta = self._project['meta']
         navigation = self.project_navigation()
         selected = navigation['selected']
@@ -2742,6 +2798,7 @@ class Workspace:
                 if 'prediction_dataset' in parameters:
                     destination = parameters['prediction_dataset']
                     parameters['prediction_dataset'] = self._frame(destination) if destination else None
+                    parameters['cancel'] = cancel
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
             return spec['run'](selected, parameters, blocks.append), blocks

@@ -384,6 +384,11 @@ def test_regression_workspace_fits_and_predicts_existing_models(tmp_path, model)
     assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
     assert result['statistics']['tables']['prediction'] == wire_result(predicted)
     assert result['png'].startswith('iVBORw0KGgo')
+    if model == 'nonlinear':
+        for chart in ('influence', 'comparison'):
+            switched = workspace.update_regression_result(result['result_index'], chart)
+            assert switched['png'].startswith('iVBORw0KGgo')
+            assert switched['regression']['chart'] == chart
 
 
 @pytest.mark.parametrize('model', ['ols', 'pls'])
@@ -424,6 +429,48 @@ def test_workspace_plot_picks_training_row_and_rejects_changed_source(tmp_path):
     workspace.edit_cell(name, 1, 1, '22')
     with pytest.raises(ValueError, match='来源工作表已更改'):
         workspace.pick_result(index, x / width, 1 - y / height)
+
+
+def test_fitted_regression_can_change_chart_and_predict_after_source_edit(tmp_path):
+    from threading import Event
+    import pandas as pd
+    from advanced_regression import fit_regression
+    from regression_report import report_table
+
+    fit = pd.DataFrame({'x': [1, 2, 3, 4, 5], 'y': [2, 5, 3, 8, 10]})
+    validation = pd.DataFrame({'x': [2, 4]})
+    workspace = Workspace()
+    source, target = workspace._add({'拟合': fit.copy(), '验证': validation})
+    result = workspace.analyze(source, 'regression_ols', [1, 0], remember=True,
+                               parameters={'alpha': .1, 'diagnostics': False})
+    index = result['result_index']
+    canceled = Event()
+    canceled.set()
+    with pytest.raises(InterruptedError, match='回归分析已取消'):
+        workspace.analyze(source, 'regression_ols', [1, 0], remember=True, cancel=canceled)
+    assert not any(block.get('title') == '观测诊断' for block in result['report'])
+    assert 'qq' in result['regression']['charts']
+    workspace.edit_cell(source, 0, 1, '200')
+    switched = workspace.update_regression_result(index, 'qq')
+    assert switched['png'] != result['png']
+    predicted = workspace.update_regression_result(index, 'prediction', target)
+    expected = fit_regression(fit, 'y', ['x'], alpha=.1).predict(validation, alpha=.1)
+    prediction_blocks = [block for block in predicted['report'] if block.get('title') == '新数据预测']
+    assert len(prediction_blocks) == 1
+    assert prediction_blocks[0]['display'] == report_table('prediction', expected).display
+    assert workspace.update_regression_result(index, 'prediction', target)['report'] == predicted['report']
+    assert len(workspace.result_history()) == 1
+    block_index = next(i for i, block in enumerate(predicted['report']) if block.get('title') == '新数据预测')
+    exported = tmp_path / 'prediction.csv'
+    workspace.export_result_table(index, block_index, exported)
+    assert len(pd.read_csv(exported)) == len(validation)
+    project = tmp_path / 'regression.dexpl'
+    workspace.save_project(project)
+    workspace.open_project(project)
+    reopened = workspace.result_snapshot(index)
+    assert reopened['report'] == predicted['report']
+    assert reopened['png'] == predicted['png']
+    assert reopened['regression'] is None
 
 
 @pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R')])

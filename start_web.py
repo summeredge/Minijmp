@@ -839,7 +839,9 @@ class Desktop:
 
     def analyze(self, name, method, columns, parameters):
         with self._lock:
-            cancel = Event() if method in ('doe_binary_optimization', 'attribute_agreement') else None
+            cancelable = method in ('doe_binary_optimization', 'attribute_agreement') or (
+                method.startswith('regression_') and method != 'regression_residuals')
+            cancel = Event() if cancelable else None
             self._analysis_cancel = cancel
             try:
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
@@ -960,6 +962,12 @@ class Desktop:
     def result_snapshot(self, index):
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
+
+    def update_regression_result(self, index, chart, prediction_sheet=None):
+        with self._lock:
+            snapshot = self._workspace.update_regression_result(index, chart, prediction_sheet)
+            self._dirty = True
+            return snapshot
 
     def cluster_plot_data(self, index):
         with self._lock:

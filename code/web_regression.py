@@ -24,6 +24,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
     prediction_frame = options.pop('prediction_dataset')
     prediction_weight = options.pop('prediction_weight', None) or None
     chart = options.pop('chart')
+    diagnostics = options.pop('diagnostics', True)
     categorical = options.get('categorical')
     if categorical is not None:
         options['categorical'] = _column_names(categorical, frame.columns)
@@ -95,7 +96,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
     for note in result.notes:
         emit(note)
     for key, table in result.tables.items():
-        if not table.empty:
+        if not table.empty and (diagnostics or key not in ('diagnostics', 'vif', 'observations', 'gof')):
             emit(report_table(key, table))
     if prediction is not None:
         emit(report_table('prediction', prediction))
@@ -286,6 +287,7 @@ for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小�
                      ('PLS', '偏最小二乘回归'), ('nonlinear', '非线性回归')]:
     fields = [field('alpha', '显著性水平', 'number', .05),
               field('missing', '缺失值', 'select', 'error', choices=['error', 'drop']),
+              field('diagnostics', '输出诊断页面', 'boolean', True),
               field('prediction_dataset', '预测数据工作表名称', 'text', None)]
     charts = BASE_PLOTS.copy()
     if model not in ('PLS', 'nonlinear'):
@@ -320,7 +322,9 @@ for model, label in [('OLS', '普通最小二乘回归'), ('WLS', '加权最小�
                    field('cv', '交叉验证折数', 'number', 5),
                    field('scale', '标准化变量', 'boolean', True)]
     elif model == 'nonlinear':
-        fields += [field('formula', '模型公式', 'text', 'a*exp(b*x)+c', required=True),
+        charts += ['influence', 'comparison']
+        fields += [field('criterion', '评价准则', 'select', 'AIC', choices=['AIC', 'BIC', 'adjR2']),
+                   field('formula', '模型公式', 'text', 'a*exp(b*x)+c', required=True),
                    field('initial', '参数初值（JSON 对象）', 'text', '{"a":1,"b":0.1,"c":0}', required=True)]
     fields.append(field('chart', '诊断图', 'select', charts[0], choices=[*charts, '无']))
     ANALYSES[f'regression_{model.lower()}'] = dict(
@@ -338,6 +342,7 @@ ANALYSES['regression_fixed_effects'] = dict(
         field('fixed_roles', '固定效应角色（JSON）', 'text', None),
         field('alpha', '显著性水平', 'number', .05),
         field('missing', '缺失值', 'select', 'error', choices=['error', 'drop']),
+        field('diagnostics', '输出诊断页面', 'boolean', True),
         field('prediction_dataset', '预测数据工作表名称', 'text', None),
         field('chart', '诊断图', 'select', 'observed', choices=[*BASE_PLOTS, 'qq', 'influence', '无']),
     ])
