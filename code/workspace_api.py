@@ -120,6 +120,7 @@ class Workspace:
         self._pca_source = None
         self._pca_views = {}
         self._rsm_optimization_view = None
+        self._binary_rsm_fit = None
         self._discriminant = None
         self._views = {}
         self._undo = {}
@@ -1370,6 +1371,7 @@ class Workspace:
         self._pca_source = None
         self._pca_views.clear()
         self._rsm_optimization_view = None
+        self._binary_rsm_fit = None
         self._discriminant = None
         self._views.clear()
         self._undo.clear()
@@ -2101,11 +2103,11 @@ class Workspace:
         return [repr(value) for value in response_levels(self._series(name, column))]
 
     def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
-                remember=False, include_statistics=True, report_limit=None, cancel=None):
+                remember=False, include_statistics=True, report_limit=None, cancel=None, fit_index=None):
         options = dict(parameters or {})
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
-        result, blocks = self._analyze(name, method, columns, options, cancel=cancel)
+        result, blocks = self._analyze(name, method, columns, options, cancel=cancel, fit_index=fit_index)
         if cancel is not None and cancel.is_set():
             raise InterruptedError('分析已取消。')
         response = dict(report=[report_data(block, report_limit) for block in blocks])
@@ -2181,6 +2183,9 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if method == 'doe_binary' and result['family'] == 'rsm':
+                self._binary_rsm_fit = record, result
+                response['binary_followup'] = self._binary_followup(record)
             if method == 'doe_continuous_rsm_optimization':
                 self._rsm_optimization_view = record, result
                 response['optimization_chart'] = self._optimization_chart_controls(record)
@@ -2444,6 +2449,7 @@ class Workspace:
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
                     optimization_chart=self._optimization_chart_controls(record),
+                    binary_followup=self._binary_followup(record),
                     time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -2457,6 +2463,11 @@ class Workspace:
                              display=block['display'][:report_limit], total_rows=len(block['display']))
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
+
+    def _binary_followup(self, record):
+        if self._binary_rsm_fit is None or self._binary_rsm_fit[0] is not record or record['source'] is None:
+            return None
+        return dict(source=record['source'], columns=record['columns'], order=self._binary_rsm_fit[1]['model_order'])
 
     def _optimization_chart_controls(self, record):
         if self._rsm_optimization_view is None or self._rsm_optimization_view[0] is not record:
@@ -2817,6 +2828,8 @@ class Workspace:
         self._pca_views = {method: view for method, view in self._pca_views.items() if view[0] is not record}
         if self._rsm_optimization_view is not None and self._rsm_optimization_view[0] is record:
             self._rsm_optimization_view = None
+        if self._binary_rsm_fit is not None and self._binary_rsm_fit[0] is record:
+            self._binary_rsm_fit = None
         if self._mca_details is not None and self._mca_details[0] is record:
             self._mca_details = None
         if self._regression_fit is not None and self._regression_fit[0] is record:
@@ -2861,7 +2874,7 @@ class Workspace:
                 pages.savefig(snapshot_figure(png))
         return str(filename)
 
-    def _analyze(self, name, method, columns, options, *, cancel=None):
+    def _analyze(self, name, method, columns, options, *, cancel=None, fit_index=None):
         blocks = []
         spec = analysis_catalog().get(method)
         if spec is None:
@@ -2902,10 +2915,24 @@ class Workspace:
             if metadata is None or len(columns) != 2:
                 raise ValueError('请选择 DOE 工作表及事件数和试验数列。')
             names = [self._series(name, column).name for column in columns]
+            model = None
+            if fit_index is not None:
+                from doe_predict import snapshot_id
+
+                fit = self._result(fit_index)
+                controls = self._binary_followup(fit)
+                if (method == 'doe_binary' or controls is None or controls['source'] != name
+                        or controls['columns'] != names or controls['order'] != parameters['order']):
+                    raise ValueError('请选择当前二元响应面拟合对应的响应列及模型。')
+                model = self._binary_rsm_fit[1]
+                if snapshot_id(record['table'], metadata) != model['model_snapshot']:
+                    raise ValueError('来源数据或设计已变化，请重新拟合二元响应面。')
             if method == 'doe_binary_optimization':
-                return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel), blocks
-            calculate = predict_binary if method == 'doe_binary_prediction' else analyze_binary
-            return calculate(record['table'], metadata, names, parameters, blocks.append), blocks
+                return optimize_binary(record['table'], metadata, names, parameters, blocks.append, cancel,
+                                       model=model), blocks
+            if method == 'doe_binary_prediction':
+                return predict_binary(record['table'], metadata, names, parameters, blocks.append, model=model), blocks
+            return analyze_binary(record['table'], metadata, names, parameters, blocks.append), blocks
         if method == 'discriminant_prediction':
             from web_multivariate import discriminant_prediction
 

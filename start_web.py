@@ -864,7 +864,7 @@ class Desktop:
             pyi_splash.close()
         return options
 
-    def analyze(self, name, method, columns, parameters):
+    def analyze(self, name, method, columns, parameters, fit_index=None):
         from web_advanced_spc import ANALYSES as advanced_spc_methods
 
         with self._lock:
@@ -875,7 +875,8 @@ class Desktop:
             self._analysis_cancel = cancel
             try:
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
-                                                 remember=True, include_statistics=False, report_limit=100)
+                                                 remember=True, include_statistics=False, report_limit=100,
+                                                 fit_index=fit_index)
                 self._dirty = True
                 return result
             except InterruptedError:

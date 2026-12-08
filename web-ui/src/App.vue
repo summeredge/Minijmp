@@ -85,6 +85,7 @@ const selectedTaguchiInteractions = ref<string[]>([])
 const designFactors = ref<{ id: string; name: string }[]>([])
 const binaryDesignType = ref('')
 const binaryResponses = ref<string[]>([])
+const binaryFitIndex = ref<number>()
 const predictionFactors = ref<PredictionFactor[]>([])
 const predictionSettings = ref<Record<string, string | number>>({})
 const optimizationBounds = ref<Record<string, (string | number | null)[]>>({})
@@ -154,6 +155,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (binaryFitIndex.value !== undefined && field.id === 'order') return false
   if (continuousSurface.value && designFactors.value.length < 2 &&
       ['main_factor', 'interaction_factor', 'fixed'].includes(field.id)) return false
   if (method.value?.id === 'basic_power') {
@@ -1371,7 +1373,9 @@ function changeDiscriminantTarget(event: Event) {
   void action('正在读取待预测工作表…', () => loadDiscriminantTarget(name))
 }
 
-function openAnalysis(which: string, presets: Record<string, ParameterValue> = {}) {
+function openAnalysis(which: string, presets: Record<string, ParameterValue> = {},
+                      binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }) {
+  binaryFitIndex.value = binaryFit?.index
   if (which === 'pca_explore') {
     const name = selected.value!.name
     void action('正在读取 PCA 模型…', async () => {
@@ -1505,6 +1509,10 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         if (options.model_order !== undefined) parameters.value.order = options.model_order
         analysisColumns.value = options.responses.slice(0, 2).map(label =>
           columns.value.findIndex(column => column.name === label))
+        if (binaryFit) {
+          analysisColumns.value = binaryFit.columns.map(label => columns.value.findIndex(column => column.name === label))
+          parameters.value.order = binaryFit.order
+        }
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         if (which === 'doe_binary_optimization') {
@@ -1604,6 +1612,7 @@ function runPcaExploration(name: string, options: Record<string, ParameterValue>
 }
 
 function runAnalysis() {
+  const fitIndex = binaryFitIndex.value
   const choice = method.value!
   const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value
     : choice.id === 'pca_projection' ? pcaProjectionTarget.value : selected.value!.name
@@ -1743,7 +1752,7 @@ function runAnalysis() {
         : parameters.value
       if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
       const result = await api.analyze(name, phaseRequest?.method ?? choice.id,
-        phaseRequest?.columns ?? indices, phaseRequest?.options ?? options)
+        phaseRequest?.columns ?? indices, phaseRequest?.options ?? options, fitIndex)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
           : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
@@ -1953,6 +1962,16 @@ const optimizationChartInput = ref<NonNullable<Analysis['optimization_chart']>['
 watch(() => report.value?.optimization_chart, chart => {
   optimizationChartInput.value = chart ? { ...chart.options } : undefined
 })
+
+async function openBinaryFollowup(which: 'doe_binary_prediction' | 'doe_binary_optimization') {
+  const index = resultIndex.value
+  const fit = report.value?.binary_followup
+  if (index === undefined || !fit) return
+  const sheet = datasets.value.find(item => item.name === fit.source)
+  if (!sheet) return
+  if (selected.value?.name !== sheet.name) await action('正在定位拟合来源…', () => select(sheet))
+  if (selected.value?.name === sheet.name) openAnalysis(which, {}, { ...fit, index })
+}
 
 function updateOptimizationChart() {
   const index = resultIndex.value
@@ -2831,6 +2850,10 @@ onMounted(async () => {
             </option>
           </select>
         </label>
+        <div v-if="report?.binary_followup" class="result-actions">
+          <button type="button" :disabled="!!busy" @click="openBinaryFollowup('doe_binary_prediction')">预测概率</button>
+          <button type="button" :disabled="!!busy" @click="openBinaryFollowup('doe_binary_optimization')">优化二元响应</button>
+        </div>
         <form v-if="report?.optimization_chart && optimizationChartInput" class="result-actions" @submit.prevent="updateOptimizationChart">
           <label>响应 <select v-model="optimizationChartInput.plot_response">
             <option v-for="response in report.optimization_chart.responses" :key="response">{{ response }}</option>
@@ -2980,7 +3003,7 @@ onMounted(async () => {
              v-show="!(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')
                       && !(phaseComparison && role === '横轴标识列')"
              :key="role">{{ role }}
-        <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
+        <select v-model="analysisColumns[index]" :disabled="binaryFitIndex !== undefined || singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))

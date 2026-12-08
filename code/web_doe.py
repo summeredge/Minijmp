@@ -645,7 +645,7 @@ BINARY = dict(label='DOE 二元响应分析', columns=['事件数', '试验数']
                           {**INTERACTION_FACTOR, 'label': '概率图 Y 因子'}])
 
 
-def predict_binary(frame, metadata, columns, options, emit):
+def predict_binary(frame, metadata, columns, options, emit, *, model=None):
     import json
 
     from doe_binary_analysis import BINARY_FAMILIES, predict_binary_probability
@@ -657,7 +657,8 @@ def predict_binary(frame, metadata, columns, options, emit):
         settings = json.loads(options['settings'])
     except json.JSONDecodeError as error:
         raise ValueError('因子设置必须是有效的 JSON 对象。') from error
-    model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
+    if model is None:
+        model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
     factors = model['design'].spec.factors
     if isinstance(settings, dict):
         for factor in factors:
@@ -678,7 +679,7 @@ BINARY_PREDICTION = dict(
                      choices=['two_sided', 'lower', 'upper'])])
 
 
-def optimize_binary(frame, metadata, columns, options, emit, cancel=None):
+def optimize_binary(frame, metadata, columns, options, emit, cancel=None, *, model=None):
     import json
 
     from doe_binary_analysis import BINARY_FAMILIES
@@ -694,7 +695,8 @@ def optimize_binary(frame, metadata, columns, options, emit, cancel=None):
         raise ValueError('因子约束必须是有效的 JSON 对象。') from error
     if not isinstance(constraints, dict) or constraints.keys() - {'bounds', 'categories', 'start'}:
         raise ValueError('因子约束只接受 bounds、categories 和 start。')
-    model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
+    if model is None:
+        model = fit_binary(frame, metadata, columns, {'order': options.get('order')})
     factors = model['design'].spec.factors
     categories = constraints.get('categories')
     if isinstance(categories, dict):

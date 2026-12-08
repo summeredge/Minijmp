@@ -934,7 +934,7 @@ def test_workspace_definitive_screening_terms_match_original_core(tmp_path):
 
 
 @pytest.mark.parametrize('family', ['screening', 'factorial', 'rsm'])
-def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
+def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family, monkeypatch):
     from doe_bbd import create_bbd
     from doe_binary_analysis import analyze_binary_doe, predict_binary_probability
     from doe_core import DesignSpec, FactorSpec
@@ -974,13 +974,21 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
         assert actual['statistics'][key] == wire_result(expected[key])
     if family == 'rsm':
         assert actual['png'].startswith('iVBORw0KGgo')
+        fit_index = actual['result_index']
+        assert actual['binary_followup'] == dict(source=name, columns=['响应_Events', '响应_Trials'], order=2)
         options = workspace.design_analysis_options(name, 'binary_prediction')
         assert options['model_order'] == 2
         assert options['responses'] == ['响应_Events', '响应_Trials']
         settings = {factor['id']: factor['default'] for factor in options['prediction_factors']}
         settings['A'] = .25
-        predicted = workspace.analyze(name, 'doe_binary_prediction', [events, trials], remember=True,
-                                      parameters={'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
+        def unexpected_refit(*args, **kwargs):
+            pytest.fail('后续操作不得重新拟合')
+
+        with monkeypatch.context() as patch:
+            patch.setattr('web_doe.fit_binary', unexpected_refit)
+            predicted = workspace.analyze(name, 'doe_binary_prediction', [events, trials], remember=True,
+                                          fit_index=fit_index,
+                                          parameters={'settings': json.dumps(settings), 'confidence': .9, 'side': 'lower'})
         assert predicted['statistics'] == wire_result(predict_binary_probability(expected, settings, .9, 'lower'))
         expected_order_one = analyze_binary_doe(
             record['table'], record['meta']['doe'], '响应_Events', '响应_Trials', family, model_order=1)
@@ -1001,8 +1009,11 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
         ]:
             parameters = dict(goal=goal, criterion=criterion, lower=lower, target=target, upper=upper)
             original = optimize_binary_rsm(expected, **parameters, **constraints)
-            result = workspace.analyze(name, 'doe_binary_optimization', [events, trials], remember=True,
-                                       parameters={**parameters, 'constraints': json.dumps(constraints)})
+            with monkeypatch.context() as patch:
+                patch.setattr('web_doe.fit_binary', unexpected_refit)
+                result = workspace.analyze(name, 'doe_binary_optimization', [events, trials], remember=True,
+                                           fit_index=fit_index,
+                                           parameters={**parameters, 'constraints': json.dumps(constraints)})
             assert result['statistics'] == wire_result(original)
             assert result['report'][0]['title'] == '二元响应优化结果'
         original_order_one = optimize_binary_rsm(
@@ -1021,6 +1032,10 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
             workspace.analyze(name, 'doe_binary_optimization', [events, trials], remember=True,
                               parameters={'lower': 0., 'target': .6}, cancel=cancel)
         assert workspace.result_history() == previous
+        workspace.edit_cell(name, 0, events, '2')
+        with pytest.raises(ValueError, match='来源数据或设计已变化'):
+            workspace.analyze(name, 'doe_binary_prediction', [events, trials], fit_index=fit_index,
+                              parameters={'settings': json.dumps(settings)})
     else:
         assert actual['png'] is None
 
