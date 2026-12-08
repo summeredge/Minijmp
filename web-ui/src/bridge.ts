@@ -10,6 +10,11 @@ export type ConversionOptions = { mode: string; currency: boolean; remove_text: 
   output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
   pattern: string; replacement: string; inplace: boolean; date_format: string; component: string; force: boolean }
 export type GridOperation = 'copy' | 'paste' | 'paste-exact' | 'clear' | 'cut' | 'header' | 'up' | 'fill'
+export type IndexOperation = 'sort' | 'reset' | 'toggle' | 'copy' | 'rename'
+export type GridPage = {
+  cells: Cell[][]; colors: string[][]; alignments: ('' | 'left' | 'center' | 'right')[]
+  index_name: string; index_labels: string[] | null
+}
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
@@ -361,9 +366,8 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
-  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<{
-    cells: Cell[][]; colors: string[][]; alignments: ('' | 'left' | 'center' | 'right')[]
-  }>
+  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<GridPage>
+  worksheet_index(name: string, operation: IndexOperation, value?: string | boolean): Promise<Dataset[]>
   format_cells(name: string, row: number, col: number, rows: number, cols: number,
     mode: 'color' | 'values' | 'clear' | 'align', color?: string): Promise<void>
   open_help(): Promise<void>

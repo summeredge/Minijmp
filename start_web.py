@@ -708,6 +708,12 @@ class Desktop:
         with self._lock:
             return self._workspace.grid_page(name, row, rows, col, cols)
 
+    def worksheet_index(self, name, operation, value=None):
+        with self._lock:
+            self._workspace.worksheet_index(name, operation, value)
+            self._dirty = True
+            return self._workspace.list_datasets()
+
     def format_cells(self, name, row, col, rows, cols, mode, color=None):
         with self._lock:
             if self._workspace.format_cells(name, row, col, rows, cols, mode, color):

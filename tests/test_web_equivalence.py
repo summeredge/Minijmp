@@ -220,3 +220,41 @@ def test_context_sort_uses_all_selected_keys_and_resets_index():
     assert workspace._frame('A')['D'].tolist() == [4, 8]
     assert workspace._frame('A').index.tolist() == [0, 1]
     assert desktop.grid_page('A', 0, 2, 3, 1)['colors'] == [[''], ['#123456']]
+
+
+def test_worksheet_index_menu_round_trip_and_preserves_format(tmp_path):
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    frame = pd.DataFrame({'x': [10, 20, 30]}, index=pd.Index([3, 1, 2], name='样本'))
+    workspace._add({'A': frame})
+    desktop.format_cells('A', 0, 0, 1, 1, 'color', '#123456')
+    desktop.worksheet_index('A', 'toggle')
+    workspace.filter_dataset('A', 0, '20')
+    assert desktop.grid_page('A', 0, 3, 0, 1)['index_labels'] == ['1']
+    with pytest.raises(ValueError, match='筛选'):
+        desktop.worksheet_index('A', 'reset', True)
+    workspace.filter_dataset('A', 0, '')
+    desktop.worksheet_index('A', 'rename', '试验号')
+    desktop.worksheet_index('A', 'copy')
+    assert workspace._frame('A')['试验号'].tolist() == [3, 1, 2]
+    assert workspace.edit_history('A')
+    desktop.worksheet_index('A', 'reset', False)
+    assert workspace._frame('A')['试验号'].tolist() == [3, 1, 2]
+    assert desktop.grid_page('A', 0, 3, 0, 2)['colors'][0] == ['', '#123456']
+    assert workspace.edit_history('A')
+    desktop.worksheet_index('A', 'sort')
+    assert workspace._frame('A')['x'].tolist() == [20, 30, 10]
+    assert desktop.grid_page('A', 0, 3, 0, 1)['index_labels'] == ['0', '1', '2']
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'] == [[''], [''], ['#123456']]
+    assert workspace.edit_history('A')
+    desktop.worksheet_index('A', 'reset', True)
+    assert workspace._frame('A').columns.tolist() == ['x']
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'][0] == ['#123456']
+    assert workspace.edit_history('A')
+    path = tmp_path / 'indexes.dexpl'
+    workspace.save_project(path)
+    reopened = type(workspace)()
+    reopened.open_project(path)
+    page = reopened.grid_page('A', 0, 3, 0, 1)
+    assert page['index_name'] == '试验号'
+    assert page['index_labels'] == ['3', '1', '2']

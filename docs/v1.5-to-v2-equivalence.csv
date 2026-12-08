@@ -242,11 +242,11 @@ EQ-240,清除格式,code/pandastable_local/core_orig.py:3429 · self.clearFormat
 EQ-241,撤销上次更改,code/pandastable_local/core_orig.py:3430 · self.undo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-242,复制整表,code/pandastable_local/core_orig.py:3431 · self.copyTable,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-243,查找/替换,code/pandastable_local/core_orig.py:3432 · self.findText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-244,按索引排序,code/pandastable_local/headers.py:970 · lambda: self.table.sortTable(index=True),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-245,重置索引,code/pandastable_local/headers.py:971 · lambda: self.table.resetIndex(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-246,显示/隐藏索引,code/pandastable_local/headers.py:972 · lambda: self.toggleIndex(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-247,复制索引到列,code/pandastable_local/headers.py:973 · lambda: self.table.copyIndex(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-248,重命名索引,code/pandastable_local/headers.py:974 · lambda: self.table.renameIndex(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
+EQ-244,按索引排序,code/pandastable_local/headers.py:970 · lambda: self.table.sortTable(index=True),DataGrid.vue → Desktop.worksheet_index → Workspace.worksheet_index,按旧版操作升序排列并重建顺序索引；颜色随行移动,中,已修复并验证,真实 WebView2 行标题菜单；定向验证颜色及撤销
+EQ-245,重置索引,code/pandastable_local/headers.py:971 · lambda: self.table.resetIndex(),DataGrid.vue → Desktop.worksheet_index → DataFrame.reset_index,重置时可保留原索引列或丢弃索引；筛选后拒绝写入,中,已修复并验证,test_worksheet_index_menu_round_trip_and_preserves_format 验证两种重置及颜色位置
+EQ-246,显示/隐藏索引,code/pandastable_local/headers.py:972 · lambda: self.toggleIndex(),DataGrid.vue → Desktop.worksheet_index → Workspace.grid_page,显示实际索引或恢复行号；开关随工程保存且适用于筛选视图,中,已修复并验证,真实 WebView2 行标题显示；定向验证筛选及工程重开
+EQ-247,复制索引到列,code/pandastable_local/headers.py:973 · lambda: self.table.copyIndex(),DataGrid.vue → Desktop.worksheet_index → Workspace.worksheet_index,沿用索引名称或 index 作为目标列名；保留公式保护,中,已修复并验证,test_worksheet_index_menu_round_trip_and_preserves_format 验证复制结果和撤销
+EQ-248,重命名索引,code/pandastable_local/headers.py:974 · lambda: self.table.renameIndex(),DataGrid.vue → Desktop.worksheet_index → DataFrame.rename_axis,单层索引可重命名并随工程重开；筛选时禁用编辑,中,已修复并验证,真实 WebView2 行标题重命名；定向验证工程重开
 EQ-249,全选,code/pandastable_local/headers.py:976 · self.table.selectAll,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-250,在末尾添加行,code/pandastable_local/headers.py:977 · lambda: self.table.addRows(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-251,在此处插入行,code/pandastable_local/headers.py:978 · lambda: self.table.insertRow(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,

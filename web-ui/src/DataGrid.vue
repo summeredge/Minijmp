@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { desktop, type Column, type Dataset, type Cell, type GridOperation } from './bridge'
+import { desktop, type Column, type Dataset, type GridOperation, type GridPage, type IndexOperation } from './bridge'
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
   queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
@@ -13,6 +13,7 @@ const emit = defineEmits<{
   rowAction: [operation: 'insert-rows' | 'duplicate-selected-rows' | 'delete-rows' | 'append-rows' | 'append-column']
   columnAction: [operation: 'filter' | 'formula' | 'rename-column', column: number]
   sort: [ascending: boolean]
+  indexAction: [operation: IndexOperation, value?: boolean | string]
   plot: []
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
@@ -49,8 +50,7 @@ const range = computed(() => {
   const cols = Math.min(props.columns.length - col, Math.ceil((lastCol + 1 - col) / 16) * 16)
   return [row + rowOffset.value, rows, col, cols].join(':')
 })
-const page = shallowRef<{ row: number; col: number; cells: Cell[][]; colors: string[][];
-  alignments: ('' | 'left' | 'center' | 'right')[] }>()
+const page = shallowRef<GridPage & { row: number; col: number }>()
 const formatRevision = ref(0)
 const renderWidths = ref<Record<number, number>>({})
 
@@ -84,6 +84,10 @@ function cellColor(row: number, col: number) {
   return data?.colors[row + rowOffset.value - data.row]?.[col - data.col]
 }
 
+function rowLabel(row: number) {
+  return page.value?.index_labels?.[row - page.value.row] ?? (row + 1).toLocaleString()
+}
+
 function edit(row: number, col: number) {
   if (!props.busy && !props.dataset.filtered) {
     emit('edit', row + rowOffset.value, col, String(cell(row, col) ?? ''))
@@ -102,6 +106,27 @@ const formatLabels = { color: '设置颜色', values: '按值配色', align: '�
 const cellFill = ref('#dcf1fc')
 const palette = ref('jet')
 const alignment = ref('left')
+const indexDialog = ref<HTMLDialogElement>()
+const indexMode = ref<'rename' | 'reset'>('rename')
+const indexName = ref('')
+const dropIndex = ref(false)
+
+function runIndex(operation: IndexOperation) {
+  closeContext()
+  if (operation === 'rename' || operation === 'reset') {
+    indexMode.value = operation
+    indexName.value = page.value?.index_name ?? ''
+    dropIndex.value = false
+    indexDialog.value?.showModal()
+  } else {
+    emit('indexAction', operation)
+  }
+}
+
+function submitIndex() {
+  indexDialog.value?.close()
+  emit('indexAction', indexMode.value, indexMode.value === 'reset' ? dropIndex.value : indexName.value)
+}
 
 function openColors(mode: FormatMode) {
   closeContext()
@@ -198,7 +223,13 @@ function openContext(event: MouseEvent, kind: 'cell' | 'row' | 'column', row: nu
     wholeColumns.value = kind === 'column'
   }
   context.value = { kind, row, column, x: event.clientX, y: event.clientY }
-  void nextTick(() => contextMenu.value?.focus())
+  void nextTick(() => {
+    const menu = contextMenu.value
+    if (!menu || !context.value) return
+    context.value.x = Math.max(0, Math.min(context.value.x, window.innerWidth - menu.offsetWidth))
+    context.value.y = Math.max(0, Math.min(context.value.y, window.innerHeight - menu.offsetHeight))
+    menu.focus({ preventScroll: true })
+  })
 }
 
 const contextMenu = ref<HTMLElement>()
@@ -307,7 +338,9 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
        @keydown="handleKey" aria-label="数据表格">
     <div class="grid" :style="gridSize" role="table" :aria-rowcount="dataset.rows + 1" :aria-colcount="columns.length + 1">
       <div class="grid-header" role="row" :style="{ height: HEADER + 'px' }">
-        <span class="index" role="columnheader">行</span>
+        <span class="index" role="columnheader" :title="page?.index_labels ? page.index_name : undefined">
+          {{ page?.index_labels ? page.index_name || '索引' : '行' }}
+        </span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
               @contextmenu.prevent="openContext($event, 'column', 0, col.index)"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
@@ -320,7 +353,8 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
            :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px', '--query-row-color': queryColor(row.index + rowOffset) }"
            :class="{ queried: !!queryColor(row.index + rowOffset), located: locatedRows.has(row.index + rowOffset) }">
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)"
-              @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
+              :title="rowLabel(row.index + rowOffset)"
+              @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ rowLabel(row.index + rowOffset) }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px',
                 '--cell-fill': cellColor(row.index, col.index) || undefined,
@@ -341,7 +375,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
     <div v-if="context" class="grid-context-backdrop" @pointerdown.self="closeContext" @contextmenu.prevent
          @keydown.esc.stop="closeContext">
       <div ref="contextMenu" class="grid-context" tabindex="-1" aria-label="工作表右键操作"
-           :style="{ left: `clamp(0px, ${context.x}px, 100vw - 180px)`, top: `clamp(0px, ${context.y}px, 100vh - 300px)` }">
+           :style="{ left: context.x + 'px', top: context.y + 'px' }">
         <button @click="contextRange('copy')">{{ { cell: '复制所选', row: '复制整行', column: '复制整列' }[context.kind] }}</button>
         <button v-if="context.kind !== 'cell'" :disabled="dataset.filtered" @click="contextRange('paste-exact')">
           {{ context.kind === 'row' ? '粘贴整行' : '粘贴整列' }}
@@ -355,6 +389,11 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
           <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选并上移</button>
         </template>
         <template v-else-if="context.kind === 'row'">
+          <button :disabled="dataset.filtered" @click="runIndex('sort')">按索引排序</button>
+          <button :disabled="dataset.filtered" @click="runIndex('reset')">重置索引</button>
+          <button @click="runIndex('toggle')">{{ page?.index_labels ? '隐藏索引' : '显示索引' }}</button>
+          <button :disabled="dataset.filtered" @click="runIndex('copy')">复制索引到列</button>
+          <button :disabled="dataset.filtered" @click="runIndex('rename')">重命名索引</button>
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'insert-rows'); closeContext()">插入行</button>
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'append-rows'); closeContext()">在末尾添加行</button>
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'duplicate-selected-rows'); closeContext()">复制行</button>
@@ -377,6 +416,17 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </div>
     </div>
   </Teleport>
+  <dialog ref="indexDialog">
+    <form @submit.prevent="submitIndex">
+      <h2>{{ indexMode === 'rename' ? '重命名索引' : '重置索引' }}</h2>
+      <label v-if="indexMode === 'rename'">索引名称 <input v-model="indexName" required></label>
+      <label v-else><input v-model="dropIndex" type="checkbox"> 丢弃原索引</label>
+      <footer>
+        <button type="button" @click="indexDialog?.close()">取消</button>
+        <button class="primary">应用</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog ref="colorDialog">
     <form @submit.prevent="applyColors(colorMode)">
       <h2>{{ formatLabels[colorMode] }}</h2>

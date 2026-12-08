@@ -243,11 +243,15 @@ class Workspace:
 
     def grid_page(self, name, row, rows, column, columns):
         cells = self.page(name, row, rows, column, columns)
+        frame = self._frame(name)
         meta = self._project[name]['meta']
         alignments = meta.get('column_alignment', {})
         result = {'cells': cells, 'colors': [], 'alignments': [
-            alignments.get(label, '') for label in self._frame(name).columns[column:column + columns]
-        ] if alignments else []}
+            alignments.get(label, '') for label in frame.columns[column:column + columns]
+        ] if alignments else [],
+            'index_name': ' / '.join(str(label) for label in frame.index.names if label is not None),
+            'index_labels': [str(label) for label in frame.index[row:row + len(cells)]]
+            if meta.get('show_index') else None}
         colors = meta.get('cell_colors', {})
         if not colors:
             return result
@@ -258,6 +262,43 @@ class Workspace:
             for position, line in zip(positions, cells)
         ]
         return result
+
+    def worksheet_index(self, name, operation, value=None):
+        self._frame(name)
+        if operation == 'toggle':
+            record = self._project[name]
+            meta = record['meta']
+            self._project[name] = {**record, 'meta': {**meta, 'show_index': not meta.get('show_index', False)}}
+            return
+        record = self._editable_record(name)
+        frame = record['table']
+        rows = columns = None
+        if operation == 'sort':
+            order = pd.Series(np.arange(len(frame)), index=frame.index).sort_index(kind='stable')
+            rows = order.to_numpy()
+            updated = frame.iloc[rows].reset_index(drop=True)
+        elif operation == 'reset':
+            if not isinstance(value, bool):
+                raise ValueError('请选择是否保留原索引列。')
+            updated = frame.reset_index(drop=value)
+            rows = range(len(frame))
+            if not value:
+                columns = (*([-1] * frame.index.nlevels), *range(frame.shape[1]))
+        elif operation == 'copy':
+            label = frame.index.name if frame.index.name is not None else 'index'
+            if label in record['meta'].get('formulas', {}):
+                raise ValueError('请通过编辑列公式修改公式列。')
+            updated = frame.copy(deep=False)
+            updated[label] = frame.index.to_flat_index()
+        elif operation == 'rename':
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError('索引名称不能为空。')
+            if frame.index.nlevels != 1:
+                raise ValueError('多层索引不能作为单一索引重命名。')
+            updated = frame.rename_axis(value.strip())
+        else:
+            raise ValueError('请选择有效的索引操作。')
+        self._save_cell_edit(name, record, updated, color_rows=rows, color_columns=columns)
 
     def format_cells(self, name, row, column, height, width, mode, color=None):
         import re

@@ -34,7 +34,7 @@ import { desktop, type Analysis, type Block, type ChartData, type Column, type D
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult, type MixtureComponent, type MixtureOptions,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData, type FormulaInfo,
-  type PiConfigInfo, type ReportTableFormat } from './bridge'
+  type PiConfigInfo, type ReportTableFormat, type IndexOperation } from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -1494,6 +1494,16 @@ function sortGridColumns(ascending: boolean) {
   })
 }
 
+function changeWorksheetIndex(operation: IndexOperation, value?: string | boolean) {
+  const name = selected.value?.name
+  if (!name) return
+  void action('正在更新工作表索引…', async () => {
+    const items = await (await desktop()).worksheet_index(name, operation, value)
+    if (operation === 'reset' || operation === 'copy') await updateDataset(items, name)
+    else revision.value++
+  })
+}
+
 function currentFormula() {
   const name = columns.value[tableColumn.value]?.name
   return formulaInfo.value?.items.find(item => item.column === name)
@@ -2213,7 +2223,8 @@ onMounted(async () => {
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
                 :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
-                @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns" @plot="openPlotBuilder"
+                @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
+                @index-action="changeWorksheetIndex" @plot="openPlotBuilder"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
