@@ -7,7 +7,8 @@ from matplotlib.figure import Figure
 def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', bins=20,
                  legend=True, grid=False, logy=False, alpha=0.8, logx=False,
                  xmin=None, xmax=None, ymin=None, ymax=None, xstep=None, ystep=None,
-                 linewidth=1.5, marker='', stacked=False, panels='none',
+                 linewidth=1.5, marker='', linestyle='-', colormap='', markersize=5,
+                 fontsize=10, rotate=0, showxlabels=True, showylabels=True, stacked=False, panels='none',
                  panel_columns=2, sharex=False, sharey=False, group2=None, group_mean=False):
     from chart_style import font_families
     from matplotlib.text import Text
@@ -32,6 +33,15 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
             raise ValueError('固定刻度间隔须为正，仅用于线性坐标轴。')
     if not 0 < linewidth <= 20 or marker not in ('', 'o', 's', '^', '+', 'x', '.'):
         raise ValueError('线宽须大于 0 且不超过 20，并请选择有效的标记。')
+    if linestyle not in ('-', '--', '-.', ':'):
+        raise ValueError('请选择有效的线型。')
+    if not 0 < markersize <= 50 or not 6 <= fontsize <= 30 or not -90 <= rotate <= 90:
+        raise ValueError('标记大小须介于 0 和 50，字号须介于 6 和 30，刻度旋转须介于 -90 和 90 度。')
+    if colormap:
+        from matplotlib import colormaps
+
+        if colormap not in colormaps:
+            raise ValueError('请选择有效的配色。')
     xyz_kinds = {'contour', 'imshow', 'surface', 'wireframe', '3d_scatter', '3d_bar'}
     three_dimensional = {'surface', 'wireframe', '3d_scatter', '3d_bar'}
     numeric_x_kinds = xyz_kinds | {'scatter', 'hexbin'}
@@ -99,7 +109,7 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
         values = part[ylabels]
         if kind == 'scatter':
             for column in ylabels:
-                ax.scatter(part[xname], part[column], alpha=alpha, marker=marker or 'o',
+                ax.scatter(part[xname], part[column], alpha=alpha, marker=marker or 'o', s=markersize ** 2,
                            label=str(label) if len(ys) == 1 and label is not None else
                            f'{label} · {column}' if label is not None else column)
         elif kind == 'hexbin':
@@ -174,8 +184,11 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                 extra['stacked'] = stacked
             if kind in {'line', 'kde'}:
                 extra['linewidth'] = linewidth
+                extra['linestyle'] = linestyle
             if kind == 'line' and marker:
                 extra['marker'] = marker
+            if colormap and kind in {'line', 'bar', 'barh', 'area', 'hist'}:
+                extra['colormap'] = colormap
             if kind == 'pie':
                 if len(ylabels) != 1:
                     raise ValueError('饼图需要一个 Y 列。')
@@ -192,6 +205,11 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
         if ylabel or kind in xyz_kinds:
             ax.set_ylabel(ylabel or ylabels[0])
         ax.grid(grid)
+        ax.tick_params(axis='x', labelrotation=rotate, labelsize=fontsize,
+                       labelbottom=showxlabels)
+        ax.tick_params(axis='y', labelsize=fontsize, labelleft=showylabels)
+        ax.xaxis.label.set_fontsize(fontsize)
+        ax.yaxis.label.set_fontsize(fontsize)
         if logx:
             ax.set_xscale('log')
         if logy:

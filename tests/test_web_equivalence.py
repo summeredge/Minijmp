@@ -229,6 +229,24 @@ def test_plot_builder_applies_axis_and_style_options():
     assert ax.lines[0].get_marker() == 's'
 
 
+def test_plot_builder_applies_extended_legacy_style_options():
+    from web_plot_builder import plot_builder
+
+    frame = pd.DataFrame({'x': [1, 2, 3], 'y': [2, 4, 8]})
+    figure = plot_builder(frame, 'line', 0, [1], None, linestyle='--', colormap='plasma',
+                          fontsize=14, rotate=30, showxlabels=False, showylabels=False)
+    ax = figure.axes[0]
+    assert ax.lines[0].get_linestyle() == '--'
+    tick = ax.xaxis.get_major_ticks()[0].label1
+    assert tick.get_fontsize() == 14
+    assert tick.get_rotation() == 30
+    assert not tick.get_visible()
+    assert not ax.yaxis.get_major_ticks()[0].label1.get_visible()
+
+    points = plot_builder(frame, 'scatter', 0, [1], None, markersize=8).axes[0].collections[0]
+    assert points.get_sizes().tolist() == [64]
+
+
 def test_plot_builder_groups_panels_and_means():
     from web_plot_builder import plot_builder
 

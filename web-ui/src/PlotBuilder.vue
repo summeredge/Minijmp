@@ -14,7 +14,9 @@ const group = ref(-1)
 const group2 = ref(-1)
 const options = ref({ title: '', xlabel: '', ylabel: '', bins: 20, legend: true, grid: false,
   logx: false, logy: false, stacked: false, alpha: 0.8, linewidth: 1.5, marker: '',
-  panels: 'none', panel_columns: 2, sharex: false, sharey: false, group_mean: false })
+  linestyle: '-', colormap: '', markersize: 5, fontsize: 10, rotate: 0,
+  showxlabels: true, showylabels: true, panels: 'none', panel_columns: 2,
+  sharex: false, sharey: false, group_mean: false })
 const axisFields = {
   xmin: 'X 轴下限', xmax: 'X 轴上限', xstep: 'X 轴刻度间隔',
   ymin: 'Y 轴下限', ymax: 'Y 轴上限', ystep: 'Y 轴刻度间隔',
@@ -155,6 +157,20 @@ defineExpose({ open })
         <label><input v-model="options.legend" type="checkbox"> 显示图例</label>
         <label><input v-model="options.grid" type="checkbox"> 显示网格</label>
         <label v-if="kind === 'line' || kind === 'kde'">线宽<input v-model.number="options.linewidth" type="number" min="0.1" max="20" step="0.1" required></label>
+        <label v-if="kind === 'line' || kind === 'kde'">线型<select v-model="options.linestyle">
+          <option value="-">实线</option><option value="--">虚线</option>
+          <option value="-.">点划线</option><option value=":">点线</option>
+        </select></label>
+        <label>配色<select v-model="options.colormap">
+          <option value="">默认</option>
+          <option value="viridis">Viridis</option><option value="plasma">Plasma</option>
+          <option value="coolwarm">Coolwarm</option><option value="Spectral">Spectral</option>
+        </select></label>
+        <label v-if="kind === 'scatter'">标记大小<input v-model.number="options.markersize" type="number" min="0.1" max="50" step="0.1" required></label>
+        <label>刻度字号<input v-model.number="options.fontsize" type="number" min="6" max="30" required></label>
+        <label>刻度旋转角度<input v-model.number="options.rotate" type="number" min="-90" max="90" required></label>
+        <label><input v-model="options.showxlabels" type="checkbox"> 显示 X 轴刻度标签</label>
+        <label><input v-model="options.showylabels" type="checkbox"> 显示 Y 轴刻度标签</label>
         <label v-if="kind === 'line' || kind === 'scatter'">标记<select v-model="options.marker">
           <option value="">默认</option>
           <option v-for="symbol in ['o', 's', '^', '+', 'x', '.']" :key="symbol">{{ symbol }}</option>

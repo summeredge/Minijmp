@@ -176,37 +176,37 @@ EQ-174,帕累托图,code/quality_tools_dialog.py · QualityToolsDialog.options /
 EQ-175,运行图,code/quality_tools_dialog.py · QualityToolsDialog.options / plot,code/web_quality_analyses.py · _run_chart / _plot_quality,测量按源顺序；可选子组列优先于固定大小 1；均值默认可选中位数；α 默认 0.05；共同核心及图形处理三项标题标签；报告表支持导出及另存,中,等价,tests/test_workspace_api.py · test_quality_tool_adapters_match_original_results
 EQ-176,因果图,code/quality_tools_dialog.py · create_cause_editor / import_causes / cause_frame,code/web_quality_analyses.py · cause_columns_csv / _cause_effect / web-ui/src/App.vue · importCauses,保留默认六类及三级层级；导入工作表后可编辑 CSV 增加改名或删除各层节点；共同函数生成图形及可导出或另存的原因结构表；Web 交互待现场复验,中,已修复并验证,tests/test_web_equivalence.py · test_cause_import_can_be_edited_before_analysis 核对去重、改名、删增及 PNG
 EQ-177,多变异图,code/quality_tools_dialog.py · QualityToolsDialog.options / plot,code/web_quality_analyses.py · _multi_vari / _plot_quality,连续响应配 1 至 4 个有序层级因子；默认显示原始观测和图例；共同核心及图形处理三项标题标签；结果表可导出或写入新工作表,中,等价,tests/test_workspace_api.py · test_quality_tool_adapters_match_original_results
-EQ-178,通用绘图器,code/MiniJMP.py:378 · self.plot_selected,PlotBuilder.vue → preview_plot_builder → plot_builder → save_plot_snapshot,预览、取消和确认已接入；部分参数和绘图能力仍有差异,高,待修复,预览不生成历史，确认保存工程快照
-EQ-179,多图布局,code/MiniJMP.py:379 · self.open_graph_layout,"web-ui/src/App.vue:587 · command('多图布局', () => graphLayouts.value?.show(), !!busy.value || !connected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-180,直方图与分布拟合,code/MiniJMP.py:383 · self.singleHisto,"web-ui/src/App.vue:590 · option('histogram', '直方图与分布拟合'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-181,分组直方图,code/MiniJMP.py:384 · self.multiHisto,"web-ui/src/App.vue:591 · option('histogram_grouped', '分组直方图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-182,二维直方图,code/MiniJMP.py:385 · self.xyHisto,"web-ui/src/App.vue:592 · option('histogram_xy', '二维直方图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-183,多变量箱线图,code/MiniJMP.py:386 · self.singleBox,"web-ui/src/App.vue:593 · option('box_wide', '多变量箱线图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-184,点图,code/MiniJMP.py:387 · lambda: self.basicPlot('dotplot'),"web-ui/src/App.vue:594 · option('dotplot', '点图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-185,茎叶图,code/MiniJMP.py:388 · lambda: self.statPlot('stem'),"web-ui/src/App.vue:595 · option('plot_stem', '茎叶图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-186,经验累积分布函数图,code/MiniJMP.py:389 · lambda: self.statPlot('ecdf'),"web-ui/src/App.vue:596 · option('plot_ecdf', '经验累积分布函数图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-187,分组箱线图,code/MiniJMP.py:392 · self.multiBox,"web-ui/src/App.vue:601 · option('box_grouped', '分组箱线图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-188,条形图,code/MiniJMP.py:393 · lambda: self.basicPlot('bar'),"web-ui/src/App.vue:602 · option('bar', '条形图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-189,分组计数图,code/MiniJMP.py:394 · self.countPlot,"web-ui/src/App.vue:603 · option('count_grouped', '分组计数图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-190,饼图,code/MiniJMP.py:395 · lambda: self.basicPlot('pie'),"web-ui/src/App.vue:604 · option('pie', '饼图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-191,单值图,code/MiniJMP.py:396 · lambda: self.statPlot('individual'),"web-ui/src/App.vue:605 · option('plot_individual', '单值图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-192,区间图,code/MiniJMP.py:397 · lambda: self.statPlot('interval'),"web-ui/src/App.vue:606 · option('plot_interval', '区间图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-193,散点图,code/MiniJMP.py:400 · self.dotPlot,"web-ui/src/App.vue:173 · id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列', '分组列'], optional_columns: 1,",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-194,矩阵图,code/MiniJMP.py:401 · lambda: self.basicPlot('scatter_matrix'),"web-ui/src/App.vue:612 · option('scatter_matrix', '矩阵图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-195,气泡图,code/MiniJMP.py:402 · lambda: self.statPlot('bubble'),"web-ui/src/App.vue:613 · option('plot_bubble', '气泡图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-196,边际图,code/MiniJMP.py:403 · lambda: self.statPlot('marginal'),"web-ui/src/App.vue:614 · option('plot_marginal', '边际图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-197,线条图,code/MiniJMP.py:406 · self.linePlot,"web-ui/src/App.vue:617 · option('line', '线条图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-178,通用绘图器,code/MiniJMP.py:378 · self.plot_selected,PlotBuilder.vue → preview_plot_builder → plot_builder → save_plot_snapshot,保留原有 21 类图形；补充线型、配色、刻度字号和旋转、坐标标签开关及标记大小。三维图保留视角调整，连续拖动另列用户决策,高,已修复并验证,46 项 Web 等价性测试及 Vite 构建通过；预览不产生历史，确认后保存工程快照
+EQ-179,多图布局,code/MiniJMP.py:379 · self.open_graph_layout,GraphLayouts.vue → Desktop.layout/configure/edit/export APIs → graph_layout,保留页面尺寸、网格、边距、间距、编号、单元格换图、页面复制和 PNG/PDF 导出,中,等价,复用原 graph_layout 数据与算法；tests/test_graph_layout.py 与 Vue 构建通过
+EQ-180,直方图与分布拟合,code/MiniJMP.py:383 · singleHisto → histo_n_fit,App.vue → web_distributions._histogram → sb_histo.histo_n_fit,保留六种拟合分布及统计量、组数、组距、横轴范围、留白、图例和网格,中,等价,直接复用旧绘图函数；tests/test_workspace_api.py 分布图测试及 Vue 构建通过
+EQ-181,分组直方图,code/MiniJMP.py:384 · multiHisto → histo_full,App.vue → web_distributions._grouped_histogram → sb_histo.histo_full,保留长表分组和宽表多列，支持 layer/dodge/stack/fill、bars/step/poly、KDE、组数、组距、范围和配色,中,等价,源码逐项核对参数；tests/test_workspace_api.py 图形测试通过
+EQ-182,二维直方图,code/MiniJMP.py:385 · xyHisto → histo_xy,App.vue → histogram_xy → web_distributions._grouped_histogram → sb_histo.histo_xy,保留 X/Y/可选分组、双轴范围、组数、组距、配色、图例和网格,中,等价,直接复用旧 histo_xy；计算测试覆盖分组及完整配对
+EQ-183,多变量箱线图,code/MiniJMP.py:386 · singleBox → single_boxplot,App.vue → box_wide → web_basic_plots._categorical → sb_boxplot.single_boxplot,保留多列堆叠变量、须、箱宽、蜂群点、离群值、对数轴、参考线和网格,中,等价,复用旧 single_boxplot；tests/test_workspace_api.py 箱线图参数化测试通过
+EQ-184,点图,code/MiniJMP.py:387 · basicPlot('dotplot') → dotplot,App.vue → dotplot → worksheet_core.plot_data.dotplot,逐列保留有限观测和箱线摘要，支持多列角色,低,等价,直接复用旧 dotplot；矩阵与空间图形测试通过
+EQ-185,茎叶图,code/MiniJMP.py:388 · statPlot('stem') → stat_plot_data.stem_leaf,App.vue → plot_stem → web_stat_plots._run → stat_plot_data.stem_leaf,单列十进制茎叶报告，自动或指定叶单位指数，缺失无穷排除，不生成 PNG,低,等价,复用同一十进制算法；tests/test_workspace_stat_plot_menu 核对样本数和报告
+EQ-186,经验累积分布函数图,code/MiniJMP.py:389 · statPlot('ecdf'),App.vue → plot_ecdf → web_stat_plots._run → seaborn.ecdfplot,多列及可选分类逐组绘制，缺失和无穷排除，累计概率固定 0–1,低,等价,统计图参数化测试核对有效样本和 PNG
+EQ-187,分组箱线图,code/MiniJMP.py:392 · multiBox → multi_boxplot,App.vue → box_grouped/box_hue → web_basic_plots._categorical → sb_boxplot.multi_boxplot,保留值、分组、子分组颜色、须、箱宽、蜂群点、离群值和对数轴,中,等价,复用旧 multi_boxplot；分组与宽表图测试通过
+EQ-188,条形图,code/MiniJMP.py:393 · basicPlot('bar'),App.vue → bar → web_basic_plots._basic → DataFrame.plot.bar/barh,保留多列数值、标签列和水平条形；标签缺省为行索引,低,等价,直接复用旧 pandas 绘图分支；基本图形参数化测试通过
+EQ-189,分组计数图,code/MiniJMP.py:394 · countPlot → count_plot,App.vue → count_grouped/count_wide → web_basic_plots._categorical → sb_misc.count_plot,保留 count/probability/proportion/percent、长表分组和宽表多列,中,等价,复用旧 count_plot；频数测试核对有效样本和 PNG
+EQ-190,饼图,code/MiniJMP.py:395 · basicPlot('pie'),App.vue → pie → web_basic_plots._basic → DataFrame.plot.pie,单列非负数值、可选标签、合计必须为正并显示百分比,低,等价,直接复用旧 pandas 绘图；基本图形参数化测试通过
+EQ-191,单值图,code/MiniJMP.py:396 · statPlot('individual'),App.vue → plot_individual → web_stat_plots._run → seaborn.stripplot,多列及可选分类逐组显示原始有限观测，抖动不改变纵值,低,等价,复用同一观测展示语义；统计图参数化测试通过
+EQ-192,区间图,code/MiniJMP.py:397 · statPlot('interval'),App.vue → plot_interval → mean_interval + sb_misc.interval_plot,各组均值和 Student t 双侧区间，置信水平输入 0–1，每组至少两个观测,低,等价,测试对照 mean_interval 的旧公式；统计图参数化测试通过
+EQ-193,散点图,code/MiniJMP.py:400 · dotPlot → plotly_scatter/pandas scatter,App.vue scatterOption → scatter_data → ScatterPlot.vue,保留 X/Y/可选分组、轴范围、参考线、网格和图例；大数据使用 ECharts 缩放和源行选择,中,新版增强,源码核对参数及分组；工程与 Web 测试覆盖 PNG 快照和源行映射
+EQ-194,矩阵图,code/MiniJMP.py:401 · basicPlot('scatter_matrix'),App.vue → scatter_matrix → web_basic_plots._basic → pandas.scatter_matrix,至少两列且每列两个不同值，对角线直方图、非对角散点,低,等价,直接复用旧 pandas 函数；矩阵图测试核对有效样本和 PNG
+EQ-195,气泡图,code/MiniJMP.py:402 · statPlot('bubble'),App.vue → plot_bubble → web_stat_plots._run,X/Y/面积完整配对，面积非负且至少一个正值，可选分类颜色，缺失无穷排除,低,等价,复用旧配对校验和面积映射；统计图参数化测试通过
+EQ-196,边际图,code/MiniJMP.py:403 · statPlot('marginal'),App.vue → plot_marginal → web_stat_plots._run,X/Y 完整配对，中心散点、上/右直方图共享轴，分箱 1–200,低,等价,复用旧网格布局和分箱校验；统计图参数化测试通过
+EQ-197,线条图,code/MiniJMP.py:406 · linePlot → line_plot,App.vue → line/line_wide → web_basic_plots._line → sb_misc.line_plot,保留长表 X/Y/分组和宽表多列、轴标签与 Y 范围、参考线、网格、图例和配色,中,等价,复用旧 line_plot；基本及线条图测试通过
 EQ-198,时间序列图,code/time_series_dialog.py · TimeSeriesDialog.createWidgets/apply → prepare_time_series/time_series_plot,App.vue → Workspace.time_trend_options/data → web_basic_plots._trend → TrendPlot.vue,自动识别时间列或使用样本序号；按数值候选多选；单/双/多 Y 轴及轴标题；保留原始点、稳定时序和状态缺口；快照走工程结果,中,已修复并验证,WebView2 核验自动识别、含状态文本的数值列、第二轴和 PNG 快照；计算测试覆盖缺口、重复时间稳定排序、筛选快照和来源行
-EQ-199,区域图,code/MiniJMP.py:408 · lambda: self.basicPlot('area'),"web-ui/src/App.vue:619 · option('area', '区域图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-200,概率图,code/MiniJMP.py:411 · self.distDPPlot,"web-ui/src/App.vue:622 · group('概率图', [",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-201,概率图对比,code/MiniJMP.py:412 · self.dist2XPlot,"web-ui/src/App.vue:624 · option('distribution_probability_comparison', '概率图对比'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-202,样本概率图,code/MiniJMP.py:413 · lambda: self.statPlot('probability'),"web-ui/src/App.vue:625 · option('plot_probability', '样本概率图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-203,等值线图,code/MiniJMP.py:416 · lambda: self.basicPlot('contour'),"web-ui/src/App.vue:628 · option('contour', '等值线图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-204,三维散点图,code/MiniJMP.py:417 · lambda: self.basicPlot('scatter3d'),"web-ui/src/App.vue:629 · option('scatter3d', '三维散点图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-205,三维曲面图,code/MiniJMP.py:418 · lambda: self.basicPlot('surface'),"web-ui/src/App.vue:630 · option('surface', '三维曲面图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-206,保存图形,code/MiniJMP.py:421 · self.addPlot,"web-ui/src/App.vue:634 · command('保存图形', saveCurrentGraph, !!busy.value || (!scatter.value && !trend.value)),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-207,清除图形,code/MiniJMP.py:422 · self.updatePlotsMenu,"web-ui/src/App.vue:635 · command('清除图形', clearGraphs, !!busy.value || !results.value.some(item => item.has_graph)),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-208,PDF 报告,code/MiniJMP.py:423 · self.pdfReport,"web-ui/src/App.vue:636 · command('PDF 报告', exportProjectGraphs, !!busy.value || !results.value.some(item => item.has_graph)),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-199,区域图,code/MiniJMP.py:408 · basicPlot('area'),App.vue → area → web_basic_plots._basic → DataFrame.plot.area,多列数值、可选标签，按行顺序非堆叠区域,低,等价,直接复用旧 pandas 绘图；基本图形参数化测试通过
+EQ-200,概率图,code/MiniJMP.py:411 · distDPPlot → cont_dist,App.vue → distribution_probability_chart → web_distributions._probability_chart → cont_dist,七种分布及参数、P 或 X 输入、X 优先、显示图形开关，连续密度和离散概率柱,中,等价,复用旧 cont_dist；概率图测试核对统计量与 PNG
+EQ-201,概率图对比,code/MiniJMP.py:412 · dist2XPlot → cont_dist,App.vue → distribution_probability_comparison → cont_dist,两组分布参数叠图，蓝绿区分，不接收 P/X,低,等价,复用旧 cont_dist 与图例；概率图测试通过
+EQ-202,样本概率图,code/MiniJMP.py:413 · statPlot('probability'),App.vue → plot_probability → scipy.stats.probplot,单列至少两个观测，Filliben 理论分位数和最小二乘参考线,低,等价,统计图参数化测试核对样本和 PNG
+EQ-203,等值线图,code/MiniJMP.py:416 · basicPlot('contour'),App.vue → contour → web_basic_plots._basic → mesh_data + contourf,三列完整配对，重复/共线/插值失败拒绝，凸包外不推断,中,等价,复用旧 mesh_data 和图例；矩阵与空间图测试通过
+EQ-204,三维散点图,code/MiniJMP.py:417 · basicPlot('scatter3d'),App.vue → scatter3d → web_basic_plots._basic,三列不同数值，有限完整行，支持视角旋转快照；连续拖动保留为用户决策,中,等价,矩阵空间图测试核对快照和 35/-15 视角旋转
+EQ-205,三维曲面图,code/MiniJMP.py:418 · basicPlot('surface'),App.vue → surface → web_basic_plots._basic → mesh_data + plot_surface,三列完整配对、三次插值和连续视角调整，点不足或插值失败拒绝,中,等价,测试核对 PNG、可旋转标记和视角更新
+EQ-206,保存图形,code/MiniJMP.py:421 · addPlot,App.vue → saveCurrentGraph → save_scatter/save_time_trend; 分析结果自动快照,分析图形已自动进入工程结果历史；当前交互散点或时序预览可再显式保存快照,中,新版增强,workspace 结果历史与工程重开测试覆盖自动快照；Web 预览测试覆盖手动保存
+EQ-207,清除图形,code/MiniJMP.py:422 · updatePlotsMenu,App.vue → clearGraphs → Workspace.clear_graphs,清除图形快照并保留纯文本报告，菜单按存在图形启用,低,等价,tests/test_workspace_api.py · test_workspace_clear_graphs_keeps_text_reports
+EQ-208,PDF 报告,code/MiniJMP.py:423 · pdfReport,App.vue → exportProjectGraphs → Workspace.export_project_graphs,收集工程结果中的图形快照逐页写 PDF，无可导出图时拒绝，原子写出,低,等价,tests/test_workspace_api.py · export_project_graphs_and_sheet_reports_preserve_result_scope
 EQ-209,帮助文档,code/MiniJMP.py:429 · lambda: open_help(parent=self.main),"web-ui/src/App.vue:643 · command('帮助文档', openHelp, !!busy.value || !connected.value, 'F1'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-210,查看错误日志,code/MiniJMP.py:430 · self.showErrorLog,"web-ui/src/App.vue:644 · command('查看错误日志', () => readSupport('log'), !!busy.value || !connected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-211,打印数据框,code/MiniJMP.py:431 · self.printDF,"web-ui/src/App.vue:645 · command('打印数据框', () => worksheetText.value?.show('text'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
@@ -220,7 +220,7 @@ EQ-218,添加列,code/pandastable_local/core_orig.py:3406 · lambda: self.addCol
 EQ-219,删除列,code/pandastable_local/core_orig.py:3407 · lambda: self.deleteColumn(),DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-220,清除数据,"code/pandastable_local/core_orig.py:3408 · lambda: self.deleteCells(rows, cols)",DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-221,全选,code/pandastable_local/core_orig.py:3409 · self.selectAll,DataGrid.vue 单元格右键菜单 · selectAll,选择整张工作表的单元格矩形；筛选视图下仍可选择当前显示数据,中,等价,源码核对；Vue 类型检查及 Vite 构建通过
-EQ-222,表格信息,code/pandastable_local/core_orig.py:3411 · showInfo → DataFrame.info(verbose=True, memory_usage=True),DataGrid.vue → WorksheetText.vue · Desktop.worksheet_info → worksheet_text.table_info,单元格右键菜单打开同一 verbose 与内存统计输出,低,等价,两端均直接调用 DataFrame.info；Vue 类型检查及 Vite 构建通过
+EQ-222,表格信息,"code/pandastable_local/core_orig.py:3411 · showInfo → DataFrame.info(verbose=True, memory_usage=True)",DataGrid.vue → WorksheetText.vue · Desktop.worksheet_info → worksheet_text.table_info,单元格右键菜单打开同一 verbose 与内存统计输出,低,等价,两端均直接调用 DataFrame.info；Vue 类型检查及 Vite 构建通过
 EQ-223,设置颜色,code/pandastable_local/core_orig.py:3412 · self.setRowColors,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,可对单元格选区或整行设色；颜色随工程与编辑历史保存,中,已修复并验证,test_worksheet_formats_follow_data_and_round_trip 覆盖同索引行排序、筛选、复制和删除及工程重开
 EQ-224,显示为文本,code/pandastable_local/core_orig.py:3413 · showasText,DataGrid.vue → WorksheetText.vue · Desktop.worksheet_text → DataFrame.to_string,右键菜单打开文本预览；保留对齐、表头、索引、稀疏索引、缺失值、最大列数及选区选项,低,等价,源码逐项核对参数；Vue 类型检查及 Vite 构建通过
 EQ-225,筛选行,code/pandastable_local/core_orig.py:3414 · self.queryBar,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
