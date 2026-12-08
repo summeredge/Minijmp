@@ -1711,6 +1711,9 @@ class Workspace:
             raise ValueError('请先建立或加载 PCA 模型。')
         return dict(columns=model.columns, n_components=model.n_components)
 
+    def has_pca_model(self):
+        return self._pca_model is not None
+
     def pca_score_chart(self, name, training, components, missing):
         from doe_predict import snapshot_id
         from web_pca import exploration_chart

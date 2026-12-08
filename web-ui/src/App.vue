@@ -68,6 +68,7 @@ watch(revision, () => { queryMark.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
 const graphLayouts = ref<InstanceType<typeof GraphLayouts>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
+const pcaModelAvailable = ref(false)
 const method = shallowRef<AnalysisOption>()
 const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
@@ -193,7 +194,8 @@ function analysisNode(entry: MenuEntry): MenuNode {
   const required = (option?.columns.length ?? 0) - (option?.optional_columns ?? 0)
   return {
     label: entry.label ?? option?.label ?? entry.id,
-    disabled: !option || !!busy.value || !selected.value || columns.value.length < required,
+    disabled: !option || !!busy.value
+      || (entry.id !== 'pca' && (!selected.value || columns.value.length < required)),
     action: () => openAnalysis(entry.id, entry.presets),
   }
 }
@@ -222,8 +224,6 @@ const menus = computed<MenuDefinition[]>(() => {
           command('高级导入', importAdvancedData, !!busy.value || !connected.value),
         ]),
         command('导出工作表', exportData, !!busy.value || !selected.value),
-        command('打开 PCA 模型', loadPcaModel, !!busy.value || !connected.value),
-        command('保存 PCA 模型', savePcaModel, !!busy.value || !datasets.value.length),
         command('退出', exitApp),
       ],
     },
@@ -899,7 +899,10 @@ function openProject() {
 function loadPcaModel() {
   void action('正在加载 PCA 模型…', async () => {
     const model = await (await desktop()).load_pca_model()
-    if (model) notice.value = `已加载 PCA 模型 · ${model.n_components} 个主成分`
+    if (model) {
+      pcaModelAvailable.value = true
+      notice.value = `已加载 PCA 模型 · ${model.n_components} 个主成分`
+    }
   })
 }
 
@@ -980,7 +983,8 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
     return
   }
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
-  if (!selected.value || !option || columns.value.length < option.columns.length - (option.optional_columns ?? 0)) return
+  if ((!selected.value && which !== 'pca') || !option
+      || (which !== 'pca' && columns.value.length < option.columns.length - (option.optional_columns ?? 0))) return
   predictionFactors.value = []
   responseObjectives.value = {}
   method.value = option
@@ -988,7 +992,8 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
   analysisColumns.value = fixed.map((_, i) => i < required || ['t_test', 'two_sample_t'].includes(option.id)
     ? Math.min(i, columns.value.length - 1) : -1)
-  analysisMultiple.value = option.multiple_columns ? [fixed.length] : []
+  analysisMultiple.value = option.multiple_columns && (which !== 'pca' || columns.value.length > 0)
+    ? [fixed.length] : []
   parameters.value = { ...Object.fromEntries(option.parameters.map(field => [field.id, field.default])), ...presets }
   if (which === 'discriminant_prediction') {
     void action('正在读取判别模型…', async () => {
@@ -1084,6 +1089,13 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
           }]))
         }
       }
+      dialog.value?.showModal()
+    })
+    return
+  }
+  if (which === 'pca') {
+    void action('正在读取 PCA 模型…', async () => {
+      pcaModelAvailable.value = await (await desktop()).pca_model_available()
       dialog.value?.showModal()
     })
     return
@@ -1228,6 +1240,7 @@ function runAnalysis() {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消' : '属性一致性分析已取消'
         return
       }
+      if (choice.id === 'pca') pcaModelAvailable.value = true
       report.value = result
       taguchiConfirmation.value = result.confirmation_snapshot ? {
         result: result.result_index, name, column: indices[0], parameters: { ...parameters.value },
@@ -2423,6 +2436,10 @@ onMounted(async () => {
         </label>
       </template>
       <div class="dialog-actions">
+        <template v-if="method?.id === 'pca'">
+          <button type="button" :disabled="!!busy" @click="loadPcaModel">加载模型…</button>
+          <button type="button" :disabled="!!busy || !pcaModelAvailable" @click="savePcaModel">保存模型</button>
+        </template>
         <button type="button" @click="dialog?.close()">取消</button>
         <button class="primary" :disabled="!validColumns">运行</button>
       </div>

@@ -118,6 +118,10 @@ class Desktop:
         with self._lock:
             return self._workspace.pca_model_options()
 
+    def pca_model_available(self):
+        with self._lock:
+            return self._workspace.has_pca_model()
+
     def pca_score_chart(self, name, training, components, missing):
         with self._lock:
             return self._workspace.pca_score_chart(name, training, components, missing)
