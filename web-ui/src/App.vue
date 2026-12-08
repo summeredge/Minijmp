@@ -34,7 +34,7 @@ import type { MenuDefinition, MenuNode } from './menu'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
-  type SplitPlotFactor, type TaguchiFactor, type TaguchiOptions, type TrendData, type FormulaInfo,
+  type SplitPlotFactor, type TrendData, type FormulaInfo,
   type PiConfigInfo, type ReportTableFormat, type IndexOperation } from './bridge'
 
 const datasets = ref<Dataset[]>([])
@@ -2343,13 +2343,6 @@ function openTaguchiDesign(preset: 'static' | 'dynamic' = 'static') {
   })
 }
 
-function createTaguchiDesign(factors: TaguchiFactor[], responses: string[], options: TaguchiOptions) {
-  void action('正在生成田口设计…', async () => {
-    const result = await (await desktop()).create_taguchi_design(factors, responses, options)
-    await updateDataset(result.datasets, result.name)
-  })
-}
-
 function openMixtureModification() {
   void action('正在读取混料设计…', async () => {
     const sources = await (await desktop()).mixture_design_sources()
@@ -2978,7 +2971,7 @@ onMounted(async () => {
   <PcaExplorer ref="pcaExplorer" :datasets="datasets" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
-  <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
+  <TaguchiDesignDialog ref="taguchiDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 

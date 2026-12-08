@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { desktop, type TaguchiArray, type TaguchiFactor, type TaguchiOptions, type TaguchiPreview } from './bridge'
+import { desktop, type NewSheet, type TaguchiArray, type TaguchiFactor, type TaguchiOptions, type TaguchiPreview } from './bridge'
 
-const emit = defineEmits<{ create: [factors: TaguchiFactor[], responses: string[], options: TaguchiOptions] }>()
+const emit = defineEmits<{ created: [result: NewSheet] }>()
 const dialog = ref<HTMLDialogElement>()
 const arrays = ref<TaguchiArray[]>([])
 const arrayId = ref('L9(3^4)')
@@ -15,7 +15,7 @@ const responses = ref('Y')
 const factors = ref(Array.from({ length: 23 }, (_, index) => {
   const id = String.fromCharCode(65 + index)
   return { factor_id: id, name: id, role: 'control' as TaguchiFactor['role'],
-    level_type: 'numeric' as TaguchiFactor['level_type'], levelsText: '1;2;3', column: index + 1 }
+    level_type: 'text' as TaguchiFactor['level_type'], levelsText: '低;中;高', column: index + 1 }
 }))
 const preview = ref<TaguchiPreview>()
 const error = ref('')
@@ -23,7 +23,33 @@ const loading = ref(false)
 const control = computed(() => arrays.value.find(array => array.id === arrayId.value))
 const noise = computed(() => arrays.value.find(array => array.id === noiseId.value))
 const visible = computed(() => factors.value.slice(0, count.value))
-watch(control, array => { if (array) count.value = Math.min(count.value, array.columns.length) })
+watch([control, noise, count, kind], () => {
+  if (control.value) count.value = Math.min(count.value, control.value.columns.length)
+  const signal = kind.value === 'dynamic' ? visible.value.at(-1) : undefined
+  for (const factor of factors.value) {
+    if (factor === signal && factor.role !== 'signal') {
+      factor.role = 'signal'
+      factor.level_type = 'numeric'
+      factor.levelsText = '1;2;3'
+    } else if (factor !== signal && factor.role === 'signal') {
+      factor.role = 'control'
+      factor.level_type = 'text'
+      factor.levelsText = '低;中;高'
+    }
+  }
+  alignColumns()
+})
+
+function alignColumns() {
+  const used = { control: new Set<number>(), noise: new Set<number>() }
+  for (const factor of visible.value) {
+    if (factor.role === 'signal') continue
+    const occupied = used[factor.role]
+    const available = columnsFor(factor).filter(entry => !occupied.has(entry.number))
+    if (!available.some(entry => entry.number === factor.column)) factor.column = available[0]?.number ?? 0
+    occupied.add(factor.column)
+  }
+}
 
 function columnsFor(factor: typeof factors.value[number]) {
   return (factor.role === 'noise' ? noise.value : control.value)?.columns ?? []
@@ -61,9 +87,19 @@ async function showPreview() {
   }
 }
 
-function submit() {
-  dialog.value?.close()
-  emit('create', ...request())
+async function submit() {
+  if (loading.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await (await desktop()).create_taguchi_design(...request())
+    dialog.value?.close()
+    emit('created', result)
+  } catch (reason) {
+    error.value = (reason as Error).message || String(reason)
+  } finally {
+    loading.value = false
+  }
 }
 
 function open(catalog: TaguchiArray[], preset: 'static' | 'dynamic' = 'static') {
@@ -104,9 +140,9 @@ defineExpose({ open })
         <div v-for="factor in visible" :key="factor.factor_id" class="paired-fields">
           <label>{{ factor.factor_id }} 名称 <input v-model="factor.name" required></label>
           <label>角色
-            <select v-model="factor.role">
-              <option value="control">控制</option><option value="noise">噪声</option>
-              <option value="signal" :disabled="kind === 'static'">信号</option>
+            <select v-model="factor.role" :disabled="factor.role === 'signal'" @change="alignColumns">
+              <option value="control">控制</option><option value="noise" :disabled="!noise">噪声</option>
+              <option v-if="factor.role === 'signal'" value="signal">信号</option>
             </select>
           </label>
           <label v-if="factor.role !== 'signal'">官方列号

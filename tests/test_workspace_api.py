@@ -1433,6 +1433,7 @@ def test_workspace_taguchi_dynamic_noise_design_roundtrips(tmp_path):
     assert preview['rows'] == 72 and preview['control_runs'] == 9
     assert not workspace.list_datasets()
     name = workspace.create_taguchi_design(factors, ['Y'], **options)
+    assert preview['sample'] == workspace.page(name, 0, 100, 0, len(preview['columns']))
     labels = [column['name'] for column in workspace.schema(name)]
     workspace.edit_cell(name, 0, labels.index('响应_Y'), '3')
     path = tmp_path / 'taguchi.dexpl'

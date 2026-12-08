@@ -623,7 +623,7 @@ class Workspace:
         if preview:
             mapping = metadata['column_map']
             return wire_result(dict(rows=len(frame), control_runs=frame[mapping['control_run_id']].nunique(),
-                                    columns=list(frame.columns), sample=frame.head(12).to_numpy().tolist()))
+                                    columns=list(frame.columns), sample=frame.head(100).to_numpy().tolist()))
         return self._add_design(frame, metadata, name='Taguchi')
 
     def create_mixture_design(self, components, responses, *, design_type='simplex_lattice', degree=2,
