@@ -160,6 +160,15 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'doe_taguchi_best') {
+    const metric = parameters.value.metric
+    const modelAllowed = taguchiKind.value === 'static' && metric === 'mean'
+    if (field.id === 'target') return ['robust_then_target', 'mean', 'slope'].includes(String(metric))
+    if (field.id === 'sn_threshold') return metric === 'robust_then_target'
+    if (field.id === 'use_model') return modelAllowed
+    if (field.id === 'terms') return modelAllowed && parameters.value.use_model === true
+    if (field.id === 'confidence') return taguchiKind.value !== 'dynamic'
+  }
   if (method.value?.id === 'doe_taguchi_dynamic' && ['signal_reference', 'response_reference'].includes(field.id)) {
     return parameters.value.reference_mode === '固定参考点'
   }
@@ -979,6 +988,12 @@ const validColumns = computed(() => {
       && (mode !== 'target' || (typeof target === 'number' && low < target && target < high)))
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'doe_taguchi_best') {
+    const { metric, target, sn_threshold } = parameters.value
+    return chosen.length === 1
+      && (!['robust_then_target', 'mean', 'slope'].includes(String(metric)) || typeof target === 'number')
+      && (metric !== 'robust_then_target' || typeof sn_threshold === 'number')
+  }
   if (continuousSurface.value && designFactors.value.length >= 2 &&
       parameters.value.main_factor === parameters.value.interaction_factor) return false
   if (method.value?.id === 'six_sigma_metrics') {
@@ -1777,6 +1792,7 @@ function runAnalysis() {
       resultImage.value = ''
     } else {
       const options = advancedTimeSeries.value || choice.id === 'basic_power' || choice.id === 'doe_definitive_screening'
+        || choice.id === 'doe_taguchi_best'
         ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
         : parameters.value
       if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
@@ -1792,7 +1808,7 @@ function runAnalysis() {
       if (choice.id === 'pca') pcaModelAvailable.value = true
       report.value = result
       taguchiConfirmation.value = result.confirmation_snapshot ? {
-        result: result.result_index, name, column: indices[0], parameters: { ...parameters.value },
+        result: result.result_index, name, column: indices[0], parameters: { ...options },
         snapshot: result.confirmation_snapshot,
       } : undefined
       resultIndex.value = result.result_index
@@ -3244,7 +3260,8 @@ onMounted(async () => {
             <input v-model="selectedNelsonRules" type="checkbox" :value="index + 1">{{ rule }}
           </label>
         </fieldset>
-        <label v-else-if="['doe_continuous_rsm_prediction', 'doe_mixture_prediction', 'doe_mixture_optimization'].includes(method?.id ?? '')
+        <label v-else-if="['doe_continuous_rsm_prediction', 'doe_mixture_prediction', 'doe_mixture_optimization',
+                            'doe_taguchi_best', 'doe_taguchi_prediction'].includes(method?.id ?? '')
                           && field.id === 'confidence'">置信水平
           <select v-model="parameters.confidence">
             <option v-for="level in [0.9, 0.95, 0.99]" :key="level" :value="level">{{ Math.round(level * 100) }}%</option>
@@ -3349,13 +3366,18 @@ onMounted(async () => {
                     :disabled="method?.id === 'doe_mixture_plot' && field.id === 'kind'
                       && designFactors.length < 3 && choice !== 'Trace'
                       || method?.id === 'cluster_observations' && field.id === 'method'
-                      && choice === 'ward' && parameters.metric === 'cityblock'">
+                      && choice === 'ward' && parameters.metric === 'cityblock'
+                      || method?.id === 'doe_taguchi_best' && field.id === 'metric'
+                      && ((choice === 'robust_then_target' && taguchiKind !== 'static')
+                          || (choice === 'slope' && taguchiKind !== 'dynamic'))">
               {{ advancedSpc ? spcChoiceLabels[choice] ?? choice
                 : advancedTimeSeries ? timeSeriesLabels[choice] ?? optimizationLabels[choice] ?? choice
                 : clustering ? clusterLabels[choice] ?? choice
                 : method?.id === 'factor_analysis' && field.id === 'method' ? (choice === 'pa' ? '主轴因子法' : '最大似然因子法')
                 : method?.id === 'factor_analysis' && field.id === 'rotation' && choice === 'none' ? '不旋转'
                 : field.id === 'selection_method' ? selectionLabels[choice] ?? choice
+                : method?.id === 'doe_taguchi_best' && field.id === 'metric'
+                  ? ({ sn_maximum: '最大 S/N', robust_then_target: '先稳健后目标', mean: '目标均值', sd: '最小 SD', slope: '目标斜率' }[choice] ?? choice)
                 : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
             </option>
           </select>
