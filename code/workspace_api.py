@@ -2847,6 +2847,8 @@ class Workspace:
                     parameters['row_positions'] = self._views[name][1]
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
+            if method == 'pca':
+                parameters['cancel'] = cancel
             return spec['run'](selected, parameters, blocks.append), blocks
         raise ValueError(f'分析方法缺少执行入口：{method}')
 

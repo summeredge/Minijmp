@@ -8,7 +8,8 @@ def run(series, parameters, emit):
 
     names = [str(column.name) for column in series]
     frame = pd.concat([column.rename(name) for column, name in zip(series, names)], axis=1)
-    options = {key: value for key, value in parameters.items() if key != 'chart'}
+    options = {key: value for key, value in parameters.items()
+               if key not in ('chart', 'pc_x', 'pc_y', 'confidence')}
     for name in ('n_components', 'cv_folds'):
         value = options[name]
         if value is not None:
@@ -35,8 +36,14 @@ def plot(model, options, projection=None):
         return None
     if kind == 'auto':
         kind = 'score' if model.n_components > 1 else 'scree'
+    components = (options.get('pc_x', 1), options.get('pc_y', 2))
+    if kind in ('score', 'loading', 'biplot'):
+        if any(value != int(value) for value in components):
+            raise ValueError('主成分编号必须为整数。')
+        components = tuple(map(int, components))
     figure = Figure(figsize=(8, 6))
-    pca_plot(model, kind, figure, projection=projection)
+    pca_plot(model, kind, figure, projection=projection, components=components,
+             confidence=float(options.get('confidence', '.95')))
     return figure
 
 
@@ -49,6 +56,12 @@ PCA = dict(label='主成分分析', columns=['变量'], multiple_columns=True, r
     dict(id='missing', label='缺失值', type='select', default='error', choices=['error', 'drop']),
     dict(id='chart', label='图表', type='select', default='auto',
          choices=['auto', 'score', 'loading', 'biplot', 'scree', 'cumulative', 't2', 'q', '无']),
+    dict(id='pc_x', label='横轴主成分', type='number', default=1,
+         visible_when=dict(parameter='chart', values=['auto', 'score', 'loading', 'biplot'])),
+    dict(id='pc_y', label='纵轴主成分', type='number', default=2,
+         visible_when=dict(parameter='chart', values=['auto', 'score', 'loading', 'biplot'])),
+    dict(id='confidence', label='轮廓覆盖率', type='select', default='0.95', choices=['0.95', '0.99'],
+         visible_when=dict(parameter='chart', values=['auto', 'score', 'biplot', 't2', 'q'])),
 ])
 
 
@@ -80,7 +93,7 @@ def projection_plot(result, options):
 
 
 PCA_PROJECTION = dict(label='PCA 新样本投影', columns=[], statistics=projection_statistics,
-                      plot=projection_plot, parameters=PCA['parameters'][-2:])
+                      plot=projection_plot, parameters=PCA['parameters'][4:])
 
 
 def score_coordinates(model, data, dimensions):

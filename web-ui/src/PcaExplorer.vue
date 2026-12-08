@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { desktop, type ChartData, type ParameterValue } from './bridge'
+import { desktop, type ChartData, type Dataset, type ParameterValue } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
 
 const emit = defineEmits<{ run: [name: string, parameters: Record<string, ParameterValue>];
   locate: [name: string, row: number] }>()
+defineProps<{ datasets: Dataset[] }>()
 const dialog = ref<HTMLDialogElement>()
 const scatter = ref<InstanceType<typeof ScatterPlot>>()
 const sheet = ref('')
+const projectionSheet = ref('')
 const model = ref<{ columns: string[]; n_components: number }>()
 const chart = ref<ChartData & { source_rows: string; source?: string; source_snapshot?: string }>()
 const training = ref(true)
@@ -24,7 +26,7 @@ const regions = ref<Partial<Record<'A' | 'B', { bounds: number[]; geometry: stri
 const loading = ref(false)
 const error = ref('')
 
-watch([model, training, missing, pcx, pcy], async (_, __, onCleanup) => {
+watch([model, training, projectionSheet, missing, pcx, pcy], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   chart.value = undefined
@@ -37,7 +39,8 @@ watch([model, training, missing, pcx, pcy], async (_, __, onCleanup) => {
   }
   loading.value = true
   try {
-    const result = await (await desktop()).pca_score_chart(sheet.value, training.value, [pcx.value, pcy.value], missing.value)
+    const result = await (await desktop()).pca_score_chart(
+      training.value ? sheet.value : projectionSheet.value, training.value, [pcx.value, pcy.value], missing.value)
     if (current) chart.value = result
   } catch (reason) {
     if (current) error.value = (reason as Error).message || String(reason)
@@ -78,7 +81,7 @@ async function locateSample() {
 }
 
 function submit() {
-  emit('run', sheet.value, {
+  emit('run', training.value ? sheet.value : projectionSheet.value, {
     kind: kind.value, statistic: statistic.value, variable: variable.value, missing: missing.value,
     selection: JSON.stringify({
       training: training.value, row: row.value, components: [pcx.value, pcy.value], ...regions.value,
@@ -89,6 +92,7 @@ function submit() {
 
 function open(name: string, info: { columns: string[]; n_components: number }) {
   sheet.value = name
+  projectionSheet.value = name
   model.value = info
   variable.value = info.columns[0]
   pcx.value = 1
@@ -105,7 +109,12 @@ defineExpose({ open })
       <h2>PCA 样本探索</h2>
       <div class="paired-fields">
         <label>样本来源
-          <select v-model="training"><option :value="true">建模样本</option><option :value="false">当前工作表投影</option></select>
+          <select v-model="training"><option :value="true">建模样本</option><option :value="false">投影样本</option></select>
+        </label>
+        <label v-if="!training">投影工作表
+          <select v-model="projectionSheet">
+            <option v-for="target in datasets" :key="target.name" :value="target.name">{{ target.name }}</option>
+          </select>
         </label>
         <label v-if="!training">缺失值
           <select v-model="missing"><option value="error">报错</option><option value="drop">跳过</option></select>

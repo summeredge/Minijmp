@@ -839,7 +839,7 @@ class Desktop:
 
     def analyze(self, name, method, columns, parameters):
         with self._lock:
-            cancelable = method in ('doe_binary_optimization', 'attribute_agreement') or (
+            cancelable = method in ('doe_binary_optimization', 'attribute_agreement', 'pca') or (
                 method.startswith('regression_') and method != 'regression_residuals')
             cancel = Event() if cancelable else None
             self._analysis_cancel = cancel

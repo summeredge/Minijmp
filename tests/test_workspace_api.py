@@ -1428,6 +1428,7 @@ def test_workspace_foldover_preserves_source_responses_and_lineage(tmp_path, fam
 
 
 def test_workspace_pca_uses_original_model_and_report(tmp_path):
+    from threading import Event
     import pandas as pd
 
     from pca_analysis import fit_pca
@@ -1439,12 +1440,19 @@ def test_workspace_pca_uses_original_model_and_report(tmp_path):
     workspace = Workspace()
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
     selected = ['C', 'A', 'B']
-    options = dict(n_components=2, chart='score')
+    options = dict(n_components=2, chart='score', pc_x=2, pc_y=1, confidence='0.99')
     result = workspace.analyze(name, 'pca', [2, 0, 1], parameters=options, remember=True)
     expected = fit_pca(frame, selected, n_components=2)
     assert result['statistics']['tables'] == wire_result(expected.tables | expected.training.tables)
     assert any(block.get('title') == '特征值与贡献率' for block in result['report'])
     assert result['png'].startswith('iVBORw0KGgo')
+    default = workspace.analyze(name, 'pca', [2, 0, 1], parameters={'n_components': 2}, remember=True)
+    assert default['png'] != result['png']
+    canceled = Event()
+    canceled.set()
+    with pytest.raises(InterruptedError, match='PCA 分析已取消'):
+        workspace.analyze(name, 'pca', [2, 0, 1], parameters=options, remember=True, cancel=canceled)
+    assert len(workspace.result_history()) == 2
     json.dumps(analysis_options())
 
 
@@ -1468,9 +1476,11 @@ def test_workspace_pca_model_json_and_project_projection(tmp_path):
     reopened.open_project(filename)
     assert reopened.pca_model_options() == dict(columns=['A', 'B'], n_components=2)
     expected = fit_pca(train, ['A', 'B'], n_components=2).project(samples)
-    projected = reopened.analyze(samples_name, 'pca_projection', [], remember=True)
+    projected = reopened.analyze(samples_name, 'pca_projection', [], remember=True,
+                                 parameters={'chart': 'biplot', 'pc_x': 2, 'pc_y': 1, 'confidence': '0.99'})
     assert projected['statistics']['tables']['scores'] == wire_result(expected.tables['scores'])
     assert projected['png'].startswith('iVBORw0KGgo')
+    assert reopened.result_history()[-1]['sheet'] == samples_name
     separate = Workspace()
     assert separate.load_pca_model(model_file)['n_components'] == 2
 

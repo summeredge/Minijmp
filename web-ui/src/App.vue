@@ -76,6 +76,7 @@ const analysisColumns = ref<number[]>([])
 const analysisMultiple = ref<number[]>([])
 const discriminantPredictors = ref<string[]>([])
 const discriminantTarget = ref('')
+const pcaProjectionTarget = ref('')
 const discriminantTargetColumns = shallowRef<Column[]>([])
 const parameters = ref<Record<string, ParameterValue>>({})
 const taguchiInteractions = ref<[string, string][]>([])
@@ -1249,6 +1250,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  if (option.id === 'pca_projection') pcaProjectionTarget.value = selected.value?.name ?? ''
   if (option.id === 'correspondence' || option.id === 'multiple_correspondence') {
     analysisColumns.value = []
     analysisMultiple.value = []
@@ -1431,7 +1433,8 @@ function runPcaExploration(name: string, options: Record<string, ParameterValue>
 
 function runAnalysis() {
   const choice = method.value!
-  const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value : selected.value!.name
+  const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value
+    : choice.id === 'pca_projection' ? pcaProjectionTarget.value : selected.value!.name
   const indices = selectedAnalysisColumns.value
   if (choice.id === 'kmeans') {
     parameters.value.x = indices.indexOf(kmeansAxes.value[0]) + 1
@@ -1516,7 +1519,7 @@ function runAnalysis() {
   const fittingRegression = regressionModel.value || fixedEffects.value
   const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
     : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
-      : fittingRegression ? '正在拟合回归…' : '正在计算…'
+      : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -1540,7 +1543,7 @@ function runAnalysis() {
       const result = await api.analyze(name, choice.id, indices, parameters.value)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
-          : fittingRegression ? '回归拟合已取消' : '属性一致性分析已取消'
+          : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消' : '属性一致性分析已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -1561,7 +1564,7 @@ function runAnalysis() {
   })
 }
 
-const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…'].includes(busy.value))
+const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…', '正在拟合 PCA…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -2645,7 +2648,7 @@ onMounted(async () => {
   </dialog>
   <GraphLayouts ref="graphLayouts" />
   <PlotBuilder ref="plotBuilder" :columns="columns" @saved="showSavedPlot" />
-  <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
+  <PcaExplorer ref="pcaExplorer" :datasets="datasets" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @create="createTaguchiDesign" />
@@ -2655,6 +2658,11 @@ onMounted(async () => {
   <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization' }">
     <form @submit.prevent="runAnalysis">
       <h2>{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <label v-if="method?.id === 'pca_projection'">投影工作表
+        <select v-model="pcaProjectionTarget" required>
+          <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+        </select>
+      </label>
       <label v-if="regressionModel">模型类型
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in regressionModels" :key="id" :value="id">{{ label }}</option>
