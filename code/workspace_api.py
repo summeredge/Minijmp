@@ -840,7 +840,12 @@ class Workspace:
                     if factor['factor_type'] == 'categorical'
                 }
             result['design_type'] = design['design_type']
-            result['model_order'] = self._project[name]['meta'].get('binary_analysis_order', 2)
+            if family in ('binary', 'binary_prediction'):
+                from web_doe import binary_default_order
+
+                default_order = binary_default_order(design['design_type'])
+                result['model_order'] = (self._project[name]['meta'].get('binary_analysis_order', default_order)
+                                         if family == 'binary_prediction' else default_order)
             return result
         result = self._design_options(name, (family,))
         if family == 'taguchi':

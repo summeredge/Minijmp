@@ -576,6 +576,10 @@ SPLIT_PLOT = dict(label='裂区设计分析', columns=['响应列'], statistics=
                               {**INTERACTION_FACTOR, 'label': '交互图 Y 因子'}])
 
 
+def binary_default_order(design_type):
+    return 2 if design_type in ('two_level_full', 'general_full_factorial', 'central_composite', 'box_behnken') else 1
+
+
 def fit_binary(frame, metadata, columns, options):
     from doe_binary_analysis import BINARY_FAMILIES, analyze_binary_doe
     design = metadata['design']
@@ -583,8 +587,7 @@ def fit_binary(frame, metadata, columns, options):
     family = next((key for key, types in BINARY_FAMILIES.items() if design_type in types), None)
     if family is None:
         raise ValueError('请选择支持二元响应的 DOE 工作表。')
-    default_order = 2 if design_type in ('two_level_full', 'general_full_factorial',
-                                         'central_composite', 'box_behnken') else 1
+    default_order = binary_default_order(design_type)
     order = options['order']
     if order is not None and order not in (1, 2):
         raise ValueError('模型阶次只支持 1 或 2。')

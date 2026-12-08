@@ -197,7 +197,7 @@ const visibleParameters = computed(() => method.value?.parameters.filter(field =
   }
   if (method.value?.id === 'doe_binary') {
     const type = binaryDesignType.value
-    if (field.id === 'order') return type === 'two_level_full' || type === 'general_full_factorial'
+    if (field.id === 'order') return ['two_level_full', 'general_full_factorial', 'central_composite', 'box_behnken'].includes(type)
     if (field.id === 'screening_model') return type === 'definitive_screening'
     if (field.id === 'terms') return type === 'definitive_screening' && parameters.value.screening_model === '自定义'
     return ['central_composite', 'box_behnken', 'custom_rsm'].includes(type) && designFactors.value.length >= 2
@@ -3329,6 +3329,11 @@ onMounted(async () => {
         <label v-else-if="factorialAnalysis && field.id === 'ss_type'">{{ field.label }}
           <select v-model="parameters.ss_type" :disabled="factorialSumsOfSquares.length === 1">
             <option v-for="kind in factorialSumsOfSquares" :key="kind" :value="kind">Type {{ kind }}</option>
+          </select>
+        </label>
+        <label v-else-if="method?.id === 'doe_binary' && field.id === 'order'">{{ field.label }}
+          <select v-model="parameters.order">
+            <option :value="1">1</option><option :value="2">2</option>
           </select>
         </label>
         <label v-else-if="factorialAnalysis && field.id === 'order'">{{ field.label }}

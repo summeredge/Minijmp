@@ -966,7 +966,10 @@ def test_workspace_binary_doe_matches_original_grouped_fit(tmp_path, family):
     record = read_project_file(path)[name]
     expected = analyze_binary_doe(record['table'], record['meta']['doe'], '响应_Events', '响应_Trials',
                                   family, model_order=2 if family in ('factorial', 'rsm') else 1)
-    actual = workspace.analyze(name, 'doe_binary', [events, trials], remember=True)
+    options = workspace.design_analysis_options(name, 'binary')
+    assert options['model_order'] == (1 if family == 'screening' else 2)
+    actual = workspace.analyze(name, 'doe_binary', [events, trials], remember=True,
+                               parameters={'order': options['model_order']})
     for key in ('coefficients', 'terms', 'rows', 'model_lr'):
         assert actual['statistics'][key] == wire_result(expected[key])
     if family == 'rsm':
