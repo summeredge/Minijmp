@@ -119,7 +119,7 @@ def _run_grr(series, parameters, emit, *, nested=False):
         for name in ('hist_std', 'spec_gap'):
             if options[name] is not None and options[name] < 0:
                 options[name] = None
-        if options['alpha'] > .5:
+        if not 0 < options['alpha'] <= .5:
             options['alpha'] = .05
     core = grr_nested if nested else grr_master
     result = core(y=measurements, part=parts, op=operators, print_out=True, print_port=emit, **options)

@@ -138,6 +138,13 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'gage_rr_crossed') {
+    const mode = parameters.value.mode
+    const hasOperator = (analysisColumns.value[2] ?? -1) >= 0
+    if (field.id === 'inter') return hasOperator && mode !== 'XBAR/R'
+    if (field.id === 'alpha') return hasOperator && mode !== 'XBAR/R' && parameters.value.inter === 'Auto'
+    if (field.id === 'hist_std' || field.id === 'spec_gap') return mode !== 'EMP (ANOVA)'
+  }
   if (method.value?.id === 'spc_rare_t' && field.id === 'shape') return parameters.value.distribution === 'weibull'
   if (phaseComparison.value) return field.id === 'size'
   if (method.value?.id === 'time_trend' && field.id === 'time_column') return !parameters.value.sample_order

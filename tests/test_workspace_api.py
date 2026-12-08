@@ -525,6 +525,13 @@ def test_crossed_and_nested_grr_workspace_reuse_core(tmp_path):
         assert any(block['kind'] == 'table' for block in result['report'])
         if method == 'crossed':
             assert result['png'].startswith('iVBORw0KGgo')
+            for mode in ('AIAG (ANOVA)', 'EMP (ANOVA)', 'XBAR/R'):
+                options = {'mode': mode, 'alpha': -1}
+                modeled = workspace.analyze(name, 'gage_rr_crossed', [0, 1, 2], parameters=options)
+                assert modeled['statistics'] == wire_result(grr_master(
+                    y=list(y), part=list(part), op=list(op), mode=mode, alpha=.05))
+            one_operator = workspace.analyze(name, 'gage_rr_crossed', [0, 1])
+            assert one_operator['statistics'] == wire_result(grr_master(y=list(y), part=list(part), op=None))
 
 
 def test_advanced_and_rare_spc_match_existing_core(tmp_path):

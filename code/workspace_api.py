@@ -2794,7 +2794,7 @@ class Workspace:
             elif field['type'] == 'number':
                 if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
                     raise ValueError(f'{field["label"]}必须为有限数字。')
-                if key == 'alpha' and not 0 < value < 1:
+                if key == 'alpha' and method != 'gage_rr_crossed' and not 0 < value < 1:
                     raise ValueError('显著性水平必须介于 0 和 1 之间。')
             elif field['type'] == 'boolean' and not isinstance(value, bool):
                 raise ValueError(f'{field["label"]}必须为布尔值。')
