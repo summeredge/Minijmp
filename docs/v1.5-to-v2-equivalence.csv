@@ -196,7 +196,7 @@ EQ-194,矩阵图,code/MiniJMP.py:401 · lambda: self.basicPlot('scatter_matrix')
 EQ-195,气泡图,code/MiniJMP.py:402 · lambda: self.statPlot('bubble'),"web-ui/src/App.vue:613 · option('plot_bubble', '气泡图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-196,边际图,code/MiniJMP.py:403 · lambda: self.statPlot('marginal'),"web-ui/src/App.vue:614 · option('plot_marginal', '边际图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-197,线条图,code/MiniJMP.py:406 · self.linePlot,"web-ui/src/App.vue:617 · option('line', '线条图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-198,时间序列图,code/MiniJMP.py:407 · self.timeSeriesPlot,"web-ui/src/App.vue:618 · option('time_trend', '时间序列图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-198,时间序列图,code/time_series_dialog.py · TimeSeriesDialog.createWidgets/apply → prepare_time_series/time_series_plot,App.vue → Workspace.time_trend_options/data → web_basic_plots._trend → TrendPlot.vue,自动识别时间列或使用样本序号；按数值候选多选；单/双/多 Y 轴及轴标题；保留原始点、稳定时序和状态缺口；快照走工程结果,中,已修复并验证,WebView2 核验自动识别、含状态文本的数值列、第二轴和 PNG 快照；计算测试覆盖缺口、重复时间稳定排序、筛选快照和来源行
 EQ-199,区域图,code/MiniJMP.py:408 · lambda: self.basicPlot('area'),"web-ui/src/App.vue:619 · option('area', '区域图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-200,概率图,code/MiniJMP.py:411 · self.distDPPlot,"web-ui/src/App.vue:622 · group('概率图', [",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-201,概率图对比,code/MiniJMP.py:412 · self.dist2XPlot,"web-ui/src/App.vue:624 · option('distribution_probability_comparison', '概率图对比'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,

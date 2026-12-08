@@ -1039,6 +1039,10 @@ class Desktop:
         with self._lock:
             return self._workspace.time_trend_data(name, columns, parameters)
 
+    def time_trend_options(self, name):
+        with self._lock:
+            return self._workspace.time_trend_options(name)
+
     def save_time_trend(self, name, columns, parameters, png):
         with self._lock:
             index = self._workspace.save_plot_snapshot(name, 'time_trend', columns, parameters, png)

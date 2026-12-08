@@ -3010,6 +3010,17 @@ class Workspace:
                          count=sum(len(item[2]) for item in grouped.values()))
         return chart
 
+    def time_trend_options(self, name):
+        from time_series import default_time_column, is_numeric_y_candidate
+
+        frame = self._frame(name)
+        if not frame.columns.is_unique:
+            raise ValueError('列名重复，请先使用唯一列名。')
+        time_column = default_time_column(frame)
+        return dict(time_column=None if time_column is None else str(time_column),
+                    numeric_columns=[index for index, (_, series) in enumerate(frame.items())
+                                     if is_numeric_y_candidate(series)])
+
     def time_trend_data(self, name, columns, options):
         from doe_predict import snapshot_id
         from web_basic_plots import trend_chart_data

@@ -138,6 +138,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'time_trend' && field.id === 'time_column') return !parameters.value.sample_order
   if (method.value?.id === 'time_series' && ['duplicates', 'irregular'].includes(field.id)) return false
   if (method.value?.id === 'dated_time_series' && field.id === 'interval') return false
   if (method.value?.id === 'correspondence' && field.id === 'input') return false
@@ -842,6 +843,15 @@ const selectedAnalysisColumns = computed(() =>
       && !(advancedTimeSeries.value && !usesTimeSeriesPair.value && index === (method.value?.columns.length ?? 0) - 1)),
   ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
+const trendNumericColumns = ref<number[]>([])
+const trendAxes = ref<Record<number, number>>({})
+const trendAxisTitles = ref<Record<number, string>>({})
+const trendAxisCount = computed(() => parameters.value.mode === '单 Y 轴' ? 1
+  : parameters.value.mode === '双 Y 轴' ? 2 : Math.max(1, selectedAnalysisColumns.value.length))
+function trendAxis(index: number) {
+  return Math.min(trendAxes.value[index] ?? 1, trendAxisCount.value)
+}
+const usedTrendAxes = computed(() => [...new Set(selectedAnalysisColumns.value.map(trendAxis))].sort((a, b) => a - b))
 const frequencyCorrespondence = computed(() => method.value?.id === 'correspondence'
   && parameters.value.input === 'frequencies')
 const clustering = computed(() => ['cluster_observations', 'cluster_variables', 'kmeans'].includes(method.value?.id ?? ''))
@@ -1288,6 +1298,19 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   if ((which === 't_test' || which === 'z_test') && !Object.hasOwn(presets, 'target')) {
     parameters.value.target = null
   }
+  if (which === 'time_trend') {
+    void action('正在读取时间序列变量…', async () => {
+      const options = await (await desktop()).time_trend_options(selected.value!.name)
+      trendNumericColumns.value = options.numeric_columns
+      trendAxes.value = {}
+      trendAxisTitles.value = {}
+      analysisMultiple.value = []
+      parameters.value.time_column = options.time_column
+      parameters.value.sample_order = options.time_column === null
+      dialog.value?.showModal()
+    })
+    return
+  }
   if (which === 'discriminant_prediction') {
     void action('正在读取判别模型…', async () => {
       const model = await (await desktop()).discriminant_model_info()
@@ -1461,6 +1484,10 @@ function runAnalysis() {
   const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value
     : choice.id === 'pca_projection' ? pcaProjectionTarget.value : selected.value!.name
   const indices = selectedAnalysisColumns.value
+  if (choice.id === 'time_trend') {
+    parameters.value.assignments = JSON.stringify(Object.fromEntries(indices.map(index => [columns.value[index].name, trendAxis(index)])))
+    parameters.value.ylabels = JSON.stringify(Object.fromEntries(usedTrendAxes.value.map(axis => [axis, trendAxisTitles.value[axis] ?? ''])))
+  }
   if (choice.id === 'kmeans') {
     parameters.value.x = indices.indexOf(kmeansAxes.value[0]) + 1
     parameters.value.y = indices.indexOf(kmeansAxes.value[1]) + 1
@@ -2826,15 +2853,36 @@ onMounted(async () => {
         ? (frequencyCorrespondence ? '频数列' : '分类变量') : method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">
           <template v-for="(column, i) in columns" :key="i">
-            <option v-if="!(clustering || frequencyCorrespondence || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
-                          || realNumericColumn(column)" :value="i"
+            <option v-if="method.id === 'time_trend' ? trendNumericColumns.includes(i)
+                          : !(clustering || frequencyCorrespondence || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
+                            || realNumericColumn(column)" :value="i"
                     :disabled="method.id === 'discriminant_analysis' && analysisColumns[0] === i
                       || frequencyCorrespondence && parameters.row_label === i">{{ column.name }}</option>
           </template>
         </select>
       </label>
       <template v-for="field in visibleParameters" :key="field.id">
-        <div v-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
+        <label v-if="method?.id === 'time_trend' && field.id === 'time_column'">时间列
+          <select v-model="parameters.time_column" required>
+            <option :value="null" disabled>请选择</option>
+            <option v-for="column in columns" :key="column.name" :value="column.name">{{ column.name }}</option>
+          </select>
+        </label>
+        <fieldset v-else-if="method?.id === 'time_trend' && field.id === 'assignments' && trendAxisCount > 1">
+          <legend>纵轴分配</legend>
+          <label v-for="index in selectedAnalysisColumns" :key="index">{{ columns[index].name }}
+            <select :value="trendAxis(index)" @change="trendAxes[index] = Number(($event.target as HTMLSelectElement).value)">
+              <option v-for="axis in trendAxisCount" :key="axis" :value="axis">Y{{ axis }}</option>
+            </select>
+          </label>
+        </fieldset>
+        <template v-else-if="method?.id === 'time_trend' && field.id === 'assignments'"></template>
+        <template v-else-if="method?.id === 'time_trend' && field.id === 'ylabels'">
+          <label v-for="axis in usedTrendAxes" :key="axis">Y{{ axis }} 轴标题
+            <input v-model="trendAxisTitles[axis]">
+          </label>
+        </template>
+        <div v-else-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
                    || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction' || method?.id === 'doe_mixture_optimization'
                    || method?.id === 'doe_mixture_plot') && field.id === 'settings'" class="paired-fields">
           <label v-for="factor in predictionFactors" :key="factor.id">

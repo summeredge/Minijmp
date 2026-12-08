@@ -17,6 +17,7 @@ def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
                       '2026-03-01 00:01:00,3,5\n2026-03-01 00:03:00,4,7\n', encoding='utf-8')
     workspace = Workspace()
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    assert workspace.time_trend_options(name) == {'time_column': '时间', 'numeric_columns': [1, 2]}
     result = workspace.analyze(name, 'time_trend', [1, 2], remember=True,
                                parameters={'time_column': '时间', 'mode': '双 Y 轴', 'assignments': '{"B":2}'})
     assert result['statistics']['readings'] == {'A': [None, 3., 1., 4.], 'B': [2, 5, 8, 7]}
@@ -37,6 +38,11 @@ def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
     import struct
     assert struct.unpack('<4I', b64decode(live['source_rows'])) == (2, 3, 1, 4)
     assert live['source'] == name
+    workspace.filter_dataset(name, 1, '故障')
+    assert workspace.time_trend_options(name)['numeric_columns'] == [2]
+    with pytest.raises(ValueError, match='筛选视图'):
+        workspace.plot_source_row(name, live['source_snapshot'], 3)
+    workspace.filter_dataset(name, 1, '')
     assert workspace.plot_source_row(name, live['source_snapshot'], 3) == 3
     workspace.edit_cell(name, 0, 1, 9)
     with pytest.raises(ValueError, match='已更改'):

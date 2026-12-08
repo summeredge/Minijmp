@@ -393,6 +393,7 @@ interface DesktopApi {
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
                parameters?: Record<string, ParameterValue>): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
+  time_trend_options(name: string): Promise<{ time_column: string | null; numeric_columns: number[] }>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   layout_options(): Promise<LayoutOptions>
   layout_state(name: string): Promise<LayoutState>
