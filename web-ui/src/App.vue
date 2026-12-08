@@ -1944,6 +1944,24 @@ function changeRegressionChart(event: Event) {
   updateRegressionResult(chart)
 }
 
+const optimizationChartInput = ref<NonNullable<Analysis['optimization_chart']>['options']>()
+watch(() => report.value?.optimization_chart, chart => {
+  optimizationChartInput.value = chart ? { ...chart.options } : undefined
+})
+
+function updateOptimizationChart() {
+  const index = resultIndex.value
+  if (index === undefined || !optimizationChartInput.value) return
+  const options = { ...optimizationChartInput.value }
+  void action('正在绘制优化等高线…', async () => {
+    const api = await desktop()
+    const snapshot = await api.update_optimization_chart(index, options)
+    report.value = { ...snapshot, result_index: index }
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+    results.value = await api.result_history()
+  })
+}
+
 function updatePcaChart() {
   const index = resultIndex.value
   if (index === undefined || !pcaChartInput.value) return
@@ -2808,6 +2826,18 @@ onMounted(async () => {
             </option>
           </select>
         </label>
+        <form v-if="report?.optimization_chart && optimizationChartInput" class="result-actions" @submit.prevent="updateOptimizationChart">
+          <label>响应 <select v-model="optimizationChartInput.plot_response">
+            <option v-for="response in report.optimization_chart.responses" :key="response">{{ response }}</option>
+          </select></label>
+          <label>横轴 <select v-model="optimizationChartInput.main_factor">
+            <option v-for="factor in report.optimization_chart.factors" :key="factor.id" :value="factor.id">{{ factor.name }}</option>
+          </select></label>
+          <label>纵轴 <select v-model="optimizationChartInput.interaction_factor">
+            <option v-for="factor in report.optimization_chart.factors" :key="factor.id" :value="factor.id">{{ factor.name }}</option>
+          </select></label>
+          <button :disabled="!!busy || optimizationChartInput.main_factor === optimizationChartInput.interaction_factor">重绘等高线</button>
+        </form>
         <form v-if="report?.pca_chart && pcaChartInput" class="result-actions" @submit.prevent="updatePcaChart">
           <label>图形 <select v-model="pcaChartInput.chart">
             <option v-for="chart in report.pca_chart.charts" :key="chart" :value="chart">{{ pcaChartLabels[chart] ?? chart }}</option>

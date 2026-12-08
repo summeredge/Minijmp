@@ -29,11 +29,15 @@ export type Block = { kind: 'text'; text: string } |
 type RegressionControls = { chart: string; charts: string[] }
 type TimeSeriesChart = { chart: string; charts: string[] }
 export type PcaChartOptions = { chart: string; pc_x: number; pc_y: number; confidence: string; color: number | null }
+export type OptimizationChartOptions = { plot_response: string; main_factor: string; interaction_factor: string }
+type OptimizationChartResult = { optimization_chart?: {
+  options: OptimizationChartOptions; factors: DesignFactor[]; responses: string[]
+} | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
-export type Analysis = { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Analysis = OptimizationChartResult & { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Snapshot = OptimizationChartResult & { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -426,6 +430,7 @@ interface DesktopApi {
   result_snapshot(index: number): Promise<Snapshot>
   update_regression_result(index: number, chart: string, predictionSheet: string | null): Promise<Snapshot>
   update_pca_chart(index: number, options: PcaChartOptions): Promise<Snapshot>
+  update_optimization_chart(index: number, options: OptimizationChartOptions): Promise<Snapshot>
   update_time_series_chart(index: number, chart: string): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
   export_result_table(index: number, block: number, format: ReportTableFormat): Promise<string | null>

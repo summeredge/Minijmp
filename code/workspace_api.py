@@ -119,6 +119,7 @@ class Workspace:
         self._pca_model = None
         self._pca_source = None
         self._pca_views = {}
+        self._rsm_optimization_view = None
         self._discriminant = None
         self._views = {}
         self._undo = {}
@@ -1363,6 +1364,7 @@ class Workspace:
         self._pca_model = model
         self._pca_source = None
         self._pca_views.clear()
+        self._rsm_optimization_view = None
         self._discriminant = None
         self._views.clear()
         self._undo.clear()
@@ -2174,6 +2176,9 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if method == 'doe_continuous_rsm_optimization':
+                self._rsm_optimization_view = record, result
+                response['optimization_chart'] = self._optimization_chart_controls(record)
             if method in ('pca', 'pca_projection'):
                 fields = ('chart', 'pc_x', 'pc_y', 'confidence')
                 chart_options = {field['id']: options.get(field['id'], field['default'])
@@ -2433,6 +2438,7 @@ class Workspace:
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
+                    optimization_chart=self._optimization_chart_controls(record),
                     time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -2446,6 +2452,41 @@ class Workspace:
                              display=block['display'][:report_limit], total_rows=len(block['display']))
                         if 'headers' in block else dict(kind='text', text=block['text'])
                         for block in record['blocks']])
+
+    def _optimization_chart_controls(self, record):
+        if self._rsm_optimization_view is None or self._rsm_optimization_view[0] is not record:
+            return None
+        result = self._rsm_optimization_view[1]
+        if result['status'] not in ('success', 'infeasible'):
+            return None
+        factors, bounds, _, responses = result['_contour']
+        axes = [dict(id=factor.factor_id, name=factor.name) for factor in factors
+                if factor.factor_id in bounds and bounds[factor.factor_id][0] < bounds[factor.factor_id][1]]
+        if len(axes) < 2:
+            return None
+        saved = record['parameters']
+        first = saved.get('main_factor') or axes[0]['id']
+        second = saved.get('interaction_factor') or next(axis['id'] for axis in axes if axis['id'] != first)
+        return dict(factors=axes, responses=list(responses), options=dict(
+            plot_response=saved.get('plot_response') or next(iter(responses)), main_factor=first, interaction_factor=second))
+
+    def update_optimization_chart(self, index, options):
+        from project_results import figure_png
+
+        record = self._result(index)
+        controls = self._optimization_chart_controls(record)
+        if controls is None:
+            raise ValueError('请先运行可绘制等高线的响应面优化。')
+        if set(options) != set(controls['options']):
+            raise ValueError('请选择响应和两个等高线轴。')
+        axes = {factor['id'] for factor in controls['factors']}
+        first, second = options['main_factor'], options['interaction_factor']
+        if options['plot_response'] not in controls['responses'] or first not in axes or second not in axes or first == second:
+            raise ValueError('请选择参与优化的响应和两个不同的未固定因子。')
+        figure = self._analysis_figure('doe_continuous_rsm_optimization', self._rsm_optimization_view[1], options)
+        record['png'] = figure_png(figure)
+        record['parameters'].update(options)
+        return self.result_snapshot(index, report_limit=100)
 
     def _pca_chart_controls(self, record):
         from web_pca import PCA
@@ -2769,6 +2810,8 @@ class Workspace:
         if self._time_series_result is not None and self._time_series_result[0] is record:
             self._time_series_result = None
         self._pca_views = {method: view for method, view in self._pca_views.items() if view[0] is not record}
+        if self._rsm_optimization_view is not None and self._rsm_optimization_view[0] is record:
+            self._rsm_optimization_view = None
         if self._mca_details is not None and self._mca_details[0] is record:
             self._mca_details = None
         if self._regression_fit is not None and self._regression_fit[0] is record:

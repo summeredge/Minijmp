@@ -999,6 +999,12 @@ class Desktop:
             self._dirty = True
             return snapshot
 
+    def update_optimization_chart(self, index, options):
+        with self._lock:
+            snapshot = self._workspace.update_optimization_chart(index, options)
+            self._dirty = True
+            return snapshot
+
     def update_pca_chart(self, index, options):
         with self._lock:
             snapshot = self._workspace.update_pca_chart(index, options)

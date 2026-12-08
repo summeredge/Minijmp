@@ -1102,6 +1102,18 @@ def test_workspace_creates_rsm_design_with_editable_measurements(tmp_path, famil
     assert optimized['statistics'] == wire_result(original)
     assert any(block.get('title') == '优化建议' for block in optimized['report'])
     assert optimized['png'].startswith('iVBORw0KGgo')
+    index = optimized['result_index']
+    before = workspace.result_snapshot(index, report_limit=100)
+    with pytest.MonkeyPatch.context() as patch:
+        def unexpected_solve(*args, **kwargs):
+            pytest.fail('重绘不得重新求解')
+
+        patch.setattr('doe_optimize.optimize_rsm', unexpected_solve)
+        updated = workspace.update_optimization_chart(index, dict(
+            plot_response='响应_Y', main_factor='C', interaction_factor='A'))
+    assert updated['png'] != before['png']
+    assert updated['report'] == before['report']
+    assert updated['optimization_chart']['options']['main_factor'] == 'C'
     chart = tmp_path / f'{family}-optimization.pdf'
     workspace.export_analysis_chart(
         name, 'doe_continuous_rsm_optimization', [], chart,
