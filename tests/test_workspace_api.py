@@ -1383,6 +1383,7 @@ def test_workspace_mixture_improvement_keeps_protected_runs(tmp_path):
     })
     runs = workspace.mixture_design_inputs('Parent')['runs']
     assert [run['protected'] for run in runs] == [True, True, False]
+    assert [run['responses'] for run in runs] == [{'Y': 11.0}, {'Y': 22.0}, {}]
     options = dict(parent='Parent', degree=1, locked_run_ids=[run['id'] for run in runs[:2]],
                    replaceable_run_ids=[runs[2]['id']],
                    candidate_run_ids=[run['id'] for run in workspace.mixture_design_inputs('Candidate')['runs']

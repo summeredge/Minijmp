@@ -676,7 +676,8 @@ class Workspace:
         design = restore_design_result(frame, doe)
         return wire_result(dict(
             variables=spec.variable_ids,
-            runs=[dict(id=run.run_id, protected=any(value is not None for values in
+            runs=[dict(id=run.run_id, responses={key: value for key, value in run.responses.items() if value is not None},
+                       protected=any(value is not None for values in
                                                    (run.responses, run.measured_levels) for value in values.values()))
                   for run in design.runs]))
 

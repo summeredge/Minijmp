@@ -125,6 +125,7 @@ async function run(create = false) {
 function open(names: string[], active?: string, preset: MixtureOperation = 'select') {
   sources.value = names
   candidate.value = active && names.includes(active) ? active : names[0]
+  parent.value = candidate.value
   operation.value = preset
   preview.value = undefined
   error.value = ''
@@ -173,6 +174,7 @@ defineExpose({ open })
               <select v-model="replaceable" multiple size="5" required>
                 <option v-for="run in parentRuns" :key="run.id" :value="run.id" :disabled="run.protected">
                   {{ run.id }}{{ run.protected ? '（已保护）' : '' }}
+                  {{ Object.entries(run.responses).map(([name, value]) => `${name}=${value}`).join('；') }}
                 </option>
               </select>
             </label>
@@ -181,6 +183,12 @@ defineExpose({ open })
                 <option v-for="run in candidateRuns" :key="run.id" :value="run.id">{{ run.id }}</option>
               </select>
             </label>
+            <div>
+              <button type="button" :disabled="!candidateRuns.length"
+                      @click="selectedCandidates = candidateRuns.map(run => run.id); preview = undefined">全选候选</button>
+              <button type="button" :disabled="!selectedCandidates.length"
+                      @click="selectedCandidates = []; preview = undefined">清空候选</button>
+            </div>
             <label>随机种子 <input v-model.number="seed" required type="number"></label>
             <label>评价预算 <input v-model.number="budget" required type="number" min="1" max="200000"></label>
           </div>

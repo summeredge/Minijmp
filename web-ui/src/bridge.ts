@@ -41,7 +41,7 @@ export type Snapshot = DoeResultControls & { title: string; source: string; png:
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
-export type MixtureRun = { id: string | number; protected: boolean }
+export type MixtureRun = { id: string | number; protected: boolean; responses: Record<string, Cell> }
 export type MixtureModification = {
   parent?: string; count?: number; criterion: 'd_optimal' | 'distance'; degree: number
   terms: string[]; distance_variables: string[]; allow_repeats: boolean; batch_id?: string
