@@ -5,7 +5,7 @@ import { desktop, type CategoricalFactor, type ContinuousFactor, type RsmDesignF
 
 const emit = defineEmits<{
   create: [factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
-           centerPoints: number, generators: string[]]
+           centerPoints: number, generators: string[], blockReplicates: boolean, confounded: string]
   createGeneral: [factors: CategoricalFactor[], responses: string[], seed: number,
                   replicates: number, blockReplicates: boolean]
   createPb: [factors: (ContinuousFactor | CategoricalFactor)[], responses: string[], runCount: number,
@@ -25,12 +25,13 @@ const factors = ref(Array.from({ length: 48 }, (_, index) => {
     role: (index === 0 ? 'hard_to_change' : 'easy_to_change') as SplitPlotFactor['randomization_role'] }
 }))
 const responses = ref('Y')
-const seed = ref(0)
+const seed = ref(1)
 const replicates = ref(1)
 const centers = ref(0)
 const family = ref('full')
 const blocked = ref(false)
 const generators = ref('')
+const confounded = ref('')
 const runCount = ref(12)
 const blocks = ref(1)
 const splitBlocks = ref(3)
@@ -142,7 +143,8 @@ function submit() {
   }
   emit('create', selected.map(({ factor_id, name, low, high }) => ({ factor_id, name, low, high })),
     names, seed.value, replicates.value, centers.value,
-    family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [])
+    family.value === 'fractional' ? generators.value.split(/[;；]/).map(text => text.trim().toUpperCase()) : [],
+    blocked.value, family.value === 'full' ? confounded.value : '')
 }
 
 defineExpose({ open: (preset?: string) => {
@@ -200,6 +202,9 @@ defineExpose({ open: (preset?: string) => {
         </label>
       </div>
       <label v-if="family === 'fractional'">生成元（如 D=ABC，多个用分号） <input v-model="generators" required></label>
+      <label v-if="family === 'full'">混杂生成元（如 ABC，多个用分号）
+        <input v-model="confounded" :disabled="blocked">
+      </label>
       <label>响应名称（多个用逗号） <input v-model="responses" required></label>
       <div v-if="family === 'split_plot'" class="paired-fields">
         <label>随机种子 <input v-model.number="splitSeed" type="number" required></label>
@@ -247,8 +252,8 @@ defineExpose({ open: (preset?: string) => {
           </tr></tbody>
         </table>
       </div>
-      <label v-if="family === 'general' || family === 'pb'" class="checkbox">
-        <input v-model="blocked" type="checkbox"> 每个完整重复作为一个区组
+      <label v-if="['general', 'pb', 'full', 'fractional'].includes(family)" class="checkbox">
+        <input v-model="blocked" type="checkbox" :disabled="family === 'full' && !!confounded.trim()"> 每个完整重复作为一个区组
       </label>
       <div class="dialog-actions">
         <button type="button" :disabled="previewBusy" @click="dialog?.close()">取消</button>

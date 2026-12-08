@@ -4,6 +4,31 @@ import pytest
 from start_web import Desktop
 
 
+@pytest.mark.parametrize('generators, blocked, confounded, repeats, expected', [
+    ([], True, '', 2, 'block'),
+    (['D=ABC'], True, '', 2, 'block'),
+    ([], False, 'CBA', 1, 'confounded_block'),
+])
+def test_two_level_creation_preserves_legacy_blocks(generators, blocked, confounded, repeats, expected):
+    from doe_core import DesignSpec, FactorSpec
+    from doe_factorial import create_factorial
+    from doe_fractional import create_fractional
+
+    desktop = Desktop(None)
+    factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in ('ABCD' if generators else 'ABC')]
+    result = desktop.create_two_level_design(factors, ['Y'], 1, repeats, 0, generators, blocked, confounded)
+    design_type = 'two_level_fractional' if generators else 'two_level_full'
+    spec = DesignSpec('DOE', tuple(FactorSpec(**factor) for factor in factors), ('Y',), seed=1,
+                      design_type=design_type, generators=tuple(generators),
+                      block_count=2, randomization_unit=expected,
+                      construction_version='v2' if confounded else 'v1',
+                      confounded_block_generators=(tuple('ABC'),) if confounded else ())
+    create = create_fractional if generators else create_factorial
+    frame, metadata = create(spec, repeats, 0)
+    pd.testing.assert_frame_equal(desktop._workspace._frame(result['name']), frame)
+    assert desktop._workspace._project[result['name']]['meta']['doe'] == metadata
+
+
 def test_cause_import_can_be_edited_before_analysis():
     desktop = Desktop(None)
     workspace = desktop._workspace

@@ -293,7 +293,8 @@ interface DesktopApi {
   remove_sheet(name: string): Promise<Dataset[] | null>
   new_sheet(copyFrom?: string): Promise<NewSheet>
   create_two_level_design(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
-                          centerPoints: number, generators: string[]): Promise<NewSheet>
+                          centerPoints: number, generators: string[], blockReplicates?: boolean,
+                          confounded?: string): Promise<NewSheet>
   create_general_factorial_design(factors: CategoricalFactor[], responses: string[], seed: number,
                                   replicates: number, blockReplicates: boolean): Promise<NewSheet>
   create_plackett_burman_design(factors: (ContinuousFactor | CategoricalFactor)[], responses: string[],

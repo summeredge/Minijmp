@@ -2138,10 +2138,10 @@ function copyResultTable(result: number, index: number) {
 }
 
 function createDesign(factors: ContinuousFactor[], responses: string[], seed: number, replicates: number,
-                      centerPoints: number, generators: string[]) {
+                      centerPoints: number, generators: string[], blockReplicates: boolean, confounded: string) {
   void action('正在生成试验…', async () => {
     const result = await (await desktop()).create_two_level_design(factors, responses, seed, replicates,
-                                                                   centerPoints, generators)
+                                                                   centerPoints, generators, blockReplicates, confounded)
     await updateDataset(result.datasets, result.name)
   })
 }

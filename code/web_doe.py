@@ -1,14 +1,32 @@
 """现有因子试验设计的工作区入口。"""
 
 
-def create_two_level(factors, responses, seed, replicates, center_points, generators):
+def create_two_level(factors, responses, seed, replicates, center_points, generators,
+                     block_replicates=False, confounded=''):
     from doe_core import DesignSpec, FactorSpec
     from doe_factorial import create_factorial
     from doe_fractional import create_fractional
 
     family = 'two_level_fractional' if generators else 'two_level_full'
-    spec = DesignSpec('DOE', tuple(FactorSpec(**factor) for factor in factors),
-                      tuple(responses), seed=seed, design_type=family, generators=tuple(generators))
+    factors = tuple(FactorSpec(**factor) for factor in factors)
+    block_terms = []
+    if confounded.strip():
+        if generators or block_replicates or replicates != 1 or center_points:
+            raise ValueError('混杂区组只用于无中心点的单次两水平全因子试验，且不能与完整重复区组同时使用。')
+        ids = [factor.factor_id for factor in factors]
+        for raw in confounded.replace('；', ';').split(';'):
+            term = raw.strip().upper()
+            if len(term) < 2 or len(set(term)) != len(term) or any(name not in ids for name in term):
+                raise ValueError('混杂生成元必须是不同因子组成的高阶交互，例如 ABC。')
+            block_terms.append(tuple(name for name in ids if name in term))
+        if len(set(block_terms)) != len(block_terms):
+            raise ValueError('混杂生成元不得重复。')
+    spec = DesignSpec(
+        'DOE', factors, tuple(responses), seed=seed, design_type=family, generators=tuple(generators),
+        block_count=2**len(block_terms) if block_terms else replicates if block_replicates else None,
+        confounded_block_generators=tuple(block_terms), construction_version='v2' if block_terms else 'v1',
+        randomization_unit='confounded_block' if block_terms else 'block' if block_replicates else 'run',
+    )
     create = create_fractional if generators else create_factorial
     return create(spec, replicates, center_points)
 

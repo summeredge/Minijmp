@@ -316,10 +316,12 @@ class Workspace:
         frame = pd.DataFrame(index=range(20), columns=list('abcde'))
         return self._add({name: frame})[0]
 
-    def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=()):
+    def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=(),
+                                block_replicates=False, confounded=''):
         from web_doe import create_two_level
 
-        return self._add_design(*create_two_level(factors, responses, seed, replicates, center_points, generators))
+        return self._add_design(*create_two_level(factors, responses, seed, replicates, center_points, generators,
+                                                   block_replicates, confounded))
 
     def create_general_factorial_design(self, factors, responses, seed=0, replicates=1, block_replicates=False):
         from web_doe import create_general

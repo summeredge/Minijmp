@@ -513,10 +513,11 @@ class Desktop:
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
-    def create_two_level_design(self, factors, responses, seed, replicates, center_points, generators):
+    def create_two_level_design(self, factors, responses, seed, replicates, center_points, generators,
+                                block_replicates=False, confounded=''):
         with self._lock:
             name = self._workspace.create_two_level_design(
-                factors, responses, seed, replicates, center_points, generators)
+                factors, responses, seed, replicates, center_points, generators, block_replicates, confounded)
             self._dirty = True
             return {'name': name, 'datasets': self._workspace.list_datasets()}
 
