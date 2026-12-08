@@ -38,10 +38,10 @@ type DoeResultControls = {
   options: OptimizationChartOptions; factors: DesignFactor[]; responses: string[]
 } | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
-export type Analysis = DoeResultControls & { report: Block[]; result_index: number; png: string | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Analysis = DoeResultControls & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = DoeResultControls & { title: string; source: string; png: string | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Snapshot = DoeResultControls & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -73,6 +73,7 @@ export type ChartData = { x_label: string; y_label: string; points?: string; cou
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[]
   source_rows: string; source?: string; source_snapshot?: string }
+export type StoredChart = { kind: 'scatter'; data: ChartData } | { kind: 'time_trend'; data: TrendData }
 export type DisplaySettings = { column_widths: Record<string, number> }
 export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
   | 'sort_all' | 'sort_selected' | 'convert_headers'
@@ -411,10 +412,13 @@ interface DesktopApi {
   cancel_analysis(): Promise<boolean>
   scatter(name: string, x: number, y: number, group?: number | null,
           options?: Record<string, ParameterValue>): Promise<ChartData>
+  create_scatter(name: string, x: number, y: number, group?: number | null,
+                 options?: Record<string, ParameterValue>): Promise<number>
   plot_source_row(name: string, snapshot: string, row: number): Promise<number>
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
                parameters?: Record<string, ParameterValue>): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
+  create_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<number>
   time_trend_options(name: string): Promise<{ time_column: string | null; numeric_columns: number[] }>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   layout_options(): Promise<LayoutOptions>
@@ -444,6 +448,7 @@ interface DesktopApi {
   copy_result_table(index: number, block: number): Promise<void>
   result_table_to_dataset(index: number, block: number): Promise<NewSheet>
   export_result(index: number, image: boolean): Promise<boolean>
+  export_chart_image(encoded: string): Promise<boolean>
   pi_config(): Promise<string>
   pi_config_info(configPath?: string): Promise<PiConfigInfo>
   save_pi_connection(server: string, user: string, password: string, configPath?: string): Promise<PiConfigInfo>

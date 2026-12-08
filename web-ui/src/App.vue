@@ -758,7 +758,6 @@ const menus = computed<MenuDefinition[]>(() => {
           option('doe_mixture_plot'),
         ]),
         group('图形管理', [
-          command('保存图形', saveCurrentGraph, !!busy.value || (!scatter.value && !trend.value)),
           command('清除图形', clearGraphs, !!busy.value || !results.value.some(item => item.has_graph)),
           command('PDF 报告', exportProjectGraphs, !!busy.value || !results.value.some(item => item.has_graph)),
         ]),
@@ -790,12 +789,9 @@ const pcaScoreAxes = computed(() => ['auto', 'score', 'loading', 'biplot'].inclu
 const pcaColorAvailable = computed(() => pcaScoreAxes.value && pcaChartInput.value?.chart !== 'loading')
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
-const scatterRequest = shallowRef<{ name: string; x: number; y: number; group?: number
-  parameters: Record<string, ParameterValue> }>()
 const trend = shallowRef<TrendData>()
 const trendRevision = ref(0)
 const trendPlot = ref<InstanceType<typeof TrendPlot>>()
-const trendRequest = shallowRef<{ name: string; columns: number[]; parameters: Record<string, ParameterValue> }>()
 const resultTitle = ref('')
 const resultSource = ref('')
 const results = ref<ResultItem[]>([])
@@ -1882,21 +1878,13 @@ function runAnalysis() {
     const api = await desktop()
     if (choice.id === 'scatter') {
       const [x, y, group] = indices
-      const request = { name, x, y, group, parameters: { ...parameters.value } }
-      scatter.value = await api.scatter(request.name, request.x, request.y, request.group, request.parameters)
-      scatterRequest.value = request
-      trend.value = undefined
-      report.value = undefined
-      resultIndex.value = undefined
-      resultImage.value = ''
+      const index = await api.create_scatter(name, x, y, group, { ...parameters.value })
+      results.value = await api.result_history()
+      await loadResult(index, false)
     } else if (choice.id === 'time_trend') {
-      const request = { name, columns: indices, parameters: { ...parameters.value } }
-      trend.value = await api.time_trend(request.name, request.columns, request.parameters)
-      trendRevision.value++
-      trendRequest.value = request
-      scatter.value = report.value = undefined
-      resultIndex.value = undefined
-      resultImage.value = ''
+      const index = await api.create_time_trend(name, indices, { ...parameters.value })
+      results.value = await api.result_history()
+      await loadResult(index, false)
     } else {
       const options = advancedTimeSeries.value || choice.id === 'basic_power' || choice.id === 'doe_definitive_screening'
         || choice.id === 'doe_taguchi_best'
@@ -1988,7 +1976,15 @@ function exportReport(image = false) {
   const index = resultIndex.value
   if (index === undefined) return
   void action('正在导出报告…', async () => {
-    await (await desktop()).export_result(index, image)
+    const api = await desktop()
+    if (image) {
+      const png = scatter.value ? scatterPlot.value?.snapshot() : trend.value ? trendPlot.value?.snapshot() : undefined
+      if (png) {
+        if (await api.export_chart_image(png)) notice.value = '图形已导出'
+        return
+      }
+    }
+    await api.export_result(index, image)
   })
 }
 
@@ -2028,36 +2024,6 @@ function removeResult() {
     taguchiConfirmation.value = undefined
     panel.value = 'data'
   })
-}
-
-function saveScatter() {
-  const png = scatterPlot.value?.snapshot()
-  const request = scatterRequest.value
-  if (!png || !request) return
-  void action('正在保存图形快照…', async () => {
-    const api = await desktop()
-    resultIndex.value = await api.save_scatter(request.name, request.x, request.y, png,
-      request.group, request.parameters)
-    results.value = await api.result_history()
-    scatter.value = undefined
-    resultImage.value = `data:image/png;base64,${png}`
-  })
-}
-
-function saveTrend() {
-  const png = trendPlot.value?.snapshot()
-  const request = trendRequest.value
-  if (!png || !request) return
-  void action('正在保存图形快照…', async () => {
-    const api = await desktop()
-    resultIndex.value = await api.save_time_trend(request.name, request.columns, request.parameters, png)
-    results.value = await api.result_history()
-  })
-}
-
-function saveCurrentGraph() {
-  if (scatter.value) saveScatter()
-  else if (trend.value) saveTrend()
 }
 
 function writeFactorScores() {
@@ -2184,9 +2150,20 @@ function changeTimeSeriesChart(event: Event) {
 async function loadResult(index: number, open: boolean) {
   const snapshot = await (await desktop()).result_snapshot(index)
   report.value = { ...snapshot, result_index: index }
-  scatter.value = undefined
-  trend.value = undefined
-  resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+  if (snapshot.chart?.kind === 'scatter') {
+    scatter.value = snapshot.chart.data
+    trend.value = undefined
+    resultImage.value = ''
+  } else if (snapshot.chart?.kind === 'time_trend') {
+    scatter.value = undefined
+    trend.value = snapshot.chart.data
+    trendRevision.value++
+    resultImage.value = ''
+  } else {
+    scatter.value = undefined
+    trend.value = undefined
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+  }
   resultTitle.value = snapshot.title
   resultSource.value = snapshot.source
   resultIndex.value = index
@@ -2967,8 +2944,6 @@ onMounted(async () => {
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
           <div class="result-actions" v-if="resultIndex !== undefined || scatter || trend">
-            <button v-if="scatter" :disabled="!!busy" @click="saveScatter">保存图形快照</button>
-            <button v-if="trend" :disabled="!!busy" @click="saveTrend">保存图形快照</button>
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
             <button v-if="report?.discriminant_prediction" :disabled="!!busy || !selected"
@@ -2978,9 +2953,9 @@ onMounted(async () => {
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
-            <button v-if="resultImage && resultIndex !== undefined" :disabled="!!busy"
+            <button v-if="(resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
                     @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
-            <button v-if="resultImage || (trend && resultIndex !== undefined)" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
+            <button v-if="report?.chart || resultImage" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
             <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult">删除结果</button>
           </div>
         </div>

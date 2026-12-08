@@ -89,6 +89,82 @@ def test_workspace_grouped_scatter_preserves_labels_limits_and_source_rows(tmp_p
     assert workspace.plot_source_row(name, chart['source_snapshot'], 6) == 6
 
 
+def test_scatter_and_time_trend_results_keep_interactive_payload(tmp_path):
+    source = tmp_path / 'plots.csv'
+    source.write_text('Time,A,B,Group\n2026-01-01,1,4,A\n2026-01-02,2,5,B\n'
+                      '2026-01-03,3,6,A\n2026-01-04,4,7,B\n', encoding='utf-8')
+    workspace = Workspace()
+    name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+
+    scatter = workspace.create_scatter_result(name, 1, 2, 3, {'grid': True})
+    trend = workspace.create_time_trend_result(name, [1, 2], {'time_column': 'Time'})
+    assert [item['title'] for item in workspace.result_history()] == ['散点图', '时间序列图']
+    assert workspace.result_history()[scatter]['has_graph']
+    assert workspace.result_history()[trend]['has_graph']
+
+    scatter_snapshot = workspace.result_snapshot(scatter)
+    trend_snapshot = workspace.result_snapshot(trend)
+    assert scatter_snapshot['png'].startswith('iVBORw0KGgo')
+    assert scatter_snapshot['chart']['kind'] == 'scatter'
+    assert scatter_snapshot['chart']['data']['count'] == 4
+    assert all(group['rows'] for group in scatter_snapshot['chart']['data']['groups'])
+    assert trend_snapshot['chart']['kind'] == 'time_trend'
+    assert trend_snapshot['chart']['data']['series'] == [
+        {'name': 'A', 'axis': 0}, {'name': 'B', 'axis': 0}]
+
+    project = tmp_path / 'plots.dexpl'
+    workspace.save_project(project)
+    reopened = Workspace()
+    reopened.open_project(project)
+    assert reopened.result_snapshot(scatter)['chart'] == scatter_snapshot['chart']
+    assert reopened.result_snapshot(trend)['chart'] == trend_snapshot['chart']
+
+    reopened.edit_cell(name, 0, 1, 99)
+    assert reopened.result_snapshot(scatter)['chart'] == scatter_snapshot['chart']
+    reopened.remove_result(scatter)
+    history = reopened.result_history()
+    assert len(history) == 1 and history[0]['title'] == '时间序列图'
+    assert reopened.result_snapshot(0)['chart'] == trend_snapshot['chart']
+
+
+def test_interactive_results_follow_sheet_rename_and_keep_viewing_after_delete(tmp_path):
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Source': pd.DataFrame({
+        'Time': pd.to_datetime(['2026-01-01 00:00', '2026-01-01 01:00', '2026-01-01 02:00']),
+        'A': [1., 2., 3.], 'B': [4., 5., 6.], 'Group': ['x', 'y', 'x']})})
+    scatter = workspace.create_scatter_result(name, 1, 2, 3, {'grid': True})
+    trend = workspace.create_time_trend_result(name, [1, 2], {'time_column': 'Time'})
+    before_scatter = workspace.result_snapshot(scatter)
+    before_trend = workspace.result_snapshot(trend)
+
+    workspace.rename_dataset(name, 'Renamed')
+    renamed_scatter = workspace.result_snapshot(scatter)
+    renamed_trend = workspace.result_snapshot(trend)
+    assert renamed_scatter['chart']['data']['source'] == 'Renamed'
+    assert renamed_trend['chart']['data']['source'] == 'Renamed'
+    assert workspace.result_history()[scatter]['sheet'] == 'Renamed'
+    assert workspace.result_history()[trend]['sheet'] == 'Renamed'
+    assert workspace.plot_source_row(
+        'Renamed', renamed_scatter['chart']['data']['source_snapshot'], 1) == 1
+    assert renamed_scatter['chart']['data']['groups'] == before_scatter['chart']['data']['groups']
+    assert renamed_trend['chart']['data']['data'] == before_trend['chart']['data']['data']
+    assert renamed_scatter['report'] == before_scatter['report']
+    assert renamed_trend['report'] == before_trend['report']
+
+    workspace.remove_dataset('Renamed')
+    after_scatter = workspace.result_snapshot(scatter)
+    after_trend = workspace.result_snapshot(trend)
+    assert after_scatter['source'] == after_trend['source'] == 'Renamed'
+    assert workspace.result_history()[scatter]['sheet'] is None
+    assert workspace.result_history()[trend]['sheet'] is None
+    assert 'source' not in after_scatter['chart']['data']
+    assert 'source' not in after_trend['chart']['data']
+    assert after_scatter['chart']['data']['groups'] == before_scatter['chart']['data']['groups']
+    assert after_trend['chart']['data']['data'] == before_trend['chart']['data']['data']
+
+
 def test_workspace_column_widths_persist_in_project(tmp_path):
     import pandas as pd
 

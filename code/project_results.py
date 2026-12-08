@@ -84,6 +84,44 @@ def snapshot_figure(png, figure=None):
     return figure
 
 
+def read_chart(chart):
+    """Validate the stored payload for an interactive ECharts result."""
+    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend"):
+        raise ValueError("无效的交互图形结果。")
+    data = chart.get("data")
+    if not isinstance(data, dict) or type(data.get("count")) is not int or data["count"] < 0:
+        raise ValueError("无效的交互图形结果。")
+    if any(key in data and not isinstance(data[key], str) for key in ("source", "source_snapshot")):
+        raise ValueError("无效的交互图形来源。")
+    if chart["kind"] == "scatter":
+        if (not isinstance(data.get("x_label"), str) or not isinstance(data.get("y_label"), str)
+                or ("points" not in data and "groups" not in data)):
+            raise ValueError("无效的散点图结果。")
+        groups = data.get("groups")
+        if groups is not None and (not isinstance(groups, list) or any(
+                not isinstance(group, dict) or not all(isinstance(group.get(key), str)
+                                                       for key in ("label", "points", "rows"))
+                for group in groups)):
+            raise ValueError("无效的散点图分组。")
+        if "points" in data and not isinstance(data["points"], str):
+            raise ValueError("无效的散点图结果。")
+        for key in ("x_min", "x_max", "y_min", "y_max", "x_ref", "y_ref"):
+            if data.get(key) is not None and (type(data[key]) not in (int, float) or not math.isfinite(data[key])):
+                raise ValueError("无效的散点图坐标设置。")
+        if any(key in data and type(data[key]) is not bool for key in ("grid", "show_legend")):
+            raise ValueError("无效的散点图显示设置。")
+    else:
+        if (not all(isinstance(data.get(key), str) for key in ("data", "source_rows", "title", "xlabel"))
+                or not isinstance(data.get("axes"), list) or not all(isinstance(axis, str) for axis in data["axes"])
+                or not isinstance(data.get("series"), list)
+                or not all(isinstance(series, dict) and isinstance(series.get("name"), str)
+                           and type(series.get("axis")) is int and 0 <= series["axis"] < len(data["axes"])
+                           for series in data["series"])
+                or any(type(data.get(key)) is not bool for key in ("dated", "legend", "grid"))):
+            raise ValueError("无效的时间序列图结果。")
+    return chart
+
+
 def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):
@@ -131,4 +169,6 @@ def read_results(archive, entries, paths, sheet_names):
             read_snapshot(archive, entry, paths, f"results/figure_{i:04d}.png")
         else:
             entry.pop("image", None)
+        if "chart" in entry:
+            read_chart(entry["chart"])
     return entries

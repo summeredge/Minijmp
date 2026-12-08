@@ -1051,16 +1051,14 @@ class Desktop:
         self._clipboard(payload)
 
     def scatter(self, name, x, y, group=None, options=None):
-        from base64 import b64encode
-        import numpy as np
-
         with self._lock:
-            data = self._workspace.scatter_data(name, x, y, group, options)
-            if data.get('groups') is not None:
-                return data
-            # IEEE 754 little-endian preserves each point without decimal encoding.
-            points = np.column_stack((data.pop('x'), data.pop('y'))).astype('<f8', copy=False)
-            return {**data, 'points': b64encode(points.tobytes()).decode('ascii'), 'count': len(points)}
+            return self._workspace.scatter_chart_data(name, x, y, group, options)
+
+    def create_scatter(self, name, x, y, group=None, options=None):
+        with self._lock:
+            index = self._workspace.create_scatter_result(name, x, y, group, options)
+            self._dirty = True
+            return index
 
     def plot_source_row(self, name, snapshot, row):
         with self._lock:
@@ -1075,6 +1073,12 @@ class Desktop:
     def time_trend(self, name, columns, parameters):
         with self._lock:
             return self._workspace.time_trend_data(name, columns, parameters)
+
+    def create_time_trend(self, name, columns, parameters):
+        with self._lock:
+            index = self._workspace.create_time_trend_result(name, columns, parameters)
+            self._dirty = True
+            return index
 
     def time_trend_options(self, name):
         with self._lock:
@@ -1093,6 +1097,22 @@ class Desktop:
             if path:
                 self._workspace.export_result(index, path)
             return bool(path)
+
+    def export_chart_image(self, encoded):
+        from base64 import b64decode
+        from project_results import png_image
+        from worksheet_core.table_export import atomic_output
+
+        if len(encoded) > 16 * 1024**2:
+            raise ValueError('图形快照超过大小限制。')
+        data = b64decode(encoded, validate=True)
+        png_image(data, verify=True)
+        path = self._file('PNG 图形 (*.png)', save_as='图形.png')
+        if not path:
+            return False
+        with atomic_output(path) as temporary:
+            Path(temporary).write_bytes(data)
+        return True
 
     def remove_result(self, index):
         with self._lock:

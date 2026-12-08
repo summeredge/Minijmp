@@ -1415,6 +1415,9 @@ class Workspace:
         for record in metadata.get('results', []):
             if record.get('source') == name:
                 record['source'] = None
+                chart = record.get('chart')
+                if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
+                    chart['data'].pop('source', None)
         del self._project[name]
         if self._pca_source and self._pca_source[0] == name:
             self._pca_source = None
@@ -1436,6 +1439,9 @@ class Workspace:
         for record in metadata.get('results', []):
             if record.get('source') == name:
                 record['source'] = record['source_label'] = new_name
+                chart = record.get('chart')
+                if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
+                    chart['data']['source'] = new_name
         for state in (self._views, self._undo, self._redo):
             if name in state:
                 state[new_name] = state.pop(name)
@@ -2348,7 +2354,7 @@ class Workspace:
         with atomic_output(filename) as temporary:
             figure.savefig(temporary, bbox_inches='tight')
 
-    def _record_result(self, name, method, columns, blocks, *, parameters, png=None):
+    def _record_result(self, name, method, columns, blocks, *, parameters, png=None, chart=None):
         from project_results import report_block
 
         if method in ('scatter', 'plot_builder'):
@@ -2363,6 +2369,8 @@ class Workspace:
                       blocks=[report_block(block, '\n') for block in blocks])
         if png is not None:
             record['png'] = png
+        if chart is not None:
+            record['chart'] = chart
         history.append(record)
         return len(history) - 1
 
@@ -2457,13 +2465,15 @@ class Workspace:
 
     def result_history(self):
         return [dict(index=index, title=record['title'], source=record['source_label'], sheet=record['source'],
-                     time=record['time'], has_report=bool(record['blocks']), has_graph='png' in record)
+                     time=record['time'], has_report=bool(record['blocks']),
+                     has_graph='png' in record or 'chart' in record)
                 for index, record in enumerate(self._project['meta'].get('results', []))]
 
     def clear_graphs(self):
         records = self._project['meta'].get('results', [])
         for record in records:
             record.pop('png', None)
+            record.pop('chart', None)
             record.pop('saved_name', None)
         self._project['meta']['results'] = [record for record in records if record['blocks']]
         return self.result_history()
@@ -2477,7 +2487,7 @@ class Workspace:
     def result_snapshot(self, index, report_limit=None):
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
-        return dict(title=record['title'], source=record['source_label'], png=image,
+        return dict(title=record['title'], source=record['source_label'], png=image, chart=record.get('chart'),
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
@@ -3186,6 +3196,28 @@ class Workspace:
                          count=sum(len(item[2]) for item in grouped.values()))
         return chart
 
+    @staticmethod
+    def _wire_scatter_chart(data):
+        chart = dict(data)
+        if chart.get('groups') is not None:
+            return chart
+        points = np.column_stack((chart.pop('x'), chart.pop('y'))).astype('<f8', copy=False)
+        return {**chart, 'points': b64encode(points.tobytes()).decode('ascii'), 'count': len(points)}
+
+    def scatter_chart_data(self, name, x, y, group=None, options=None):
+        return self._wire_scatter_chart(self.scatter_data(name, x, y, group, options))
+
+    def create_scatter_result(self, name, x, y, group=None, options=None):
+        from project_results import figure_png
+
+        options = dict(options or {})
+        data = self.scatter_data(name, x, y, group, options)
+        png = figure_png(self._scatter_figure(data, options))
+        chart = self._wire_scatter_chart(data)
+        return self._record_result(name, 'scatter', [x, y] + ([] if group is None else [group]), [],
+                                   parameters=options, png=png,
+                                   chart=dict(kind='scatter', data=chart))
+
     def time_trend_options(self, name):
         from time_series import default_time_column, is_numeric_y_candidate
 
@@ -3206,6 +3238,20 @@ class Workspace:
         chart = trend_chart_data(result)
         chart.update(source=name, source_snapshot=snapshot_id(frame, {}))
         return chart
+
+    def create_time_trend_result(self, name, columns, options):
+        from doe_predict import snapshot_id
+        from project_results import figure_png
+        from web_basic_plots import trend_chart_data
+
+        frame = self._frame(name)
+        result, blocks = self._analyze(name, 'time_trend', columns, options)
+        chart = trend_chart_data(result)
+        chart.update(source=name, source_snapshot=snapshot_id(frame, {}))
+        figure = self._analysis_figure('time_trend', result, options)
+        png = figure_png(figure) if figure is not None else None
+        return self._record_result(name, 'time_trend', columns, blocks, parameters=options, png=png,
+                                   chart=dict(kind='time_trend', data=chart))
 
     def plot_source_row(self, name, snapshot, row):
         from doe_predict import snapshot_id
@@ -3245,15 +3291,11 @@ class Workspace:
         columns = [x, y] + ([] if group is None else [group])
         return self.save_plot_snapshot(name, 'scatter', columns, parameters or {}, encoded)
 
-    def export_scatter(self, name, x_column, y_column, filename, group_column=None, options=None):
+    @staticmethod
+    def _scatter_figure(data, options):
         from matplotlib import colormaps
         from matplotlib.figure import Figure
-        import numpy as np
 
-        if Path(filename).suffix.lower() not in {'.png', '.pdf'}:
-            raise ValueError('请指定 .png 或 .pdf 文件')
-        options = dict(options or {})
-        data = self.scatter_data(name, x_column, y_column, group_column, options)
         figure = Figure()
         axes = figure.subplots()
         if data.get('groups') is None:
@@ -3273,5 +3315,13 @@ class Workspace:
         for value, orientation in ((options.get('x_ref'), 'x'), (options.get('y_ref'), 'y')):
             if value is not None:
                 (axes.axvline if orientation == 'x' else axes.axhline)(value, color='#7a8f8b', linestyle='--')
+        return figure
+
+    def export_scatter(self, name, x_column, y_column, filename, group_column=None, options=None):
+        if Path(filename).suffix.lower() not in {'.png', '.pdf'}:
+            raise ValueError('请指定 .png 或 .pdf 文件')
+        options = dict(options or {})
+        data = self.scatter_data(name, x_column, y_column, group_column, options)
+        figure = self._scatter_figure(data, options)
         with atomic_output(filename) as temporary:
             figure.savefig(temporary, bbox_inches='tight')
