@@ -5,15 +5,27 @@ from matplotlib.figure import Figure
 
 
 def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', bins=20,
-                 legend=True, grid=False, logy=False, alpha=0.8):
+                 legend=True, grid=False, logy=False, alpha=0.8, logx=False,
+                 xmin=None, xmax=None, ymin=None, ymax=None, xstep=None, ystep=None,
+                 linewidth=1.5, marker='', stacked=False):
     from chart_style import font_families
     from matplotlib.text import Text
+    from matplotlib.ticker import MultipleLocator
     from worksheet_core.plot_data import dotplot, mesh_data
 
     if not ys or len(set(ys)) != len(ys) or any(i in ys for i in (x, group)) or (x is not None and x == group):
         raise ValueError('请选择不同的数据角色，至少指定一个 Y 列。')
     if not isinstance(bins, int) or not 1 <= bins <= 200 or not 0 < alpha <= 1:
         raise ValueError('分箱数须为 1–200，透明度须大于 0 且不超过 1。')
+    for lower, upper, step, logarithmic in ((xmin, xmax, xstep, logx), (ymin, ymax, ystep, logy)):
+        if lower is not None and upper is not None and lower >= upper:
+            raise ValueError('坐标轴下限须小于上限。')
+        if logarithmic and any(value is not None and value <= 0 for value in (lower, upper)):
+            raise ValueError('对数坐标轴的范围须为正。')
+        if step is not None and (step <= 0 or logarithmic):
+            raise ValueError('固定刻度间隔须为正，仅用于线性坐标轴。')
+    if not 0 < linewidth <= 20 or marker not in ('', 'o', 's', '^', '+', 'x', '.'):
+        raise ValueError('线宽须大于 0 且不超过 20，并请选择有效的标记。')
     xyz_kinds = {'contour', 'imshow', 'surface', 'wireframe', '3d_scatter', '3d_bar'}
     three_dimensional = {'surface', 'wireframe', '3d_scatter', '3d_bar'}
     numeric_x_kinds = xyz_kinds | {'scatter', 'hexbin'}
@@ -43,7 +55,7 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
         values = part[ylabels]
         if kind == 'scatter':
             for column in ylabels:
-                ax.scatter(part[xname], part[column], alpha=alpha,
+                ax.scatter(part[xname], part[column], alpha=alpha, marker=marker or 'o',
                            label=str(label) if len(ys) == 1 and label is not None else
                            f'{label} · {column}' if label is not None else column)
         elif kind == 'hexbin':
@@ -106,7 +118,15 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                 values = values.set_axis(part[xname], axis='index')
             if label is not None:
                 values = values.add_prefix(f'{label} · ')
-            extra = {'bins': bins} if kind == 'hist' else {'stacked': False} if kind == 'area' else {}
+            extra = {}
+            if kind == 'hist':
+                extra['bins'] = bins
+            if kind in {'area', 'bar', 'barh', 'hist'}:
+                extra['stacked'] = stacked
+            if kind in {'line', 'kde'}:
+                extra['linewidth'] = linewidth
+            if kind == 'line' and marker:
+                extra['marker'] = marker
             if kind == 'pie':
                 if len(ys) != 1 or group is not None:
                     raise ValueError('饼图需要一个 Y 列。')
@@ -121,8 +141,21 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
         ax.set_ylabel(ylabel or ylabels[0])
     if kind != 'pie':
         ax.grid(grid)
+        if logx:
+            ax.set_xscale('log')
         if logy:
             ax.set_yscale('log')
+        for axis, set_limits, get_limits, lower, upper, step in (
+            (ax.xaxis, ax.set_xlim, ax.get_xlim, xmin, xmax, xstep),
+            (ax.yaxis, ax.set_ylim, ax.get_ylim, ymin, ymax, ystep),
+        ):
+            if lower is not None or upper is not None:
+                set_limits(lower, upper)
+            if step is not None:
+                lo, hi = get_limits()
+                if abs(hi - lo) / step > 200:
+                    raise ValueError('刻度过密，请增大间隔或缩小坐标轴范围。')
+                axis.set_major_locator(MultipleLocator(step))
     if kind == 'scatter' and legend:
         ax.legend()
     for text in figure.findobj(match=Text):

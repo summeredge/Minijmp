@@ -77,3 +77,18 @@ def test_plot_builder_renders_supported_kind(kind, x, ys, group):
     })
     desktop._workspace._add({'A': frame})
     assert desktop.preview_plot_builder('A', None, kind, x, ys, group, {}).startswith('iVBORw0KGgo')
+
+
+def test_plot_builder_applies_axis_and_style_options():
+    from web_plot_builder import plot_builder
+
+    frame = pd.DataFrame({'x': [1, 2, 3], 'y': [2, 4, 8]})
+    figure = plot_builder(frame, 'line', 0, [1], None, xmin=0, xmax=6, xstep=2,
+                          ymin=1, ymax=10, logy=True, linewidth=3, marker='s')
+    ax = figure.axes[0]
+    assert ax.get_xlim() == (0, 6)
+    assert ax.get_ylim() == (1, 10)
+    assert ax.get_xticks()[1:5].tolist() == [0, 2, 4, 6]
+    assert ax.get_yscale() == 'log'
+    assert ax.lines[0].get_linewidth() == 3
+    assert ax.lines[0].get_marker() == 's'

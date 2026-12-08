@@ -11,7 +11,15 @@ const kind = ref('line')
 const x = ref(-1)
 const ys = ref<number[]>([])
 const group = ref(-1)
-const options = ref({ title: '', xlabel: '', ylabel: '', bins: 20, legend: true, grid: false, logy: false, alpha: 0.8 })
+const options = ref({ title: '', xlabel: '', ylabel: '', bins: 20, legend: true, grid: false,
+  logx: false, logy: false, stacked: false, alpha: 0.8, linewidth: 1.5, marker: '' })
+const axisFields = {
+  xmin: 'X 轴下限', xmax: 'X 轴上限', xstep: 'X 轴刻度间隔',
+  ymin: 'Y 轴下限', ymax: 'Y 轴上限', ystep: 'Y 轴刻度间隔',
+} as const
+const axisOptions = ref<Record<keyof typeof axisFields, number | ''>>({
+  xmin: '', xmax: '', xstep: '', ymin: '', ymax: '', ystep: '',
+})
 const png = ref('')
 const error = ref('')
 const busy = ref(false)
@@ -37,7 +45,12 @@ async function render(save: boolean) {
   busy.value = true
   error.value = ''
   const roles = { x: x.value < 0 ? null : x.value, group: group.value < 0 ? null : group.value, ys: [...ys.value] }
-  const settings = { ...options.value }
+  const settings = { ...options.value, ...Object.fromEntries(
+    Object.entries(axisOptions.value).map(([key, value]) => [
+      key, kind.value === 'pie' || value === ''
+        || (key === 'xstep' && options.value.logx) || (key === 'ystep' && options.value.logy) ? null : value,
+    ]),
+  ) }
   try {
     const api = await desktop()
     png.value = await api.preview_plot_builder(source.value, rows.value, kind.value, roles.x, roles.ys, roles.group, settings)
@@ -85,7 +98,20 @@ defineExpose({ open })
         <label>不透明度<input v-model.number="options.alpha" type="number" min="0.05" max="1" step="0.05" required></label>
         <label><input v-model="options.legend" type="checkbox"> 显示图例</label>
         <label><input v-model="options.grid" type="checkbox"> 显示网格</label>
-        <label><input v-model="options.logy" type="checkbox"> Y 轴采用对数刻度</label>
+        <label v-if="kind === 'line' || kind === 'kde'">线宽<input v-model.number="options.linewidth" type="number" min="0.1" max="20" step="0.1" required></label>
+        <label v-if="kind === 'line' || kind === 'scatter'">标记<select v-model="options.marker">
+          <option value="">默认</option>
+          <option v-for="symbol in ['o', 's', '^', '+', 'x', '.']" :key="symbol">{{ symbol }}</option>
+        </select></label>
+        <label v-if="['bar', 'barh', 'area', 'hist'].includes(kind)"><input v-model="options.stacked" type="checkbox"> 堆叠</label>
+        <template v-if="kind !== 'pie'">
+          <label><input v-model="options.logx" type="checkbox"> X 轴采用对数刻度</label>
+          <label><input v-model="options.logy" type="checkbox"> Y 轴采用对数刻度</label>
+          <label v-for="(label, key) in axisFields" :key="key">{{ label }}
+            <input v-model.number="axisOptions[key]" type="number" step="any"
+                   :disabled="(key === 'xstep' && options.logx) || (key === 'ystep' && options.logy)">
+          </label>
+        </template>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <img v-if="png" class="plot-preview" :src="`data:image/png;base64,${png}`" alt="预览图">
