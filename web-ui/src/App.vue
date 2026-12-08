@@ -53,6 +53,8 @@ function readTheme() {
 }
 const dark = ref(readTheme())
 const wrapHeaders = ref(false)
+const tableRowHeight = ref(readTableSetting('minijmp-row-height', 27))
+const tableCellWidth = ref(readTableSetting('minijmp-cell-width', 148))
 const showResultNavigation = ref(true)
 watchEffect(() => {
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
@@ -334,6 +336,8 @@ const menus = computed<MenuDefinition[]>(() => {
         command('浅色主题', () => setTheme(false)),
         command('查看统计结果', () => { panel.value = 'result' }, !hasResults.value),
         command('分析导航', () => { showResultNavigation.value = !showResultNavigation.value }, !results.value.length),
+        command('隐藏图形', () => { panel.value = 'data' }, !hasGraph.value),
+        command('显示图形', () => { panel.value = 'result' }, !hasGraph.value),
         command('实际大小', () => setZoom(1), !!busy.value || !selected.value),
       ],
     },
@@ -794,6 +798,7 @@ const piImportSession = `${Date.now().toString(36)}-${Math.random().toString(36)
 let activePiImportId: string | null = null
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
+const hasGraph = computed(() => Boolean(scatter.value || trend.value || resultImage.value))
 const singleSampleSummaries: Record<string, string[]> = {
   t_test: ['sample_n', 'sample_mean', 'sample_std'],
   z_test: ['sample_n', 'sample_mean'],
@@ -1174,6 +1179,25 @@ function setTheme(value: boolean) {
   } catch {
     // The embedded about:blank page may not expose a storage origin.
   }
+}
+
+function readTableSetting(key: string, fallback: number) {
+  try {
+    const value = Number(window.localStorage.getItem(key))
+    return Number.isFinite(value) && value > 0 ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function setTableSetting(key: string, value: number, minimum: number, maximum: number) {
+  const bounded = Math.max(minimum, Math.min(maximum, Math.round(value)))
+  try {
+    window.localStorage.setItem(key, String(bounded))
+  } catch {
+    // The embedded about:blank page may not expose a storage origin.
+  }
+  return bounded
 }
 
 function toggleHeaderWrap() {
@@ -2862,7 +2886,7 @@ onMounted(async () => {
                 @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
                 @display-change="(name, settings) => { if (selected?.name === name) display = settings }"
                 @worksheet-text="mode => worksheetText?.show(mode, dataGrid?.selection)"
-                @resize="setColumnWidth" />
+                @resize="setColumnWidth" :row-height="tableRowHeight" :base-column-width="tableCellWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
@@ -3550,6 +3574,12 @@ onMounted(async () => {
   <dialog ref="settings">
     <form @submit.prevent="savePiConnection">
       <h2>首选项</h2>
+      <div class="paired-fields">
+        <label>行高（像素）<input v-model.number="tableRowHeight" type="number" min="18" max="60" required
+          @change="tableRowHeight = setTableSetting('minijmp-row-height', tableRowHeight, 18, 60)"></label>
+        <label>基础列宽（像素）<input v-model.number="tableCellWidth" type="number" min="60" max="500" required
+          @change="tableCellWidth = setTableSetting('minijmp-cell-width', tableCellWidth, 60, 500)"></label>
+      </div>
       <label>PIReader 配置<input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
       <button type="button" :disabled="!!busy" @click="choosePiConfig">选择配置文件…</button>
       <label>PI Server<input v-model="piServer" required></label>

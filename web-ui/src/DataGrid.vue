@@ -5,7 +5,7 @@ import { desktop, type CellSearch, type Column, type Dataset, type DisplaySettin
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
   queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
-  wrapHeaders?: boolean; cellSearch?: CellSearch }>()
+  wrapHeaders?: boolean; cellSearch?: CellSearch; rowHeight?: number; baseColumnWidth?: number }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
@@ -20,9 +20,8 @@ const emit = defineEmits<{
   worksheetText: [mode: 'info' | 'text']
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
-const ROW = computed(() => Math.round(27 * zoomFactor.value))
+const ROW = computed(() => Math.round((props.rowHeight ?? 27) * zoomFactor.value))
 const HEADER = computed(() => Math.round((props.wrapHeaders ? 52 : 27) * zoomFactor.value))
-const COL = 148
 const INDEX = computed(() => Math.round(68 * zoomFactor.value))
 const SEGMENT = 250_000
 const scroller = ref<HTMLElement | null>(null)
@@ -59,7 +58,7 @@ const renderWidths = ref<Record<number, number>>({})
 
 function columnWidth(index: number) {
   return renderWidths.value[index]
-    ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? COL) * zoomFactor.value)
+    ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? (props.baseColumnWidth ?? 148)) * zoomFactor.value)
 }
 
 watch([range, () => props.revision, formatRevision, () => props.cellSearch], ([key, , , search], _, onCleanup) => {
