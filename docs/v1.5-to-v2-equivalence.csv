@@ -155,19 +155,19 @@ EQ-153,正态能力 Sixpack,code/MiniJMP.py:335 · lambda: self.capability_analy
 EQ-154,非正态能力 Sixpack,code/MiniJMP.py:336 · lambda: self.capability_analysis('非正态 Sixpack'),process_capability → analyze_capability → plot_capability,非正态默认 Weibull 与 Sixpack 组合已恢复,高,待审计,e40a676；过程能力计算与绘图 71 项通过
 EQ-155,二项过程能力,code/MiniJMP.py:337 · self.binomial_capability,"web-ui/src/App.vue:523 · option('binomial_capability', '二项过程能力'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-156,泊松过程能力,code/MiniJMP.py:338 · self.poisson_capability,"web-ui/src/App.vue:524 · option('poisson_capability', '泊松过程能力'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-157,控制图 I-MR,code/MiniJMP.py:342 · self.cChartIMR,"web-ui/src/App.vue:530 · option('spc_i_mr', '控制图 I-MR'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-158,控制图 I（单值）,code/MiniJMP.py:343 · self.cChartI,"web-ui/src/App.vue:531 · option('spc_i', '控制图 I（单值）'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-159,控制图 MR（移动极差）,code/MiniJMP.py:344 · self.cChartMR,"web-ui/src/App.vue:532 · option('spc_mr', '控制图 MR（移动极差）'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-160,控制图 Xbar-R,code/MiniJMP.py:347 · self.cChartXBR,"web-ui/src/App.vue:535 · option('spc_xbar_r', '控制图 Xbar-R'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-161,控制图 Xbar-S,code/MiniJMP.py:348 · self.cChartXBS,"web-ui/src/App.vue:536 · option('spc_xbar_s', '控制图 Xbar-S'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-162,控制图 Xbar,code/MiniJMP.py:349 · lambda: self.cChartSubgroup('Xbar'),"web-ui/src/App.vue:537 · option('spc_xbar', '控制图 Xbar'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-163,控制图 R,code/MiniJMP.py:350 · lambda: self.cChartSubgroup('R'),"web-ui/src/App.vue:538 · option('spc_r', '控制图 R'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-164,控制图 S,code/MiniJMP.py:351 · lambda: self.cChartSubgroup('S'),"web-ui/src/App.vue:539 · option('spc_s', '控制图 S'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-165,中位数控制图,code/MiniJMP.py:352 · lambda: self.cChartSubgroup('中位数'),"web-ui/src/App.vue:540 · option('spc_median', '中位数控制图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-166,控制图 NP,code/MiniJMP.py:355 · self.cChartNP,"web-ui/src/App.vue:555 · option('spc_np', '控制图 NP'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-167,控制图 P,code/MiniJMP.py:356 · self.cChartP,"web-ui/src/App.vue:556 · option('spc_p', '控制图 P'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-168,控制图 C,code/MiniJMP.py:357 · self.cChartC,"web-ui/src/App.vue:557 · option('spc_c', '控制图 C'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-169,控制图 U,code/MiniJMP.py:358 · self.cChartU,"web-ui/src/App.vue:558 · option('spc_u', '控制图 U'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-157,控制图 I-MR,code/ctrlchart_dialog.py · IMRDialog,App.vue → web_control_charts.py · spc_i_mr,移动极差跨度默认 2，历史均值／标准差可选；两图共享原控制限与判异；阶段比较仍需对照入口及参数,中,待审计,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-158,控制图 I（单值）,code/ctrlchart_dialog.py · IDialog,App.vue → web_control_charts.py · spc_i,单值图；默认移动极差跨度 2，保留历史参数、标签和参考线；Web 可设置跨度,中,新版增强,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-159,控制图 MR（移动极差）,code/ctrlchart_dialog.py · MRDialog,App.vue → web_control_charts.py · spc_mr,只绘移动极差图；默认跨度 2，保留历史参数、标签和波动图参考线,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-160,控制图 Xbar-R,code/ctrlchart_dialog.py · XBRDialog,App.vue → web_control_charts.py · spc_xbar_r,按子组标识或固定大小，恢复同一对话框切换及横轴标签补齐；阶段比较仍需对照；Web 增加宽表输入,中,待修复,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-161,控制图 Xbar-S,code/ctrlchart_dialog.py · XBSDialog,App.vue → web_control_charts.py · spc_xbar_s,按子组标识或固定大小，使用标准差估计，保留合并估计；阶段比较仍需对照；Web 增加宽表输入,中,待修复,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-162,控制图 Xbar,code/ctrlchart_dialog.py · SubgroupChartDialog · Xbar,App.vue → web_control_charts.py · spc_xbar,组内估计默认 R 可选 S；历史参数、控制限倍数及三种子组输入；恢复宽表横轴列,中,已修复并验证,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-163,控制图 R,code/ctrlchart_dialog.py · SubgroupChartDialog · R,App.vue → web_control_charts.py · spc_r,只绘极差图，沿用同一子组划分、极差限制和波动图参考线；恢复宽表横轴列,中,已修复并验证,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-164,控制图 S,code/ctrlchart_dialog.py · SubgroupChartDialog · S,App.vue → web_control_charts.py · spc_s,只绘标准差图，保留合并标准差、波动参考线及三种子组输入；恢复宽表横轴列,中,已修复并验证,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-165,中位数控制图,code/ctrlchart_dialog.py · SubgroupChartDialog · 中位数,App.vue → web_control_charts.py · spc_median,要求完整有限子组，使用 A4 系数与平均极差，只标越限；恢复三种子组输入与横轴标识,中,已修复并验证,WebView2 核验子组标识、固定大小、宽表切换及自定义标签
+EQ-166,控制图 NP,code/ctrlchart_dialog.py · NPDialog,App.vue → web_control_charts.py · spc_np,固定检验数默认 200；用不合格品计数计算 NP 及控制限，保留标签和判异,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-167,控制图 P,code/ctrlchart_dialog.py · PDialog,App.vue → web_control_charts.py · spc_p,使用不合格品数与逐组检验基数，按同一公式计算控制限和判异,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-168,控制图 C,code/ctrlchart_dialog.py · CDialog,App.vue → web_control_charts.py · spc_c,缺陷数及固定机会数 1；用同一计数图核心及报警表,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
+EQ-169,控制图 U,code/ctrlchart_dialog.py · UDialog,App.vue → web_control_charts.py · spc_u,按逐组检查单位数计算缺陷率和变化控制限；保留横轴标识及判异,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
 EQ-170,高级 SPC 控制图,code/MiniJMP.py:361 · self.advanced_spc,"web-ui/src/App.vue:561 · option('spc_ewma', '高级 SPC 控制图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-171,罕见事件控制图,code/MiniJMP.py:362 · self.rare_events,"web-ui/src/App.vue:562 · option('spc_rare_g', '罕见事件控制图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-172,容差区间,code/MiniJMP.py:365 · self.ti_norm,"web-ui/src/App.vue:571 · command('容差区间', () => openAnalysis('tolerance_interval'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,

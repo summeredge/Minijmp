@@ -25,8 +25,8 @@ def _run(series, parameters, emit, *, chart):
         raise ValueError('不合格品数不得超过检验基数。')
     labels = [row[-1] for row in records] if labels_selected else list(range(1, len(records) + 1))
     max_labels = parameters['max_labels']
-    if max_labels < 1 or int(max_labels) != max_labels:
-        raise ValueError('最多显示标签数须为正整数。')
+    if max_labels < 1:
+        raise ValueError('最多显示标签数须至少为 1。')
     figure = Figure(figsize=(10, 5), layout='constrained')
     tables = []
 
@@ -70,7 +70,7 @@ for chart in ('P', 'NP', 'C', 'U'):
         plot=lambda result, _: result[0], statistics=lambda result: result[1])
 
 
-def _variable(series, parameters, emit, *, chart, layout='group'):
+def _variable(series, parameters, emit, *, chart, layout='group', label_series=None):
     import numpy as np
     import pandas as pd
     from control_chart import plot_median_chart, x_plot
@@ -83,8 +83,8 @@ def _variable(series, parameters, emit, *, chart, layout='group'):
     wide = layout == 'wide'
     is_range = chart in ('Xbar-R', 'R', '中位数') or (chart == 'Xbar' and p['estimate'] == 'R')
     max_labels = p['max_labels']
-    if max_labels < 1 or int(max_labels) != max_labels:
-        raise ValueError('最多显示标签数须为正整数。')
+    if max_labels < 1:
+        raise ValueError('最多显示标签数须至少为 1。')
     if individual:
         rows = [row for row in zip(*filter_voids([item.tolist() for item in series])) if is_number(row[0])]
         data = [float(row[0]) for row in rows]
@@ -107,10 +107,12 @@ def _variable(series, parameters, emit, *, chart, layout='group'):
         else:
             raise ValueError('请选择子组标识列或输入固定子组大小。')
         label_count = 2 if layout == 'fixed' else 3
-        if not wide and len(series) == label_count:
-            keys = list(keys)
+        if wide and label_series is not None:
+            keys = label_series.tolist()
+        elif not wide and len(series) == label_count:
+            keys = list(range(1, len(groups) + 1))
             custom, = filter_voids([series[-1].tolist()])
-            keys[:min(len(keys), len(custom))] = custom[:len(keys)]
+            keys[:len(custom)] = custom[:len(keys)]
         data, labels = [], []
         for group, key in zip(groups, keys):
             values = pd.Series(group).to_numpy(dtype=float, na_value=np.nan)
@@ -158,6 +160,14 @@ def _variable(series, parameters, emit, *, chart, layout='group'):
     return figure, dict(tables=blocks, limits=limits)
 
 
+def _variable_wide(frame, columns, parameters, emit, *, chart):
+    label = parameters['label_column']
+    if label is not None and (int(label) != label or not 0 <= label < frame.shape[1]):
+        raise ValueError('请选择有效的横轴标识列。')
+    return _variable([frame[column] for column in columns], parameters, emit, chart=chart, layout='wide',
+                     label_series=None if label is None else frame.iloc[:, int(label)])
+
+
 for chart in ('I', 'MR', 'I-MR', 'Xbar', 'R', 'S', 'Xbar-R', 'Xbar-S', '中位数'):
     individual = chart in ('I', 'MR', 'I-MR')
     fields = [
@@ -195,7 +205,8 @@ for chart in ('I', 'MR', 'I-MR', 'Xbar', 'R', 'S', 'Xbar-R', 'Xbar-S', '中位�
             plot=lambda result, _: result[0], statistics=lambda result: result[1])
         ANALYSES[f'spc_{identifier}_wide'] = dict(
             label=f'{chart} 控制图（每行一组）', columns=['测量列'], multiple_columns=True,
-            parameters=fields, run=partial(_variable, chart=chart, layout='wide'),
+            parameters=[dict(id='label_column', label='横轴标识列', type='number', default=None), *fields],
+            run_frame=partial(_variable_wide, chart=chart),
             plot=lambda result, _: result[0], statistics=lambda result: result[1])
 
 

@@ -551,11 +551,11 @@ def test_advanced_and_rare_spc_match_existing_core(tmp_path):
 
 
 def test_variable_spc_workspaces_match_shared_limits(tmp_path):
-    from control_chart import median_chart_limits, xBar_R, x_mR
+    from control_chart import median_chart_limits, xBar_R, xBar_S, x_mR
     from workspace_api import wire_result
 
     source = tmp_path / 'variable.csv'
-    source.write_text('X,batch,Y\n1,1,2\n2,1,4\n3,2,1\n5,2,6\n2,3,4\n4,3,7\n', encoding='utf-8')
+    source.write_text('X,batch,Y,label\n1,10,2,A\n2,10,4,B\n3,20,1,\n5,20,6,\n2,30,4,\n4,30,7,\n', encoding='utf-8')
     workspace = Workspace()
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
     individual = [1., 2., 3., 5., 2., 4.]
@@ -563,8 +563,14 @@ def test_variable_spc_workspaces_match_shared_limits(tmp_path):
     wide = [[1., 2.], [2., 4.], [3., 1.], [5., 6.], [2., 4.], [4., 7.]]
     cases = [
         ('spc_i_mr', [0], {'span': 3}, x_mR(individual, 3)),
+        ('spc_i', [0], {}, x_mR(individual, 2)),
+        ('spc_mr', [0], {}, x_mR(individual, 2)),
         ('spc_xbar_r', [0, 1], {}, xBar_R(groups)),
+        ('spc_xbar_s', [0, 1], {}, xBar_S(groups)),
         ('spc_xbar_r_fixed', [0], {'size': 2}, xBar_R(groups)),
+        ('spc_xbar', [0, 1], {'estimate': 'S'}, xBar_S(groups)),
+        ('spc_r', [0, 1], {}, xBar_R(groups)),
+        ('spc_s', [0, 1], {}, xBar_S(groups)),
         ('spc_median_wide', [0, 2], {}, median_chart_limits(wide)),
     ]
     for method, columns, options, expected in cases:
@@ -572,6 +578,14 @@ def test_variable_spc_workspaces_match_shared_limits(tmp_path):
         for limit in ('lcl1', 'bar1', 'ucl1', 'n'):
             assert result['statistics']['limits'][limit] == wire_result(expected[limit])
         assert result['png'].startswith('iVBORw0KGgo')
+    grouped = workspace.analyze(name, 'spc_xbar_r', [0, 1, 3], remember=True)
+    group_table = next(block for block in grouped['report'] if len(block.get('rows', [])) == 3
+                       and block.get('headers', [])[:2] == ['点号', '子组/时间标识'])
+    assert [row[1] for row in group_table['rows']] == ['A', 'B', 3]
+    wide_result = workspace.analyze(name, 'spc_median_wide', [0, 2], parameters={'label_column': 3})
+    wide_table = next(block for block in wide_result['report'] if len(block.get('rows', [])) == 6
+                      and block.get('headers', [])[:2] == ['点号', '子组/时间标识'])
+    assert [row[1] for row in wide_table['rows'][:2]] == ['A', 'B']
 
 
 @pytest.mark.parametrize('chart', ['p', 'np', 'c', 'u'])

@@ -542,18 +542,6 @@ const menus = computed<MenuDefinition[]>(() => {
             option('spc_r', '控制图 R'),
             option('spc_s', '控制图 S'),
             option('spc_median', '中位数控制图'),
-            option('spc_xbar_fixed'),
-            option('spc_xbar_wide'),
-            option('spc_r_fixed'),
-            option('spc_r_wide'),
-            option('spc_s_fixed'),
-            option('spc_s_wide'),
-            option('spc_xbar_r_fixed'),
-            option('spc_xbar_r_wide'),
-            option('spc_xbar_s_fixed'),
-            option('spc_xbar_s_wide'),
-            option('spc_median_fixed'),
-            option('spc_median_wide'),
           ]),
           group('计数控制图', [
             option('spc_np', '控制图 NP'),
@@ -769,6 +757,11 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  ...Object.entries({ xbar_r: '控制图 Xbar-R', xbar_s: '控制图 Xbar-S', xbar: '控制图 Xbar',
+    r: '控制图 R', s: '控制图 S', median: '中位数控制图' })
+    .map(([id, title]) => ({ title, choices: {
+      [`spc_${id}`]: '子组标识列', [`spc_${id}_fixed`]: '固定子组大小', [`spc_${id}_wide`]: '每行一个子组',
+    } })),
   { title: '时间序列分析', choices: { time_series: '固定周期', dated_time_series: '时间戳列' } },
   { title: 'Mann–Whitney 检验', choices: { mann_whitney: '数据位于不同列', mann_whitney_grouped: '数据与分组列' } },
   { title: 'Kruskal–Wallis 检验', choices: { kruskal_wallis_columns: '数据位于不同列', kruskal_wallis: '数据与分组列' } },
@@ -895,6 +888,9 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id.startsWith('spc_') && method.value.id.endsWith('_wide') && inputModeGroup.value) {
+    return chosen.length >= 2 && new Set(chosen).size === chosen.length
+  }
   if (method.value?.id === 'correspondence') {
     return frequencyCorrespondence.value ? chosen.length >= 2 && !chosen.includes(Number(parameters.value.row_label ?? -1))
       : chosen.length === 2
@@ -2962,6 +2958,12 @@ onMounted(async () => {
             <template v-for="(objective, name) in responseObjectives" :key="name">
               <option v-if="objective.enabled" :value="name">{{ name }}</option>
             </template>
+          </select>
+        </label>
+        <label v-else-if="method?.id.startsWith('spc_') && method.id.endsWith('_wide') && field.id === 'label_column'">{{ field.label }}
+          <select v-model="parameters[field.id]">
+            <option :value="null">子组序号</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
           </select>
         </label>
         <label v-else-if="method?.id === 'correspondence' && field.id === 'row_label'">{{ field.label }}
