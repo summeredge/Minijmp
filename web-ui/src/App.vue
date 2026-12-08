@@ -110,6 +110,7 @@ const continuousSurface = computed(() => method.value?.id === 'doe_continuous_rs
 const usesDesignResponse = computed(() => factorialAnalysis.value || [
   'doe_continuous_rsm', 'doe_continuous_rsm_prediction', 'doe_split_plot', 'doe_plackett_burman',
   'doe_definitive_screening', 'doe_dsd_selection', 'doe_custom_factorial', 'doe_custom_screening',
+  'doe_mixture_fit', 'doe_mixture_prediction', 'doe_mixture_plot',
 ].includes(method.value?.id ?? ''))
 const factorPlotFamilies: Record<string, string> = {
   doe_two_level: 'two_level',
@@ -958,7 +959,10 @@ const validColumns = computed(() => {
     })
   }
   if (method.value?.id === 'doe_mixture_optimization') {
-    return Object.values(responseObjectives.value).some(objective => objective.enabled)
+    const objectives = Object.values(responseObjectives.value).filter(objective => objective.enabled)
+    return objectives.length > 0 && objectives.every(({ low, high, target, weight, mode }) =>
+      typeof low === 'number' && typeof high === 'number' && low < high && weight > 0
+      && (mode !== 'target' || (typeof target === 'number' && low < target && target < high)))
   }
   const chosen = selectedAnalysisColumns.value
   if (continuousSurface.value && designFactors.value.length >= 2 &&
@@ -1480,7 +1484,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         predictionFactors.value = options.prediction_factors ?? []
         predictionSettings.value = Object.fromEntries(predictionFactors.value.map(factor => [factor.id, factor.default]))
         const saved = options.mixture_model
-        const response = saved?.response ?? options.responses[0]
+        const response = (which === 'doe_mixture_fit' ? saved?.response : undefined) ?? options.responses[0]
         if (family === 'mixture_plot') {
           const components = options.mixture_components ?? []
           designFactors.value = options.factors.filter(factor => components.includes(factor.id))
@@ -3229,7 +3233,8 @@ onMounted(async () => {
             <input v-model="selectedNelsonRules" type="checkbox" :value="index + 1">{{ rule }}
           </label>
         </fieldset>
-        <label v-else-if="method?.id === 'doe_continuous_rsm_prediction' && field.id === 'confidence'">置信水平
+        <label v-else-if="['doe_continuous_rsm_prediction', 'doe_mixture_prediction', 'doe_mixture_optimization'].includes(method?.id ?? '')
+                          && field.id === 'confidence'">置信水平
           <select v-model="parameters.confidence">
             <option v-for="level in [0.9, 0.95, 0.99]" :key="level" :value="level">{{ Math.round(level * 100) }}%</option>
           </select>

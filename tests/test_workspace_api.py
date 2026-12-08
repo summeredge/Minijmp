@@ -1303,10 +1303,11 @@ def test_workspace_mixture_fit_and_saved_model_prediction(tmp_path):
     record = reopened._project[name]
     target = dict(A=.5, B=.25, C=.25)
     expected = predict_mixture(record['table'], record['meta']['mixture'], 'Y', target,
-                               terms=('A', 'B', 'C'), degree=1, doe_metadata=record['meta']['doe'])
+                               terms=('A', 'B', 'C'), degree=1, doe_metadata=record['meta']['doe'], confidence=.99)
     actual = reopened.analyze(name, 'doe_mixture_prediction', [response],
-                              parameters={'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}'})
+                              parameters={'settings': '{"A": 0.5, "B": 0.25, "C": 0.25}', 'confidence': .99})
     assert actual['statistics']['prediction'] == expected['prediction']
+    assert actual['statistics']['intervals']['confidence'] == .99
     assert actual['statistics']['intervals']['pi_high'] == expected['intervals']['pi_high']
 
 
