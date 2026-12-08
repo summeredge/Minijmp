@@ -2,6 +2,23 @@
 
 验收记录更新于 2026-12-08。分支为 `next/web-ui`，当前已提交的应用构建来源为 `6f1694f6177f40add7d995100b590cb8976b0411`，本地候选为 `WebPreview-6f1694f`，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
 
+## 2026-12-08 全局 UI/UX 重构 Phase 0–2 候选
+
+- 本轮来源为 `next/web-ui` 的 `51144141007393b7f39ada4be74868298165bc97`（本地提交，未推送、未合并 main、未打标签）。改动集中在对话框公共网格：标签列按表单最长标签测量（`web-ui/src/fieldGrid.ts`），同一控件列内的输入框、数值框与下拉框等宽等高，关联参数并排，复选框 14×14；直方图、完整回归、PCA、过程能力、DOE 创建与响应面分析、通用绘图器、CSV 导入、首选项按业务分区重排，`count` 等后端枚举显示为中文而提交值不变。统计计算、Workspace API、MCP 与工程格式未改。
+- 真实 WebView2（1266×746）GEOMETRY 复测：12 个界面 `misalignedFullWidthControls` 均为 0，对话框均无滚动；直方图 680×474、绘图器 1215×642（预览 990×605，参数栏 360 与预览并排）、回归 1000×657、PCA 1000×456、过程能力 1000×582、BBD 创建 960×638、BBD 分析 1000×324、CSV 导入 760×636。窄窗口 806×686 下直方图仍为 680×474 两列且无滚动。证据与对照截图见 [V2.0 UI 重构记录](review/v2-ui-redesign/README.md)。
+- `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。定向 `pytest tests/test_web_project.py tests/test_web_quality_analyses.py` 为 24 passed / 1 failed；失败项 `test_quality_analysis_metadata_matches_tk_defaults_and_roles` 在未修改的回退状态同样失败（读取不存在的 `required` 键），属既有基线问题。
+- `web-ui/DESIGN.md` 为本轮新写的规范产物，仓库此前没有该文件；其内容依据任务书与实测尺寸推导，若存在用户原始版本应以原件为准。
+- 候选从干净提交 `5114414` 构建，归档 CRC、公开候选一致性与 WebView2 启动冒烟通过；运行归档 1,352 个文件、源码归档 1,245 个文件，SBOM 记录 413 项组件，无 PI SDK 组件、无加密文件。
+- 包内嵌页面与截图所用的 `web-ui/dist/index.html` 逐字节一致（SHA-256 均为 `C53C1A3F139C9EF67FE4DA99724A826055F9B6A0E8E07C77F47330FF071EBC1A`），因此上表几何与截图证据对应候选包内的实际界面，而不只是工作区源码。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-5114414-Windows-x64-portable.zip` | 122,024,827 | `D934DD0D3C599E3AAE889EF7E4A5C9B5DA512F30662A13B8F442FCE74828D94F` |
+| `MiniJMP-WebPreview-5114414-Source.zip` | 20,453,150 | `F17BF104D0B667D4A550161F5701CF304EBA25EDFCCF119205767AA571B31A33` |
+| `SBOM.cdx.json` | 650,444 | `1672C29A4AA42E694CA877F017825E0E221C0FA017A7A39487870EA742A2E6CA` |
+
+未验证：真实窗口系统按钮（最小化/最大化/拖拽）、V1.5.0 的 BBD 分析窗口对照、企业环境（Defender/DLP、普通用户部署、真实 PI Server）。
+
 ## 2026-12-08 PI 取消修复与候选包
 
 - Web PI 导入先由 `Workspace.read_pi()` 读取，并暂存于真实 `Desktop`；前端请求仍有效时才调用 `commit_pi()`。取消或迟到读取会清除/丢弃待提交数据，不新增工作表，也不将工程标记为未保存。`Workspace.import_pi()` 仍按原同步语义执行读取并立即提交。
