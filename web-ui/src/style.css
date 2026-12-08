@@ -342,7 +342,8 @@ fieldset > legend { grid-column: 1 / -1; padding: 0; margin-bottom: 2px;
   font-size: 13px; font-weight: 600; color: var(--ui-text-secondary); }
 fieldset > p, fieldset > div:not(.paired-fields):not(.optimization-factor) { grid-column: 1 / -1; }
 .dialog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.optimization-factor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; border-top: 1px solid var(--ui-border); padding-top: 8px; }
+.optimization-factor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-row-gap) var(--ui-col-gap);
+  margin-bottom: 8px; border-top: 1px solid var(--ui-border); padding-top: 8px; }
 .optimization-factor:first-child { border-top: 0; padding-top: 0; }
 .optimization-factor strong { grid-column: 1 / -1; }
 .objective-enable { grid-column: 1 / -1; }

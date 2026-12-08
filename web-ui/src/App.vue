@@ -30,7 +30,7 @@ import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import AppMenu from './AppMenu.vue'
-import { watchFieldLabels } from './fieldGrid'
+import { installFieldMatrices } from './fieldGrid'
 import type { MenuDefinition, MenuNode } from './menu'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
@@ -776,7 +776,6 @@ const menus = computed<MenuDefinition[]>(() => {
 })
 
 const dialog = ref<HTMLDialogElement>()
-watch(() => dialog.value?.open, open => { if (open && dialog.value) watchFieldLabels(dialog.value) })
 const report = shallowRef<Omit<Analysis, 'png' | 'result_index'> & Partial<Pick<Analysis, 'result_index'>>>()
 const pcaChartInput = ref<PcaChartOptions>()
 const pcaChartLabels: Record<string, string> = { auto: '自动', score: '得分图', loading: '载荷图',
@@ -1514,11 +1513,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
                       binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }, responseColumn?: string) {
   binaryFitIndex.value = binaryFit?.index
   if (which === 'pca_explore') {
-    const name = selected.value!.name
-    void action('正在读取 PCA 模型…', async () => {
-      const model = await (await desktop()).pca_model_info()
-      pcaExplorer.value?.open(name, model)
-    })
+    explorePcaSamples()
     return
   }
   const option = which === 'scatter' ? scatterOption : methods.value.find(item => item.id === which)
@@ -1696,6 +1691,19 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
     return
   }
   dialog.value?.showModal()
+}
+
+/* The active PCA model may retain only one component while the complete data
+   still supports a score map. The explorer is only offered when the model has
+   at least two retained components; otherwise the menu entry reports why. */
+function explorePcaSamples() {
+  const name = selected.value?.name
+  if (!name) return
+  void action('正在读取 PCA 模型…', async () => {
+    const model = await (await desktop()).pca_model_info()
+    if (model.n_components < 2) throw new Error('当前 PCA 模型只有 1 个主成分，无法绘制得分图。请重新拟合至少 2 个主成分。')
+    pcaExplorer.value?.open(name, model)
+  })
 }
 
 async function locateSourceRow(name: string, row: number) {
@@ -2873,6 +2881,7 @@ function lines(block: Block) {
 
 onUnmounted(() => window.removeEventListener('keydown', helpShortcut))
 onMounted(async () => {
+  installFieldMatrices()
   window.addEventListener('keydown', helpShortcut)
   await action('正在启动…', async () => {
     methods.value = await (await desktop()).analysis_options()

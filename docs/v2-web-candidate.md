@@ -1,6 +1,17 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收记录更新于 2026-12-09。分支为 `next/web-ui`，当前已提交的应用构建来源为 `6f1694f6177f40add7d995100b590cb8976b0411`，本地候选为 `WebPreview-6f1694f`，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
+验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 收尾轮修改了 Field Matrix 触发、几何验收和代表性场景；当前候选包号见文首各轮记录，包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-33e0f0b` 的首轮验收记录。
+
+## 2026-12-09 Phase 2 收尾：Field Matrix 与几何验收
+
+- 标签列测量从“监听 `dialog.open`”改为捕获阶段 `toggle` 监听：`showModal()` 后先等 Vue 完成渲染，再测量真实标签列；关闭时断开 MutationObserver，重开重新连接并重新测量，字段显隐、文本和结构变化继续按帧重算。同一表单只有一条观察器，不轮询。
+- `tools/capture_ui_redesign.py` 的 `misalignedFullWidthControls` 改为按 DOM 网格轨道检查：控件须从标签列后的控件轨道开始并填满单元、同列左右边界一致、等宽列控件等宽、跨列控件止于外层网格最后一列；取消 `width>=220` 过滤，常规控件小于 80px 直接失败。检查同时输出 `fieldLabel`、`labelColumn`、`matrixCount` 和矩阵名，便于复核。
+- 检查实际发现并修复 BBD 优化目标卡片三列造成约 49px 的窄控件，改为两列后常规控件 122/368px；这是本轮唯一的布局缺陷修复，未扩展到其他未验收界面。
+- 代表性场景补齐：两水平全因子创建并生成 4 次运行工作表；BBD 响应面分析与优化（4 张报告表、880×660 等高线图、重绘等高线入口）；PCA 3 主成分建模及 PCA 样本探索得分图；直方图、PCA、BBD 分析和两水平创建的关闭重开；窄窗 806×686 下直方图切拟合分布后的动态几何。
+- 26 个采集场景全部通过几何检查，且无对话框滚动；直方图标签列 114px（190/522px 控件）、回归 133px（331/823px）、PCA 179px（285px）、两水平创建 220px（224/696px）、BBD 分析 153px（311/803px）、BBD 优化 96px（122/368px）、PCA 样本探索 96px（248px）。截图与 `geometry.json` 在 [V2.0 UI 重构记录](review/v2-ui-redesign/README.md)。
+- `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。`pytest tests/test_web_project.py tests/test_web_quality_analyses.py` 为 25 passed。原质量分析失败系测试仍断言旧帕累托参数表且缺 `required` 键；运行图恢复标题与轴标签后新增三个可选文本参数，已按实际元数据修正断言，统计逻辑未改。
+- `AGENTS.md` 固化 Web UI/CSS/布局/交互修改必须先读 `web-ui/DESIGN.md`，并保留 Field Matrix 强制约束；`DESIGN.md` 同步清理写死标签列宽、补充触发时机、测量范围、几何检查规则。
+
 
 ## 2026-12-09 时间序列图与散点图结果管理
 

@@ -18,9 +18,10 @@ def test_quality_analysis_metadata_matches_tk_defaults_and_roles():
     assert pareto['label'] == '帕累托图'
     assert pareto['columns'] == ['缺陷类别列', '频数列']
     assert pareto['optional_columns'] == 1
-    assert [(p['id'], p['type'], p['default'], p['required']) for p in pareto['parameters']] == [
+    assert [(p['id'], p['type'], p['default'], p.get('required', False)) for p in pareto['parameters']] == [
         ('threshold', 'number', 95, False), ('max_categories', 'number', None, False),
         ('reference', 'boolean', True, False),
+        ('title', 'text', '', False), ('xlabel', 'text', '', False), ('ylabel', 'text', '', False),
     ]
 
     gage = ANALYSES['type1_gage']

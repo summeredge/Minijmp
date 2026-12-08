@@ -57,6 +57,9 @@
 | BBD 响应面分析 | — | `doe-rsm.png` |
 | 主工作区 | `v1.5-workspace.png` | `workspace.png` |
 | CSV 导入 / 筛选 / 查找 / 首选项 | — | `csv-import.png`、`filter.png`、`find-replace.png`、`preferences.png` |
+| 两水平全因子创建 / 结果 | — | `two-level-create.png`、`two-level-worksheet.png` |
+| BBD 响应面优化（参数 / 结果） | — | `doe-optimize.png`、`doe-optimize-result.png` |
+| PCA 样本探索 | — | `pca-explore.png` |
 
 缺口：V1.5.0 的 BBD 分析窗口未截取（旧版分析入口要求已加载设计元数据的工作表，本轮未在旧版会话中构造）；`v1.5-pca.png`、`v1.5-capability.png` 是参数页，旧版结果在同窗口图区内，V2.0 结果页单独截图。
 
@@ -76,7 +79,9 @@
 | BBD 分析 | 1000 × 324 | 否 | 14×14 | 268 / 760 |
 | 筛选行 / 查找 / 首选项 | 680–760 × 179–251 | 否 | 14×14 | 172 / 440 / 504 |
 
-1266×746 窗口内，Geometry 检查（`misalignedFullWidthControls`）全部为空：同列控件左右边界一致。回归调整为 168px 标签列后不再滚动，14 个字段与三个业务分区在首屏可见。`histogram-narrow`（视口 806×686）仍保持两列 680×474 且不滚动；把断点试改为 900px 后反而降级为单列、增高到 617px 并出现滚动，故保留 760px 断点，并在 `web-ui/DESIGN.md` 中记下这条实测依据。Geometry PASS 不等于视觉 PASS，以下视觉结论另行判断。
+1266×746 窗口内，Geometry 检查（`misalignedFullWidthControls`）全部为空。`histogram-narrow`（视口 806×686）仍保持两列 680×474 且不滚动；把断点试改为 900px 后反而降级为单列、增高到 617px 并出现滚动，故保留 760px 断点，并在 `web-ui/DESIGN.md` 中记下这条实测依据。Geometry PASS 不等于视觉 PASS，以下视觉结论另行判断。
+
+2026-12-09 收尾轮将标签测量改到 `toggle` 实际打开并经 Vue 渲染之后，关闭即断开观察器、重开重新测量；新增两水平创建、BBD 优化、PCA 样本探索及 `histogram` / `pca` / `doe-rsm` / `two-level-create` / `pca-explore` 的重复打开捕获。几何判定已改为按 DOM 网格轨道比较：每个常规控件必须从标签列后的控件轨道起始并填满单元；同一 `grid:列:跨度` 的左右边界一致；等宽列控件宽度一致；跨列控件止于外层网格最后一列；小于 80px 的常规控件直接失败。检查不再使用控件宽度门槛，也不再允许控件与自身匹配。修正后 26 个场景（含重复打开与窄窗动态分布切换）全部通过；过程中实际发现的 BBD 优化三列目标卡片 49px 窄控件已改为两列。
 
 视觉复核结论：
 
@@ -90,7 +95,7 @@
 ## 六、构建与验证
 
 - `npm run build`（Vue 类型检查 + Vite）通过，679 modules。
-- `pytest tests/test_web_project.py tests/test_web_quality_analyses.py`：24 passed、1 failed；该失败在改动前的暂存/回退状态同样失败（`test_quality_analysis_metadata_matches_tk_defaults_and_roles` 读取不存在的 `required` 字段），属既有基线问题，与本次 UI 修改无关。
+- `pytest tests/test_web_quality_analyses.py`：7 passed。原失败项（`test_quality_analysis_metadata_matches_tk_defaults_and_roles`）并非统计缺陷：帕累托参数表在恢复运行图标题与轴标签后新增了 `title`/`xlabel`/`ylabel` 三个可选文本参数，测试仍按旧表断言且把缺席的 `required` 当作必填键。已按实际元数据修正断言，统计实现未改。
 - 截图脚本 `tools/capture_ui_redesign.py` 使用 `start_web` 的真实 `Desktop`/`Workspace`，不修改统计计算。
 - V1.5.0 对照脚本 `tools/capture_v15_dialogs.py` 从只读 worktree `68e3` 导入 V1.5.0 源码，仅用于截图，不改动该 worktree。
 

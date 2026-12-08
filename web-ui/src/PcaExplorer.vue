@@ -26,7 +26,7 @@ const regions = ref<Partial<Record<'A' | 'B', { bounds: number[]; geometry: stri
 const loading = ref(false)
 const error = ref('')
 
-watch([model, training, projectionSheet, missing, pcx, pcy], async (_, __, onCleanup) => {
+watch([model, training, projectionSheet, missing, pcx, pcy, dialog], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   chart.value = undefined
