@@ -762,6 +762,7 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  { title: '六西格玛质量指标', choices: { six_sigma_metrics: '单工序指标', six_sigma_yields: '多工序良率' } },
   { title: '高级 SPC 控制图', choices: { spc_ewma: 'EWMA', spc_cusum: 'CUSUM', spc_nelson: 'Nelson', spc_t2: 'Hotelling T²' } },
   { title: '罕见事件控制图', choices: { spc_rare_g: 'G 控制图', spc_rare_t: 'T 控制图' } },
   ...Object.entries({ xbar_r: '控制图 Xbar-R', xbar_s: '控制图 Xbar-S', xbar: '控制图 Xbar',
@@ -912,6 +913,11 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (method.value?.id === 'six_sigma_metrics') {
+    return [0, 1, 2, 3].some(index => String(parameters.value[`total_${index}`] ?? '').trim()
+      || parameters.value[`count_${index}_column`] != null)
+  }
+  if (method.value?.id === 'six_sigma_yields') return !!String(parameters.value.stages ?? '').trim()
   if (method.value?.id === 'cause_effect') return chosen.length === 0 || canImportCauses.value
   if (method.value?.id === 'attribute_agreement') {
     const roles = [...chosen, parameters.value.trial_column, parameters.value.standard_column]
@@ -3212,7 +3218,8 @@ onMounted(async () => {
         <label v-else-if="
                           ['six_sigma_metrics', 'proportion_1', 'proportion_2', 'chi_square_contingency_summary'].includes(method?.id ?? '') && field.id.endsWith('_column')">{{ field.label }}
           <select v-model="parameters[field.id]"
-                  :disabled="proportionGroups.some(group => field.id === `proportion_${group}_column` && hasProportionSummary(group))">
+                  :disabled="proportionGroups.some(group => field.id === `proportion_${group}_column` && hasProportionSummary(group))
+                    || (method?.id === 'six_sigma_metrics' && !!String(parameters[`total_${field.id.split('_')[1]}`] ?? '').trim())">
             <option :value="null">不指定</option>
             <option v-for="(column, index) in columns" :key="index" :value="index"
                     :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
@@ -3226,6 +3233,8 @@ onMounted(async () => {
         </label>
         <label v-else-if="field.type === 'text'">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"
+                 :disabled="method?.id === 'six_sigma_metrics' && field.id.startsWith('total_')
+                   && parameters[`count_${field.id.slice(6)}_column`] != null"
                  :required="field.required ?? (field.default !== null && field.default !== '')">
         </label>
         <label v-else>{{ field.label }}<input type="number" step="any"
