@@ -88,6 +88,11 @@ const binaryResponses = ref<string[]>([])
 const predictionFactors = ref<PredictionFactor[]>([])
 const predictionSettings = ref<Record<string, string | number>>({})
 const optimizationBounds = ref<Record<string, (string | number | null)[]>>({})
+const rsmOptimization = computed(() => method.value?.id === 'doe_continuous_rsm_optimization')
+const freeOptimizationFactors = computed(() => designFactors.value.filter(factor => {
+  const [low, high] = optimizationBounds.value[factor.id] ?? []
+  return typeof low === 'number' && typeof high === 'number' && low < high
+}))
 const optimizationCategories = ref<Record<string, (string | number)[]>>({})
 const optimizationStart = ref<Record<string, string | number>>({})
 type ResponseObjective = {
@@ -930,7 +935,21 @@ const validColumns = computed(() => {
       && selected.length >= 2
       && selected.every(({ low, high }) => typeof low === 'number' && typeof high === 'number' && low < high)
   }
-  if (method.value?.id === 'doe_continuous_rsm_optimization' || method.value?.id === 'doe_mixture_optimization') {
+  if (rsmOptimization.value) {
+    const objectives = Object.values(responseObjectives.value).filter(objective => objective.enabled)
+    return objectives.length > 0 && objectives.every(objective => {
+      const { low, high, mode, target, power_low, power_high, weight } = objective
+      return typeof low === 'number' && typeof high === 'number' && low < high && weight > 0
+        && (mode === 'minimize' || power_low > 0) && (mode === 'maximize' || power_high > 0)
+        && (mode !== 'target' || (typeof target === 'number' && low < target && target < high))
+    }) && predictionFactors.value.every(factor => {
+      if (factor.levels.length) return true
+      const [low, high] = optimizationBounds.value[factor.id] ?? []
+      return typeof low === 'number' && typeof high === 'number' && factor.low !== null && factor.high !== null
+        && Number(factor.low) <= low && low <= high && high <= Number(factor.high)
+    })
+  }
+  if (method.value?.id === 'doe_mixture_optimization') {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
@@ -1499,7 +1518,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
         }
         if (family === 'continuous_rsm_optimization') {
           optimizationBounds.value = Object.fromEntries(predictionFactors.value.filter(factor => !factor.levels.length)
-            .map(factor => [factor.id, [factor.low, factor.high]]))
+            .map(factor => [factor.id, [Number(factor.low), Number(factor.high)]]))
           responseObjectives.value = Object.fromEntries(options.responses.map((label, index) => [label, {
             enabled: index === 0, mode: 'maximize', low: '', high: '', target: '', power_low: 1, power_high: 1, weight: 1,
           }]))
@@ -1682,6 +1701,10 @@ function runAnalysis() {
     if (typeof plotResponse === 'string' && !responseObjectives.value[plotResponse]?.enabled) {
       parameters.value.plot_response = ''
     }
+    const free = freeOptimizationFactors.value.map(factor => factor.id)
+    if (!free.includes(String(parameters.value.main_factor))) parameters.value.main_factor = ''
+    if (!free.includes(String(parameters.value.interaction_factor))
+        || parameters.value.interaction_factor === parameters.value.main_factor) parameters.value.interaction_factor = ''
   }
   dialog.value?.close()
   const fittingRegression = regressionModel.value || fixedEffects.value
@@ -3249,7 +3272,7 @@ onMounted(async () => {
                v-show="field.id === 'main_factor' || parameters.interaction_plot !== false">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option v-if="!continuousSurface && !overlayMethod" value="">自动</option>
-            <option v-for="factor in designFactors" :key="factor.id" :value="factor.id">
+            <option v-for="factor in rsmOptimization ? freeOptimizationFactors : designFactors" :key="factor.id" :value="factor.id">
               {{ factor.name }} ({{ factor.id }})
             </option>
           </select>
