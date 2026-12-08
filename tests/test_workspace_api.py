@@ -1158,6 +1158,14 @@ def test_workspace_continuous_rsm_accepts_custom_design(tmp_path):
     write_project_file(path, {'meta': {}, 'Custom': {'table': frame, 'meta': {'doe': metadata}}})
     workspace = Workspace()
     workspace.open_project(path)
+    source, = workspace._add({'Source': reference_frame()})
+    definitions = [dict(factor_id=key, name=key, column=key, low=-1, high=1) for key in ('X1', 'X2', 'X3')]
+    preview = workspace.define_custom_design(source, 'custom_rsm', definitions, 'Y', columns(),
+                                             model_terms=TERMS, preview=True)
+    assert preview['terms'] == TERMS and preview['rank'] == preview['p']
+    assert len(workspace.list_datasets()) == 2
+    defined = workspace.define_custom_design(source, 'custom_rsm', definitions, 'Y', columns(), model_terms=TERMS)
+    assert workspace._frame(defined).equals(frame)
     actual = workspace.analyze('Custom', 'doe_continuous_rsm', [frame.columns.get_loc('Y')], remember=True)
     expected = analyze_custom_rsm(frame, metadata, 'Y')
     assert actual['statistics']['coefficients'] == wire_result(expected['coefficients'])

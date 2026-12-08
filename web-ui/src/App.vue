@@ -2400,7 +2400,8 @@ function openMixtureModification() {
 
 function openCustomDesign(preset: 'custom_factorial' | 'custom_rsm' | 'custom_screening') {
   const name = selected.value!.name
-  customDesignDialog.value?.open(name, columns.value.map(column => column.name), preset)
+  customDesignDialog.value?.open(name, columns.value.map(column => column.name),
+    datasets.value.filter(sheet => !sheet.filtered).map(sheet => sheet.name), preset)
 }
 
 function exitApp() {

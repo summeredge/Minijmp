@@ -15,6 +15,7 @@ const summaryLabels: Record<string, string> = {
 }
 const dialog = ref<HTMLDialogElement>()
 const name = ref('')
+const sources = ref<string[]>([])
 const available = ref<string[]>([])
 const kind = ref<CustomDesign['design_type']>('custom_factorial')
 const designId = ref('')
@@ -31,19 +32,44 @@ function factor(id: string) {
   return { id, name: '', column, categorical: false, low: '', high: '', levels: '' }
 }
 
-function open(sheet: string, columns: string[], preset: CustomDesign['design_type'] = 'custom_factorial') {
-  name.value = sheet
+function mapColumns(columns: string[]) {
   available.value = columns
-  kind.value = preset
-  designId.value = ''
-  response.value = columns.at(-1) ?? ''
-  terms.value = ''
+  response.value = columns.includes(response.value) ? response.value : columns.at(-1) ?? ''
   mappings.value = Object.fromEntries(Object.entries(fields).map(
     ([key, label]) => [key, columns.includes(label) ? label : '']))
-  factors.value = [factor('X1'), factor('X2')]
+  factors.value.forEach(row => { row.column = factor(row.id).column })
   summary.value = undefined
+}
+
+function open(sheet: string, columns: string[], sheets: string[], preset: CustomDesign['design_type'] = 'custom_factorial') {
+  name.value = sheet
+  sources.value = sheets
+  kind.value = preset
+  designId.value = ''
+  response.value = ''
+  terms.value = ''
+  factors.value = [factor('X1'), factor('X2')]
+  mapColumns(columns)
   error.value = ''
   dialog.value?.showModal()
+}
+
+async function changeSource(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const source = select.value
+  select.value = name.value
+  if (source === name.value) return
+  running.value = true
+  error.value = ''
+  try {
+    const schema = await (await desktop()).schema(source)
+    name.value = source
+    mapColumns(schema.map(column => column.name))
+  } catch (reason) {
+    error.value = (reason as Error).message || String(reason)
+  } finally {
+    running.value = false
+  }
 }
 
 async function submit(preview: boolean) {
@@ -51,9 +77,11 @@ async function submit(preview: boolean) {
   error.value = ''
   try {
     const settings: CustomDesign = {
-      design_type: kind.value, design_id: designId.value.trim() || undefined,
+      design_type: kind.value, design_id: designId.value.trim() || kind.value.replace('_', '-'),
       response: response.value, columns: mappings.value,
-      model_terms: terms.value.split(';').map(term => term.trim()).filter(Boolean),
+      model_terms: kind.value === 'custom_rsm'
+        ? (terms.value.trim() || factors.value.map(row => row.id).join(';')).split(/[;；]/).map(term => term.trim()).filter(Boolean)
+        : [],
       factors: factors.value.map(row => {
         const factor_id = row.id.trim()
         const base = { factor_id, name: row.name.trim() || factor_id, column: row.column }
@@ -87,20 +115,27 @@ defineExpose({ open })
     <form @submit.prevent="submit(false)" @input="summary = undefined">
       <h2>定义自定义设计</h2>
       <fieldset :disabled="running">
+        <label>来源工作表
+          <select :value="name" @change="changeSource">
+            <option v-for="sheet in sources" :key="sheet">{{ sheet }}</option>
+          </select>
+        </label>
         <label>设计类型
-          <select v-model="kind" @change="if (kind === 'custom_rsm' && !terms) terms = factors.map(row => row.id).join(';')">
+          <select v-model="kind">
             <option value="custom_factorial">自定义因子设计</option>
             <option value="custom_screening">自定义筛选设计</option>
             <option value="custom_rsm">自定义响应面设计</option>
           </select>
         </label>
-        <label>设计 ID <input v-model="designId"></label>
+        <label>设计 ID <input v-model="designId" :placeholder="kind.replace('_', '-')"></label>
         <label>响应
           <select v-model="response" required>
             <option v-for="column in available" :key="column">{{ column }}</option>
           </select>
         </label>
-        <label v-if="kind === 'custom_rsm'">模型项（以分号分隔）<input v-model="terms" required></label>
+        <label v-if="kind === 'custom_rsm'">模型项（以分号分隔）
+          <input v-model="terms" :placeholder="factors.map(row => row.id).join(';')">
+        </label>
         <fieldset>
           <legend>列映射</legend>
           <label v-for="(label, key) in fields" :key="key">{{ label }}
