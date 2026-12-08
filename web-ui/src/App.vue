@@ -788,7 +788,7 @@ async function action(label: string, fn: () => Promise<void>) {
 async function select(item: Dataset | undefined) {
   const api = await desktop()
   columns.value = item ? await api.schema(item.name) : []
-  display.value = item ? await api.display_settings(item.name) : undefined
+  display.value = item ? await api.display_settings(item.name, true) : undefined
   selected.value = item
   queryMark.value = undefined
   gridInstance.value++
@@ -844,17 +844,17 @@ function importData(kind?: 'csv' | 'excel') {
       csv.value?.showModal()
       return
     }
-    await replace(await api.import_file(null), true)
+    await importSelectedFile(null)
   })
 }
 
 function importAdvancedData() {
   void action('正在检查数据文件…', async () => {
     const api = await desktop()
-    const choice = await api.choose_import(true)
+    const choice = await api.choose_import(true, 'csv')
     if (!choice) return
     if (!choice.csv) {
-      await replace(await api.import_file(null), true)
+      await importSelectedFile(null)
       return
     }
     csvOptions.value = {
@@ -874,8 +874,17 @@ function finishCsv() {
   csv.value?.close()
   void action('正在导入数据…', async () => {
     const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
-    await replace(await (await desktop()).import_file({ ...csvOptions.value, ...(names.length ? { names } : {}) }), true)
+    await importSelectedFile({ ...csvOptions.value, ...(names.length ? { names } : {}) })
   })
+}
+
+async function importSelectedFile(options: CsvOptions | null) {
+  const result = await (await desktop()).import_file(options)
+  if (Array.isArray(result)) await replace(result, true)
+  else {
+    csvOptions.value = result.csv
+    csv.value?.showModal()
+  }
 }
 
 function openProject() {
@@ -1782,8 +1791,8 @@ async function startWindowDrag() {
   await (await desktop()).window_start_drag()
 }
 
-async function closeWindow() {
-  await (await desktop()).exit_app()
+function closeWindow() {
+  exitApp()
 }
 
 function createMixtureDesign(components: MixtureComponent[], responses: string[], options: MixtureOptions) {

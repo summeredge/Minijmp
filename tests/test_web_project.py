@@ -3,6 +3,7 @@ from pathlib import Path
 from threading import Event
 
 import pandas as pd
+import pytest
 
 from start_web import Desktop
 
@@ -71,6 +72,42 @@ def test_web_project_persists_selected_worksheet(tmp_path):
     target._file = lambda *args, **kwargs: str(path)
     assert [item['name'] for item in target.open_project()] == ['First', 'Second']
     assert target.active_sheet() == 'Second'
+
+
+@pytest.mark.parametrize('choice', ['save', 'discard', 'cancel'])
+def test_new_project_respects_unsaved_choice(tmp_path, choice):
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1]}), 'B': pd.DataFrame({'x': [2]})})
+    desktop.display_settings('B', activate=True)
+    desktop._dirty = True
+    path = tmp_path / 'saved.dexpl'
+    desktop._file = lambda *args, **kwargs: str(path)
+    desktop._unsaved_choice = lambda: choice
+    assert desktop.new_project() is (choice != 'cancel')
+    assert desktop._dirty is (choice == 'cancel')
+    assert bool(desktop.datasets()) is (choice == 'cancel')
+    assert path.exists() is (choice == 'save')
+    if path.exists():
+        from worksheet_io import read_project_file
+
+        assert read_project_file(path)['meta']['active'] == 'B'
+
+
+def test_cancelled_save_before_open_keeps_current_project(tmp_path):
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1]})})
+    desktop._dirty = True
+    desktop._unsaved_choice = lambda: 'save'
+    desktop._file = lambda *_args, save_as=None: None if save_as else str(tmp_path / 'other.dexpl')
+    assert desktop.open_project() is None
+    assert desktop._dirty
+    assert [item['name'] for item in desktop.datasets()] == ['A']
+
+
+def test_native_close_refuses_while_a_worker_holds_workspace_lock():
+    desktop = Desktop(None)
+    with desktop._lock:
+        assert desktop._closing() is False
 
 
 def test_web_pi_connection_masks_password_and_preserves_it_when_blank(tmp_path, monkeypatch):
@@ -188,3 +225,38 @@ def test_web_advanced_import_forces_options_for_unambiguous_csv(tmp_path):
     assert advanced['csv']['header'] is True
     assert advanced['csv']['delimiter'] == ','
     assert 'confirm' not in advanced['csv']
+
+
+def test_web_csv_reopens_confirmation_when_encoding_fails_after_sample(tmp_path):
+    from worksheet_core.csv_import import SAMPLE_BYTES
+
+    source = tmp_path / 'late-encoding.csv'
+    source.write_bytes(b'X,Y\n' + b'1,2\n' * (SAMPLE_BYTES // 4 + 1) + '3,中文\n'.encode('gb18030'))
+    desktop = Desktop(None)
+    desktop._file = lambda *args, **kwargs: str(source)
+    assert desktop.choose_import() == {'csv': None}
+    result = desktop.import_file(None)
+    assert result['csv']['encoding'] == 'gb18030'
+    assert desktop.datasets() == []
+    assert not desktop._dirty
+    assert desktop.import_file(result['csv'])[0]['name'] == 'late-encoding'
+    assert desktop._workspace._frame('late-encoding').iloc[-1, 1] == '中文'
+
+
+def test_web_export_defaults_to_excel_and_accepts_csv(tmp_path):
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1, 2]})})
+    seen = []
+    targets = iter((tmp_path / 'output', tmp_path / 'visible.csv'))
+
+    def choose(filters, *, save_as=None):
+        seen.append((filters, save_as))
+        return str(next(targets))
+
+    desktop._file = choose
+    assert desktop.export_dataset_dialog('A')
+    assert seen[0] == (('Excel (*.xlsx)', 'CSV (*.csv)'), '工作表.xlsx')
+    assert (tmp_path / 'output.xlsx').exists()
+    desktop._workspace.filter_dataset('A', 0, '2')
+    assert desktop.export_dataset_dialog('A')
+    assert pd.read_csv(tmp_path / 'visible.csv')['x'].tolist() == [2]

@@ -246,12 +246,12 @@ interface DesktopApi {
   active_sheet(): Promise<string | null>
   save_project(saveAs?: boolean, activeSheet?: string): Promise<boolean>
   choose_import(advanced?: boolean, kind?: 'csv' | 'excel'): Promise<{ csv: CsvOptions | null } | null>
-  import_file(options: CsvOptions | null): Promise<Dataset[]>
+  import_file(options: CsvOptions | null): Promise<Dataset[] | { csv: CsvOptions }>
   csv_preview(options: CsvOptions): Promise<{ headers: string[]; rows: Cell[][] }>
   export_dataset(name: string, format: string): Promise<boolean>
   export_dataset_dialog(name: string): Promise<boolean>
   schema(name: string): Promise<Column[]>
-  display_settings(name: string): Promise<DisplaySettings>
+  display_settings(name: string, activate?: boolean): Promise<DisplaySettings>
   set_column_widths(name: string, widths: Record<string, number>): Promise<DisplaySettings>
   query_sheet(name: string, expression: string, conditions: QueryCondition[], showOnly: boolean): Promise<QueryResult>
   filter_sheet(name: string, column: number, text: string, operator?: string, upper?: string): Promise<Dataset[]>

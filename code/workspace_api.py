@@ -15,6 +15,10 @@ from worksheet_core.table_export import atomic_output, save_frame
 from worksheet_io import _read_excel, read_project_file, unique_sheet_name, valid_sheet_name, write_project_file
 
 
+class CsvEncodingError(ValueError):
+    """完整读取失败，界面可重新检测编码并要求用户确认。"""
+
+
 def wire_cell(value):
     """保留浏览器无法精确表示的整数；其余非 JSON 单元格使用文本。"""
     if value is None or value is pd.NA or value is pd.NaT:
@@ -1255,15 +1259,15 @@ class Workspace:
             try:
                 frame = read_worksheet_csv(path, options, lambda message: None, detected=True)
             except UnicodeDecodeError as error:
-                raise ValueError('请明确指定 CSV 的编码、分隔符和表头') from error
+                raise CsvEncodingError('请明确指定 CSV 的编码、分隔符和表头') from error
         elif csv_options.get('advanced'):
             frame = self._advanced_csv_frame(path, csv_options)
         else:
             frame = read_csv(path, **csv_options)
         return self._add({path.stem: frame})
 
-    def csv_options(self, filename):
-        return detect_csv(filename)
+    def csv_options(self, filename, *, retry_encoding=False):
+        return detect_csv(filename, retry_encoding=retry_encoding)
 
     def preview_csv(self, filename, options):
         frame = (self._advanced_csv_frame(filename, options, preview=True)
@@ -1889,6 +1893,10 @@ class Workspace:
 
     def active_sheet(self):
         return self._project['meta'].get('active')
+
+    def activate_sheet(self, name):
+        self._frame(name)
+        self._project['meta']['active'] = name
 
     def save_project(self, filename, *, active_sheet=None):
         if Path(filename).suffix.lower() != '.dexpl':

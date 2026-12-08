@@ -60,23 +60,58 @@ class Desktop:
 
     def _file(self, filters, *, save_as=None):
         kind = self._webview.FileDialog.SAVE if save_as else self._webview.FileDialog.OPEN
-        result = self._window.create_file_dialog(kind, save_filename=save_as or '', file_types=(filters,))
+        file_types = (filters,) if isinstance(filters, str) else filters
+        result = self._window.create_file_dialog(kind, save_filename=save_as or '', file_types=file_types)
         if isinstance(result, str):
             return result
         return result[0] if result else None
 
     def _can_discard(self):
-        return not self._dirty or self._window.create_confirmation_dialog(
-            'MiniJMP', '工作区有未保存的修改。放弃修改？')
+        if not self._dirty:
+            return True
+        choice = self._unsaved_choice()
+        if choice == 'save':
+            return self._save_project()
+        return choice == 'discard'
+
+    def _unsaved_choice(self):
+        from System import Func
+        from System.Windows.Forms import DialogResult, MessageBox, MessageBoxButtons, MessageBoxIcon
+
+        native = self._window.native
+
+        def show():
+            return MessageBox.Show(native, '保存当前项目的更改？', '未保存的项目',
+                                   MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
+
+        result = native.Invoke(Func[DialogResult](show)) if native.InvokeRequired else show()
+        return {DialogResult.Yes: 'save', DialogResult.No: 'discard'}.get(result, 'cancel')
+
+    def _closing(self):
+        # Native FormClosing runs on the UI thread. A worker holding the lock
+        # may be waiting for that thread to open or close a dialog.
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            return self._can_discard()
+        except Exception as error:
+            from System.Windows.Forms import MessageBox
+
+            logging.getLogger(__name__).exception('退出前保存工程失败。')
+            MessageBox.Show(self._window.native, str(error), '保存工程失败')
+            return False
+        finally:
+            self._lock.release()
 
     def datasets(self):
         with self._lock:
             return self._workspace.list_datasets()
 
     def exit_app(self):
-        if self._dirty and not self._can_discard():
-            return False
-        self._dirty = False
+        with self._lock:
+            if not self._can_discard():
+                return False
+            self._dirty = False
         self._window.destroy()
         return True
 
@@ -104,15 +139,18 @@ class Desktop:
 
     def save_project(self, save_as=False, active_sheet=None):
         with self._lock:
-            path = None if save_as or not self._project_path else self._project_path
-            if path is None:
-                path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
-            if not path:
-                return False
-            self._workspace.save_project(path, active_sheet=active_sheet)
-            self._dirty = False
-            self._project_path = path
-            return True
+            return self._save_project(save_as, active_sheet)
+
+    def _save_project(self, save_as=False, active_sheet=None):
+        path = None if save_as or not self._project_path else self._project_path
+        if path is None:
+            path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
+        if not path:
+            return False
+        self._workspace.save_project(path, active_sheet=active_sheet)
+        self._dirty = False
+        self._project_path = path
+        return True
 
     def discriminant_model_info(self):
         with self._lock:
@@ -166,10 +204,17 @@ class Desktop:
                 return {'csv': None}
 
     def import_file(self, options):
+        from workspace_api import CsvEncodingError
+
         with self._lock:
             if self._pending_import is None:
                 raise ValueError('请先选择数据文件')
-            self._workspace.import_file(self._pending_import, csv_options=options)
+            try:
+                self._workspace.import_file(self._pending_import, csv_options=options)
+            except CsvEncodingError:
+                retry = self._workspace.csv_options(self._pending_import, retry_encoding=True)
+                retry.pop('confirm', None)
+                return {'csv': retry}
             self._pending_import = None
             self._dirty = True
             return self._workspace.list_datasets()
@@ -205,11 +250,11 @@ class Desktop:
             return bool(path)
 
     def export_dataset_dialog(self, name):
-        path = self._file('数据文件 (*.csv;*.xlsx)', save_as='工作表.csv')
+        path = self._file(('Excel (*.xlsx)', 'CSV (*.csv)'), save_as='工作表.xlsx')
         if not path:
             return False
         if not Path(path).suffix:
-            path += '.csv'
+            path += '.xlsx'
         with self._lock:
             self._workspace.export_dataset(name, path)
         return True
@@ -218,9 +263,12 @@ class Desktop:
         with self._lock:
             return self._workspace.schema(name)
 
-    def display_settings(self, name):
+    def display_settings(self, name, activate=False):
         with self._lock:
-            return self._workspace.display_settings(name)
+            settings = self._workspace.display_settings(name)
+            if activate:
+                self._workspace.activate_sheet(name)
+            return settings
 
     def set_column_widths(self, name, widths):
         with self._lock:
@@ -1135,7 +1183,7 @@ def _run_window():
     api._window = webview.create_window('MiniJMP · 正在启动', html=html, js_api=api,
                                         width=1260, height=800, min_size=(760, 480), text_select=True,
                                         frameless=True, easy_drag=False)
-    api._window.events.closing += api._can_discard
+    api._window.events.closing += api._closing
     api._window.events.maximized += lambda: api._window_maximized_changed(True)
     api._window.events.restored += lambda: api._window_maximized_changed(False)
 
