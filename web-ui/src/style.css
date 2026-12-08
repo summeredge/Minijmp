@@ -14,6 +14,34 @@
   --grid-hover: #edf7f4;
   --row-header: #f2f6f5;
   --selected-cell: #d9efe9;
+  /* Semantic layer: components use --ui-*; values stay tied to the existing
+     palette so dark mode and saved screenshots keep their established look. */
+  --ui-canvas: var(--background, #f8faf9);
+  --ui-surface: var(--paper);
+  --ui-surface-alt: var(--surface);
+  --ui-surface-hover: var(--grid-hover);
+  --ui-surface-selected: var(--selection);
+  --ui-border: var(--line);
+  --ui-border-strong: #c5d5d1;
+  --ui-control-border: #a9bcb8;
+  --ui-control-border-hover: #879f9a;
+  --ui-text: inherit;
+  --ui-text-secondary: #2f423f;
+  --ui-text-muted: var(--muted);
+  --ui-text-disabled: #788783;
+  --ui-primary: var(--accent);
+  --ui-primary-hover: #055e56;
+  --ui-primary-soft: var(--selection);
+  --ui-danger: var(--error);
+  --ui-overlay: rgba(16, 47, 45, .34);
+  --ui-shadow-floating: 0 8px 28px rgba(13, 52, 36, .15), 0 2px 7px rgba(13, 52, 36, .08);
+  --ui-radius-control: 4px;
+  --ui-radius-panel: 6px;
+  --ui-check: 14px;
+  --ui-field-label: 132px;
+  --ui-field-gap: 10px;
+  --ui-row-gap: 8px;
+  --ui-col-gap: 18px;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -31,25 +59,33 @@
   --grid-hover: #253533;
   --row-header: #22302e;
   --selected-cell: #2e514c;
+  --ui-border-strong: #4b5f5b;
+  --ui-control-border: #5a6b68;
+  --ui-control-border-hover: #748581;
+  --ui-text-secondary: #c6d4d1;
+  --ui-text-disabled: #788783;
+  --ui-primary-hover: #5fcdbd;
+  --ui-overlay: rgba(0, 0, 0, .55);
+  --ui-shadow-floating: 0 8px 28px rgba(0, 0, 0, .45), 0 2px 7px rgba(0, 0, 0, .3);
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
 #app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 button, input, select, textarea { font: inherit; }
 button, summary {
-  min-height: 29px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  min-height: 28px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
   padding: 3px 10px;
   background: var(--paper);
   color: inherit;
   cursor: pointer;
 }
 button:hover:not(:disabled), summary:hover { background: var(--selection); }
-button:disabled { color: #788783; background: var(--surface); cursor: default; }
+button:disabled { color: var(--ui-text-disabled); background: var(--surface); cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .primary:not(:disabled) { background: var(--accent); color: white; border-color: var(--accent); }
-.primary:hover:not(:disabled) { background: #055e56; }
+.primary:hover:not(:disabled) { background: var(--ui-primary-hover); }
 .menubar, footer { display: flex; align-items: center; gap: 7px; }
 .menubar {
   position: relative;
@@ -91,13 +127,13 @@ summary::-webkit-details-marker { display: none; }
 .menu button { text-align: left; border-color: transparent; }
 .app-menu { display: flex; align-items: center; gap: 1px; min-width: 0; }
 .menu-root { position: relative; }
-.menu-trigger { min-height: 29px; border-color: transparent; background: transparent; padding-inline: 7px; }
+.menu-trigger { min-height: 28px; border-color: transparent; background: transparent; padding-inline: 7px; }
 .menu-trigger[aria-expanded="true"] { background: var(--selection); color: var(--accent); }
 .top-menu { min-width: 174px; }
 .top-menu.flip-right { left: auto; right: 0; }
 .top-menu.flip-up { top: auto; bottom: calc(100% + 3px); }
 .menu-row { position: relative; }
-.menu-command { display: flex; width: 100%; align-items: center; gap: 18px; min-height: 27px; padding: 2px 8px; }
+.menu-command { display: flex; width: 100%; align-items: center; gap: 18px; min-height: 26px; padding: 2px 8px; }
 .menu-label { flex: 1; white-space: nowrap; }
 .menu-shortcut { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .menu-arrow { color: var(--muted); font-size: 16px; line-height: 1; }
@@ -217,23 +253,112 @@ td:first-child { text-align: left; }
 footer { border-top: 1px solid var(--line); color: var(--muted); min-height: 29px; flex-wrap: wrap; }
 footer .shape { margin-left: auto; }
 .error { color: var(--error); overflow-wrap: anywhere; }
-dialog { width: min(360px, 92vw); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 16px; color: inherit; }
-dialog::backdrop { background: #102f2d88; }
-dialog form, dialog label { display: grid; gap: 5px; }
-dialog .checkbox { display: flex; align-items: center; }
-.worksheet-tools { width: min(520px, 92vw); }
-.paired-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
-.paired-fields label { flex: 1 1 135px; }
-.paired-fields input { flex: 1 1 90px; width: 0; }
-.optimization-factor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+dialog {
+  width: min(680px, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-panel);
+  padding: 0 16px;
+  color: inherit;
+  background: var(--paper);
+  box-shadow: var(--ui-shadow-floating);
+}
+dialog::backdrop { background: var(--ui-overlay); }
+/* Label column, then control. Controls are content-sized, so a short field no
+   longer stretches across the whole dialog (the cause of the long single-column
+   forms in every analysis window). */
+dialog form { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 0; }
+dialog label { display: grid; grid-template-columns: var(--ui-field-label) minmax(0, 1fr);
+  align-items: center; gap: var(--ui-row-gap) var(--ui-field-gap); }
+/* Labels never wrap: the measured label column is wide enough for the form's
+   longest label, so all rows keep one baseline. */
+dialog label { white-space: nowrap; }
+dialog label > span { grid-column: 2; }
+dialog .checkbox { display: flex; align-items: center; gap: 7px; min-height: 28px; }
+dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px;
+  font-size: 15px; font-weight: 600; background: var(--paper); }
+.csv-import { width: min(920px, 94vw); }
+.csv-import .csv-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); }
+.csv-import .csv-fields > .wide { grid-column: 1 / -1; }
+.csv-import .csv-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--ui-col-gap); }
+.worksheet-tools { width: min(760px, 94vw); }
+.analysis-dialog { width: min(1000px, 95vw); --ui-field-label: 196px; }
+/* Regression keeps a usable field grid while making room for the 14 fields and
+   three sections; the footer stays docked and the dialog scrolls only here. */
+.analysis-dialog[data-method="regression_ols"] { --ui-field-label: 168px; }
+.paired-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); }
+/* A paired block owns its own two equal columns, so it spans the form grid.
+   Otherwise its fields are squeezed into one half-width cell and the control
+   collapses to the few pixels left after the label column. */
+.analysis-grid > .paired-fields { grid-column: 1 / -1; }
+.paired-fields label { grid-template-columns: var(--ui-field-label) minmax(0, 1fr); }
+/* A control plus its own action button still fills one grid cell: the button
+   is sized by content, the control keeps the remaining width. */
+.field-inline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.field-inline > input { flex: 1 1 auto; min-width: 0; }
+.field-inline > button { flex: 0 0 auto; white-space: nowrap; }
+.analysis-grid > .wide, dialog form > .wide { grid-column: 1 / -1; }
+/* Analysis dialogs: compact tracks; multi-selects, lists and grouped rows take
+   their own full-width block inside it. */
+.analysis-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.analysis-body > h3 { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--ui-text-secondary); }
+.analysis-section { grid-column: 1 / -1; margin: 4px 0 0; padding-top: 8px;
+  border-top: 1px solid var(--ui-border); font-size: 12px; font-weight: 600;
+  color: var(--ui-text-muted); }
+.analysis-section:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.analysis-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); align-items: start; min-width: 0; }
+.analysis-grid > fieldset,
+.analysis-grid > label:has(textarea),
+.analysis-grid > label:has(select[multiple]),
+.analysis-grid > div:has(.paired-fields) { grid-column: 1 / -1; }
+.role-fields { display: flex; flex-direction: column; gap: var(--ui-row-gap); }
+.selection-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); }
+.selection-roles > label:has(select[multiple]) { grid-column: 1 / -1; }
+.selection-roles > .role-span-2 { grid-column: 1 / -1; }
+.analysis-grid > .analysis-wide { grid-column: 1 / -1; }
+.analysis-grid > label.checkbox { grid-column: span 1; }
+/* Below this the dialog itself can no longer hold two comfortable columns, so
+   every paired grid collapses to one column with the label column intact. */
+@media (max-width: 760px) {
+  .analysis-grid, .selection-roles, fieldset, .csv-fields { grid-template-columns: minmax(0, 1fr); }
+  dialog { --ui-field-label: 116px; }
+}
+@media (max-width: 980px) {
+  .analysis-dialog { --ui-field-label: 150px; }
+}
+.role-fields label { grid-template-columns: var(--ui-field-label) minmax(0, 1fr); }
+.role-fields label select, .role-fields label input { grid-column: 2; width: 100%; }
+fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); align-content: start; min-width: 0;
+  margin: 0; padding: 0 0 2px; border: 0; }
+fieldset > legend { grid-column: 1 / -1; padding: 0; margin-bottom: 2px;
+  font-size: 13px; font-weight: 600; color: var(--ui-text-secondary); }
+fieldset > p, fieldset > div:not(.paired-fields):not(.optimization-factor) { grid-column: 1 / -1; }
+.dialog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.optimization-factor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; border-top: 1px solid var(--ui-border); padding-top: 8px; }
+.optimization-factor:first-child { border-top: 0; padding-top: 0; }
 .optimization-factor strong { grid-column: 1 / -1; }
 .objective-enable { grid-column: 1 / -1; }
-dialog form { gap: 10px; }
 .design-fields { display: grid; gap: 10px; padding: 0; margin: 0; border: 0; min-width: 0; }
-dialog h2 { font-size: 16px; }
-input, select, textarea { min-height: 29px; min-width: 0; border: 1px solid #a9bcb8; border-radius: 4px; color: inherit; background: var(--paper); padding: 3px 7px; }
+input, select, textarea { min-height: 28px; min-width: 0; border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-control); color: inherit; background: var(--paper); padding: 3px 7px; }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--ui-control-border-hover); }
+input:disabled, select:disabled, textarea:disabled { color: var(--ui-text-disabled); background: var(--surface); }
+/* Controls fill their grid cell: no per-type or per-content widths. */
+dialog input, dialog select, dialog textarea { width: 100%; }
+input[type="checkbox"], input[type="radio"] { width: var(--ui-check); height: var(--ui-check);
+  min-height: 0; padding: 0; accent-color: var(--accent); }
 textarea { resize: vertical; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.dialog-actions { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: flex-end;
+  gap: 8px; margin: 0 -16px; padding: 10px 16px; border-top: 1px solid var(--ui-border);
+  background: var(--paper); }
 .time-summary { white-space: pre-wrap; max-height: 160px; overflow: auto; }
 
 .cluster-dialog { width: min(850px, 94vw); }

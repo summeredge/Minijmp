@@ -118,5 +118,7 @@ defineExpose({ show })
 
 <style scoped>
 .quality-summary { max-height: 8rem; overflow: auto; margin: 0; padding-left: 1.4em; }
-fieldset { display: grid; gap: 8px; min-width: 0; }
+fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-row-gap) var(--ui-col-gap); min-width: 0; }
+fieldset > label:has(select[multiple]), fieldset > label:has(textarea) { grid-column: 1 / -1; }
 </style>

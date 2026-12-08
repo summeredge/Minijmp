@@ -47,7 +47,7 @@ defineExpose({ open })
     <form @submit.prevent="apply">
       <h2>高级查询</h2>
       <label>布尔表达式 <input v-model="expression" :disabled="busy" placeholder="`温度 °C` >= 20"></label>
-      <fieldset :disabled="busy">
+      <fieldset :disabled="busy" class="query-conditions">
         <legend>条件</legend>
         <div v-for="(item, index) in conditions" :key="index" class="query-condition">
           <label>连接
@@ -80,6 +80,8 @@ defineExpose({ open })
 
 <style scoped>
 .query-dialog { width: min(680px, 92vw); }
-.query-condition { display: flex; align-items: end; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.query-condition input { width: 8rem; }
+.query-conditions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.query-condition { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; align-items: end;
+  padding: 8px 0; border-bottom: 1px solid var(--ui-border); }
+.query-condition label { grid-template-columns: max-content minmax(96px, 1fr); }
 </style>

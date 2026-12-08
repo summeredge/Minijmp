@@ -203,7 +203,7 @@ defineExpose({ open: (preset?: string) => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!previewBusy && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools design-dialog" @cancel.prevent="!previewBusy && dialog?.close()">
     <form @submit.prevent="submit" @input="preview = undefined; previewError = ''" @change="preview = undefined; previewError = ''">
       <h2>创建因子试验</h2>
       <div class="paired-fields">
@@ -230,7 +230,7 @@ defineExpose({ open: (preset?: string) => {
           </select>
         </label>
       </div>
-      <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields">
+      <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields factor-row">
         <label>{{ screening ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
         <label v-if="screening || rsm || family === 'split_plot'">因子类型
           <select v-model="factor.categorical"><option :value="false">连续</option><option :value="true">分类</option></select>
@@ -334,3 +334,9 @@ defineExpose({ open: (preset?: string) => {
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.design-dialog { width: min(960px, 94vw); }
+.factor-row { padding-top: 8px; border-top: 1px solid var(--ui-border); }
+.factor-row:first-of-type { border-top: 0; padding-top: 0; }
+</style>

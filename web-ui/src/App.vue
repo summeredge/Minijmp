@@ -30,6 +30,7 @@ import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
 import AppMenu from './AppMenu.vue'
+import { watchFieldLabels } from './fieldGrid'
 import type { MenuDefinition, MenuNode } from './menu'
 import { desktop, type Analysis, type Block, type ChartData, type Column, type DisplaySettings,
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
@@ -162,6 +163,17 @@ const optimizationLabels: Record<string, string> = {
 const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
+/* Display names for backend enum values; the submitted value stays the key. */
+const choiceLabels: Record<string, string> = {
+  count: '频数', frequency: '频率', proportion: '比例', percent: '百分比', density: '密度',
+  normal: '正态', weibull: 'Weibull', lognormal: '对数正态', gamma: 'Gamma', exponential: '指数',
+  boxcox: 'Box-Cox', johnson: 'Johnson', none: '无', autoscale: '自动标准化', center: '中心化',
+  error: '报错', drop: '跳过', bars: '柱形', step: '阶梯', poly: '折线',
+  layer: '叠加', dodge: '并列', stack: '堆叠', fill: '填充',
+  observed: '实测值', fitted: '拟合值', probability: '正态概率图',
+  auto: '自动', scree: '碎石图', cumulative: '累计贡献率', t2: 'T² 统计量', q: 'Q 统计量',
+  score: '得分图', loading: '载荷图', biplot: '双标图',
+}
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
   if (method.value?.id === 'doe_taguchi_best') {
     const metric = parameters.value.metric
@@ -240,6 +252,69 @@ const visibleParameters = computed(() => method.value?.parameters.filter(field =
   return true
 }))
 const methods = shallowRef<AnalysisOption[]>([])
+/* B/D-class analyses get the wide, sectioned layout; simple forms stay compact. */
+const wideAnalyses = new Set([
+  'regression_ols', 'regression_wls', 'regression_logistic', 'regression_poisson',
+  'regression_nominal', 'regression_ordinal', 'regression_pls', 'regression_nonlinear',
+  'regression_fixed_effects', 'pca', 'pca_projection',
+  'process_capability', 'capability_compare_stage', 'capability_compare_time',
+  'doe_two_level', 'doe_general_factorial', 'doe_continuous_rsm', 'doe_binary',
+  'doe_continuous_rsm_optimization', 'doe_binary_optimization',
+])
+const analysisDialogClasses = computed(() => ({ 'analysis-dialog': wideAnalyses.has(method.value?.id ?? ''),
+  'worksheet-tools': method.value?.id === 'doe_binary_optimization' || method.value?.id === 'doe_continuous_rsm_optimization' }))
+/* Business sections for the representative analyses; the first field of each
+   group prints its heading. Ungrouped fields stay in the shared parameter grid. */
+const analysisSections: Record<string, [string, string][]> = {
+  histogram: [['stat', '频数与拟合'], ['bins', '分箱'], ['xlabel', '坐标轴'], ['legend', '显示']],
+  regression_ols: [['alpha', '拟合'], ['categorical', '模型项'], ['chart', '诊断图']],
+  regression_wls: [['alpha', '拟合'], ['categorical', '模型项'], ['chart', '诊断图']],
+  regression_fixed_effects: [['alpha', '拟合'], ['chart', '诊断图']],
+  pca: [['n_components', '模型'], ['chart', '图形']],
+  pca_projection: [['missing', '投影']],
+  process_capability: [['lsl', '规格限'], ['subgroup_size', '分布与变换'], ['confidence', '估计'], ['sixpack', '图形']],
+  capability_compare_stage: [['lsl', '规格限'], ['subgroup_size', '分布与变换'], ['confidence', '图形']],
+  capability_compare_time: [['lsl', '规格限'], ['subgroup_size', '分布与变换'], ['confidence', '图形']],
+  cpk: [['lsl', '规格限'], ['show_within', '显示']],
+  doe_two_level: [['order', '模型'], ['plot_kind', '图形']],
+  doe_continuous_rsm: [['use_blocks', '模型项'], ['main_factor', '图形']],
+  doe_binary: [['order', '模型'], ['main_factor', '图形']],
+}
+function analysisSection(field: string) {
+  return analysisSections[method.value?.id ?? '']?.find(([id]) => id === field)?.[1] ?? ''
+}
+/* Paired limits must sit side by side, so a field order may pull them together
+   without moving a section heading. Only the declared order is applied. */
+const analysisOrder: Record<string, string[]> = {
+  histogram: ['stat', 'distribution', 'bins', 'binwidth', 'xlabel', 'margin', 'x_min', 'x_max', 'legend', 'grid'],
+}
+/* The shared grid renders fields in this order; unspecified fields keep their
+   backend order at the end so no parameter can disappear. */
+const analysisFields = computed(() => {
+  const fields = visibleParameters.value ?? []
+  const order = analysisOrder[method.value?.id ?? '']
+  if (!order) return fields
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...fields].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+})
+/* A form with one data role uses the full grid: a lone data-source field is
+   allowed to span both columns, while several roles each take one column so
+   their selects keep identical widths. */
+const analysisRoles = computed<{ role: string, index: number }[]>(() => {
+  const methodValue = method.value
+  if (!methodValue || methodValue.id === 'correspondence') return []
+  const roles = methodValue.multiple_columns ? methodValue.columns.slice(0, -1) : methodValue.columns
+  return roles.map((role, index) => ({ role, index })).filter(({ role }) =>
+    !(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')
+    && !(phaseComparison && role === '横轴标识列'))
+})
+/* One role spans the form; an odd last role spans so no cell is left empty.
+   Everything else takes exactly one column, which is what keeps two role
+   selects the same width (they used to differ when the optional one spanned). */
+function roleSpans(index: number) {
+  const total = analysisRoles.value.length
+  return total === 1 || (total % 2 === 1 && index === total - 1)
+}
 const scatterOption: AnalysisOption = {
   id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列', '分组列'], optional_columns: 1,
   parameters: [
@@ -702,6 +777,7 @@ const menus = computed<MenuDefinition[]>(() => {
 })
 
 const dialog = ref<HTMLDialogElement>()
+watch(() => dialog.value?.open, open => { if (open && dialog.value) watchFieldLabels(dialog.value) })
 const report = shallowRef<Omit<Analysis, 'png' | 'result_index'> & Partial<Pick<Analysis, 'result_index'>>>()
 const pcaChartInput = ref<PcaChartOptions>()
 const pcaChartLabels: Record<string, string> = { auto: '自动', score: '得分图', loading: '载荷图',
@@ -3055,20 +3131,21 @@ onMounted(async () => {
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
-  <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization' }">
+  <dialog ref="dialog" :class="analysisDialogClasses" :data-method="method?.id">
     <form @submit.prevent="runAnalysis">
       <h2>{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <div class="role-fields">
       <label v-if="method?.id === 'pca_projection'">投影工作表
         <select v-model="pcaProjectionTarget" required>
           <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
         </select>
       </label>
-      <label v-if="regressionModel">模型类型
+      <label v-if="regressionModel" class="role-span-2">模型类型
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in regressionModels" :key="id" :value="id">{{ label }}</option>
         </select>
       </label>
-      <label v-if="inputModeGroup">{{ advancedSpc ? '控制图' : '输入方式' }}
+      <label v-if="inputModeGroup" class="role-span-2">{{ advancedSpc ? '控制图' : '输入方式' }}
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
         </select>
@@ -3079,16 +3156,16 @@ onMounted(async () => {
           <option value="frequencies">频数列联表</option>
         </select>
       </label>
+      </div>
+      <div class="selection-roles">
       <label v-if="phaseChart" class="checkbox">
         <input v-model="phaseSettings.enabled" type="checkbox">启用阶段对比
       </label>
-      <label v-for="(role, index) in method?.id === 'correspondence' ? []
-                    : method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
-             v-show="!(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')
-                      && !(phaseComparison && role === '横轴标识列')"
-             :key="role">{{ role }}
-        <select v-model="analysisColumns[index]" :disabled="binaryFitIndex !== undefined || singleSampleSummary || varianceSummary || summarizedTSamples[index]">
-          <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
+      <label v-for="entry in analysisRoles"
+             v-show="!(phaseComparison && entry.role === '横轴标识列')"
+             :key="entry.role" :class="{ 'role-span-2': roleSpans(entry.index) }">{{ entry.role }}
+        <select v-model="analysisColumns[entry.index]" :disabled="binaryFitIndex !== undefined || singleSampleSummary || varianceSummary || summarizedTSamples[entry.index]">
+          <option v-if="entry.index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
                          && (!usesDesignResponse || designResponses.includes(column.name))" :value="i"
@@ -3096,6 +3173,7 @@ onMounted(async () => {
           </template>
         </select>
       </label>
+      </div>
       <fieldset v-if="phaseComparison">
         <legend>阶段对比设置</legend>
         <label>阶段划分
@@ -3137,13 +3215,13 @@ onMounted(async () => {
       </template>
       <template v-else-if="fixedEffects">
         <label>固定因子
-          <select v-model="fixedFactorColumns" multiple size="5">
+          <select v-model="fixedFactorColumns" multiple size="3">
             <option v-for="(column, i) in columns" :key="i" :value="i"
                     :disabled="analysisColumns[0] === i || analysisMultiple.includes(i)">{{ column.name }}</option>
           </select>
         </label>
         <label>连续协变量
-          <select v-model="analysisMultiple" multiple size="5">
+          <select v-model="analysisMultiple" multiple size="3">
             <option v-for="(column, i) in columns" :key="i" :value="i"
                     :disabled="analysisColumns[0] === i || fixedFactorColumns.includes(i)">{{ column.name }}</option>
           </select>
@@ -3170,7 +3248,7 @@ onMounted(async () => {
             <option v-if="designResponses.includes(column.name)" :value="i">{{ column.name }}</option>
           </template>
         </select>
-        <select v-else v-model="analysisMultiple" multiple size="5">
+        <select v-else v-model="analysisMultiple" multiple size="3">
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="designResponses.includes(column.name)" :value="i">{{ column.name }}</option>
           </template>
@@ -3178,7 +3256,7 @@ onMounted(async () => {
       </label>
       <label v-else-if="method?.multiple_columns">{{ method.id === 'correspondence'
         ? (frequencyCorrespondence ? '频数列' : '分类变量') : method.columns.at(-1) }}
-        <select v-model="analysisMultiple" multiple size="8">
+        <select v-model="analysisMultiple" multiple size="4">
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="method.id === 'time_trend' ? trendNumericColumns.includes(i)
                           : !(clustering || frequencyCorrespondence || method.id === 'factor_analysis' || method.id === 'discriminant_analysis')
@@ -3188,7 +3266,9 @@ onMounted(async () => {
           </template>
         </select>
       </label>
-      <template v-for="field in visibleParameters" :key="field.id">
+      <div class="analysis-grid">
+      <template v-for="field in analysisFields" :key="field.id">
+        <h3 v-if="analysisSection(field.id)" class="analysis-section">{{ analysisSection(field.id) }}</h3>
         <label v-if="method?.id === 'time_trend' && field.id === 'time_column'">时间列
           <select v-model="parameters.time_column" required>
             <option :value="null" disabled>请选择</option>
@@ -3344,7 +3424,7 @@ onMounted(async () => {
           </select>
         </label>
         <label v-else-if="regressionModel && field.id === 'categorical'">分类因子
-          <select v-model="regressionCategorical" multiple size="4">
+          <select v-model="regressionCategorical" multiple size="3">
             <option v-for="index in analysisMultiple" :key="index" :value="index">{{ columns[index].name }}</option>
           </select>
         </label>
@@ -3407,7 +3487,7 @@ onMounted(async () => {
           <select v-model="parameters.mode"
                   @change="analysisMultiple = parameters.mode === '独立运行单响应'
                     ? [analysisMultiple[0] ?? -1] : selectedAnalysisColumns">
-            <option v-for="choice in field.choices" :key="choice">{{ choice }}</option>
+            <option v-for="choice in field.choices" :key="choice" :value="choice">{{ choiceLabels[choice] ?? choice }}</option>
           </select>
         </label>
         <label v-else-if="field.type === 'boolean'" class="checkbox">
@@ -3431,7 +3511,8 @@ onMounted(async () => {
                 : field.id === 'selection_method' ? selectionLabels[choice] ?? choice
                 : method?.id === 'doe_taguchi_best' && field.id === 'metric'
                   ? ({ sn_maximum: '最大 S/N', robust_then_target: '先稳健后目标', mean: '目标均值', sd: '最小 SD', slope: '目标斜率' }[choice] ?? choice)
-                : field.id === 'side' ? predictionSides[choice] ?? choice : optimizationLabels[choice] ?? choice }}
+                : field.id === 'side' ? predictionSides[choice] ?? choice
+                : choiceLabels[choice] ?? optimizationLabels[choice] ?? choice }}
             </option>
           </select>
         </label>
@@ -3511,6 +3592,7 @@ onMounted(async () => {
           @input="parameters[field.id] = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
         </label>
       </template>
+      </div>
       <div class="dialog-actions">
         <template v-if="method?.id === 'pca'">
           <button type="button" :disabled="!!busy" @click="loadPcaModel">加载模型…</button>
@@ -3522,9 +3604,10 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="csv" class="worksheet-tools">
+  <dialog ref="csv" class="worksheet-tools csv-import">
     <form @submit.prevent="finishCsv">
       <h2>{{ csvOptions.advanced ? '高级文本导入' : 'CSV 导入' }}</h2>
+      <div class="csv-fields">
       <label>编码<select v-model="csvOptions.encoding">
         <option>utf-8-sig</option><option>utf-16</option><option>gb18030</option><option>cp1252</option>
       </select></label>
@@ -3541,19 +3624,24 @@ onMounted(async () => {
         <option :value="2">第 3 行</option><option :value="3">第 4 行</option>
         <option :value="null">无表头</option>
       </select></label>
+      </div>
       <template v-if="csvOptions.advanced">
+        <div class="csv-fields">
         <label>小数符号<select v-model="csvOptions.decimal">
           <option>.</option><option>,</option>
         </select></label>
         <label>注释符<input v-model="csvOptions.comment" maxlength="1"></label>
         <label>跳过行数<input v-model.number="csvOptions.skiprows" type="number" min="0"></label>
         <label>读取行数<input v-model.number="csvOptions.rowsperfile" type="number" min="1" placeholder="全部"></label>
-        <label>日期格式<input v-model="csvOptions.date_format" placeholder="infer 或 %Y-%m-%d"></label>
-        <label>自定义列名<input v-model="csvNames" placeholder="以逗号分隔"></label>
+        <label class="wide">日期格式<input v-model="csvOptions.date_format" placeholder="infer 或 %Y-%m-%d"></label>
+        <label class="wide">自定义列名<input v-model="csvNames" placeholder="以逗号分隔"></label>
+        </div>
+        <div class="csv-checks">
         <label class="checkbox"><input v-model="csvOptions.skipinitialspace" type="checkbox">跳过前导空格</label>
         <label class="checkbox"><input v-model="csvOptions.skip_blank_lines" type="checkbox">跳过空行</label>
         <label class="checkbox"><input v-model="csvOptions.numbers_as_string" type="checkbox">数字按文本读取</label>
         <label class="checkbox"><input v-model="csvOptions.parse_dates" type="checkbox">解析日期时间</label>
+        </div>
       </template>
       <p v-if="csvError" class="error" role="alert">{{ csvError }}</p>
       <div v-if="csvPreview?.headers.length" class="report-table">
@@ -3580,12 +3668,16 @@ onMounted(async () => {
         <label>基础列宽（像素）<input v-model.number="tableCellWidth" type="number" min="60" max="500" required
           @change="tableCellWidth = setTableSetting('minijmp-cell-width', tableCellWidth, 60, 500)"></label>
       </div>
-      <label>PIReader 配置<input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
-      <button type="button" :disabled="!!busy" @click="choosePiConfig">选择配置文件…</button>
-      <label>PI Server<input v-model="piServer" required></label>
-      <label>用户<input v-model="piUser"></label>
-      <label>密码<input v-model="piPassword" type="password" autocomplete="off"
-        :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+      <label class="wide">PIReader 配置<span class="field-inline">
+        <input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt">
+        <button type="button" :disabled="!!busy" @click="choosePiConfig">选择…</button>
+      </span></label>
+      <div class="paired-fields">
+        <label>PI Server<input v-model="piServer" required></label>
+        <label>用户<input v-model="piUser"></label>
+        <label>密码<input v-model="piPassword" type="password" autocomplete="off"
+          :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+      </div>
       <div class="dialog-actions">
         <button type="button" @click="settings?.close()">关闭</button>
         <button class="primary" :disabled="!!busy || !piServer.trim()">保存配置</button>

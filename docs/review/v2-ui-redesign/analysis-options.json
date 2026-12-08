@@ -1,0 +1,3347 @@
+[
+ {
+  "id": "describe",
+  "label": "描述性统计",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "percentiles"
+  ]
+ },
+ {
+  "id": "describe_multiple",
+  "label": "多变量描述性统计",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 18,
+  "fields": [
+   "N",
+   "Mean",
+   "SE of Mean",
+   "Standard Deviation",
+   "Minimum",
+   "First Quartile",
+   "Median",
+   "Third Quartile",
+   "Maximum",
+   "Variance",
+   "Coefficient of Variation",
+   "Sum",
+   "Range",
+   "Interquartile Range",
+   "Skewness",
+   "Kurtosis",
+   "Mode",
+   "N of Mode"
+  ]
+ },
+ {
+  "id": "fit_distributions",
+  "label": "分布拟合与比较",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "normal",
+   "student_t",
+   "gamma",
+   "lognormal",
+   "exponential",
+   "weibull"
+  ]
+ },
+ {
+  "id": "confidence_intervals",
+  "label": "置信区间",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "paired_t",
+  "label": "配对 t 检验",
+  "columns": [
+   "样本 1",
+   "样本 2"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "u0",
+   "alpha"
+  ]
+ },
+ {
+  "id": "two_sample_t",
+  "label": "双样本 t 检验",
+  "columns": [
+   "样本 1",
+   "样本 2"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 2,
+  "nparams": 9,
+  "fields": [
+   "d0",
+   "alpha",
+   "pooled",
+   "n1",
+   "u1",
+   "s1",
+   "n2",
+   "u2",
+   "s2"
+  ]
+ },
+ {
+  "id": "normality",
+  "label": "正态性检验",
+  "columns": [
+   "数据"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "method",
+   "qq",
+   "alpha"
+  ]
+ },
+ {
+  "id": "two_way_anova",
+  "label": "双因子方差分析",
+  "columns": [
+   "因子 A",
+   "因子 B",
+   "响应变量"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "interaction"
+  ]
+ },
+ {
+  "id": "one_way_anova",
+  "label": "单因子方差分析",
+  "columns": [
+   "响应值",
+   "分组"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "alpha",
+   "comp_mean",
+   "show_plot",
+   "show_grid",
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "y_ref",
+   "y_ref_label"
+  ]
+ },
+ {
+  "id": "one_way_anova_columns",
+  "label": "单因子方差分析（多列）",
+  "columns": [
+   "第一组",
+   "其他组"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "alpha",
+   "comp_mean",
+   "show_plot",
+   "show_grid",
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "y_ref",
+   "y_ref_label"
+  ]
+ },
+ {
+  "id": "anova_mean_comparison",
+  "label": "均值比较（t 检验）",
+  "columns": [
+   "第一组",
+   "其他组"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "t_test",
+  "label": "单样本 t 检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 5,
+  "fields": [
+   "target",
+   "sample_mean",
+   "sample_std",
+   "sample_n",
+   "alpha"
+  ]
+ },
+ {
+  "id": "z_test",
+  "label": "单样本 Z 检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 5,
+  "fields": [
+   "target",
+   "s0",
+   "sample_mean",
+   "sample_n",
+   "alpha"
+  ]
+ },
+ {
+  "id": "single_std_test",
+  "label": "单样本标准差检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "s0",
+   "sample_std",
+   "sample_n",
+   "alpha"
+  ]
+ },
+ {
+  "id": "basic_power",
+  "label": "基础功效与样本量",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "method",
+   "direction",
+   "n",
+   "target",
+   "effect",
+   "sigma",
+   "p0",
+   "p1",
+   "groups",
+   "alpha"
+  ]
+ },
+ {
+  "id": "chi_square_contingency",
+  "label": "列联表与卡方检验",
+  "columns": [
+   "行变量",
+   "列变量"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "chi_square_contingency_summary",
+  "label": "列联表与卡方检验（汇总频数）",
+  "columns": [
+   "第一频数列",
+   "其他频数列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "row_label_column"
+  ]
+ },
+ {
+  "id": "chi_square_proportions",
+  "label": "比率卡方检验",
+  "columns": [
+   "样本列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "probabilities"
+  ]
+ },
+ {
+  "id": "chi_square_proportions_summary",
+  "label": "比率卡方检验（汇总计数）",
+  "columns": [
+   "水平列",
+   "计数列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "probabilities"
+  ]
+ },
+ {
+  "id": "variance_ratio",
+  "label": "双样本离散度检验",
+  "columns": [
+   "第一样本／数值列",
+   "第二样本／分组列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 2,
+  "nparams": 11,
+  "fields": [
+   "input_mode",
+   "summary_scale",
+   "n_1",
+   "value_1",
+   "n_2",
+   "value_2",
+   "method",
+   "scale",
+   "target",
+   "direction",
+   "alpha"
+  ]
+ },
+ {
+  "id": "multi_variance",
+  "label": "多样本标准差检验",
+  "columns": [
+   "第一组",
+   "其他组"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "bartlett",
+   "mc",
+   "alpha"
+  ]
+ },
+ {
+  "id": "proportion_1",
+  "label": "单比率检验",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "proportion_1_column",
+   "event_1",
+   "events_1",
+   "trials_1",
+   "p0",
+   "alpha"
+  ]
+ },
+ {
+  "id": "poisson_rates_1",
+  "label": "单样本泊松率检验",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 7,
+  "fields": [
+   "events_1",
+   "exposure_1",
+   "unit",
+   "null",
+   "direction",
+   "method",
+   "alpha"
+  ]
+ },
+ {
+  "id": "proportion_2",
+  "label": "双比率检验",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "proportion_1_column",
+   "event_1",
+   "events_1",
+   "trials_1",
+   "proportion_2_column",
+   "event_2",
+   "events_2",
+   "trials_2",
+   "alpha"
+  ]
+ },
+ {
+  "id": "poisson_rates_2",
+  "label": "双样本泊松率检验",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "events_1",
+   "exposure_1",
+   "events_2",
+   "exposure_2",
+   "unit",
+   "null",
+   "direction",
+   "method",
+   "alpha"
+  ]
+ },
+ {
+  "id": "equivalence_one",
+  "label": "单样本等效性检验",
+  "columns": [
+   "样本列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "target",
+   "lower",
+   "upper",
+   "alpha"
+  ]
+ },
+ {
+  "id": "equivalence_independent",
+  "label": "双独立样本等效性检验",
+  "columns": [
+   "第一样本列",
+   "第二样本列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "direction",
+   "method",
+   "lower",
+   "upper",
+   "alpha"
+  ]
+ },
+ {
+  "id": "equivalence_paired",
+  "label": "配对样本等效性检验",
+  "columns": [
+   "第一样本列",
+   "第二样本列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "direction",
+   "lower",
+   "upper",
+   "alpha"
+  ]
+ },
+ {
+  "id": "sign",
+  "label": "单样本符号检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "target",
+   "direction",
+   "alpha"
+  ]
+ },
+ {
+  "id": "wilcoxon",
+  "label": "单样本 Wilcoxon 符号秩检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "target",
+   "direction",
+   "alpha"
+  ]
+ },
+ {
+  "id": "runs",
+  "label": "游程检验",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "target",
+   "alpha"
+  ]
+ },
+ {
+  "id": "mann_whitney",
+  "label": "Mann–Whitney 检验",
+  "columns": [
+   "第一样本",
+   "第二样本"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "direction",
+   "alpha"
+  ]
+ },
+ {
+  "id": "mann_whitney_grouped",
+  "label": "Mann–Whitney 检验（分组列）",
+  "columns": [
+   "数据列",
+   "分组列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "direction",
+   "alpha"
+  ]
+ },
+ {
+  "id": "kruskal_wallis",
+  "label": "Kruskal–Wallis 检验",
+  "columns": [
+   "数据列",
+   "分组列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "kruskal_wallis_columns",
+  "label": "Kruskal–Wallis 检验（多列）",
+  "columns": [
+   "第一样本",
+   "其他样本"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "mood_median",
+  "label": "Mood 中位数检验",
+  "columns": [
+   "数据列",
+   "分组列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "mood_median_columns",
+  "label": "Mood 中位数检验（多列）",
+  "columns": [
+   "第一样本",
+   "其他样本"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "friedman",
+  "label": "Friedman 检验",
+  "columns": [
+   "响应列",
+   "处理列",
+   "区组列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "six_sigma_metrics",
+  "label": "六西格玛质量指标（单工序）",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "total_0",
+   "count_0_column",
+   "total_1",
+   "count_1_column",
+   "total_2",
+   "count_2_column",
+   "total_3",
+   "count_3_column",
+   "shift"
+  ]
+ },
+ {
+  "id": "six_sigma_yields",
+  "label": "六西格玛质量指标（多工序）",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "stages"
+  ]
+ },
+ {
+  "id": "tolerance_interval",
+  "label": "统计容差区间",
+  "columns": [
+   "样本值"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "method",
+   "sample_n",
+   "sample_std",
+   "sample_mean",
+   "coverage",
+   "alpha"
+  ]
+ },
+ {
+  "id": "attribute_agreement",
+  "label": "属性一致性分析",
+  "columns": [
+   "样本编号列",
+   "评价员列",
+   "评价结果列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "trial_column",
+   "standard_column",
+   "scale",
+   "order",
+   "confidence",
+   "title",
+   "xlabel",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "run_chart",
+  "label": "运行图",
+  "columns": [
+   "测量列（原顺序）",
+   "子组 ID 列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "size",
+   "statistic",
+   "alpha",
+   "title",
+   "xlabel",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "multi_vari",
+  "label": "多变异图",
+  "columns": [
+   "连续响应 Y",
+   "因子 1",
+   "因子 2",
+   "因子 3",
+   "因子 4"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 3,
+  "nparams": 5,
+  "fields": [
+   "raw",
+   "legend",
+   "title",
+   "xlabel",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "cause_effect",
+  "label": "因果图",
+  "columns": [
+   "类别列",
+   "原因列",
+   "子原因列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 3,
+  "nparams": 3,
+  "fields": [
+   "problem",
+   "causes",
+   "title"
+  ]
+ },
+ {
+  "id": "pareto",
+  "label": "帕累托图",
+  "columns": [
+   "缺陷类别列",
+   "频数列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "threshold",
+   "max_categories",
+   "reference",
+   "title",
+   "xlabel",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "type1_gage",
+  "label": "量具研究（1 型）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "reference",
+   "tolerance",
+   "percent",
+   "multiplier",
+   "alpha"
+  ]
+ },
+ {
+  "id": "gage_linearity",
+  "label": "量具线性与偏倚",
+  "columns": [
+   "测量列",
+   "参考值列",
+   "标准件列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "alpha"
+  ]
+ },
+ {
+  "id": "gage_rr_crossed",
+  "label": "量具 R&R（交叉）",
+  "columns": [
+   "测量列",
+   "部件列",
+   "操作员列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "mode",
+   "inter",
+   "hist_std",
+   "spec_gap",
+   "alpha",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "gage_rr_nested",
+  "label": "量具 R&R（嵌套）",
+  "columns": [
+   "测量列",
+   "部件列",
+   "操作员列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "hist_std"
+  ]
+ },
+ {
+  "id": "pareto_grouped",
+  "label": "帕累托图（分组）",
+  "columns": [
+   "缺陷类别列",
+   "分组列",
+   "频数列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "threshold",
+   "max_categories",
+   "reference",
+   "title",
+   "xlabel",
+   "ylabel"
+  ]
+ },
+ {
+  "id": "cpk",
+  "label": "过程能力分析 (Cpk)",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 0,
+  "nparams": 8,
+  "fields": [
+   "lsl",
+   "target",
+   "usl",
+   "show_within",
+   "xlabel",
+   "show_spec",
+   "show_legend",
+   "significance"
+  ]
+ },
+ {
+  "id": "cpk_subgroup",
+  "label": "含子组的 Cpk",
+  "columns": [
+   "测量列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 9,
+  "fields": [
+   "lsl",
+   "target",
+   "usl",
+   "subgroup_size",
+   "use_range",
+   "xlabel",
+   "show_spec",
+   "show_legend",
+   "significance"
+  ]
+ },
+ {
+  "id": "binomial_capability",
+  "label": "二项过程能力",
+  "columns": [
+   "不合格品数列",
+   "检验总数列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 2,
+  "fields": [
+   "fixed",
+   "confidence"
+  ]
+ },
+ {
+  "id": "poisson_capability",
+  "label": "泊松过程能力",
+  "columns": [
+   "缺陷数列",
+   "检验单位数列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 3,
+  "fields": [
+   "fixed",
+   "confidence",
+   "target"
+  ]
+ },
+ {
+  "id": "process_capability",
+  "label": "过程能力分析",
+  "columns": [
+   "测量列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 13,
+  "fields": [
+   "lsl",
+   "usl",
+   "target",
+   "subgroup_size",
+   "distribution",
+   "transform",
+   "fixed_lambda",
+   "allow_no_specs",
+   "confidence",
+   "k",
+   "missing",
+   "sixpack",
+   "recent"
+  ]
+ },
+ {
+  "id": "capability_compare_stage",
+  "label": "改善前后能力对比（阶段列）",
+  "columns": [
+   "测量列",
+   "阶段列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 8,
+  "fields": [
+   "lsl",
+   "usl",
+   "target",
+   "subgroup_size",
+   "distribution",
+   "confidence",
+   "k",
+   "missing"
+  ]
+ },
+ {
+  "id": "capability_compare_time",
+  "label": "改善前后能力对比（时间列）",
+  "columns": [
+   "测量列",
+   "时间列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 9,
+  "fields": [
+   "cutoff",
+   "lsl",
+   "usl",
+   "target",
+   "subgroup_size",
+   "distribution",
+   "confidence",
+   "k",
+   "missing"
+  ]
+ },
+ {
+  "id": "time_series",
+  "label": "时间序列分析",
+  "columns": [
+   "观测列",
+   "配对列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 24,
+  "fields": [
+   "analysis",
+   "interval",
+   "missing",
+   "duplicates",
+   "irregular",
+   "lags",
+   "period",
+   "decomposition",
+   "order",
+   "seasonal_order",
+   "forecast_steps",
+   "alpha",
+   "window",
+   "level_weight",
+   "trend_weight",
+   "seasonal_weight",
+   "centered",
+   "smoothing_interval",
+   "origin",
+   "winters_init",
+   "arima_criterion",
+   "arima_constant",
+   "arima_boxcox",
+   "chart"
+  ]
+ },
+ {
+  "id": "dated_time_series",
+  "label": "按日期分析时间序列",
+  "columns": [
+   "观测列",
+   "日期时间列",
+   "配对列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 24,
+  "fields": [
+   "analysis",
+   "interval",
+   "missing",
+   "duplicates",
+   "irregular",
+   "lags",
+   "period",
+   "decomposition",
+   "order",
+   "seasonal_order",
+   "forecast_steps",
+   "alpha",
+   "window",
+   "level_weight",
+   "trend_weight",
+   "seasonal_weight",
+   "centered",
+   "smoothing_interval",
+   "origin",
+   "winters_init",
+   "arima_criterion",
+   "arima_constant",
+   "arima_boxcox",
+   "chart"
+  ]
+ },
+ {
+  "id": "spc_p",
+  "label": "P 控制图",
+  "columns": [
+   "不合格品数列",
+   "检验总数列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_np",
+  "label": "NP 控制图",
+  "columns": [
+   "不合格品数列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 5,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_c",
+  "label": "C 控制图",
+  "columns": [
+   "缺陷数列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_u",
+  "label": "U 控制图",
+  "columns": [
+   "缺陷数列",
+   "检查单位数列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_i",
+  "label": "I 控制图",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "span"
+  ]
+ },
+ {
+  "id": "spc_mr",
+  "label": "MR 控制图",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "span"
+  ]
+ },
+ {
+  "id": "spc_i_mr",
+  "label": "I-MR 控制图",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "span"
+  ]
+ },
+ {
+  "id": "spc_xbar",
+  "label": "Xbar 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled",
+   "estimate"
+  ]
+ },
+ {
+  "id": "spc_xbar_fixed",
+  "label": "Xbar 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 13,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled",
+   "estimate"
+  ]
+ },
+ {
+  "id": "spc_xbar_wide",
+  "label": "Xbar 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 13,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled",
+   "estimate"
+  ]
+ },
+ {
+  "id": "spc_r",
+  "label": "R 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_r_fixed",
+  "label": "R 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_r_wide",
+  "label": "R 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_s",
+  "label": "S 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_s_fixed",
+  "label": "S 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_s_wide",
+  "label": "S 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_r",
+  "label": "Xbar-R 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_r_fixed",
+  "label": "Xbar-R 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_r_wide",
+  "label": "Xbar-R 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_s",
+  "label": "Xbar-S 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 11,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_s_fixed",
+  "label": "Xbar-S 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_xbar_s_wide",
+  "label": "Xbar-S 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels",
+   "mean",
+   "sigma",
+   "k",
+   "ylabel2",
+   "references2",
+   "all_lines",
+   "pooled"
+  ]
+ },
+ {
+  "id": "spc_median",
+  "label": "中位数 控制图",
+  "columns": [
+   "测量列",
+   "子组标识列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_median_fixed",
+  "label": "中位数 控制图（固定子组）",
+  "columns": [
+   "测量列",
+   "横轴标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 5,
+  "fields": [
+   "size",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_median_wide",
+  "label": "中位数 控制图（每行一组）",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "label_column",
+   "xlabel",
+   "ylabel",
+   "references",
+   "max_labels"
+  ]
+ },
+ {
+  "id": "spc_compare_stage",
+  "label": "改善前后控制图（阶段标识列）",
+  "columns": [
+   "观测列",
+   "阶段标识列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 4,
+  "fields": [
+   "chart",
+   "limit_mode",
+   "alpha",
+   "subgroup_size"
+  ]
+ },
+ {
+  "id": "spc_compare_time",
+  "label": "改善前后控制图（时间列）",
+  "columns": [
+   "观测列",
+   "时间列",
+   "子组标识列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": 1,
+  "nparams": 5,
+  "fields": [
+   "cutoff",
+   "chart",
+   "limit_mode",
+   "alpha",
+   "subgroup_size"
+  ]
+ },
+ {
+  "id": "spc_ewma",
+  "label": "EWMA 控制图",
+  "columns": [
+   "测量列",
+   "子组大小列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "baseline",
+   "missing",
+   "mean",
+   "sigma",
+   "ewma_lambda",
+   "ewma_width"
+  ]
+ },
+ {
+  "id": "spc_cusum",
+  "label": "CUSUM 控制图",
+  "columns": [
+   "测量列",
+   "子组大小列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 6,
+  "fields": [
+   "baseline",
+   "missing",
+   "mean",
+   "sigma",
+   "cusum_k",
+   "cusum_h"
+  ]
+ },
+ {
+  "id": "spc_nelson",
+  "label": "Nelson 控制图",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 0,
+  "nparams": 5,
+  "fields": [
+   "baseline",
+   "missing",
+   "mean",
+   "sigma",
+   "rules"
+  ]
+ },
+ {
+  "id": "spc_t2",
+  "label": "Hotelling T² 控制图",
+  "columns": [
+   "测量列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": 0,
+  "nparams": 3,
+  "fields": [
+   "baseline",
+   "missing",
+   "confidence"
+  ]
+ },
+ {
+  "id": "spc_rare_g",
+  "label": "G 控制图（稀有事件）",
+  "columns": [
+   "事件间隔或日期列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "input_kind",
+   "width",
+   "probability"
+  ]
+ },
+ {
+  "id": "spc_rare_t",
+  "label": "T 控制图（稀有事件）",
+  "columns": [
+   "事件间隔或日期列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "input_kind",
+   "width",
+   "distribution",
+   "scale",
+   "shape"
+  ]
+ },
+ {
+  "id": "correlation",
+  "label": "相关分析",
+  "columns": [
+   "变量 X",
+   "变量 Y"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 17,
+  "fields": [
+   "pearson",
+   "spearman",
+   "kendall",
+   "hoeffding",
+   "ellipse",
+   "red_ellipse",
+   "alpha",
+   "ax_margin",
+   "xlabel",
+   "ylabel",
+   "x_min",
+   "x_max",
+   "y_min",
+   "y_max",
+   "show_legend",
+   "grid",
+   "scatter"
+  ]
+ },
+ {
+  "id": "correlation_matrix",
+  "label": "相关系数矩阵",
+  "columns": [
+   "第一列",
+   "其他列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 11,
+  "fields": [
+   "pearson",
+   "spearman",
+   "kendall",
+   "hoeffding",
+   "ellipse",
+   "red_ellipse",
+   "alpha",
+   "ax_margin",
+   "ylabel_0deg",
+   "xlabel_45deg",
+   "xtick_45deg"
+  ]
+ },
+ {
+  "id": "orthogonal_fit",
+  "label": "正交回归",
+  "columns": [
+   "预测变量（X）",
+   "响应变量（Y）"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 19,
+  "fields": [
+   "ortho",
+   "ortho_ratio",
+   "ortho_resid",
+   "linear",
+   "show_CI",
+   "show_PI",
+   "alpha",
+   "scatter",
+   "ellipse",
+   "red_ellipse",
+   "xlabel",
+   "ylabel",
+   "x_min",
+   "x_max",
+   "y_min",
+   "y_max",
+   "show_legend",
+   "grid",
+   "ax_margin"
+  ]
+ },
+ {
+  "id": "regression_residuals",
+  "label": "残差图",
+  "columns": [
+   "预测变量（X）",
+   "响应变量（Y）"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "linear_fit",
+  "label": "一元线性回归",
+  "columns": [
+   "预测变量（X）",
+   "响应变量（Y）"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 19,
+  "fields": [
+   "ortho",
+   "ortho_ratio",
+   "ortho_resid",
+   "linear",
+   "show_CI",
+   "show_PI",
+   "alpha",
+   "scatter",
+   "ellipse",
+   "red_ellipse",
+   "xlabel",
+   "ylabel",
+   "x_min",
+   "x_max",
+   "y_min",
+   "y_max",
+   "show_legend",
+   "grid",
+   "ax_margin"
+  ]
+ },
+ {
+  "id": "regression_ols",
+  "label": "普通最小二乘回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 11,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "selection",
+   "criterion",
+   "terms",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_wls",
+  "label": "加权最小二乘回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "selection",
+   "criterion",
+   "weight",
+   "prediction_weight",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_logistic",
+  "label": "二元 Logistic 回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "selection",
+   "criterion",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_poisson",
+  "label": "泊松回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "link",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_nominal",
+  "label": "名义 Logistic 回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "reference",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_ordinal",
+  "label": "有序 Logistic 回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "categorical",
+   "degree",
+   "interactions",
+   "order",
+   "link",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_pls",
+  "label": "偏最小二乘回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "responses",
+   "n_components",
+   "max_components",
+   "cv",
+   "scale",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_nonlinear",
+  "label": "非线性回归",
+  "columns": [
+   "响应 Y",
+   "解释变量 X"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "criterion",
+   "formula",
+   "initial",
+   "chart"
+  ]
+ },
+ {
+  "id": "regression_fixed_effects",
+  "label": "固定效应一般线性模型",
+  "columns": [
+   "响应 Y",
+   "固定因子和协变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "categorical",
+   "terms",
+   "fixed_roles",
+   "alpha",
+   "missing",
+   "diagnostics",
+   "prediction_dataset",
+   "chart"
+  ]
+ },
+ {
+  "id": "histogram",
+  "label": "单列直方图",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "stat",
+   "distribution",
+   "bins",
+   "binwidth",
+   "xlabel",
+   "x_min",
+   "x_max",
+   "margin",
+   "legend",
+   "grid"
+  ]
+ },
+ {
+  "id": "normal_probability_plot",
+  "label": "正态 QQ 图",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "histogram_grouped",
+  "label": "分组直方图",
+  "columns": [
+   "数据列",
+   "分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 14,
+  "fields": [
+   "stat",
+   "multiple",
+   "element",
+   "kde",
+   "kde_only",
+   "bins",
+   "binwidth",
+   "xlabel",
+   "x_min",
+   "x_max",
+   "margin",
+   "legend",
+   "grid",
+   "palette"
+  ]
+ },
+ {
+  "id": "histogram_wide",
+  "label": "多列直方图",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": 0,
+  "nparams": 14,
+  "fields": [
+   "stat",
+   "multiple",
+   "element",
+   "kde",
+   "kde_only",
+   "bins",
+   "binwidth",
+   "xlabel",
+   "x_min",
+   "x_max",
+   "margin",
+   "legend",
+   "grid",
+   "palette"
+  ]
+ },
+ {
+  "id": "histogram_xy",
+  "label": "二维直方图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 12,
+  "fields": [
+   "ylabel",
+   "y_min",
+   "y_max",
+   "bins",
+   "binwidth",
+   "xlabel",
+   "x_min",
+   "x_max",
+   "margin",
+   "legend",
+   "grid",
+   "palette"
+  ]
+ },
+ {
+  "id": "distribution_probability_chart",
+  "label": "概率图",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "distribution_1",
+   "mean_1",
+   "std_1",
+   "df_1",
+   "df_num_1",
+   "df_den_1",
+   "scale_1",
+   "trials_1",
+   "event_probability_1",
+   "probability",
+   "x",
+   "show_plot"
+  ]
+ },
+ {
+  "id": "distribution_probability_comparison",
+  "label": "概率图对比",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 18,
+  "fields": [
+   "distribution_1",
+   "mean_1",
+   "std_1",
+   "df_1",
+   "df_num_1",
+   "df_den_1",
+   "scale_1",
+   "trials_1",
+   "event_probability_1",
+   "distribution_2",
+   "mean_2",
+   "std_2",
+   "df_2",
+   "df_num_2",
+   "df_den_2",
+   "scale_2",
+   "trials_2",
+   "event_probability_2"
+  ]
+ },
+ {
+  "id": "bar",
+  "label": "条形图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "labels",
+   "horizontal"
+  ]
+ },
+ {
+  "id": "area",
+  "label": "区域图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "labels"
+  ]
+ },
+ {
+  "id": "pie",
+  "label": "饼图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "labels"
+  ]
+ },
+ {
+  "id": "dotplot",
+  "label": "点图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "scatter_matrix",
+  "label": "散点矩阵",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "contour",
+  "label": "等值线图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "Z 数据列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "scatter3d",
+  "label": "三维散点图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "Z 数据列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "surface",
+  "label": "三维曲面图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "Z 数据列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "line",
+  "label": "折线图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 9,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette"
+  ]
+ },
+ {
+  "id": "line_wide",
+  "label": "多列折线图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": 0,
+  "nparams": 9,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette"
+  ]
+ },
+ {
+  "id": "box_grouped",
+  "label": "分组箱线图",
+  "columns": [
+   "数据列",
+   "分组列",
+   "子分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 2,
+  "nparams": 18,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette",
+   "swarm",
+   "swarm_only",
+   "hide_outliers",
+   "log_y",
+   "native_scale",
+   "whiskers",
+   "gap",
+   "swarm_size",
+   "dodge"
+  ]
+ },
+ {
+  "id": "box_wide",
+  "label": "多列箱线图",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": 0,
+  "nparams": 15,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "swarm",
+   "swarm_only",
+   "hide_outliers",
+   "log_y",
+   "native_scale",
+   "whiskers",
+   "gap"
+  ]
+ },
+ {
+  "id": "count_grouped",
+  "label": "分组计数图",
+  "columns": [
+   "数据列",
+   "分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 1,
+  "nparams": 10,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette",
+   "stat"
+  ]
+ },
+ {
+  "id": "count_wide",
+  "label": "多列计数图",
+  "columns": [
+   "数据列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": 0,
+  "nparams": 10,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette",
+   "stat"
+  ]
+ },
+ {
+  "id": "box_hue",
+  "label": "按颜色分组的箱线图",
+  "columns": [
+   "数据列",
+   "子分组列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": 0,
+  "nparams": 18,
+  "fields": [
+   "xlabel",
+   "ylabel",
+   "y_min",
+   "y_max",
+   "references",
+   "reference_labels",
+   "legend",
+   "grid",
+   "palette",
+   "swarm",
+   "swarm_only",
+   "hide_outliers",
+   "log_y",
+   "native_scale",
+   "whiskers",
+   "gap",
+   "swarm_size",
+   "dodge"
+  ]
+ },
+ {
+  "id": "time_trend",
+  "label": "时间序列图",
+  "columns": [
+   "Y 数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "time_column",
+   "sample_order",
+   "mode",
+   "assignments",
+   "ylabels",
+   "title",
+   "xlabel",
+   "legend",
+   "grid"
+  ]
+ },
+ {
+  "id": "plot_ecdf",
+  "label": "经验累积分布函数图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 7,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid",
+   "group",
+   "legend"
+  ]
+ },
+ {
+  "id": "plot_individual",
+  "label": "单值图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid",
+   "group"
+  ]
+ },
+ {
+  "id": "plot_interval",
+  "label": "区间图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 7,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid",
+   "group",
+   "confidence"
+  ]
+ },
+ {
+  "id": "plot_bubble",
+  "label": "气泡图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列",
+   "面积数据列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 7,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid",
+   "group",
+   "legend"
+  ]
+ },
+ {
+  "id": "plot_marginal",
+  "label": "边际图",
+  "columns": [
+   "X 数据列",
+   "Y 数据列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid",
+   "bins"
+  ]
+ },
+ {
+  "id": "plot_probability",
+  "label": "样本概率图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "title",
+   "xlabel",
+   "ylabel",
+   "reference",
+   "grid"
+  ]
+ },
+ {
+  "id": "plot_stem",
+  "label": "茎叶图",
+  "columns": [
+   "数值列"
+  ],
+  "multiple_columns": false,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "exponent"
+  ]
+ },
+ {
+  "id": "pca",
+  "label": "主成分分析",
+  "columns": [
+   "变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 9,
+  "fields": [
+   "n_components",
+   "scaling",
+   "variance",
+   "cv_folds",
+   "missing",
+   "chart",
+   "pc_x",
+   "pc_y",
+   "confidence"
+  ]
+ },
+ {
+  "id": "pca_projection",
+  "label": "PCA 新样本投影",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "missing",
+   "chart",
+   "pc_x",
+   "pc_y",
+   "confidence"
+  ]
+ },
+ {
+  "id": "pca_explore",
+  "label": "PCA 样本探索",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "kind",
+   "statistic",
+   "variable",
+   "selection",
+   "pc_y"
+  ]
+ },
+ {
+  "id": "cluster_observations",
+  "label": "观测聚类",
+  "columns": [
+   "变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "metric",
+   "method",
+   "cut",
+   "threshold",
+   "scale"
+  ]
+ },
+ {
+  "id": "cluster_variables",
+  "label": "变量聚类",
+  "columns": [
+   "变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "metric",
+   "method",
+   "cut",
+   "threshold"
+  ]
+ },
+ {
+  "id": "kmeans",
+  "label": "K-means 聚类",
+  "columns": [
+   "变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 10,
+  "fields": [
+   "clusters",
+   "starts",
+   "max_iter",
+   "tolerance",
+   "seed",
+   "elbow",
+   "scale",
+   "silhouette",
+   "x",
+   "y"
+  ]
+ },
+ {
+  "id": "factor_analysis",
+  "label": "因子分析",
+  "columns": [
+   "变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "factors",
+   "method",
+   "rotation"
+  ]
+ },
+ {
+  "id": "correspondence",
+  "label": "简单对应分析",
+  "columns": [
+   "第一列",
+   "第二列及其他频数列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "input",
+   "row_label"
+  ]
+ },
+ {
+  "id": "multiple_correspondence",
+  "label": "多重对应分析",
+  "columns": [
+   "分类变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "discriminant_analysis",
+  "label": "判别分析",
+  "columns": [
+   "分类响应",
+   "预测变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "method",
+   "prior",
+   "loo"
+  ]
+ },
+ {
+  "id": "discriminant_prediction",
+  "label": "判别分析新观测预测",
+  "columns": [
+   "预测变量"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "doe_two_level",
+  "label": "两水平因子试验分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "order",
+   "ss_type",
+   "plot_kind",
+   "main_factor",
+   "interaction_factor",
+   "cube_axes",
+   "cube_high",
+   "cube_fitted"
+  ]
+ },
+ {
+  "id": "doe_general_factorial",
+  "label": "一般全因子试验分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "order",
+   "ss_type",
+   "main_factor",
+   "interaction_plot",
+   "interaction_factor"
+  ]
+ },
+ {
+  "id": "doe_plackett_burman",
+  "label": "Plackett–Burman 设计分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "main_factor",
+   "interaction_factor",
+   "effect_plot"
+  ]
+ },
+ {
+  "id": "doe_custom_factorial",
+  "label": "自定义因子设计分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "order",
+   "main_factor",
+   "interaction_factor"
+  ]
+ },
+ {
+  "id": "doe_custom_screening",
+  "label": "自定义筛选设计分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "doe_definitive_screening",
+  "label": "确定性筛选设计分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "screening_model",
+   "terms",
+   "contrast",
+   "main_factor",
+   "interaction_factor",
+   "effect_plot"
+  ]
+ },
+ {
+  "id": "doe_dsd_selection",
+  "label": "确定性筛选设计自动选模",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 12,
+  "fields": [
+   "selection_method",
+   "criterion",
+   "alpha_enter",
+   "alpha_remove",
+   "candidates",
+   "initial",
+   "forced",
+   "max_steps",
+   "contrast",
+   "main_factor",
+   "interaction_factor",
+   "effect_plot"
+  ]
+ },
+ {
+  "id": "doe_binary",
+  "label": "DOE 二元响应分析",
+  "columns": [
+   "事件数",
+   "试验数"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "order",
+   "screening_model",
+   "terms",
+   "main_factor",
+   "interaction_factor"
+  ]
+ },
+ {
+  "id": "doe_binary_prediction",
+  "label": "响应面二元概率预测",
+  "columns": [
+   "事件数",
+   "试验数"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "order",
+   "settings",
+   "confidence",
+   "side"
+  ]
+ },
+ {
+  "id": "doe_binary_optimization",
+  "label": "响应面二元响应优化",
+  "columns": [
+   "事件数",
+   "试验数"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "order",
+   "goal",
+   "criterion",
+   "lower",
+   "target",
+   "upper",
+   "weight",
+   "constraints"
+  ]
+ },
+ {
+  "id": "doe_continuous_rsm",
+  "label": "连续响应面分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "use_blocks",
+   "omit_terms",
+   "main_factor",
+   "interaction_factor",
+   "fixed"
+  ]
+ },
+ {
+  "id": "doe_continuous_rsm_prediction",
+  "label": "连续响应面点预测",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "use_blocks",
+   "omit_terms",
+   "settings",
+   "show_intervals",
+   "confidence",
+   "side"
+  ]
+ },
+ {
+  "id": "doe_continuous_rsm_optimization",
+  "label": "连续响应面优化",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "objectives",
+   "constraints",
+   "plot_response",
+   "main_factor",
+   "interaction_factor"
+  ]
+ },
+ {
+  "id": "doe_split_plot",
+  "label": "裂区设计分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "main_factor",
+   "interaction_factor"
+  ]
+ },
+ {
+  "id": "doe_overlay_contours",
+  "label": "多响应叠加等高线",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 6,
+  "fields": [
+   "main_factor",
+   "interaction_factor",
+   "ranges",
+   "fixed",
+   "categories",
+   "grid"
+  ]
+ },
+ {
+  "id": "doe_variability",
+  "label": "因子设计变异性分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": true,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "mode"
+  ]
+ },
+ {
+  "id": "doe_power",
+  "label": "试验设计功效与样本量",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 7,
+  "fields": [
+   "main_factor",
+   "alpha",
+   "delta",
+   "sigma",
+   "mode",
+   "repeats",
+   "target_power"
+  ]
+ },
+ {
+  "id": "doe_evaluate_design",
+  "label": "评价试验设计",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 0,
+  "fields": []
+ },
+ {
+  "id": "doe_taguchi_static",
+  "label": "田口静态信噪比分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "sn_kind",
+   "adjusted",
+   "ln_sd"
+  ]
+ },
+ {
+  "id": "doe_taguchi_dynamic",
+  "label": "田口动态信噪比分析",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "reference_mode",
+   "signal_reference",
+   "response_reference",
+   "adjusted"
+  ]
+ },
+ {
+  "id": "doe_taguchi_noise",
+  "label": "田口噪声稳健性",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 1,
+  "fields": [
+   "sn_kind"
+  ]
+ },
+ {
+  "id": "doe_taguchi_noise_model",
+  "label": "田口噪声响应模型",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "interactions",
+   "constraint_mode",
+   "target",
+   "lower",
+   "upper"
+  ]
+ },
+ {
+  "id": "doe_taguchi_best",
+  "label": "田口最佳设置",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "metric",
+   "target",
+   "sn_threshold",
+   "observed",
+   "tolerance",
+   "use_model",
+   "terms",
+   "confidence"
+  ]
+ },
+ {
+  "id": "doe_taguchi_prediction",
+  "label": "田口指定设置预测",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 3,
+  "fields": [
+   "settings",
+   "terms",
+   "confidence"
+  ]
+ },
+ {
+  "id": "doe_mixture_fit",
+  "label": "分析混料设计",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 2,
+  "fields": [
+   "degree",
+   "terms"
+  ]
+ },
+ {
+  "id": "doe_mixture_prediction",
+  "label": "混料响应预测",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 4,
+  "fields": [
+   "settings",
+   "degree",
+   "terms",
+   "confidence"
+  ]
+ },
+ {
+  "id": "doe_mixture_optimization",
+  "label": "优化混料响应",
+  "columns": [],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 5,
+  "fields": [
+   "objectives",
+   "settings",
+   "degree",
+   "terms",
+   "confidence"
+  ]
+ },
+ {
+  "id": "doe_mixture_plot",
+  "label": "混料响应图形",
+  "columns": [
+   "响应列"
+  ],
+  "multiple_columns": null,
+  "optional_columns": null,
+  "nparams": 8,
+  "fields": [
+   "kind",
+   "component",
+   "axis_first",
+   "axis_second",
+   "limits",
+   "settings",
+   "degree",
+   "terms"
+  ]
+ }
+]
