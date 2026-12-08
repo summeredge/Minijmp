@@ -263,7 +263,7 @@ $pyinstallerArgs = @(
     $entry
 )
 if ($WebPreview) {
-    & $python -c "from importlib.metadata import version; assert version('pywebview') == '6.2.1'"
+    & $python -c "from importlib.metadata import version; assert version('pywebview') == '6.2.1' and version('matplotlib-venn') == '1.1.2'"
     if ($LASTEXITCODE -ne 0) { throw 'Install requirements-web.txt in the project build environment.' }
     $webDir = Join-Path $root 'web-ui'
     & npm --prefix $webDir ci

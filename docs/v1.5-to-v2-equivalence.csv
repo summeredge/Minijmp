@@ -260,3 +260,5 @@ EQ-258,工程重开兼容,code/worksheet_io.py · read_project_file,Workspace.op
 EQ-259,真实 PI Server,code/pi_import.py、code/pi_reader.py,App.vue → Desktop.read_pi/commit_pi → Workspace,真实服务器、身份和 PI SDK 需企业环境,高,待审计,6f1694f 验证取消不写入
 EQ-260,三维连续旋转,code/pandastable_local/plotting.py · PlotViewer.plot3D,Web 结果视角步进旋转；绘图器静态快照,缺少拖动连续旋转；需评估交互渲染或事件回传成本,中,待用户决策,待用户决定
 EQ-261,按值配色,code/pandastable_local/core_orig.py:715 · setColorbyValue；headers.py:553和625 的菜单注册为注释,DataGrid.vue → Desktop.format_cells → worksheet_core.cell_colors.colors_by_value,旧版算法未见可用表头入口；按本轮要求提供选区配色并随工程保存,中,新版增强,WebView2 选区按值配色；定向测试验证分类值颜色与保存重开
+EQ-262,维恩图,code/pandastable_local/plotting.py · PlotViewer.venn,PlotBuilder.vue → web_plot_builder.plot_builder → matplotlib_venn.venn2/venn3,恢复两列和三列集合图；保留文本成员并忽略空值,中,已修复并验证,test_plot_builder_venn_preserves_categorical_memberships 核对重复值去重和交集标签
+EQ-263,通用绘图器分组与子图,code/pandastable_local/plotting.py · PlotViewer.plot2D 和 plotRoles,PlotBuilder.vue → web_plot_builder.plot_builder,恢复双分组和每组均值及共享轴分面；每组误差线和其余布局选项待核,中,待审计,test_plot_builder_groups_panels_and_means 核对分组实际数据、轴联动和子图排列

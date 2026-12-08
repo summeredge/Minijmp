@@ -2741,7 +2741,7 @@ class Workspace:
             row, height = rows
             self._check_cell_range(frame, row, 0, height, 1)
             frame = frame.iloc[row:row + height]
-        indices = [*ys, *[index for index in (x, group) if index is not None]]
+        indices = [*ys, *[index for index in (x, group, options.get('group2')) if index is not None]]
         for index in indices:
             self._series(name, index)
         figure = plot_builder(frame, kind, x, ys, group, **options)

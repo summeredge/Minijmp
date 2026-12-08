@@ -94,6 +94,38 @@ def test_plot_builder_applies_axis_and_style_options():
     assert ax.lines[0].get_marker() == 's'
 
 
+def test_plot_builder_groups_panels_and_means():
+    from web_plot_builder import plot_builder
+
+    frame = pd.DataFrame({'g': ['a', 'a', 'a', 'b'], 'h': ['u', 'u', 'v', 'u'],
+                          'x': [1, 2, 3, 4], 'y': [2, 4, 8, 16]})
+    figure = plot_builder(frame, 'line', 2, [3], 0, group2=1, panels='group',
+                          panel_columns=2, sharex=True, sharey=True, ymax=20)
+    assert [axis.get_title() for axis in figure.axes] == ['a · u', 'a · v', 'b · u']
+    assert figure.axes[2].get_subplotspec().rowspan.start == 1
+    assert figure.axes[0].get_shared_x_axes().joined(*figure.axes[:2])
+    assert figure.axes[0].get_shared_y_axes().joined(*figure.axes[:2])
+    assert all(axis.get_ylim()[1] == 20 for axis in figure.axes)
+    assert figure.axes[0].lines[0].get_ydata().tolist() == [2, 4]
+    means = plot_builder(frame, 'bar', None, [3], 0, group_mean=True)
+    assert [bar.get_height() for bar in means.axes[0].patches] == [14 / 3, 16]
+
+    separate = plot_builder(frame, 'hist', None, [2, 3], 0, panels='series')
+    assert [axis.get_title() for axis in separate.axes] == ['x', 'y']
+
+
+@pytest.mark.parametrize('ys', [[0, 1], [0, 1, 2]])
+def test_plot_builder_venn_preserves_categorical_memberships(ys):
+    from web_plot_builder import plot_builder
+
+    frame = pd.DataFrame({'A': ['same', 'left', 'same'], 'B': ['same', 'right', None],
+                          'C': ['same', 'third', None]})
+    ax = plot_builder(frame, 'venn', None, ys, None).axes[0]
+    labels = [text.get_text() for text in ax.texts]
+    assert labels.count('1') == len(ys) + 1
+    assert all(frame.columns[index] in labels for index in ys)
+
+
 def test_worksheet_formats_follow_data_and_round_trip(tmp_path):
     desktop = Desktop(None)
     workspace = desktop._workspace

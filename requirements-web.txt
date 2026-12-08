@@ -1,2 +1,3 @@
 pywebview==6.2.1
 proxy-tools==0.1.0
+matplotlib-venn==1.1.2

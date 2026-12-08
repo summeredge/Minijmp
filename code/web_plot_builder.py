@@ -7,14 +7,20 @@ from matplotlib.figure import Figure
 def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', bins=20,
                  legend=True, grid=False, logy=False, alpha=0.8, logx=False,
                  xmin=None, xmax=None, ymin=None, ymax=None, xstep=None, ystep=None,
-                 linewidth=1.5, marker='', stacked=False):
+                 linewidth=1.5, marker='', stacked=False, panels='none',
+                 panel_columns=2, sharex=False, sharey=False, group2=None, group_mean=False):
     from chart_style import font_families
     from matplotlib.text import Text
     from matplotlib.ticker import MultipleLocator
     from worksheet_core.plot_data import dotplot, mesh_data
 
-    if not ys or len(set(ys)) != len(ys) or any(i in ys for i in (x, group)) or (x is not None and x == group):
+    roles = [*ys, *(index for index in (x, group, group2) if index is not None)]
+    if not ys or len(set(roles)) != len(roles):
         raise ValueError('请选择不同的数据角色，至少指定一个 Y 列。')
+    if group2 is not None and group is None:
+        raise ValueError('请先选择第一分组列。')
+    if panels not in ('none', 'group', 'series') or not isinstance(panel_columns, int) or not 1 <= panel_columns <= 6:
+        raise ValueError('请选择有效的子图布局，子图每行须为 1–6 列。')
     if not isinstance(bins, int) or not 1 <= bins <= 200 or not 0 < alpha <= 1:
         raise ValueError('分箱数须为 1–200，透明度须大于 0 且不超过 1。')
     for lower, upper, step, logarithmic in ((xmin, xmax, xstep, logx), (ymin, ymax, ystep, logy)):
@@ -32,26 +38,64 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
     if kind in numeric_x_kinds and x is None:
         raise ValueError('此图形需要 X 列。')
     figure = Figure(figsize=(9, 5.5), layout='constrained')
-    ax = figure.add_subplot(projection='3d' if kind in three_dimensional else None)
     data = frame.copy(deep=False)
     data.columns = [str(label) for label in data.columns]
     if not data.columns.is_unique:
         data.columns = [f'C{i + 1} · {label}' for i, label in enumerate(data.columns)]
-    for index in ys:
-        data.isetitem(index, pd.to_numeric(data.iloc[:, index], errors='coerce').replace([np.inf, -np.inf], np.nan))
+    if kind != 'venn':
+        for index in ys:
+            data.isetitem(index, pd.to_numeric(data.iloc[:, index], errors='coerce').replace([np.inf, -np.inf], np.nan))
     ylabels = [data.columns[index] for index in ys]
     xname = data.columns[x] if x is not None else None
     if kind in numeric_x_kinds:
         data[xname] = pd.to_numeric(data[xname], errors='coerce').replace([np.inf, -np.inf], np.nan)
     if kind in xyz_kinds and len(ys) != 2:
         raise ValueError('此图形需要两个 Y 列，分别作为 Y 和 Z。')
-    if kind in xyz_kinds | {'heatmap'} and group is not None:
-        raise ValueError('此图形不支持分组。')
     if not all(data[column].notna().any() for column in ylabels):
-        raise ValueError('每个 Y 列至少需要一个有限数值。')
-    groups = ([(None, data)] if group is None or kind == 'radviz'
-              else data.groupby(data.columns[group], sort=False, dropna=False))
-    for label, part in groups:
+        raise ValueError('每个 Y 列至少需要一个有效值。')
+    if kind in xyz_kinds | {'heatmap', 'hexbin', 'box', 'violin', 'dot', 'pie', 'venn'} and group is not None and panels != 'group':
+        raise ValueError('此图形的分组显示需要按组分面。')
+    if (panels == 'group' and group is None) or (panels == 'series' and kind in xyz_kinds | {'venn', 'radviz', 'scatter_matrix'}):
+        raise ValueError('当前图形和数据角色不支持所选子图方式。')
+    if kind == 'radviz' and (panels != 'none' or group2 is not None):
+        raise ValueError('径向可视化只需要一个分类列。')
+    if kind == 'scatter_matrix' and group is not None:
+        raise ValueError('散点矩阵不支持分组。')
+    group_keys = [data.columns[i] for i in (group, group2) if i is not None]
+    groups = ([(None, data)] if not group_keys or kind == 'radviz'
+              else data.groupby(group_keys, sort=False, dropna=False, observed=True))
+    if group_mean:
+        if not group_keys or kind not in ('line', 'bar', 'barh') or panels == 'group':
+            raise ValueError('按组均值只用于折线图、柱形图及条形图。')
+        data = groups[ylabels].mean()
+        groups = [(None, data)]
+        xname = None
+    if panels == 'group':
+        if len(groups) > 30:
+            raise ValueError('分组子图最多支持 30 个组。')
+        jobs = [(label, [(None, part)], ylabels) for label, part in groups]
+    elif panels == 'series':
+        jobs = [(label, groups, [label]) for label in ylabels]
+    else:
+        jobs = [(None, groups, ylabels)]
+    if not 1 <= len(jobs) <= 30:
+        raise ValueError('子图数量须为 1–30。')
+    ncols = min(panel_columns, len(jobs))
+    nrows = (len(jobs) + ncols - 1) // ncols
+    if len(jobs) > 1:
+        figure.set_size_inches(max(9, ncols * 3.6), max(5.5, nrows * 2.7))
+    axes = []
+    projections = {'projection': '3d'} if kind in three_dimensional else {}
+    for index, (caption, _, _) in enumerate(jobs, 1):
+        ax = figure.add_subplot(nrows, ncols, index, **projections,
+                                sharex=axes[0] if sharex and axes else None,
+                                sharey=axes[0] if sharey and axes else None)
+        axes.append(ax)
+        if caption is not None:
+            ax.set_title(' · '.join(map(str, caption)) if isinstance(caption, tuple) else str(caption))
+    plot_jobs = ((ax, label, part, series) for ax, (_, parts, series) in zip(axes, jobs)
+                 for label, part in parts)
+    for ax, label, part, ylabels in plot_jobs:
         values = part[ylabels]
         if kind == 'scatter':
             for column in ylabels:
@@ -59,16 +103,23 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                            label=str(label) if len(ys) == 1 and label is not None else
                            f'{label} · {column}' if label is not None else column)
         elif kind == 'hexbin':
-            if len(ys) != 1 or group is not None:
+            if len(ylabels) != 1:
                 raise ValueError('六边形分箱图需要一个 Y 列。')
             figure.colorbar(ax.hexbin(part[xname], values.iloc[:, 0], gridsize=bins, alpha=alpha), ax=ax)
         elif kind == 'scatter_matrix':
             if group is not None or not 2 <= len(ys) <= 12:
                 raise ValueError('散点矩阵需要 2–12 个 Y 列。')
             ax.remove()
-            axes = figure.subplots(len(ys), len(ys), squeeze=False)
-            pd.plotting.scatter_matrix(values, ax=axes, alpha=alpha)
-            ax = axes[0, 0]
+            matrix_axes = figure.subplots(len(ys), len(ys), squeeze=False)
+            pd.plotting.scatter_matrix(values, ax=matrix_axes, alpha=alpha)
+            axes = list(matrix_axes.flat)
+        elif kind == 'venn':
+            from matplotlib_venn import venn2, venn3
+
+            if len(ylabels) not in (2, 3):
+                raise ValueError('维恩图需要两列或三列集合数据。')
+            sets = [set(values[column].dropna()) for column in ylabels]
+            (venn2 if len(sets) == 2 else venn3)(sets, set_labels=ylabels, ax=ax, alpha=alpha)
         elif kind == 'radviz':
             if group is None or len(ys) < 2:
                 raise ValueError('径向可视化需要分组列及至少两个 Y 列。')
@@ -98,8 +149,6 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
             if kind in three_dimensional:
                 ax.set_zlabel(ylabels[1])
         elif kind in {'box', 'violin', 'dot'}:
-            if group is not None:
-                raise ValueError('此图形暂不支持分组列。')
             samples = [values[column].dropna().to_numpy() for column in ylabels]
             if not all(len(sample) for sample in samples):
                 raise ValueError('每个 Y 列至少需要一个数值。')
@@ -128,18 +177,20 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
             if kind == 'line' and marker:
                 extra['marker'] = marker
             if kind == 'pie':
-                if len(ys) != 1 or group is not None:
+                if len(ylabels) != 1:
                     raise ValueError('饼图需要一个 Y 列。')
                 values.iloc[:, 0].plot.pie(ax=ax, legend=legend, wedgeprops={'alpha': alpha}, autopct='%1.1f%%')
             else:
                 values.plot(kind=kind, ax=ax, alpha=alpha, legend=legend, **extra)
     if title:
         figure.suptitle(title)
-    if xlabel or (xname and kind in numeric_x_kinds):
-        ax.set_xlabel(xlabel or xname)
-    if ylabel or kind in xyz_kinds:
-        ax.set_ylabel(ylabel or ylabels[0])
-    if kind != 'pie':
+    for ax in axes:
+        if kind in ('pie', 'venn'):
+            continue
+        if xlabel or (xname and kind in numeric_x_kinds):
+            ax.set_xlabel(xlabel or xname)
+        if ylabel or kind in xyz_kinds:
+            ax.set_ylabel(ylabel or ylabels[0])
         ax.grid(grid)
         if logx:
             ax.set_xscale('log')
@@ -156,8 +207,8 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                 if abs(hi - lo) / step > 200:
                     raise ValueError('刻度过密，请增大间隔或缩小坐标轴范围。')
                 axis.set_major_locator(MultipleLocator(step))
-    if kind == 'scatter' and legend:
-        ax.legend()
+        if kind == 'scatter' and legend:
+            ax.legend()
     for text in figure.findobj(match=Text):
         text.set_fontfamily(font_families(text.get_fontfamily()))
     return figure
