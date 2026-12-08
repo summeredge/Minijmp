@@ -691,6 +691,15 @@ class Desktop:
         with self._lock:
             return self._workspace.page(name, row, rows, col, cols)
 
+    def grid_page(self, name, row, rows, col, cols):
+        with self._lock:
+            return self._workspace.grid_page(name, row, rows, col, cols)
+
+    def format_cells(self, name, row, col, rows, cols, mode, color=None):
+        with self._lock:
+            if self._workspace.format_cells(name, row, col, rows, cols, mode, color):
+                self._dirty = True
+
     def open_help(self):
         from help_link import launch_help
 

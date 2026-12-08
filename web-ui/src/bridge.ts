@@ -359,6 +359,9 @@ interface DesktopApi {
   merge_sheets(left: string, right: string, leftColumns: number[], rightColumns: number[],
                keys: [number[], number[]] | null, how: string): Promise<NewSheet & { counts: number[] }>
   page(name: string, row: number, rows: number, col: number, cols: number): Promise<Cell[][]>
+  grid_page(name: string, row: number, rows: number, col: number, cols: number): Promise<{ cells: Cell[][]; colors: string[][] }>
+  format_cells(name: string, row: number, col: number, rows: number, cols: number,
+    mode: 'color' | 'values' | 'clear', color?: string): Promise<void>
   open_help(): Promise<void>
   error_log(): Promise<string>
   license_text(): Promise<string>

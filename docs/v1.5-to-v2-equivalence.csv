@@ -221,7 +221,7 @@ EQ-219,删除列,code/pandastable_local/core_orig.py:3407 · lambda: self.delete
 EQ-220,清除数据,"code/pandastable_local/core_orig.py:3408 · lambda: self.deleteCells(rows, cols)",DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-221,全选,code/pandastable_local/core_orig.py:3409 · self.selectAll,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-222,表格信息,code/pandastable_local/core_orig.py:3411 · self.showInfo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-223,设置颜色,code/pandastable_local/core_orig.py:3412 · self.setRowColors,,旧版自定义格式交互缺失,中,待修复,
+EQ-223,设置颜色,code/pandastable_local/core_orig.py:3412 · self.setRowColors,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,可对单元格选区或整行设色；颜色随工程与编辑历史保存,中,已修复并验证,test_worksheet_formats_follow_data_and_round_trip 覆盖同索引行排序、筛选、复制和删除及工程重开
 EQ-224,显示为文本,code/pandastable_local/core_orig.py:3413 · self.showasText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-225,筛选行,code/pandastable_local/core_orig.py:3414 · self.queryBar,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-226,新建,code/pandastable_local/core_orig.py:3415 · self.new,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
@@ -238,7 +238,7 @@ EQ-236,显示图形,code/pandastable_local/core_orig.py:3425 · self.showPlot,Da
 EQ-237,首选项,code/pandastable_local/core_orig.py:3426 · self.showPreferences,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-238,表格转换为文本,code/pandastable_local/core_orig.py:3427 · self.showasText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-239,清理数据,code/pandastable_local/core_orig.py:3428 · self.cleanData,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
-EQ-240,清除格式,code/pandastable_local/core_orig.py:3429 · self.clearFormatting,,旧版自定义格式交互缺失,中,待修复,
+EQ-240,清除格式,code/pandastable_local/core_orig.py:3429 · self.clearFormatting,DataGrid.vue → Desktop.format_cells → Workspace.format_cells,清除工作表的单元格及行背景色并纳入编辑历史；旧版其他列格式仍待审计,中,待审计,test_worksheet_formats_follow_data_and_round_trip 覆盖背景颜色清除与撤销重做
 EQ-241,撤销上次更改,code/pandastable_local/core_orig.py:3430 · self.undo,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-242,复制整表,code/pandastable_local/core_orig.py:3431 · self.copyTable,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
 EQ-243,查找/替换,code/pandastable_local/core_orig.py:3432 · self.findText,DataGrid.vue 右键菜单／App.vue 工作表操作,逐项核对入口、选区和启用条件,中,待审计,
@@ -259,3 +259,4 @@ EQ-257,单元格矩形选区及快捷键,code/modified_table.py · MTable 选区
 EQ-258,工程重开兼容,code/worksheet_io.py · read_project_file,Workspace.open_project → read_project_file,共用 ZIP/JSON/Parquet v1–v3,高,待审计,test_web_project.py；还需旧正式工程样本覆盖模型、布局
 EQ-259,真实 PI Server,code/pi_import.py、code/pi_reader.py,App.vue → Desktop.read_pi/commit_pi → Workspace,真实服务器、身份和 PI SDK 需企业环境,高,待审计,6f1694f 验证取消不写入
 EQ-260,三维连续旋转,code/pandastable_local/plotting.py · PlotViewer.plot3D,Web 结果视角步进旋转；绘图器静态快照,缺少拖动连续旋转；需评估交互渲染或事件回传成本,中,待用户决策,待用户决定
+EQ-261,按值配色,code/pandastable_local/core_orig.py:715 · setColorbyValue；headers.py:553和625 的菜单注册为注释,DataGrid.vue → Desktop.format_cells → worksheet_core.cell_colors.colors_by_value,旧版算法未见可用表头入口；按本轮要求提供选区配色并随工程保存,中,新版增强,WebView2 选区按值配色；定向测试验证分类值颜色与保存重开

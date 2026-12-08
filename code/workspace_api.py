@@ -178,7 +178,7 @@ class Workspace:
     def _frame(self, name):
         if name == 'meta' or name not in self._project:
             raise ValueError(f'找不到工作表：{name}')
-        return self._views.get(name, self._project[name]['table'])
+        return self._views[name][0] if name in self._views else self._project[name]['table']
 
     def list_datasets(self):
         return [dict(name=name, rows=len(self._frame(name)), columns=len(frame.columns), filtered=name in self._views)
@@ -240,6 +240,47 @@ class Workspace:
         frame = self._frame(name).iloc[offset:offset + limit, column_offset:column_offset + column_limit]
         return [[wire_cell(cell) for cell in row]
                 for row in frame.itertuples(index=False, name=None)]
+
+    def grid_page(self, name, row, rows, column, columns):
+        cells = self.page(name, row, rows, column, columns)
+        colors = self._project[name]['meta'].get('cell_colors', {})
+        if not colors:
+            return {'cells': cells, 'colors': []}
+        positions = (self._views[name][1][row:row + len(cells)] if name in self._views
+                     else range(row, row + len(cells)))
+        return {'cells': cells, 'colors': [
+            [colors.get((int(position), column + offset), '') for offset in range(len(line))]
+            for position, line in zip(positions, cells)
+        ]}
+
+    def format_cells(self, name, row, column, height, width, mode, color=None):
+        import re
+
+        record = self._unfiltered_record(name)
+        frame = record['table']
+        colors = dict(record['meta'].get('cell_colors', {}))
+        if mode == 'clear':
+            colors.clear()
+        else:
+            self._check_cell_range(frame, row, column, height, width)
+            if mode == 'color':
+                if not isinstance(color, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+                    raise ValueError('请选择有效的单元格颜色。')
+                colors.update({(r, c): color for r in range(row, row + height)
+                               for c in range(column, column + width)})
+            elif mode == 'values':
+                from worksheet_core.cell_colors import colors_by_value
+
+                for c in range(column, column + width):
+                    values = colors_by_value(frame.iloc[row:row + height, c], color)
+                    colors.update({(r, c): value for r, value in enumerate(values, row)})
+            else:
+                raise ValueError('请选择有效的格式操作。')
+        if colors == record['meta'].get('cell_colors', {}):
+            return False
+        meta = {**record['meta'], 'cell_colors': colors}
+        self._replace_frame(name, record, frame, meta)
+        return True
 
     def _add(self, frames):
         combined = self._frames()
@@ -1092,7 +1133,7 @@ class Workspace:
         output, = self._add({name[:67] + ' 重复项': duplicates})
         if remove:
             try:
-                self._save_cell_edit(name, record, frame.loc[~repeated])
+                self._save_cell_edit(name, record, frame.loc[~repeated], color_rows=np.flatnonzero(~repeated))
             except Exception:
                 del self._project[output]
                 raise
@@ -1317,7 +1358,7 @@ class Workspace:
             from worksheet_core.worksheet_selection import subset_row_mask
 
             mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
-        self._views[name] = original.loc[mask]
+        self._views[name] = original.loc[mask], np.flatnonzero(mask)
 
     def query_dataset(self, name, expression='', conditions=(), *, show_only=True):
         from worksheet_core.worksheet_selection import worksheet_query_mask
@@ -1331,7 +1372,7 @@ class Workspace:
         matches = mask.to_numpy(dtype=bool)
         count = int(matches.sum())
         if show_only:
-            self._views[name] = frame.loc[matches]
+            self._views[name] = frame.loc[matches], np.flatnonzero(matches)
             return dict(count=count)
         self._views.pop(name, None)
         first = int(matches.argmax()) if count else None
@@ -1438,7 +1479,11 @@ class Workspace:
         else:
             inserted = self._blank_row(frame, count)
         updated = pd.concat((frame.iloc[:row], inserted, frame.iloc[row:]), ignore_index=True)
-        self._save_cell_edit(name, record, updated)
+        if record['meta'].get('cell_colors'):
+            sources = [*range(row), *([row if duplicate else -1] * count), *range(row, len(frame))]
+            self._save_cell_edit(name, record, updated, color_rows=sources)
+        else:
+            self._save_cell_edit(name, record, updated)
         return self._frame(name)
 
     def delete_rows(self, name, row, count=1):
@@ -1449,7 +1494,8 @@ class Workspace:
                 or row < 0 or count < 1 or row + count > len(frame)):
             raise ValueError('删除行范围超出工作表。')
         updated = pd.concat((frame.iloc[:row], frame.iloc[row + count:]), ignore_index=True)
-        self._save_cell_edit(name, record, updated)
+        sources = (*range(row), *range(row + count, len(frame))) if record['meta'].get('cell_colors') else None
+        self._save_cell_edit(name, record, updated, color_rows=sources)
         return self._frame(name)
 
     def append_column(self, name, new_name=None):
@@ -1545,7 +1591,8 @@ class Workspace:
             restore_design_result(updated, design)
         self._save_cell_edit(name, record, updated)
 
-    def _save_cell_edit(self, name, record, updated, mapping=None):
+    def _save_cell_edit(self, name, record, updated, mapping=None, *,
+                        color_rows=None, color_columns=None, moving_columns=None):
         from worksheet_formulas import evaluate, signature
 
         meta = record['meta']
@@ -1570,6 +1617,12 @@ class Workspace:
                     elif changed:
                         item['stale'] = True
             self._store_formulas(meta, formulas)
+        if meta.get('cell_colors'):
+            from worksheet_core.cell_colors import remap_colors
+
+            meta = {**meta, 'cell_colors': remap_colors(
+                meta['cell_colors'], record['table'], updated, mapping,
+                color_rows, color_columns, moving_columns)}
         self._replace_frame(name, record, updated, meta)
 
     def paste_with_header(self, name, column, text):
@@ -1605,12 +1658,19 @@ class Workspace:
         if whole_columns:
             if row != 0 or height != len(frame):
                 raise ValueError('请从列标题选择整列。')
-            updated = frame.iloc[:, [i for i in range(frame.shape[1]) if not column <= i < column + width]]
+            columns = [i for i in range(frame.shape[1]) if not column <= i < column + width]
+            updated = frame.iloc[:, columns]
+            self._save_cell_edit(name, record, updated, color_columns=columns)
         else:
             updated = frame.copy(deep=False)
             prepared = prepare_delete_up(frame, range(row, row + height), range(column, column + width))
             _commit_cell_updates(updated, prepared)
-        self._save_cell_edit(name, record, updated)
+            if record['meta'].get('cell_colors'):
+                sources = (*range(row), *range(row + height, len(frame)), *([-1] * height))
+                self._save_cell_edit(name, record, updated, color_rows=sources,
+                                     moving_columns=range(column, column + width))
+            else:
+                self._save_cell_edit(name, record, updated)
 
     @staticmethod
     def _store_formulas(meta, formulas):
@@ -1715,11 +1775,16 @@ class Workspace:
             self._series(name, column)
         if any(frame.columns[column] in record['meta'].get('formulas', {}) for column in selected):
             raise ValueError('所选列含公式列，请通过列公式修改其值。')
-        updated = sort_columns(frame, keys, ascending, selected)
+        updated, order = sort_columns(frame, keys, ascending, selected, return_order=True)
         if selected:
-            self._save_cell_edit(name, record, updated)
+            self._save_cell_edit(name, record, updated, color_rows=order, moving_columns=selected)
         else:
-            self._replace_frame(name, record, updated)
+            meta = record['meta']
+            if meta.get('cell_colors'):
+                from worksheet_core.cell_colors import remap_colors
+
+                meta = {**meta, 'cell_colors': remap_colors(meta['cell_colors'], frame, updated, rows=order)}
+            self._replace_frame(name, record, updated, meta)
 
     def edit_history(self, name, *, redo=False):
         record = self._unfiltered_record(name)

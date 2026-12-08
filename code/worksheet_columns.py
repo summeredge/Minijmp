@@ -86,7 +86,7 @@ def convert_column_names(frame, pattern='', replacement='', prefix='', case='kee
     return frame.set_axis(labels, axis='columns')
 
 
-def sort_columns(frame, keys, ascending, selected=()):
+def sort_columns(frame, keys, ascending, selected=(), *, return_order=False):
     if not 1 <= len(keys) <= 3 or len(ascending) != len(keys) or len(set(keys)) != len(keys):
         raise ValueError('请选择一至三个不同的排序键，并分别指定顺序。')
     if selected and not set(keys).issubset(selected):
@@ -94,11 +94,12 @@ def sort_columns(frame, keys, ascending, selected=()):
     values = frame.iloc[:, list(keys)].set_axis(range(len(keys)), axis='columns').reset_index(drop=True)
     order = values.sort_values(list(values.columns), ascending=list(ascending), kind='stable').index
     if not selected:
-        return frame.iloc[order]
+        updated = frame.iloc[order]
+        return (updated, order) if return_order else updated
     updated = frame.copy(deep=False)
     for column in selected:
         updated.isetitem(column, frame.iloc[order, column].array)
-    return updated
+    return (updated, order) if return_order else updated
 
 
 def numeric_column(source, dtype, *, currency=True, remove_text=True, fill_empty=False):

@@ -48,7 +48,8 @@ const range = computed(() => {
   const cols = Math.min(props.columns.length - col, Math.ceil((lastCol + 1 - col) / 16) * 16)
   return [row + rowOffset.value, rows, col, cols].join(':')
 })
-const page = shallowRef<{ row: number; col: number; cells: Cell[][] }>()
+const page = shallowRef<{ row: number; col: number; cells: Cell[][]; colors: string[][] }>()
+const formatRevision = ref(0)
 const renderWidths = ref<Record<number, number>>({})
 
 function columnWidth(index: number) {
@@ -56,14 +57,14 @@ function columnWidth(index: number) {
     ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? COL) * zoomFactor.value)
 }
 
-watch([range, () => props.revision], ([key], _, onCleanup) => {
+watch([range, () => props.revision, formatRevision], ([key], _, onCleanup) => {
   if (!key) return
   let current = true
   const request = window.setTimeout(async () => {
     const [row, rows, col, cols] = key.split(':').map(Number)
     try {
-      const cells = await (await desktop()).page(props.dataset.name, row, rows, col, cols)
-      if (current) page.value = { row, col, cells }
+      const data = await (await desktop()).grid_page(props.dataset.name, row, rows, col, cols)
+      if (current) page.value = { row, col, ...data }
     } catch (error) {
       if (current) emit('error', (error as Error).message)
     }
@@ -74,6 +75,11 @@ watch([range, () => props.revision], ([key], _, onCleanup) => {
 function cell(row: number, col: number) {
   const data = page.value
   return data?.cells[row + rowOffset.value - data.row]?.[col - data.col]
+}
+
+function cellColor(row: number, col: number) {
+  const data = page.value
+  return data?.colors[row + rowOffset.value - data.row]?.[col - data.col]
 }
 
 function edit(row: number, col: number) {
@@ -87,6 +93,30 @@ const anchor = ref<Position>()
 const endpoint = ref<Position>()
 const wholeColumns = ref(false)
 const context = ref<{ kind: 'cell' | 'row' | 'column'; row: number; column: number; x: number; y: number }>()
+const colorDialog = ref<HTMLDialogElement>()
+const colorMode = ref<'color' | 'values'>('color')
+const cellFill = ref('#dcf1fc')
+const palette = ref('jet')
+
+function openColors(mode: 'color' | 'values') {
+  closeContext()
+  colorMode.value = mode
+  colorDialog.value?.showModal()
+}
+
+async function applyColors(mode: 'color' | 'values' | 'clear') {
+  const box = selection.value
+  if (!box || props.busy || props.dataset.filtered) return
+  closeContext()
+  colorDialog.value?.close()
+  try {
+    await (await desktop()).format_cells(props.dataset.name, box.row, box.column, box.height, box.width,
+      mode, mode === 'color' ? cellFill.value : mode === 'values' ? palette.value : undefined)
+    formatRevision.value++
+  } catch (failure) {
+    emit('error', (failure as Error).message || String(failure))
+  }
+}
 const selection = computed(() => {
   const a = anchor.value, b = endpoint.value
   if (!a || !b) return undefined
@@ -287,7 +317,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
         <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)"
               @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
+              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px', '--cell-fill': cellColor(row.index, col.index) || undefined }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
               @contextmenu.prevent="openContext($event, 'cell', row.index + rowOffset, col.index)"
@@ -324,15 +354,35 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
           <button :disabled="dataset.filtered" @click="emit('columnAction', 'formula', context.column); closeContext()">编辑列公式</button>
           <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选列</button>
         </template>
+        <button :disabled="dataset.filtered" @click="openColors('color')">设置颜色</button>
+        <button :disabled="dataset.filtered" @click="openColors('values')">按值配色</button>
+        <button :disabled="dataset.filtered" @click="applyColors('clear')">清除格式</button>
         <button @click="emit('plot'); closeContext()">绘制选区</button>
       </div>
     </div>
   </Teleport>
+  <dialog ref="colorDialog">
+    <form @submit.prevent="applyColors(colorMode)">
+      <h2>{{ colorMode === 'color' ? '设置颜色' : '按值配色' }}</h2>
+      <label v-if="colorMode === 'color'">背景色 <input v-model="cellFill" type="color"></label>
+      <label v-else>色图<select v-model="palette">
+        <option value="jet">Jet</option>
+        <option value="viridis">Viridis</option>
+        <option value="plasma">Plasma</option>
+        <option value="coolwarm">Coolwarm</option>
+      </select></label>
+      <footer>
+        <button type="button" @click="colorDialog?.close()">取消</button>
+        <button class="primary">应用</button>
+      </footer>
+    </form>
+  </dialog>
 </template>
 
 <style scoped>
 .grid-row.queried, .grid-row.queried :deep(.index) { background: var(--query-row-color); }
 .grid-cell.selected { background: var(--selected-cell); }
+.grid-row .grid-cell:not(.selected) { background-color: var(--cell-fill, transparent); }
 .grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }
 .grid-header .grid-cell { overflow: visible; }
 .grid-scroller.wrap-headers .grid-header .grid-cell {

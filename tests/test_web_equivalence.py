@@ -92,3 +92,50 @@ def test_plot_builder_applies_axis_and_style_options():
     assert ax.get_yscale() == 'log'
     assert ax.lines[0].get_linewidth() == 3
     assert ax.lines[0].get_marker() == 's'
+
+
+def test_worksheet_formats_follow_data_and_round_trip(tmp_path):
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    frame = pd.DataFrame({'x': [3, 1, 2], 'y': ['a', 'b', 'c']}, index=[8, 8, 9])
+    workspace._add({'A': frame})
+    desktop.format_cells('A', 0, 0, 1, 2, 'color', '#dcf1fc')
+    desktop.format_cells('A', 1, 1, 2, 1, 'values', 'jet')
+    original = desktop.grid_page('A', 0, 3, 0, 2)['colors']
+    assert original[0] == ['#dcf1fc', '#dcf1fc']
+    assert original[1][1] != original[2][1]
+
+    workspace.sort_dataset('A', 0)
+    assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [original[i] for i in (1, 2, 0)]
+    workspace.filter_dataset('A', 0, '3')
+    assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [original[0]]
+    workspace.filter_dataset('A', 0, '')
+    workspace.insert_rows('A', 2, duplicate=True)
+    assert desktop.grid_page('A', 2, 2, 0, 2)['colors'] == [original[0], original[0]]
+    workspace.delete_rows('A', 3)
+    workspace.delete_cells_up('A', 0, 0, 3, 1, whole_columns=True)
+    expected = [[original[i][1]] for i in (1, 2, 0)]
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'] == expected
+
+    path = tmp_path / 'colors.dexpl'
+    workspace.save_project(path)
+    reopened = type(workspace)()
+    reopened.open_project(path)
+    assert reopened.grid_page('A', 0, 3, 0, 1)['colors'] == expected
+    assert workspace.format_cells('A', 0, 0, 3, 1, 'clear')
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'] == []
+    assert workspace.edit_history('A')
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'] == expected
+    assert workspace.edit_history('A', redo=True)
+    assert desktop.grid_page('A', 0, 3, 0, 1)['colors'] == []
+
+
+def test_selected_sort_and_delete_up_move_only_selected_cell_colors():
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({'x': [3, 2, 1], 'y': [6, 4, 5]})})
+    desktop.format_cells('A', 0, 0, 1, 2, 'color', '#123456')
+    workspace.sort_dataset_by('A', [0], [True], selected=[0])
+    assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [['', '#123456'], ['', ''], ['#123456', '']]
+    workspace.delete_cells_up('A', 1, 0, 1, 1)
+    assert desktop.grid_page('A', 0, 3, 0, 2)['colors'] == [['', '#123456'], ['#123456', ''], ['', '']]
