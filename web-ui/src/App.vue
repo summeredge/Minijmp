@@ -726,7 +726,10 @@ const foundTags = ref<string[]>([])
 const checkedTags = ref<string[]>([])
 const tagStatus = ref('')
 const piBusy = ref(false)
+const piCommitting = ref(false)
 let piRequestId = 0
+const piImportSession = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+let activePiImportId: string | null = null
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
 const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
@@ -2005,6 +2008,8 @@ async function importPi() {
     return
   }
   const request = ++piRequestId
+  const requestId = `${piImportSession}-${request}`
+  let committed = false
   piBusy.value = true
   try {
     const list = normalizePiTags(tags.value.split(/[\n,]/))
@@ -2016,24 +2021,45 @@ async function importPi() {
     }
     tags.value = list.join('\n')
     tagStatus.value = '正在查询…（最多等待 300 秒）'
-    const items = await (await desktop()).import_pi(
-      list, start.value.trim(), end.value.trim(), interval.value)
+    const api = await desktop()
     if (request !== piRequestId) return
-    await replace(items, true)
+    activePiImportId = requestId
+    const ready = await api.read_pi(
+      requestId, list, start.value.trim(), end.value.trim(), interval.value)
+    if (request !== piRequestId) return
+    if (!ready) throw new Error('PI 查询结果已取消。')
+    piCommitting.value = true
+    tagStatus.value = '正在写入工作区…'
+    const items = await api.commit_pi(requestId)
+    if (request !== piRequestId) return
+    if (!items) throw new Error('PI 导入已取消。')
+    committed = true
+    activePiImportId = null
     pi.value?.close()
+    await replace(items, true)
     notice.value = 'PI 数据已导入'
     tagStatus.value = ''
   } catch (reason) {
     if (request !== piRequestId) return
-    tagStatus.value = '查询失败：' + ((reason as Error).message || String(reason))
+    const detail = (reason as Error).message || String(reason)
+    if (committed) notice.value = 'PI 数据已导入，但工作表刷新失败：' + detail
+    else tagStatus.value = '查询失败：' + detail
   } finally {
-    if (request === piRequestId) piBusy.value = false
+    if (request === piRequestId) {
+      if (activePiImportId === requestId) activePiImportId = null
+      piCommitting.value = false
+      piBusy.value = false
+    }
   }
 }
 
 function cancelPi() {
+  if (piCommitting.value) return
+  const requestId = activePiImportId
+  activePiImportId = null
   piRequestId += 1
   piBusy.value = false
+  if (requestId) void desktop().then(api => api.cancel_pi(requestId))
   pi.value?.close()
 }
 
@@ -2515,7 +2541,7 @@ onMounted(async () => {
         <span v-if="tagStatus" class="pi-status" role="status" :title="tagStatus">{{ tagStatus }}</span>
         <div class="dialog-actions">
           <button class="primary" :disabled="!!busy || piBusy">导入数据</button>
-          <button type="button" @click="cancelPi">取消</button>
+          <button type="button" :disabled="piCommitting" @click="cancelPi">取消</button>
         </div>
       </div>
     </form>

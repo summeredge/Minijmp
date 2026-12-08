@@ -19,6 +19,8 @@ class Desktop:
         self._webview = webview
         self._window = None
         self._pending_import = None
+        self._pi_import_id = None
+        self._pending_pi_frame = None
         self._lock = Lock()
         self._analysis_cancel = None
         self._dirty = False
@@ -991,6 +993,41 @@ class Desktop:
             self._workspace.import_pi(tags, start, end, interval)
             self._dirty = True
             return self._workspace.list_datasets()
+
+    def read_pi(self, request_id, tags, start, end, interval):
+        with self._lock:
+            self._pi_import_id = request_id
+            self._pending_pi_frame = None
+        try:
+            frame = self._workspace.read_pi(tags, start, end, interval)
+        except Exception:
+            with self._lock:
+                if self._pi_import_id == request_id:
+                    self._pi_import_id = None
+            raise
+        with self._lock:
+            if self._pi_import_id != request_id:
+                return False
+            self._pending_pi_frame = frame
+            return True
+
+    def commit_pi(self, request_id):
+        with self._lock:
+            if self._pi_import_id != request_id or self._pending_pi_frame is None:
+                return None
+            self._workspace.commit_pi(self._pending_pi_frame)
+            self._pi_import_id = None
+            self._pending_pi_frame = None
+            self._dirty = True
+            return self._workspace.list_datasets()
+
+    def cancel_pi(self, request_id):
+        with self._lock:
+            if self._pi_import_id != request_id:
+                return False
+            self._pi_import_id = None
+            self._pending_pi_frame = None
+            return True
 
     def search_pi(self, mask):
         with self._lock:

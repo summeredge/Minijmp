@@ -1800,13 +1800,18 @@ class Workspace:
 
         return search_pi_tags(mask, config_path=config_path or load_pi_paths().get('config_path'))
 
-    def import_pi(self, tags, start, end, interval='1m', config_path=None):
+    def read_pi(self, tags, start, end, interval='1m', config_path=None):
         from pi_reader import read_pi_data
         from pi_settings import load_pi_paths
 
-        frame = read_pi_data(tags, start, end, interval,
-                             config_path=config_path or load_pi_paths().get('config_path'))
+        return read_pi_data(tags, start, end, interval,
+                            config_path=config_path or load_pi_paths().get('config_path'))
+
+    def commit_pi(self, frame):
         return self._add({'PI 数据': frame})
+
+    def import_pi(self, tags, start, end, interval='1m', config_path=None):
+        return self.commit_pi(self.read_pi(tags, start, end, interval, config_path))
 
     def _series(self, name, column):
         frame = self._frame(name)

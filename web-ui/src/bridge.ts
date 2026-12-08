@@ -398,6 +398,9 @@ interface DesktopApi {
   set_pi_config(configPath: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>
+  read_pi(requestId: string, tags: string[], start: string, end: string, interval: string): Promise<boolean>
+  commit_pi(requestId: string): Promise<Dataset[] | null>
+  cancel_pi(requestId: string): Promise<boolean>
   search_pi(mask: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>
 }
 

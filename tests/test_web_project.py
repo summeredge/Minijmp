@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import pandas as pd
 
@@ -75,6 +77,89 @@ def test_web_pi_connection_masks_password_and_preserves_it_when_blank(tmp_path, 
     assert saved['password_set'] is True
     assert read_connection(config) == {'server': 'new.example', 'user': 'next-user',
                                        'password': 'secret'}
+
+
+def test_web_pi_import_commits_only_after_confirmation(monkeypatch):
+    expected = pd.DataFrame({'TAG.A': [1.0, 2.0]})
+    calls = []
+
+    def read_pi_data(tags, start, end, interval, *, config_path=None):
+        calls.append((tags, start, end, interval, config_path))
+        return expected.copy()
+
+    monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
+    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
+    desktop = Desktop(None)
+
+    assert desktop.read_pi('session-1', ['TAG.A'], '*-1h', '*', '5m')
+    assert desktop.datasets() == []
+    assert desktop._dirty is False
+
+    datasets = desktop.commit_pi('session-1')
+    assert datasets == [dict(name='PI 数据', rows=2, columns=1, filtered=False)]
+    assert desktop._workspace.page('PI 数据', 0, 2) == [[1.0], [2.0]]
+    assert desktop._dirty is True
+    assert calls == [(['TAG.A'], '*-1h', '*', '5m', None)]
+
+
+def test_web_pi_import_cancel_discards_late_workspace_result(monkeypatch):
+    expected = pd.DataFrame({'TAG.A': [1.0, 2.0]})
+    started = Event()
+    release = Event()
+
+    def read_pi_data(*_args, **_kwargs):
+        started.set()
+        assert release.wait(timeout=5)
+        return expected.copy()
+
+    monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
+    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
+    desktop = Desktop(None)
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(desktop.read_pi, 'session-2', ['TAG.A'], '*-1h', '*', '5m')
+            assert started.wait(timeout=5)
+            assert desktop.cancel_pi('session-2')
+            assert desktop.datasets() == []
+            assert desktop._dirty is False
+            release.set()
+            assert future.result(timeout=5) is False
+
+        assert desktop.commit_pi('session-2') is None
+        assert desktop.datasets() == []
+        assert desktop._dirty is False
+    finally:
+        release.set()
+
+
+def test_web_pi_import_cancel_discards_staged_frame(monkeypatch):
+    monkeypatch.setattr('pi_reader.read_pi_data', lambda *_args, **_kwargs: pd.DataFrame({'TAG.A': [1.0]}))
+    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
+    desktop = Desktop(None)
+
+    assert desktop.read_pi('session-3', ['TAG.A'], '*-1h', '*', '5m')
+    assert desktop.cancel_pi('session-3')
+    assert desktop.commit_pi('session-3') is None
+    assert desktop.datasets() == []
+    assert desktop._dirty is False
+
+
+def test_workspace_pi_import_keeps_sync_commit_semantics(monkeypatch):
+    from workspace_api import Workspace
+
+    expected = pd.DataFrame({'TAG.A': [1.0, 2.0]})
+
+    def read_pi_data(tags, start, end, interval, *, config_path=None):
+        assert (tags, start, end, interval) == (['TAG.A'], '*-1h', '*', '5m')
+        return expected.copy()
+
+    monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
+    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
+    workspace = Workspace()
+
+    assert workspace.import_pi(['TAG.A'], '*-1h', '*', '5m') == ['PI 数据']
+    assert workspace.list_datasets() == [dict(name='PI 数据', rows=2, columns=1, filtered=False)]
 
 
 def test_web_advanced_import_forces_options_for_unambiguous_csv(tmp_path):
