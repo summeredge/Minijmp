@@ -479,7 +479,7 @@ def test_fitted_regression_can_change_chart_and_predict_after_source_edit(tmp_pa
     assert reopened['regression'] is None
 
 
-@pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R')])
+@pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R'), ('stage', 'Xbar-S')])
 def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
     import pandas as pd
     from improvement_chart import analyze_improvement
@@ -491,8 +491,11 @@ def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
     frame.to_csv(path, index=False)
     workspace = Workspace()
     name, = workspace.import_file(path, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
-    options = dict(chart=chart, limit_mode='baseline',
-                   **({'cutoff': '6', 'subgroup_size': 2} if split == 'time' else {}))
+    options = dict(chart=chart, limit_mode='baseline')
+    if chart != 'I-MR':
+        options['subgroup_size'] = 2
+    if split == 'time':
+        options['cutoff'] = '6'
     actual = workspace.analyze(name, f'spc_compare_{split}', [0, frame.columns.get_loc(split)],
                                parameters=options, remember=True)
     expected = analyze_improvement(frame, 'X', split=split, **{split: split}, **options)

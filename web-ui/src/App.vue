@@ -138,6 +138,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (phaseComparison.value) return field.id === 'size'
   if (method.value?.id === 'time_trend' && field.id === 'time_column') return !parameters.value.sample_order
   if (method.value?.id === 'time_series' && ['duplicates', 'irregular'].includes(field.id)) return false
   if (method.value?.id === 'dated_time_series' && field.id === 'interval') return false
@@ -815,6 +816,11 @@ const nonlinearPresets: Record<string, string> = {
 }
 const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
 const inputModeSelections = new Map<string, { columns: number[]; multiple: number[]; parameters: Record<string, ParameterValue> }>()
+const phaseChartTypes: Record<string, string> = { spc_i_mr: 'I-MR', spc_xbar_r: 'Xbar-R', spc_xbar_s: 'Xbar-S',
+  spc_xbar_r_fixed: 'Xbar-R', spc_xbar_s_fixed: 'Xbar-S' }
+const phaseChart = computed(() => phaseChartTypes[method.value?.id ?? ''])
+const phaseSettings = ref({ enabled: false, split: 'stage', column: -1, cutoff: '', limitMode: 'independent', alpha: .05 })
+const phaseComparison = computed(() => !!phaseChart.value && phaseSettings.value.enabled)
 const advancedTimeSeries = computed(() => ['time_series', 'dated_time_series'].includes(method.value?.id ?? ''))
 const usesTimeSeriesPair = computed(() => ['correlation', 'all'].includes(String(parameters.value.analysis)))
 const timeSeriesLabels: Record<string, string> = { all: '全部分析', correlation: '相关分析',
@@ -833,6 +839,7 @@ const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
       && !summarizedTSamples.value[index]
+      && !(phaseComparison.value && method.value?.columns[index] === '横轴标识列')
       && !(advancedTimeSeries.value && !usesTimeSeriesPair.value && index === (method.value?.columns.length ?? 0) - 1)),
   ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
@@ -888,6 +895,12 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (phaseComparison.value) {
+    const { column, split, cutoff } = phaseSettings.value
+    return column >= 0 && !chosen.includes(column) && (split !== 'time' || !!cutoff.trim())
+      && chosen.length >= (phaseChart.value === 'I-MR' || method.value?.id.endsWith('_fixed') ? 1 : 2)
+      && new Set(chosen).size === chosen.length
+  }
   if (method.value?.id.startsWith('spc_') && method.value.id.endsWith('_wide') && inputModeGroup.value) {
     return chosen.length >= 2 && new Set(chosen).size === chosen.length
   }
@@ -1272,6 +1285,7 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   predictionFactors.value = []
   responseObjectives.value = {}
   inputModeSelections.clear()
+  phaseSettings.value = { enabled: false, split: 'stage', column: -1, cutoff: '', limitMode: 'independent', alpha: .05 }
   regressionInputRevision.value++
   regressionCategorical.value = []
   regressionResponses.value = []
@@ -1480,6 +1494,14 @@ function runAnalysis() {
   const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value
     : choice.id === 'pca_projection' ? pcaProjectionTarget.value : selected.value!.name
   const indices = selectedAnalysisColumns.value
+  const phase = phaseSettings.value
+  const phaseRequest = phaseComparison.value ? {
+    method: `spc_compare_${phase.split}`,
+    columns: [indices[0], phase.column, ...(phaseChart.value !== 'I-MR' && !choice.id.endsWith('_fixed') ? [indices[1]] : [])],
+    options: { chart: phaseChart.value, limit_mode: phase.limitMode, alpha: phase.alpha,
+      ...(phase.split === 'time' ? { cutoff: phase.cutoff.trim() } : {}),
+      ...(choice.id.endsWith('_fixed') ? { subgroup_size: parameters.value.size } : {}) },
+  } : null
   if (choice.id === 'time_trend') {
     parameters.value.assignments = JSON.stringify(Object.fromEntries(indices.map(index => [columns.value[index].name, trendAxis(index)])))
     parameters.value.ylabels = JSON.stringify(Object.fromEntries(usedTrendAxes.value.map(axis => [axis, trendAxisTitles.value[axis] ?? ''])))
@@ -1592,7 +1614,8 @@ function runAnalysis() {
       const options = advancedTimeSeries.value
         ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
         : parameters.value
-      const result = await api.analyze(name, choice.id, indices, options)
+      const result = await api.analyze(name, phaseRequest?.method ?? choice.id,
+        phaseRequest?.columns ?? indices, phaseRequest?.options ?? options)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
           : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
@@ -1611,7 +1634,7 @@ function runAnalysis() {
       scatter.value = undefined
       trend.value = undefined
     }
-    resultTitle.value = choice.label
+    resultTitle.value = phaseRequest ? `${phaseRequest.options.chart} 阶段比较` : choice.label
     resultSource.value = name
     panel.value = 'result'
   })
@@ -2790,9 +2813,13 @@ onMounted(async () => {
           <option value="frequencies">频数列联表</option>
         </select>
       </label>
+      <label v-if="phaseChart" class="checkbox">
+        <input v-model="phaseSettings.enabled" type="checkbox">启用阶段对比
+      </label>
       <label v-for="(role, index) in method?.id === 'correspondence' ? []
                     : method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
-             v-show="!(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')"
+             v-show="!(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')
+                      && !(phaseComparison && role === '横轴标识列')"
              :key="role">{{ role }}
         <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
@@ -2802,6 +2829,30 @@ onMounted(async () => {
           </template>
         </select>
       </label>
+      <fieldset v-if="phaseComparison">
+        <legend>阶段对比设置</legend>
+        <label>阶段划分
+          <select v-model="phaseSettings.split" @change="phaseSettings.column = -1">
+            <option value="stage">阶段标识列</option><option value="time">时间分界点</option>
+          </select>
+        </label>
+        <label>{{ phaseSettings.split === 'stage' ? '阶段标识列' : '时间列' }}
+          <select v-model="phaseSettings.column" required>
+            <option :value="-1" disabled>请选择</option>
+            <option v-for="(column, i) in columns" :key="i" :value="i"
+                    :disabled="selectedAnalysisColumns.includes(i)">{{ column.name }}</option>
+          </select>
+        </label>
+        <label v-if="phaseSettings.split === 'time'">分界时间
+          <input v-model="phaseSettings.cutoff" required>
+        </label>
+        <label>控制限模式
+          <select v-model="phaseSettings.limitMode">
+            <option value="independent">各阶段独立控制限</option><option value="baseline">改善前固定基线</option>
+          </select>
+        </label>
+        <label>显著性水平 <input v-model.number="phaseSettings.alpha" type="number" step="any" required></label>
+      </fieldset>
       <template v-if="method?.id === 'discriminant_prediction'">
         <label>待预测工作表
           <select :value="discriminantTarget" :disabled="!!busy" @change="changeDiscriminantTarget">
