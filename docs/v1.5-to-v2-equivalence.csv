@@ -168,8 +168,8 @@ EQ-166,控制图 NP,code/ctrlchart_dialog.py · NPDialog,App.vue → web_control
 EQ-167,控制图 P,code/ctrlchart_dialog.py · PDialog,App.vue → web_control_charts.py · spc_p,使用不合格品数与逐组检验基数，按同一公式计算控制限和判异,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
 EQ-168,控制图 C,code/ctrlchart_dialog.py · CDialog,App.vue → web_control_charts.py · spc_c,缺陷数及固定机会数 1；用同一计数图核心及报警表,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
 EQ-169,控制图 U,code/ctrlchart_dialog.py · UDialog,App.vue → web_control_charts.py · spc_u,按逐组检查单位数计算缺陷率和变化控制限；保留横轴标识及判异,中,等价,工作区同输入核对旧版控制图核心与 Web 限值或报告；另有 SPC 算法及报告定向测试
-EQ-170,高级 SPC 控制图,code/MiniJMP.py:361 · self.advanced_spc,"web-ui/src/App.vue:561 · option('spc_ewma', '高级 SPC 控制图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
-EQ-171,罕见事件控制图,code/MiniJMP.py:362 · self.rare_events,"web-ui/src/App.vue:562 · option('spc_rare_g', '罕见事件控制图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
+EQ-170,高级 SPC 控制图,code/advanced_spc_dialog.py · AdvancedSPCDialog.options/analyze/plot,App.vue → web_advanced_spc._advanced → advanced_spc.analyze_spc,同窗切换 EWMA/CUSUM/Nelson/T²；保留历史或已知参数、EWMA/CUSUM 子组大小、95%/99% T² 及 Nelson 八规则；可取消,高,已修复并验证,同输入核对四种图；工作区验证筛选后的历史基线和取消；WebView2 验证切到 Nelson、选择基线并勾选规则
+EQ-171,罕见事件控制图,code/advanced_spc_dialog.py · RareEventDialog.options → rare_event_chart,App.vue → web_advanced_spc._rare → advanced_spc.rare_event_chart,默认 G、间隔口径、限宽 3；G 支持含终点、事件日期及历史概率，T 支持间隔、事件日期、指数或 Weibull；保留报警和来源行,中,已修复并验证,定向测试覆盖 G 的口径及 T 的分布和取消；WebView2 验证同窗切到 T、Weibull 提交
 EQ-172,容差区间,code/MiniJMP.py:365 · self.ti_norm,"web-ui/src/App.vue:571 · command('容差区间', () => openAnalysis('tolerance_interval'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-173,六西格玛质量指标,code/MiniJMP.py:366 · self.six_sigma_metrics,"web-ui/src/App.vue:572 · command('六西格玛质量指标', () => openAnalysis('six_sigma_metrics'), !!busy.value || !selected.value),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,
 EQ-174,帕累托图,code/MiniJMP.py:369 · self.pareto_chart,"web-ui/src/App.vue:575 · option('pareto', '帕累托图'),",已定位同名入口；默认值、启用条件及后续操作待核,中,待审计,

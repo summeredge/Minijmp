@@ -138,6 +138,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'spc_rare_t' && field.id === 'shape') return parameters.value.distribution === 'weibull'
   if (phaseComparison.value) return field.id === 'size'
   if (method.value?.id === 'time_trend' && field.id === 'time_column') return !parameters.value.sample_order
   if (method.value?.id === 'time_series' && ['duplicates', 'irregular'].includes(field.id)) return false
@@ -553,12 +554,8 @@ const menus = computed<MenuDefinition[]>(() => {
           group('高级控制图', [
             option('spc_ewma', '高级 SPC 控制图'),
             option('spc_rare_g', '罕见事件控制图'),
-            option('spc_cusum'),
-            option('spc_nelson'),
-            option('spc_t2'),
             option('spc_compare_stage'),
             option('spc_compare_time'),
-            option('spc_rare_t'),
           ]),
         ]),
         command('容差区间', () => openAnalysis('tolerance_interval'), !!busy.value || !selected.value),
@@ -758,6 +755,8 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
 const inputModeGroups = [
+  { title: '高级 SPC 控制图', choices: { spc_ewma: 'EWMA', spc_cusum: 'CUSUM', spc_nelson: 'Nelson', spc_t2: 'Hotelling T²' } },
+  { title: '罕见事件控制图', choices: { spc_rare_g: 'G 控制图', spc_rare_t: 'T 控制图' } },
   ...Object.entries({ xbar_r: '控制图 Xbar-R', xbar_s: '控制图 Xbar-S', xbar: '控制图 Xbar',
     r: '控制图 R', s: '控制图 S', median: '中位数控制图' })
     .map(([id, title]) => ({ title, choices: {
@@ -815,6 +814,17 @@ const nonlinearPresets: Record<string, string> = {
   'a/(1+exp(-b*(x-c)))': '{"a":1,"b":1,"c":0}',
 }
 const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
+const advancedSpc = computed(() => ['spc_ewma', 'spc_cusum', 'spc_nelson', 'spc_t2', 'spc_rare_g', 'spc_rare_t']
+  .includes(method.value?.id ?? ''))
+const spcChoiceLabels: Record<string, string> = { between: '间隔', until: '含终点', dates: '事件日期',
+  exponential: '指数', weibull: 'Weibull' }
+const nelsonRuleLabels = ['单点超出 3σ', '连续 9 点在中心同侧', '连续 6 点严格递增或递减',
+  '连续 14 点严格交替升降', '连续 3 点中至少 2 点超 2σ 且同侧',
+  '连续 5 点中至少 4 点超 1σ 且同侧', '连续 15 点均在 1σ 内（含边界）', '连续 8 点均在 1σ 外']
+const selectedNelsonRules = computed({
+  get: () => String(parameters.value.rules ?? '').split(',').filter(Boolean).map(Number),
+  set: (rules: number[]) => { parameters.value.rules = rules.join(',') },
+})
 const inputModeSelections = new Map<string, { columns: number[]; multiple: number[]; parameters: Record<string, ParameterValue> }>()
 const phaseChartTypes: Record<string, string> = { spc_i_mr: 'I-MR', spc_xbar_r: 'Xbar-R', spc_xbar_s: 'Xbar-S',
   spc_xbar_r_fixed: 'Xbar-R', spc_xbar_s_fixed: 'Xbar-S' }
@@ -1252,6 +1262,12 @@ function switchAnalysisInput(id: string) {
   } else if (regressionModel.value) {
     analysisColumns.value = selection.columns
     analysisMultiple.value = selection.multiple
+  } else if (advancedSpc.value) {
+    const first = selection.columns[0] ?? selection.multiple[0]
+    if (first !== undefined) {
+      if (next.multiple_columns) analysisMultiple.value = [first]
+      else analysisColumns.value[0] = first
+    }
   }
 }
 
@@ -1590,7 +1606,8 @@ function runAnalysis() {
   const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
     : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
       : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…'
-        : advancedTimeSeries.value ? '正在分析时间序列…' : '正在计算…'
+        : advancedTimeSeries.value ? '正在分析时间序列…'
+          : advancedSpc.value ? '正在分析控制图…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -1614,12 +1631,14 @@ function runAnalysis() {
       const options = advancedTimeSeries.value
         ? Object.fromEntries((visibleParameters.value ?? []).map(field => [field.id, parameters.value[field.id]]))
         : parameters.value
+      if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
       const result = await api.analyze(name, phaseRequest?.method ?? choice.id,
         phaseRequest?.columns ?? indices, phaseRequest?.options ?? options)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
           : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
-            : advancedTimeSeries.value ? '时间序列分析已取消' : '属性一致性分析已取消'
+            : advancedTimeSeries.value ? '时间序列分析已取消'
+              : advancedSpc.value ? '控制图分析已取消' : '属性一致性分析已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -1641,7 +1660,7 @@ function runAnalysis() {
 }
 
 const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…',
-  '正在拟合 PCA…', '正在分析时间序列…'].includes(busy.value))
+  '正在拟合 PCA…', '正在分析时间序列…', '正在分析控制图…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -2802,7 +2821,7 @@ onMounted(async () => {
           <option v-for="(label, id) in regressionModels" :key="id" :value="id">{{ label }}</option>
         </select>
       </label>
-      <label v-if="inputModeGroup">输入方式
+      <label v-if="inputModeGroup">{{ advancedSpc ? '控制图' : '输入方式' }}
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
         </select>
@@ -3011,6 +3030,21 @@ onMounted(async () => {
             </template>
           </select>
         </label>
+        <label v-else-if="advancedSpc && field.id === 'baseline'">历史基线
+          <select v-model="parameters.baseline">
+            <option :value="null">当前工作表</option>
+            <option v-for="sheet in datasets.filter(sheet => sheet.name !== selected?.name)" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+          </select>
+        </label>
+        <fieldset v-else-if="method?.id === 'spc_nelson' && field.id === 'rules'">
+          <legend>Nelson 判异规则</legend>
+          <label v-for="(rule, index) in nelsonRuleLabels" :key="rule" class="checkbox">
+            <input v-model="selectedNelsonRules" type="checkbox" :value="index + 1">{{ rule }}
+          </label>
+        </fieldset>
+        <label v-else-if="method?.id === 'spc_t2' && field.id === 'confidence'">{{ field.label }}
+          <select v-model="parameters.confidence"><option :value=".95">95%</option><option :value=".99">99%</option></select>
+        </label>
         <label v-else-if="method?.id.startsWith('spc_') && method.id.endsWith('_wide') && field.id === 'label_column'">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option :value="null">子组序号</option>
@@ -3101,7 +3135,8 @@ onMounted(async () => {
                       && designFactors.length < 3 && choice !== 'Trace'
                       || method?.id === 'cluster_observations' && field.id === 'method'
                       && choice === 'ward' && parameters.metric === 'cityblock'">
-              {{ advancedTimeSeries ? timeSeriesLabels[choice] ?? optimizationLabels[choice] ?? choice
+              {{ advancedSpc ? spcChoiceLabels[choice] ?? choice
+                : advancedTimeSeries ? timeSeriesLabels[choice] ?? optimizationLabels[choice] ?? choice
                 : clustering ? clusterLabels[choice] ?? choice
                 : method?.id === 'factor_analysis' && field.id === 'method' ? (choice === 'pa' ? '主轴因子法' : '最大似然因子法')
                 : method?.id === 'factor_analysis' && field.id === 'rotation' && choice === 'none' ? '不旋转'

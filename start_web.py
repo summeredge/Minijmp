@@ -838,9 +838,11 @@ class Desktop:
         return options
 
     def analyze(self, name, method, columns, parameters):
+        from web_advanced_spc import ANALYSES as advanced_spc_methods
+
         with self._lock:
             cancelable = method in ('doe_binary_optimization', 'attribute_agreement', 'pca',
-                                    'time_series', 'dated_time_series') or (
+                                    'time_series', 'dated_time_series') or method in advanced_spc_methods or (
                 method.startswith('regression_') and method != 'regression_residuals')
             cancel = Event() if cancelable else None
             self._analysis_cancel = cancel

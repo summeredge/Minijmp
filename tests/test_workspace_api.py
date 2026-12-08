@@ -528,6 +528,7 @@ def test_crossed_and_nested_grr_workspace_reuse_core(tmp_path):
 
 
 def test_advanced_and_rare_spc_match_existing_core(tmp_path):
+    from threading import Event
     import pandas as pd
 
     from advanced_spc import analyze_spc, rare_event_chart
@@ -544,13 +545,27 @@ def test_advanced_and_rare_spc_match_existing_core(tmp_path):
         ('spc_ewma', [0, 1], {'baseline': 'baseline'},
          analyze_spc(frame, ['X'], subgroup_size='Y', baseline=baseline)),
         ('spc_t2', [0, 1], {}, analyze_spc(frame, ['X', 'Y'], kind='T2')),
+        ('spc_nelson', [0], {'rules': '1,3'}, analyze_spc(frame, ['X'], kind='Nelson', rules=(1, 3))),
+        ('spc_cusum', [0], {'mean': 3, 'sigma': 2}, analyze_spc(frame, ['X'], kind='CUSUM', mean=3, sigma=2)),
         ('spc_rare_g', [0], {}, rare_event_chart(frame, 'X')),
+        ('spc_rare_g', [0], {'input_kind': 'until'}, rare_event_chart(frame, 'X', input_kind='until')),
+        ('spc_rare_t', [0], {'distribution': 'weibull'}, rare_event_chart(frame, 'X', kind='T', distribution='weibull')),
     ]
     for method, columns, options, expected in cases:
         result = workspace.analyze('spc', method, columns, parameters=options, remember=True)
         assert result['statistics']['tables'] == wire_result(expected.tables)
         assert result['statistics']['notes'] == expected.notes
         assert result['png'].startswith('iVBORw0KGgo')
+    workspace.filter_dataset('baseline', 0, '2', '>')
+    filtered = workspace.analyze('spc', 'spc_ewma', [0, 1], parameters={'baseline': 'baseline'})
+    expected_filtered = analyze_spc(frame, ['X'], subgroup_size='Y', baseline=baseline.loc[baseline.X > 2])
+    assert filtered['statistics']['tables'] == wire_result(expected_filtered.tables)
+    canceled = Event()
+    canceled.set()
+    for method in ('spc_ewma', 'spc_rare_t'):
+        with pytest.raises(InterruptedError, match='分析已取消'):
+            workspace.analyze('spc', method, [0], remember=True, cancel=canceled)
+    assert len(workspace.result_history()) == len(cases)
 
 
 def test_variable_spc_workspaces_match_shared_limits(tmp_path):

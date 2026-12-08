@@ -2926,7 +2926,7 @@ class Workspace:
                 baseline = parameters['baseline']
                 if baseline and baseline == name:
                     raise ValueError('请选择其他工作表作为独立历史基线。')
-                parameters['baseline'] = self._unfiltered_record(baseline)['table'] if baseline else None
+                parameters['baseline'] = self._frame(baseline) if baseline else None
             selected = [self._series(name, column) for column in columns]
             if 'run_frame' in spec:
                 if method == 'attribute_agreement' and cancel is not None:
@@ -2941,6 +2941,11 @@ class Workspace:
                                          parameters, blocks.append), blocks
             if method in ('pca', 'time_series', 'dated_time_series'):
                 parameters['cancel'] = cancel
+            elif cancel is not None:
+                from web_advanced_spc import ANALYSES as advanced_spc_methods
+
+                if method in advanced_spc_methods:
+                    parameters['cancel'] = cancel
             return spec['run'](selected, parameters, blocks.append), blocks
         raise ValueError(f'分析方法缺少执行入口：{method}')
 
