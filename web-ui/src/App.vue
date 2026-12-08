@@ -134,6 +134,7 @@ const selectionLabels: Record<string, string> = {
   stepwise: '逐步 F 检验', forward: '前进 F 检验', backward: '后退 F 检验', information_criteria: '前进信息准则',
 }
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (method.value?.id === 'regression_fixed_effects' && ['categorical', 'terms', 'fixed_roles'].includes(field.id)) return false
   const visibility = field.visible_when
   if (visibility) return visibility.values.includes(String(parameters.value[visibility.parameter]))
   if (method.value?.id === 'doe_power') {
@@ -392,14 +393,11 @@ const menus = computed<MenuDefinition[]>(() => {
           option('poisson_rates_2', '双样本泊松率检验'),
           option('chi_square_contingency', '列联表与卡方检验'),
           option('chi_square_proportions', '比率卡方检验'),
-          option('chi_square_contingency_summary'),
-          option('chi_square_proportions_summary'),
         ]),
         group('方差分析', [
           option('one_way_anova', '单因子方差分析'),
           option('two_way_anova', '双因子方差分析'),
           option('regression_fixed_effects', '固定效应一般线性模型'),
-          option('one_way_anova_columns'),
           option('anova_mean_comparison'),
         ]),
         group('非参数检验', [
@@ -746,12 +744,23 @@ const proportionFit = computed(() => method.value?.id === 'chi_square_proportion
   || method.value?.id === 'chi_square_proportions_summary')
 const probabilityLevels = ref<{ label: string; count: number | string; value: number | '' }[]>([])
 const probabilityError = ref('')
+const inputModeGroups = [
+  { title: '列联表与卡方检验', choices: { chi_square_contingency: '原始分类数据', chi_square_contingency_summary: '汇总频数' } },
+  { title: '比率卡方检验', choices: { chi_square_proportions: '原始分类数据', chi_square_proportions_summary: '汇总计数' } },
+  { title: '单因子方差分析', choices: { one_way_anova: '堆叠数据', one_way_anova_columns: '数据位于不同列' } },
+]
+const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
+const inputModeSelections = new Map<string, { columns: number[]; multiple: number[]; parameters: Record<string, ParameterValue> }>()
+const fixedEffects = computed(() => method.value?.id === 'regression_fixed_effects')
+const fixedFactorColumns = ref<number[]>([])
+const fixedInteractions = ref<number[][]>([])
+const fixedPredictors = computed(() => [...fixedFactorColumns.value, ...analysisMultiple.value])
 const summarizedTSamples = computed(() => method.value?.id === 'two_sample_t'
   ? [1, 2].map(group => ['n', 'u', 's'].every(key => typeof parameters.value[`${key}${group}`] === 'number'))
   : [])
 const selectedAnalysisColumns = computed(() =>
   [...analysisColumns.value.filter((_, index) => !singleSampleSummary.value && !varianceSummary.value
-      && !summarizedTSamples.value[index]), ...analysisMultiple.value]
+      && !summarizedTSamples.value[index]), ...(fixedEffects.value ? fixedPredictors.value : analysisMultiple.value)]
     .filter(index => index >= 0))
 watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option, indices], _, onCleanup) => {
   probabilityLevels.value = []
@@ -772,6 +781,10 @@ const validColumns = computed(() => {
     return Object.values(responseObjectives.value).some(objective => objective.enabled)
   }
   const chosen = selectedAnalysisColumns.value
+  if (fixedEffects.value) {
+    return chosen.length >= 2 && new Set(chosen).size === chosen.length
+      && fixedInteractions.value.every(term => term.length >= 2 && term.every(index => fixedPredictors.value.includes(index)))
+  }
   if (proportionFit.value) {
     return probabilityLevels.value.length >= 2
       && probabilityLevels.value.every(level => typeof level.value === 'number' && level.value > 0)
@@ -1056,6 +1069,35 @@ async function showSavedPlot(index: number) {
   showResult(index)
 }
 
+function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
+  method.value = option
+  const required = option.columns.length - (option.optional_columns ?? 0)
+  const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
+  analysisColumns.value = fixed.map((_, i) => i < required || ['t_test', 'two_sample_t'].includes(option.id)
+    ? Math.min(i, columns.value.length - 1) : -1)
+  analysisMultiple.value = option.multiple_columns && (option.id !== 'pca' || columns.value.length > 0)
+    ? [fixed.length] : []
+  parameters.value = { ...Object.fromEntries(option.parameters.map(field => [field.id, field.default])), ...presets }
+}
+
+function switchAnalysisInput(id: string) {
+  const previous = method.value
+  const next = methodOption(id)
+  if (!previous || !next || previous.id === next.id) return
+  const shared = { ...parameters.value }
+  inputModeSelections.set(previous.id, {
+    columns: [...analysisColumns.value], multiple: [...analysisMultiple.value], parameters: shared,
+  })
+  const saved = inputModeSelections.get(id)
+  const defaults = Object.fromEntries(next.parameters.flatMap(field =>
+    field.id in shared && field.id !== 'probabilities' ? [[field.id, shared[field.id]]] : []))
+  setupAnalysisInput(next, { ...saved?.parameters, ...defaults })
+  if (saved) {
+    analysisColumns.value = saved.columns
+    analysisMultiple.value = saved.multiple
+  }
+}
+
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {}) {
   if (which === 'pca_explore') {
     const name = selected.value!.name
@@ -1070,14 +1112,11 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
       || (which !== 'pca' && columns.value.length < option.columns.length - (option.optional_columns ?? 0))) return
   predictionFactors.value = []
   responseObjectives.value = {}
-  method.value = option
-  const required = option.columns.length - (option.optional_columns ?? 0)
-  const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
-  analysisColumns.value = fixed.map((_, i) => i < required || ['t_test', 'two_sample_t'].includes(option.id)
-    ? Math.min(i, columns.value.length - 1) : -1)
-  analysisMultiple.value = option.multiple_columns && (which !== 'pca' || columns.value.length > 0)
-    ? [fixed.length] : []
-  parameters.value = { ...Object.fromEntries(option.parameters.map(field => [field.id, field.default])), ...presets }
+  inputModeSelections.clear()
+  fixedFactorColumns.value = []
+  fixedInteractions.value = []
+  setupAnalysisInput(option, presets)
+  if (fixedEffects.value) analysisMultiple.value = []
   if ((which === 't_test' || which === 'z_test') && !Object.hasOwn(presets, 'target')) {
     parameters.value.target = null
   }
@@ -1253,6 +1292,12 @@ function runAnalysis() {
   const name = selected.value!.name
   const choice = method.value!
   const indices = selectedAnalysisColumns.value
+  if (fixedEffects.value) {
+    parameters.value.fixed_roles = JSON.stringify({
+      factors: fixedFactorColumns.value.map(index => fixedPredictors.value.indexOf(index)),
+      interactions: fixedInteractions.value.map(term => term.map(index => fixedPredictors.value.indexOf(index))),
+    })
+  }
   if (proportionFit.value) {
     parameters.value.probabilities = probabilityLevels.value.map(
       level => `"${level.label.replaceAll('"', '""')}",${level.value}`,
@@ -2405,13 +2450,19 @@ onMounted(async () => {
 
   <dialog ref="dialog" :class="{ 'worksheet-tools': method?.id === 'doe_binary_optimization' || method?.id === 'doe_continuous_rsm_optimization' }">
     <form @submit.prevent="runAnalysis">
-      <h2>{{ method?.label }}</h2>
+      <h2>{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <label v-if="inputModeGroup">输入方式
+        <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
+          <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
+        </select>
+      </label>
       <label v-for="(role, index) in method?.multiple_columns ? method.columns.slice(0, -1) : method?.columns"
              :key="role">{{ role }}
         <select v-model="analysisColumns[index]" :disabled="singleSampleSummary || varianceSummary || summarizedTSamples[index]">
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
-            <option v-if="!binaryMethod || binaryResponses.includes(column.name)" :value="i">{{ column.name }}</option>
+            <option v-if="!binaryMethod || binaryResponses.includes(column.name)" :value="i"
+                    :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>
         </select>
       </label>
@@ -2422,6 +2473,34 @@ onMounted(async () => {
             <option v-for="(column, i) in columns" :key="i" :value="i">{{ column.name }}</option>
           </select>
         </label>
+      </template>
+      <template v-else-if="fixedEffects">
+        <label>固定因子
+          <select v-model="fixedFactorColumns" multiple size="5">
+            <option v-for="(column, i) in columns" :key="i" :value="i"
+                    :disabled="analysisColumns[0] === i || analysisMultiple.includes(i)">{{ column.name }}</option>
+          </select>
+        </label>
+        <label>连续协变量
+          <select v-model="analysisMultiple" multiple size="5">
+            <option v-for="(column, i) in columns" :key="i" :value="i"
+                    :disabled="analysisColumns[0] === i || fixedFactorColumns.includes(i)">{{ column.name }}</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>交互项</legend>
+          <div v-for="(_, index) in fixedInteractions" :key="index">
+            <label>交互项 {{ index + 1 }}
+              <select v-model="fixedInteractions[index]" multiple size="4">
+                <option v-for="column in fixedPredictors" :key="column" :value="column">
+                  {{ columns[column].name }}
+                </option>
+              </select>
+            </label>
+            <button type="button" @click="fixedInteractions.splice(index, 1)">移除交互项</button>
+          </div>
+          <button type="button" :disabled="fixedPredictors.length < 2" @click="fixedInteractions.push([])">添加交互项</button>
+        </fieldset>
       </template>
       <label v-else-if="method?.multiple_columns">{{ method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="8">

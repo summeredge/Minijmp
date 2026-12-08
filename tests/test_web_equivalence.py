@@ -25,6 +25,24 @@ def test_proportion_fit_levels_match_report_with_duplicate_and_quoted_levels():
         (label, 7, .5), (label, 2, .15), ('乙', 5, .35)]
 
 
+def test_fixed_effects_resolves_positional_roles_for_literal_column_labels():
+    from advanced_regression import fit_regression
+    from workspace_api import wire_result
+
+    factor = '因子, "一"'
+    frame = pd.DataFrame({'Y': [2, 4, 6, 9, 5, 9, 13, 18], factor: ['甲'] * 4 + ['乙'] * 4,
+                          'X': [1, 2, 3, 4, 1, 2, 3, 4]})
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': frame})
+    actual = workspace.analyze('A', 'regression_fixed_effects', [0, 1, 2], parameters={
+        'fixed_roles': '{"factors":[0],"interactions":[[0,1]]}', 'chart': '无',
+    })
+    expected = fit_regression(frame, 'Y', [factor, 'X'], categorical=[factor],
+                              terms=[(factor,), ('X',), (factor, 'X')])
+    assert actual['statistics']['tables'] == wire_result(expected.tables)
+
+
 def test_legacy_cpk_menu_methods_use_legacy_estimators():
     from cpk import cpk
 

@@ -37,6 +37,26 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
                 not isinstance(term, list) or len(term) < 2 or
                 any(not isinstance(column, str) for column in term) for term in terms):
             raise ValueError('交互项须为 JSON 二维数组，每项包含至少两个列名。')
+        roles = options.pop('fixed_roles')
+        if roles:
+            predictors = columns[1:]
+
+            def expand(indices):
+                if not isinstance(indices, list) or any(
+                        type(index) is not int or not 0 <= index < len(predictors) for index in indices):
+                    raise ValueError('固定效应列角色超出解释变量范围。')
+                return [predictors[index] for index in indices]
+
+            try:
+                roles = json.loads(roles)
+                factors = expand(roles['factors'])
+                interactions = [expand(term) for term in roles['interactions']]
+            except (ValueError, TypeError, KeyError) as error:
+                raise ValueError('固定效应列角色无效。') from error
+            if any(len(set(term)) < 2 for term in interactions):
+                raise ValueError('每个交互项至少需要两个不同的解释变量。')
+            options['categorical'] = factors
+            terms = interactions
         options['terms'] = [(column,) for column in columns[1:]] + terms
     if model == 'PLS':
         other = options.pop('responses')
@@ -274,6 +294,7 @@ ANALYSES['regression_fixed_effects'] = dict(
     parameters=[
         field('categorical', '固定因子列名（逗号分隔）', 'text', ''),
         field('terms', '交互项（JSON 二维数组）', 'text', None),
+        field('fixed_roles', '固定效应角色（JSON）', 'text', None),
         field('alpha', '显著性水平', 'number', .05),
         field('missing', '缺失值', 'select', 'error', choices=['error', 'drop']),
         field('prediction_dataset', '预测数据工作表名称', 'text', None),
