@@ -9,7 +9,7 @@ export type ConversionAction = 'numeric' | 'categorical' | 'string' | 'datetime'
 export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean;
   output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
   pattern: string; replacement: string; inplace: boolean; date_format: string; component: string; force: boolean }
-export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up'
+export type GridOperation = 'copy' | 'paste' | 'clear' | 'cut' | 'header' | 'up' | 'fill'
 export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
@@ -259,6 +259,11 @@ interface DesktopApi {
   delete_cells_up(name: string, row: number, column: number, height: number, width: number,
                   wholeColumns: boolean): Promise<Dataset[] | null>
   clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  fill_down(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  design_analysis_method(name: string, entry: string): Promise<string>
+  preview_plot_builder(name: string, rows: [number, number] | null, kind: string,
+    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue>): Promise<string>
+  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue>, encoded: string): Promise<number>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
   delete_rows(name: string, row: number, count: number): Promise<Dataset[]>

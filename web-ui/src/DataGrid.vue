@@ -10,6 +10,9 @@ const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
   resize: [column: number, width: number]
+  rowAction: [operation: 'insert-rows' | 'copy-rows' | 'delete-rows']
+  columnAction: [operation: 'filter' | 'formula', column: number]
+  plot: []
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round(27 * zoomFactor.value))
@@ -83,6 +86,7 @@ type Position = { row: number; column: number }
 const anchor = ref<Position>()
 const endpoint = ref<Position>()
 const wholeColumns = ref(false)
+const context = ref<{ kind: 'cell' | 'row' | 'column'; row: number; column: number; x: number; y: number }>()
 const selection = computed(() => {
   const a = anchor.value, b = endpoint.value
   if (!a || !b) return undefined
@@ -144,6 +148,35 @@ function runRange(op: GridOperation) {
     wholeColumns.value)
 }
 
+function openContext(event: MouseEvent, kind: 'cell' | 'row' | 'column', row: number, column: number) {
+  if (props.busy || !props.dataset.rows || !props.columns.length) return
+  const box = selection.value
+  const keep = kind === 'cell' ? selected(row, column)
+    : kind === 'row' ? !wholeColumns.value && box?.width === props.columns.length && selected(row, 0)
+    : wholeColumns.value && selected(0, column)
+  if (!keep) {
+    anchor.value = { row, column }
+    endpoint.value = {
+      row: kind === 'column' ? props.dataset.rows - 1 : row,
+      column: kind === 'row' ? props.columns.length - 1 : column,
+    }
+    wholeColumns.value = kind === 'column'
+  }
+  context.value = { kind, row, column, x: event.clientX, y: event.clientY }
+  void nextTick(() => contextMenu.value?.focus())
+}
+
+const contextMenu = ref<HTMLElement>()
+function closeContext() {
+  context.value = undefined
+  scroller.value?.focus({ preventScroll: true })
+}
+
+function contextRange(op: GridOperation) {
+  closeContext()
+  runRange(op)
+}
+
 function handleKey(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && key === 'f') {
@@ -151,10 +184,10 @@ function handleKey(event: KeyboardEvent) {
     emit('find')
     return
   }
-  const operations = { c: 'copy', v: 'paste', x: 'cut' } as const
+  const operations = { c: 'copy', v: 'paste', x: 'cut', d: 'fill' } as const
   const op = (event.ctrlKey || event.metaKey)
     ? operations[key as keyof typeof operations] : key === 'delete' ? 'clear' : undefined
-  if (!op || !selection.value) return
+  if (!op || !selection.value || (op === 'fill' && selection.value.height < 2)) return
   event.preventDefault()
   runRange(op)
 }
@@ -241,6 +274,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       <div class="grid-header" role="row" :style="{ height: HEADER + 'px' }">
         <span class="index" role="columnheader">行</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
+              @contextmenu.prevent="openContext($event, 'column', 0, col.index)"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
               :title="columns[col.index].name + ' · ' + columns[col.index].dtype">
           {{ columns[col.index].name }}
@@ -250,11 +284,13 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
            :aria-rowindex="row.index + rowOffset + 2" :style="{ top: row.start + 'px', '--query-row-color': queryColor(row.index + rowOffset) }"
            :class="{ queried: !!queryColor(row.index + rowOffset), located: locatedRows.has(row.index + rowOffset) }">
-        <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
+        <span class="index" role="rowheader" @pointerdown.prevent="selectRow($event, row.index + rowOffset)"
+              @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ (row.index + rowOffset + 1).toLocaleString() }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
               :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index) }"
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
+              @contextmenu.prevent="openContext($event, 'cell', row.index + rowOffset, col.index)"
               @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
               :title="String(cell(row.index, col.index) ?? '')"
               :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
@@ -264,6 +300,34 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </div>
     </div>
   </div>
+  <Teleport to="body">
+    <div v-if="context" class="grid-context-backdrop" @pointerdown.self="closeContext" @contextmenu.prevent
+         @keydown.esc.stop="closeContext">
+      <div ref="contextMenu" class="grid-context" tabindex="-1" aria-label="工作表右键操作"
+           :style="{ left: `clamp(0px, ${context.x}px, 100vw - 180px)`, top: `clamp(0px, ${context.y}px, 100vh - 300px)` }">
+        <button @click="contextRange('copy')">复制所选</button>
+        <template v-if="context.kind === 'cell'">
+          <button :disabled="dataset.filtered" @click="edit(context.row - rowOffset, context.column); closeContext()">编辑单元格</button>
+          <button :disabled="dataset.filtered" @click="contextRange('cut')">剪切</button>
+          <button :disabled="dataset.filtered" @click="contextRange('paste')">粘贴</button>
+          <button :disabled="dataset.filtered || (selection?.height ?? 0) < 2" @click="contextRange('fill')">向下填充</button>
+          <button :disabled="dataset.filtered" @click="contextRange('clear')">清除所选</button>
+          <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选并上移</button>
+        </template>
+        <template v-else-if="context.kind === 'row'">
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'insert-rows'); closeContext()">插入行</button>
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'copy-rows'); closeContext()">复制行</button>
+          <button :disabled="dataset.filtered" @click="emit('rowAction', 'delete-rows'); closeContext()">删除行</button>
+        </template>
+        <template v-else>
+          <button @click="emit('columnAction', 'filter', context.column); closeContext()">筛选列</button>
+          <button :disabled="dataset.filtered" @click="emit('columnAction', 'formula', context.column); closeContext()">编辑列公式</button>
+          <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选列</button>
+        </template>
+        <button @click="emit('plot'); closeContext()">绘制选区</button>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -275,4 +339,12 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
   display: flex; align-items: center; white-space: normal; overflow: hidden; line-height: 1.15;
 }
 .resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
+.grid-context-backdrop { position: fixed; inset: 0; z-index: 50; }
+.grid-context {
+  position: fixed; display: grid; width: 180px; padding: 4px;
+  max-height: 100vh; overflow: auto; background: var(--surface);
+  color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 18px #0003;
+}
+.grid-context button { text-align: left; }
 </style>

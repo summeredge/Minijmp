@@ -2,6 +2,78 @@
 from functools import partial
 
 
+def _legacy_cpk(series, parameters, emit, *, subgrouped):
+    from matplotlib.figure import Figure
+
+    from cpk_plot import cpk_plot
+    from utilities import grouping_by_labels, is_number, is_void, number_list
+
+    measurement = series[0]
+    data = number_list(measurement)
+    if len(data) < 2 or len(set(data)) < 2:
+        raise ValueError('过程能力分析至少需要两个观测值，且变异大于 0。')
+    if subgrouped and len(series) == 2:
+        pairs = [(label, float(value)) for label, value in zip(series[1], measurement)
+                 if not is_void(label) and is_number(value)]
+        emit(f'子组标识与测量值的有效配对数 = {len(pairs)}。')
+        labels = [label for label, _ in pairs]
+        data = grouping_by_labels([value for _, value in pairs], labels, keys=list(dict.fromkeys(labels)))
+    elif subgrouped:
+        size = int(parameters['subgroup_size'])
+        if size < 2:
+            raise ValueError('子组大小输入有误。')
+        if len(data) % size:
+            emit('警告：子组大小不相等。')
+        data = [data[start:start + size] for start in range(0, len(data), size)]
+    if subgrouped and (not data or min(map(len, data)) < 2):
+        raise ValueError('每个子组至少需要两个观测值，请检查末尾子组或子组标识。')
+
+    lsl, target, usl = (parameters[key] for key in ('lsl', 'target', 'usl'))
+    if target == 0 and lsl < usl and not lsl < target < usl:
+        emit('未指定目标值，将使用规格下限与规格上限的平均值。')
+        target = (lsl + usl) / 2
+    if not lsl < target < usl:
+        raise ValueError('规格限输入有误。')
+    alpha = parameters['significance']
+    if not 0 < alpha <= .5:
+        alpha = .05
+    emit(f'分析变量：{measurement.name}。')
+    figure = Figure(layout='constrained')
+    result = cpk_plot(
+        data, usl, target, lsl, print_out=True, print_port=emit,
+        use_range=subgrouped and parameters['use_range'], alpha=alpha,
+        xlabel=parameters['xlabel'] or str(measurement.name), ax=figure.add_subplot(),
+        show_legend=parameters['show_legend'], show_spec=parameters['show_spec'],
+        show_within=subgrouped or parameters['show_within'])
+    return result, figure
+
+
+def _legacy_cpk_spec(*, subgrouped):
+    fields = [
+        {'id': key, 'label': label, 'type': 'number', 'default': 0}
+        for key, label in [('lsl', '规格下限'), ('target', '目标值'), ('usl', '规格上限')]
+    ]
+    if subgrouped:
+        fields.extend([
+            {'id': 'subgroup_size', 'label': '固定子组大小', 'type': 'number', 'default': 2},
+            {'id': 'use_range', 'label': '用极差估计组内标准差', 'type': 'boolean', 'default': False},
+        ])
+    else:
+        fields.append({'id': 'show_within', 'label': '显示移动极差估计的组内标准差',
+                       'type': 'boolean', 'default': False})
+    fields.extend([
+        {'id': 'xlabel', 'label': 'X 轴标签', 'type': 'text', 'default': ''},
+        {'id': 'show_spec', 'label': '显示规格限', 'type': 'boolean', 'default': True},
+        {'id': 'show_legend', 'label': '显示图例', 'type': 'boolean', 'default': True},
+        {'id': 'significance', 'label': '显著性水平 α', 'type': 'number', 'default': .05},
+    ])
+    return dict(label='含子组的 Cpk' if subgrouped else '过程能力分析 (Cpk)',
+                columns=['测量列', '子组标识列'] if subgrouped else ['测量列'],
+                optional_columns=int(subgrouped), parameters=fields,
+                run=partial(_legacy_cpk, subgrouped=subgrouped),
+                statistics=lambda result: result[0], plot=lambda result, _: result[1])
+
+
 def _continuous(series, parameters, emit):
     from capability import analyze_capability, print_capability_report
     from capability_plots import add_control_diagnostics
@@ -110,6 +182,8 @@ def _compare_plot(result, _parameters):
 
 
 ANALYSES = {
+    'cpk': _legacy_cpk_spec(subgrouped=False),
+    'cpk_subgroup': _legacy_cpk_spec(subgrouped=True),
     'binomial_capability': _discrete_spec(poisson=False),
     'poisson_capability': _discrete_spec(poisson=True),
     'process_capability': {

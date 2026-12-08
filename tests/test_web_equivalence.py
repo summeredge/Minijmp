@@ -1,0 +1,79 @@
+import pandas as pd
+import pytest
+
+from start_web import Desktop
+
+
+def test_legacy_cpk_menu_methods_use_legacy_estimators():
+    from cpk import cpk
+
+    desktop = Desktop(None)
+    values = [1, 2, 4, 6, 7, 8]
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({'x': values})})
+    for method, data, within in [
+        ('cpk', values, False),
+        ('cpk_subgroup', [[1, 2], [4, 6], [7, 8]], True),
+    ]:
+        result = workspace.analyze('A', method, [0], parameters={'usl': 12}, remember=True)
+        expected = cpk(data, target=6, usl=12, lsl=0, within=within)
+        assert result['statistics']['Overall Sigma'] == pytest.approx(expected['Overall Sigma'])
+        if within:
+            assert result['statistics']['Within Sigma'] == pytest.approx(expected['Within Sigma'])
+        assert result['png']
+
+
+def test_web_fill_down_uses_leftmost_value_and_one_undo():
+    desktop = Desktop(None)
+    frame = pd.DataFrame({'x': [1, 2, 3], 'y': ['a', 'b', 'c']})
+    desktop._workspace._add({'A': frame})
+    desktop.fill_down('A', 0, 0, 3, 2)
+    assert desktop._workspace._frame('A').values.tolist() == [[1, 'a'], [1, '1'], [1, '1']]
+    assert desktop._workspace.edit_history('A')
+    pd.testing.assert_frame_equal(desktop._workspace._frame('A'), frame)
+
+
+def test_doe_menu_uses_design_family():
+    from doe_bbd import create_bbd
+    from doe_core import DesignSpec, FactorSpec
+
+    desktop = Desktop(None)
+    factors = tuple(FactorSpec(key, key, -1, 1) for key in 'ABC')
+    frame, metadata = create_bbd(DesignSpec('rsm', factors, ('Y',), seed=1, design_type='box_behnken'))
+    name = desktop._workspace._add_design(frame, metadata)
+    assert desktop.design_analysis_method(name, 'continuous') == 'doe_continuous_rsm'
+    assert desktop.design_analysis_method(name, 'rsm') == 'doe_binary'
+    with pytest.raises(ValueError, match='对应'):
+        desktop.design_analysis_method(name, 'factorial')
+
+
+def test_plot_builder_preview_is_transient_until_confirmed():
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1, 2, 3], 'y': [2, 4, 6]})})
+    png = desktop.preview_plot_builder('A', [1, 2], 'scatter', 0, [1], None, {})
+    assert not desktop._dirty
+    assert desktop._workspace.result_history() == []
+    assert desktop.save_plot_builder('A', [0, 1], {'kind': 'scatter'}, png) == 0
+    assert desktop._dirty
+    assert desktop._workspace.result_history()[0]['has_graph']
+
+
+@pytest.mark.parametrize(('kind', 'x', 'ys', 'group'), [
+    ('line', None, [2], None), ('bar', None, [2], None), ('barh', None, [2], None),
+    ('pie', None, [2], None), ('hist', None, [2], None), ('box', None, [2], None),
+    ('violin', None, [2], None), ('dot', None, [2], None), ('heatmap', None, [2], None),
+    ('area', None, [2], None), ('kde', None, [2], None),
+    ('scatter_matrix', None, [2, 3], None), ('radviz', None, [2, 3], 4),
+    ('scatter', 0, [2], None), ('hexbin', 0, [2], None),
+    ('contour', 0, [1, 2], None), ('imshow', 0, [1, 2], None),
+    ('surface', 0, [1, 2], None), ('wireframe', 0, [1, 2], None),
+    ('3d_scatter', 0, [1, 2], None), ('3d_bar', 0, [1, 2], None),
+])
+def test_plot_builder_renders_supported_kind(kind, x, ys, group):
+    desktop = Desktop(None)
+    frame = pd.DataFrame({
+        'x': [0, 1, 0, 1, 2, 0], 'y': [0, 0, 1, 1, 1, 2], 'z': [1, 2, 3, 4, 8, 6],
+        'q': [3, 1, 4, 1, 5, 9], 'group': ['a', 'b', 'a', 'b', 'a', 'b'],
+    })
+    desktop._workspace._add({'A': frame})
+    assert desktop.preview_plot_builder('A', None, kind, x, ys, group, {}).startswith('iVBORw0KGgo')

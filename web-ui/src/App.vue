@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, wat
 import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
+import PlotBuilder from './PlotBuilder.vue'
 import AnalysisGuide from './AnalysisGuide.vue'
 import ColumnConversion from './ColumnConversion.vue'
 import DesignDialog from './DesignDialog.vue'
@@ -66,6 +67,7 @@ const queryDialog = ref<InstanceType<typeof QueryDialog>>()
 const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
 watch(revision, () => { queryMark.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
+const plotBuilder = ref<InstanceType<typeof PlotBuilder>>()
 const graphLayouts = ref<InstanceType<typeof GraphLayouts>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
 const pcaModelAvailable = ref(false)
@@ -480,21 +482,15 @@ const menus = computed<MenuDefinition[]>(() => {
             command('改善 D-optimal 设计', openImproveDesign, !!busy.value || !selected.value || !!selected.value.filtered),
           ]),
           group('设计分析', [
-            option('doe_two_level', '分析因子与响应面设计'),
-            option('doe_plackett_burman', '分析筛选设计'),
+            command('分析因子与响应面设计', () => openDesignAnalysis('continuous'), !!busy.value || !selected.value),
+            command('分析筛选设计', () => openDesignAnalysis('continuous_screening'), !!busy.value || !selected.value),
             option('doe_mixture_fit', '分析混料设计'),
             option('doe_taguchi_static', '分析 Taguchi 设计'),
-            option('doe_binary', '因子设计二元响应分析'),
-            option('doe_binary', '筛选设计二元响应分析'),
-            option('doe_binary', '响应面二元响应分析'),
+            command('因子设计二元响应分析', () => openDesignAnalysis('factorial'), !!busy.value || !selected.value),
+            command('筛选设计二元响应分析', () => openDesignAnalysis('screening'), !!busy.value || !selected.value),
+            command('响应面二元响应分析', () => openDesignAnalysis('rsm'), !!busy.value || !selected.value),
             option('doe_variability', '因子设计变异性分析'),
-            option('doe_general_factorial'),
-            option('doe_custom_factorial'),
-            option('doe_custom_screening'),
-            option('doe_continuous_rsm'),
-            option('doe_definitive_screening'),
             option('doe_dsd_selection'),
-            option('doe_split_plot'),
             option('doe_taguchi_dynamic'),
             option('doe_taguchi_noise'),
             option('doe_taguchi_noise_model'),
@@ -517,8 +513,8 @@ const menus = computed<MenuDefinition[]>(() => {
           option('attribute_agreement', '属性一致性分析'),
         ]),
         group('过程能力分析', [
-          option('process_capability', '过程能力分析 (Cpk)', { subgroup_size: 1 }),
-          option('process_capability', '含子组的 Cpk'),
+          option('cpk', '过程能力分析 (Cpk)'),
+          option('cpk_subgroup', '含子组的 Cpk'),
           option('process_capability', '正态过程能力（完整）', { distribution: 'normal', sixpack: false }),
           option('process_capability', '非正态过程能力', { distribution: 'weibull' }),
           option('process_capability', 'Box-Cox / Johnson 变换', { transform: 'boxcox', allow_no_specs: true }),
@@ -587,7 +583,7 @@ const menus = computed<MenuDefinition[]>(() => {
     {
       label: '图形',
       items: [
-        command('通用绘图器', () => openAnalysis('scatter'), !!busy.value || !selected.value || columns.value.length < 2),
+        command('通用绘图器', openPlotBuilder, !!busy.value || !selected.value?.rows || !columns.value.length),
         command('多图布局', () => graphLayouts.value?.show(), !!busy.value || !connected.value),
         { separator: true },
         group('分布图', [
@@ -971,6 +967,29 @@ function launchGuideDestination(destination: string) {
   if (destination === 'create_fractional') designDialog.value?.open('fractional')
   else if (destination === 'create_ccd') designDialog.value?.open('central_composite')
   else openAnalysis(destination)
+}
+
+async function openDesignAnalysis(entry: string) {
+  const name = selected.value?.name
+  if (!name) return
+  let destination: string | undefined
+  await action('正在读取试验设计…', async () => {
+    destination = await (await desktop()).design_analysis_method(name, entry)
+  })
+  if (destination && selected.value?.name === name) openAnalysis(destination)
+}
+
+function openPlotBuilder() {
+  if (selected.value) {
+    plotBuilder.value?.open(selected.value.name, dataGrid.value?.selection)
+  }
+}
+
+async function showSavedPlot(index: number) {
+  await action('正在读取图形…', async () => {
+    results.value = await (await desktop()).result_history()
+  })
+  showResult(index)
 }
 
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {}) {
@@ -1442,9 +1461,15 @@ function showTableAction(kind: typeof tableAction.value) {
 function showRowAction(kind: 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column') {
   tableAction.value = kind
   tableRow.value = (dataGrid.value?.selection?.row ?? 0) + 1
-  rowCount.value = 1
+  rowCount.value = kind === 'delete-rows' ? (dataGrid.value?.selection?.height ?? 1) : 1
   tableText.value = ''
   tableDialog.value?.showModal()
+}
+
+function showColumnAction(kind: 'filter' | 'formula', column: number) {
+  showTableAction(kind)
+  tableColumn.value = column
+  if (kind === 'formula') loadFormulaExpression()
 }
 
 function currentFormula() {
@@ -1541,6 +1566,7 @@ function gridRangeAction(operation: GridOperation, row: number, column: number, 
     if (operation === 'copy' || operation === 'cut') await api.copy_cells(name, row, column, height, width)
     if (operation === 'clear' || operation === 'cut') await api.clear_cells(name, row, column, height, width)
     if (operation === 'paste') await api.paste_cells(name, row, column, height, width)
+    if (operation === 'fill') await api.fill_down(name, row, column, height, width)
     if (operation !== 'copy') {
       columns.value = await api.schema(name)
       revision.value++
@@ -2159,6 +2185,7 @@ onMounted(async () => {
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
                 :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
+                @row-action="showRowAction" @column-action="showColumnAction" @plot="openPlotBuilder"
                 @resize="setColumnWidth" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
@@ -2255,6 +2282,7 @@ onMounted(async () => {
     <div class="dialog-actions"><button @click="clusterDialog?.close()">关闭</button></div>
   </dialog>
   <GraphLayouts ref="graphLayouts" />
+  <PlotBuilder ref="plotBuilder" :columns="columns" @saved="showSavedPlot" />
   <PcaExplorer ref="pcaExplorer" @run="runPcaExploration" @locate="locatePcaSource" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @create="createMixtureDesign" />

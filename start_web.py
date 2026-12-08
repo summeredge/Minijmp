@@ -311,6 +311,25 @@ class Desktop:
             self._workspace.clear_cells(name, row, column, height, width)
             self._dirty = True
 
+    def fill_down(self, name, row, column, height, width):
+        with self._lock:
+            self._workspace.fill_down(name, row, column, height, width)
+            self._dirty = True
+
+    def design_analysis_method(self, name, entry):
+        with self._lock:
+            return self._workspace.design_analysis_method(name, entry)
+
+    def preview_plot_builder(self, name, rows, kind, x, ys, group, options):
+        with self._lock:
+            return self._workspace.preview_plot_builder(name, rows, kind, x, ys, group, options)
+
+    def save_plot_builder(self, name, columns, options, encoded):
+        with self._lock:
+            index = self._workspace.save_plot_snapshot(name, 'plot_builder', columns, options, encoded)
+            self._dirty = True
+            return index
+
     def edit_cell(self, name, row, column, value):
         with self._lock:
             self._workspace.edit_cell(name, row, column, value)

@@ -184,6 +184,28 @@ class Workspace:
         return [dict(name=name, rows=len(self._frame(name)), columns=len(frame.columns), filtered=name in self._views)
                 for name, frame in self._frames().items()]
 
+    def design_analysis_method(self, name, entry):
+        from doe_binary_analysis import BINARY_FAMILIES
+
+        self._frame(name)
+        metadata = self._project[name]['meta'].get('doe') or {}
+        kind = metadata.get('design', {}).get('design_type')
+        if entry in BINARY_FAMILIES and kind in BINARY_FAMILIES[entry]:
+            return 'doe_binary'
+        if entry == 'continuous_screening' and kind == 'definitive_screening':
+            return 'doe_definitive_screening'
+        if entry == 'continuous':
+            method = {
+                'two_level_full': 'doe_two_level', 'two_level_fractional': 'doe_two_level',
+                'general_full_factorial': 'doe_general_factorial', 'plackett_burman': 'doe_plackett_burman',
+                'central_composite': 'doe_continuous_rsm', 'box_behnken': 'doe_continuous_rsm',
+                'split_plot': 'doe_split_plot', 'custom_factorial': 'doe_custom_factorial',
+                'custom_screening': 'doe_custom_screening', 'custom_rsm': 'doe_continuous_rsm',
+            }.get(kind)
+            if method is not None:
+                return method
+        raise ValueError('请从当前工作表设计类型对应的分析入口打开。')
+
     def schema(self, name):
         frame = self._frame(name)
         return [dict(name=str(label), dtype=str(dtype))
@@ -1375,6 +1397,18 @@ class Workspace:
         self._check_cell_range(frame, row, column, height, width)
         self._apply_cell_updates(name, row, column, height, width, None)
 
+    def fill_down(self, name, row, column, height, width):
+        record = self._unfiltered_record(name)
+        frame = record['table']
+        self._check_cell_range(frame, row, column, height, width)
+        if height < 2:
+            raise ValueError('请选择至少两行单元格。')
+        rows = range(row + 1, row + height)
+        source = frame.iat[row, column]
+        self._apply_column_updates(name, record, {
+            col: (rows, [source] * len(rows)) for col in range(column, column + width)
+        })
+
     def edit_cell(self, name, row, column, value):
         self.edit_cells(name, row, column, [[value]])
 
@@ -2004,7 +2038,10 @@ class Workspace:
     def _record_result(self, name, method, columns, blocks, *, parameters, png=None):
         from project_results import report_block
 
-        title = '散点图' if method == 'scatter' else analysis_catalog()[method]['label']
+        if method in ('scatter', 'plot_builder'):
+            title = {'scatter': '散点图', 'plot_builder': '通用绘图器'}[method]
+        else:
+            title = analysis_catalog()[method]['label']
         history = self._project['meta'].setdefault('results', [])
         record = dict(source=name, source_label=name, title=title,
                       columns=[str(self._series(name, col).name) for col in columns],
@@ -2629,6 +2666,21 @@ class Workspace:
         data = b64decode(encoded, validate=True)
         png_image(data, verify=True)
         return self._record_result(name, method, columns, [], parameters=options, png=data)
+
+    def preview_plot_builder(self, name, rows, kind, x, ys, group, options):
+        from project_results import figure_png
+        from web_plot_builder import plot_builder
+
+        frame = self._frame(name)
+        if rows is not None:
+            row, height = rows
+            self._check_cell_range(frame, row, 0, height, 1)
+            frame = frame.iloc[row:row + height]
+        indices = [*ys, *[index for index in (x, group) if index is not None]]
+        for index in indices:
+            self._series(name, index)
+        figure = plot_builder(frame, kind, x, ys, group, **options)
+        return b64encode(figure_png(figure)).decode('ascii')
 
     def save_scatter_snapshot(self, name, x, y, encoded, group=None, parameters=None):
         columns = [x, y] + ([] if group is None else [group])
