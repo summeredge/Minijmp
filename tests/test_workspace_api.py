@@ -1839,6 +1839,47 @@ def test_workspace_clustering_and_writeback(tmp_path):
         reopened.write_cluster_assignments(kmeans['result_index'])
 
 
+@pytest.mark.parametrize('method', ['cluster_observations', 'kmeans'])
+def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_path, method):
+    import pandas as pd
+
+    frame = pd.DataFrame({'group': ['keep', 'skip', 'keep', 'skip', 'keep', 'keep'],
+                          'x': [1, 100, 3, 200, 10, None], 'y': [2, 300, 5, 400, 12, 14]},
+                         index=[0, 1, 1, 0, 2, 2])
+    workspace = Workspace()
+    name, = workspace._add({'聚类': frame})
+    workspace.filter_dataset(name, 0, 'keep')
+    options = {'seed': 7} if method == 'kmeans' else {}
+    result = workspace.analyze(name, method, [1, 2], parameters=options, remember=True)
+    index = result['result_index']
+    assert result['cluster_writeback']
+    block = next(block for block in result['report'] if block.get('title') == '聚类归属')
+    assert [row[0] for row in block['rows']] == [1, 3, 5]
+    if method == 'kmeans':
+        assert workspace.cluster_plot_data(index)['count'] == 3
+        assert workspace.cluster_plot_locate(index, 5, visible=True) == {'name': name, 'row': 3}
+    before = tmp_path / 'before.dexpl'
+    workspace.save_project(before)
+    reopened = Workspace()
+    reopened.open_project(before)
+    reopened.write_cluster_assignments(index)
+    assert reopened._frame(name).iloc[[0, 2, 4], 3].tolist() == result['statistics']['labels']
+    workspace.write_cluster_assignments(index)
+    assert workspace._frame(name).shape[0] == 4
+    assert workspace._frame(name).iloc[:3, 3].tolist() == result['statistics']['labels']
+    workspace.filter_dataset(name, 0, '')
+    assert workspace._frame(name).iloc[[1, 3, 5], 3].isna().all()
+    assert workspace.edit_history(name)
+    pd.testing.assert_frame_equal(workspace._frame(name), frame)
+    assert workspace.edit_history(name, redo=True)
+    after = tmp_path / 'after.dexpl'
+    workspace.save_project(after)
+    reopened.open_project(after)
+    pd.testing.assert_frame_equal(reopened._frame(name), workspace._frame(name))
+    with pytest.raises(ValueError, match='已更改'):
+        reopened.write_cluster_assignments(index)
+
+
 def test_workspace_time_series_matches_headless_calculation(tmp_path):
     import pandas as pd
 

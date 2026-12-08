@@ -8,8 +8,9 @@ from multivariate_cluster import complete_numeric, kmeans_cluster
 from stat_table import StatTable
 
 
-def render_hierarchical(figure, result, columns, cut, mode, title):
-    rows = np.flatnonzero(result.valid) + 1
+def render_hierarchical(figure, result, columns, cut, mode, title, rows=None):
+    if rows is None:
+        rows = np.flatnonzero(result.valid) + 1
     observations = mode == 'observations'
     labels = list(map(str, rows if observations else columns))
     ax = figure.add_subplot()
@@ -25,8 +26,9 @@ def render_hierarchical(figure, result, columns, cut, mode, title):
     figure.tight_layout()
 
 
-def report_hierarchical(result, columns, parameters, mode, title, emit):
-    rows = np.flatnonzero(result.valid) + 1
+def report_hierarchical(result, columns, parameters, mode, title, emit, rows=None):
+    if rows is None:
+        rows = np.flatnonzero(result.valid) + 1
     observations = mode == 'observations'
     labels = list(map(str, rows if observations else columns))
     summary = {'有效观测数': len(rows), '排除观测数': len(result.valid) - len(rows),
@@ -100,7 +102,7 @@ def render_kmeans(fig, result, raw, cols, x, y, elbow, parameters):
     fig.tight_layout()
 
 
-def report_kmeans(result, cols, parameters, silhouette, emit):
+def report_kmeans(result, cols, parameters, silhouette, emit, rows=None):
     n = len(result.labels)
     summary = {'有效观测数': n, '排除观测数': len(result.valid) - n, **parameters,
                '所选解迭代次数': result.iterations,
@@ -118,5 +120,7 @@ def report_kmeans(result, cols, parameters, silhouette, emit):
                              values=[(i, *center) for i, center in zip(groups, result.centers)]))
     emit(StatTable(title='聚类均值（原始量纲）', headers=['聚类编号', *map(str, cols)],
                              values=[(i, *center) for i, center in zip(groups, result.raw_centers)]))
+    if rows is None:
+        rows = np.flatnonzero(result.valid) + 1
     emit(StatTable(title='聚类归属', headers=['来源行号', '聚类编号', '中心距离'],
-                             values=list(zip(np.flatnonzero(result.valid) + 1, result.labels, result.distances))))
+                             values=list(zip(rows, result.labels, result.distances))))

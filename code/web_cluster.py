@@ -22,8 +22,10 @@ def hierarchical(frame, columns, options, emit, mode):
                '聚类数' if 'clusters' in cut else '切割高度': value}
     if observations:
         summary['标准化'] = 'Z-score' if options['scale'] else '原始量纲'
-    report_hierarchical(result, columns, summary, mode, title, emit)
-    return dict(result=result, columns=columns, cut=cut, mode=mode, title=title)
+    positions = options.get('row_positions')
+    rows = positions[result.valid] + 1 if observations and positions is not None else None
+    report_hierarchical(result, columns, summary, mode, title, emit, rows=rows)
+    return dict(result=result, columns=columns, cut=cut, mode=mode, title=title, rows=rows)
 
 
 def observations(frame, columns, options, emit):
@@ -48,7 +50,9 @@ def kmeans(frame, columns, options, emit):
     summary = {'聚类数': k, '初始化次数': args['starts'], '迭代上限': args['max_iter'],
                '容差': args['tolerance'], '随机种子': args['seed'],
                '计算空间': 'Z-score' if args['scale'] else '原始量纲'}
-    report_kmeans(result, columns, summary, options['silhouette'], emit)
+    positions = options.get('row_positions')
+    rows = positions[result.valid] + 1 if positions is not None else None
+    report_kmeans(result, columns, summary, options['silhouette'], emit, rows=rows)
     return dict(result=result, raw=raw, cols=columns, x=x, y=y, elbow=elbow, parameters=summary)
 
 

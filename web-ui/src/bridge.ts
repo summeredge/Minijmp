@@ -407,7 +407,7 @@ interface DesktopApi {
   export_mca_result(index: number): Promise<boolean>
   write_cluster_assignments(index: number): Promise<NewSheet>
   cluster_plot_data(index: number): Promise<ChartData>
-  cluster_plot_locate(index: number, row: number): Promise<string>
+  cluster_plot_locate(index: number, row: number): Promise<{ name: string; row: number }>
   result_snapshot(index: number): Promise<Snapshot>
   update_regression_result(index: number, chart: string, predictionSheet: string | null): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>

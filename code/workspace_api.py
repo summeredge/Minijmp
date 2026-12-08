@@ -1397,8 +1397,12 @@ class Workspace:
             raise ValueError('清除筛选后可修改工作表。')
         return self._project[name]
 
-    def _editable_record(self, name):
-        record = self._unfiltered_record(name)
+    def _editable_record(self, name, *, allow_filtered=False):
+        if allow_filtered:
+            self._frame(name)
+            record = self._project[name]
+        else:
+            record = self._unfiltered_record(name)
         meta = record.get('meta', {})
         if meta.get('doe') or meta.get('mixture'):
             raise ValueError('此表含 DOE 设计，请使用 Tk 工作表编辑。')
@@ -2057,12 +2061,12 @@ class Workspace:
         if method == 'doe_binary' and remember:
             self._project[name]['meta']['binary_analysis_order'] = result['model_order']
         if remember:
-            writeback = (method in ('cluster_observations', 'kmeans') and name not in self._views
-                         and not self._project[name]['meta'].get('doe'))
+            writeback = (method in ('cluster_observations', 'kmeans')
+                         and not any(self._project[name]['meta'].get(key) for key in ('doe', 'mixture')))
             if writeback:
                 from doe_predict import snapshot_id
 
-                options = {**options, 'cluster_source_snapshot': snapshot_id(self._frame(name), {})}
+                options = {**options, 'cluster_source_snapshot': snapshot_id(self._project[name]['table'], {})}
                 response['cluster_writeback'] = True
                 if method == 'kmeans':
                     options['cluster_plot_columns'] = f"{columns[result['x']]},{columns[result['y']]}"
@@ -2457,9 +2461,10 @@ class Workspace:
         parameters = record['parameters']
         if not name or not parameters.get('cluster_plot_columns'):
             raise ValueError('此结果没有可定位的聚类散点。')
-        frame = self._frame(name)
-        if name in self._views or snapshot_id(frame, {}) != parameters.get('cluster_source_snapshot'):
-            raise ValueError('来源工作表已更改或正在筛选，请恢复原数据或重新运行聚类。')
+        self._frame(name)
+        frame = self._project[name]['table']
+        if snapshot_id(frame, {}) != parameters.get('cluster_source_snapshot'):
+            raise ValueError('来源工作表已更改，请恢复原数据或重新运行聚类。')
         return name, frame, record
 
     def cluster_plot_data(self, index):
@@ -2478,10 +2483,18 @@ class Workspace:
         return dict(x_label=str(frame.columns[x]), y_label=str(frame.columns[y]),
                     count=sum(map(len, grouped.values())), groups=groups)
 
-    def cluster_plot_locate(self, index, row):
+    def cluster_plot_locate(self, index, row, *, visible=False):
         name, frame, _ = self._cluster_plot_source(index)
         if not isinstance(row, Integral) or not 1 <= row <= len(frame):
             raise ValueError('无效的来源行号。')
+        if visible:
+            if name in self._views:
+                positions = self._views[name][1]
+                location = int(np.searchsorted(positions, row - 1))
+                if location >= len(positions) or positions[location] != row - 1:
+                    raise ValueError('来源行被当前筛选隐藏，请先清除筛选。')
+                row = location + 1
+            return dict(name=name, row=row)
         return name
 
     def write_factor_scores(self, index):
@@ -2523,7 +2536,7 @@ class Workspace:
         snapshot = result['parameters'].get('cluster_source_snapshot')
         if not name or not snapshot:
             raise ValueError('此结果没有可写回的来源工作表。')
-        record = self._editable_record(name)
+        record = self._editable_record(name, allow_filtered=True)
         frame = record['table']
         if snapshot_id(frame, {}) != snapshot:
             raise ValueError('来源工作表已更改，请重新聚类。')
@@ -2547,7 +2560,14 @@ class Workspace:
                 column = f'{base}_{suffix}'
                 suffix += 1
             updated[column] = values
+        if name in self._views:
+            positions = self._views[name][1]
+            view = updated.iloc[positions], positions
+        else:
+            view = None
         self._replace_frame(name, record, updated)
+        if view is not None:
+            self._views[name] = view
         return name
 
     def result_table_to_dataset(self, index, block_index):
@@ -2799,6 +2819,8 @@ class Workspace:
                     destination = parameters['prediction_dataset']
                     parameters['prediction_dataset'] = self._frame(destination) if destination else None
                     parameters['cancel'] = cancel
+                if method in ('cluster_observations', 'kmeans') and name in self._views:
+                    parameters['row_positions'] = self._views[name][1]
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
             return spec['run'](selected, parameters, blocks.append), blocks

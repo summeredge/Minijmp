@@ -975,7 +975,7 @@ class Desktop:
 
     def cluster_plot_locate(self, index, row):
         with self._lock:
-            return self._workspace.cluster_plot_locate(index, row)
+            return self._workspace.cluster_plot_locate(index, row, visible=True)
 
     def result_table_page(self, index, block, offset, limit):
         with self._lock:

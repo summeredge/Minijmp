@@ -1370,8 +1370,8 @@ function locateClusterSource(row: number) {
   if (index === undefined) return
   clusterDialog.value?.close()
   void action('正在定位聚类来源行…', async () => {
-    const name = await (await desktop()).cluster_plot_locate(index, row)
-    await locateSourceRow(name, row)
+    const location = await (await desktop()).cluster_plot_locate(index, row)
+    await locateSourceRow(location.name, location.row)
   })
 }
 
