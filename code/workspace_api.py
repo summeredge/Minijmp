@@ -255,7 +255,7 @@ class Workspace:
         ] if alignments else [],
             'index_name': ' / '.join(str(label) for label in frame.index.names if label is not None),
             'index_labels': [str(label) for label in frame.index[row:row + len(cells)]]
-            if meta.get('show_index') else None}
+            if self._show_index(meta) else None}
         colors = meta.get('cell_colors', {})
         if not colors:
             return result
@@ -272,7 +272,7 @@ class Workspace:
         if operation == 'toggle':
             record = self._project[name]
             meta = record['meta']
-            self._project[name] = {**record, 'meta': {**meta, 'show_index': not meta.get('show_index', False)}}
+            self._project[name] = {**record, 'meta': {**meta, 'show_index': not self._show_index(meta)}}
             return
         record = self._editable_record(name)
         frame = record['table']
@@ -303,6 +303,10 @@ class Workspace:
         else:
             raise ValueError('请选择有效的索引操作。')
         self._save_cell_edit(name, record, updated, color_rows=rows, color_columns=columns)
+
+    @staticmethod
+    def _show_index(meta):
+        return meta.get('show_index', meta.get('options', {}).get('showindex', False))
 
     def format_cells(self, name, row, column, height, width, mode, color=None):
         import re
@@ -350,9 +354,9 @@ class Workspace:
         self._project.update({name: {'table': combined[name], 'meta': {}} for name in added})
         return added
 
-    def new_dataset(self):
+    def new_dataset(self, name='工作表'):
         frame = pd.DataFrame(index=range(20), columns=list('abcde'))
-        return self._add({'工作表': frame})[0]
+        return self._add({name: frame})[0]
 
     def create_two_level_design(self, factors, responses, seed=0, replicates=1, center_points=0, generators=()):
         from web_doe import create_two_level
@@ -1898,18 +1902,61 @@ class Workspace:
         self._frame(name)
         self._project['meta']['active'] = name
 
-    def save_project(self, filename, *, active_sheet=None):
+    def project_navigation(self, state=None):
+        meta = self._project['meta']
+        state = meta.get('navigation', {}) if state is None else state
+        state = state if isinstance(state, dict) else {}
+        visible = state.get('visible')
+        index = state.get('selected')
+        return {'visible': visible if isinstance(visible, bool) else True,
+                'selected': index if type(index) is int and 0 <= index < len(meta.get('results', [])) else None}
+
+    def save_project(self, filename, *, active_sheet=None, navigation=None, validate_designs=False):
         if Path(filename).suffix.lower() != '.dexpl':
             raise ValueError('请使用 .dexpl 扩展名保存工程。')
         project = self._project
         if active_sheet is not None:
             self._frame(active_sheet)
             project = {**project, 'meta': {**project['meta'], 'active': active_sheet}}
+        if navigation is not None or 'navigation' in project['meta']:
+            project = {**project, 'meta': {**project['meta'], 'navigation': self.project_navigation(navigation)}}
         if self._pca_model is not None:
             project = {**project, 'meta': {**project['meta'], 'pca_model': self._pca_model.encode()}}
+        downgraded = {}
+        if validate_designs:
+            from doe_core import validate_worksheet_metadata
+
+            project = dict(project)
+            for name in self._frames():
+                record = project[name]
+                meta = record['meta']
+                if 'doe' not in meta:
+                    continue
+                frame = record['table']
+                try:
+                    doe = validate_worksheet_metadata(frame, meta['doe'])
+                except ValueError as error:
+                    downgraded[name] = str(error)
+                    meta = {key: value for key, value in meta.items()
+                            if key not in ('doe', 'mixture', 'mixture_model')}
+                else:
+                    meta = {**meta, 'doe': doe}
+                    if 'mixture' in meta:
+                        from doe_mixture import restore_mixture_model, validate_mixture_metadata
+
+                        if 'mixture_model' in meta:
+                            restore_mixture_model(frame, meta['mixture'], meta['mixture_model'], doe)
+                        else:
+                            meta['mixture'] = validate_mixture_metadata(frame, meta['mixture'], doe)
+                project[name] = {**record, 'meta': meta}
         write_project_file(filename, project)
+        for name in downgraded:
+            self._project[name] = project[name]
         if active_sheet is not None:
             self._project['meta']['active'] = active_sheet
+        if 'navigation' in project['meta']:
+            self._project['meta']['navigation'] = project['meta']['navigation']
+        return downgraded
 
     def pca_model_options(self):
         model = self._pca_model
@@ -2535,7 +2582,12 @@ class Workspace:
 
     def remove_result(self, index):
         self._result(index)
-        del self._project['meta']['results'][index]
+        meta = self._project['meta']
+        navigation = self.project_navigation()
+        selected = navigation['selected']
+        if selected is not None and selected >= index:
+            meta['navigation'] = {**navigation, 'selected': None if selected == index else selected - 1}
+        del meta['results'][index]
 
     def export_sheet_reports(self, name, filename):
         from project_results import restore_block

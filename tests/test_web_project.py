@@ -39,7 +39,9 @@ def test_web_project_new_save_and_save_as_keep_current_path(tmp_path):
     desktop._dirty = True
     desktop._can_discard = lambda: True
     assert desktop.new_project()
-    assert desktop.datasets() == []
+    assert desktop.datasets() == [dict(name='工作表1', rows=20, columns=5, filtered=False)]
+    assert [item['name'] for item in desktop.schema('工作表1')] == list('abcde')
+    assert desktop.active_sheet() == '工作表1'
     assert desktop._project_path is None
 
 
@@ -85,7 +87,7 @@ def test_new_project_respects_unsaved_choice(tmp_path, choice):
     desktop._unsaved_choice = lambda: choice
     assert desktop.new_project() is (choice != 'cancel')
     assert desktop._dirty is (choice == 'cancel')
-    assert bool(desktop.datasets()) is (choice == 'cancel')
+    assert [item['name'] for item in desktop.datasets()] == (['A', 'B'] if choice == 'cancel' else ['工作表1'])
     assert path.exists() is (choice == 'save')
     if path.exists():
         from worksheet_io import read_project_file
@@ -102,6 +104,65 @@ def test_cancelled_save_before_open_keeps_current_project(tmp_path):
     assert desktop.open_project() is None
     assert desktop._dirty
     assert [item['name'] for item in desktop.datasets()] == ['A']
+
+
+def test_result_navigation_reads_legacy_state_and_resaves_selection(tmp_path):
+    from worksheet_io import write_project_file
+
+    legacy = tmp_path / 'legacy.dexpl'
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    workspace._add({'A': pd.DataFrame({'x': [1, 2, 3]})})
+    workspace.analyze('A', 'describe', [0], remember=True)
+    workspace.analyze('A', 'describe', [0], remember=True)
+    project = {**workspace._project, 'meta': {**workspace._project['meta'],
+                                             'navigation': {'visible': False, 'selected': 1}}}
+    write_project_file(legacy, project)
+    desktop._file = lambda *args, **kwargs: str(legacy)
+    assert desktop.open_project()
+    assert desktop.project_navigation() == {'visible': False, 'selected': 1}
+    assert desktop.result_snapshot(1)['report']
+    assert desktop.save_project(navigation={'visible': True, 'selected': 0})
+    assert desktop.open_project()
+    assert desktop.project_navigation() == {'visible': True, 'selected': 0}
+
+
+def test_desktop_save_downgrades_invalid_design_only_after_success(tmp_path, monkeypatch):
+    import workspace_api
+    from doe_bbd import create_bbd
+    from doe_core import DesignSpec, FactorSpec
+    from worksheet_io import read_project_file
+
+    desktop = Desktop(None)
+    desktop._window = object()
+    factors = tuple(FactorSpec(key, key, -1, 1) for key in 'ABC')
+    frame, metadata = create_bbd(DesignSpec('bbd', factors, ('Y',), seed=2, design_type='box_behnken'))
+    valid_name = desktop._workspace._add_design(frame, metadata, '有效设计')
+    invalid = frame.drop(columns=[metadata['column_map']['responses']['Y']])
+    invalid_name = desktop._workspace._add_design(invalid, metadata, '失效设计')
+    desktop._dirty = True
+    path = tmp_path / 'designs.dexpl'
+    desktop._file = lambda *args, **kwargs: str(path)
+    warnings = []
+    desktop._warn_downgraded_designs = warnings.append
+
+    def fail_write(*args):
+        raise OSError('测试保存失败')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_api, 'write_project_file', fail_write)
+        with pytest.raises(OSError, match='测试保存失败'):
+            desktop.save_project()
+    assert desktop._dirty and not warnings
+    assert 'doe' in desktop._workspace._project[invalid_name]['meta']
+
+    assert desktop.save_project()
+    assert list(warnings[0]) == [invalid_name]
+    assert 'doe' not in desktop._workspace._project[invalid_name]['meta']
+    saved = read_project_file(path)
+    assert 'doe' in saved[valid_name]['meta']
+    assert 'doe' not in saved[invalid_name]['meta']
+    pd.testing.assert_frame_equal(saved[invalid_name]['table'], invalid)
 
 
 def test_native_close_refuses_while_a_worker_holds_workspace_lock():

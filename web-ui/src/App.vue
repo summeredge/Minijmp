@@ -899,6 +899,9 @@ function openProject() {
       resultImage.value = ''
       resultIndex.value = undefined
       results.value = await api.result_history()
+      const navigation = await api.project_navigation()
+      showResultNavigation.value = navigation.visible
+      if (navigation.selected !== null) await loadResult(navigation.selected, false)
     }
   })
 }
@@ -921,17 +924,15 @@ function savePcaModel() {
 
 function newProject() {
   void action('正在新建工程…', async () => {
-    if (!await (await desktop()).new_project()) return
-    datasets.value = []
-    selected.value = undefined
-    columns.value = []
-    display.value = undefined
-    queryMark.value = undefined
+    const api = await desktop()
+    if (!await api.new_project()) return
+    await replace(await api.datasets())
     results.value = []
     report.value = scatter.value = undefined
     trend.value = undefined
     resultImage.value = ''
     resultIndex.value = undefined
+    showResultNavigation.value = true
     panel.value = 'data'
     gridInstance.value++
     notice.value = '已新建工程'
@@ -940,7 +941,8 @@ function newProject() {
 
 function saveProject(saveAs = false) {
   void action(saveAs ? '正在另存工程…' : '正在保存工程…', async () => {
-    if (await (await desktop()).save_project(saveAs, selected.value?.name)) notice.value = '工程已保存'
+    const navigation = { visible: showResultNavigation.value, selected: resultIndex.value ?? null }
+    if (await (await desktop()).save_project(saveAs, selected.value?.name, navigation)) notice.value = '工程已保存'
   })
 }
 
@@ -1444,17 +1446,19 @@ function writeClusterAssignments() {
 }
 
 function showResult(index: number) {
-  void action('正在读取工程结果…', async () => {
-    const snapshot = await (await desktop()).result_snapshot(index)
-    report.value = snapshot
-    scatter.value = undefined
-    trend.value = undefined
-    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
-    resultTitle.value = snapshot.title
-    resultSource.value = snapshot.source
-    resultIndex.value = index
-    panel.value = 'result'
-  })
+  void action('正在读取工程结果…', () => loadResult(index, true))
+}
+
+async function loadResult(index: number, open: boolean) {
+  const snapshot = await (await desktop()).result_snapshot(index)
+  report.value = snapshot
+  scatter.value = undefined
+  trend.value = undefined
+  resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+  resultTitle.value = snapshot.title
+  resultSource.value = snapshot.source
+  resultIndex.value = index
+  if (open) panel.value = 'result'
 }
 
 function showTableAction(kind: typeof tableAction.value) {
@@ -2210,7 +2214,7 @@ onMounted(async () => {
       <template v-if="showResultNavigation && results.length">
         <h2 class="sidebar-section">结果 <span>{{ results.length }}</span></h2>
         <button v-for="item in results" :key="item.index" class="sheet"
-                :aria-current="panel === 'result' && resultIndex === item.index ? 'true' : undefined"
+                :aria-current="resultIndex === item.index ? 'true' : undefined"
                 :title="`${item.source} · ${item.time}`" :disabled="!!busy" @click="showResult(item.index)">
           {{ item.title }}
         </button>

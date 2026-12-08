@@ -128,7 +128,9 @@ class Desktop:
         with self._lock:
             if not self._can_discard():
                 return False
-            self._workspace = type(self._workspace)()
+            workspace = type(self._workspace)()
+            workspace.activate_sheet(workspace.new_dataset('工作表1'))
+            self._workspace = workspace
             self._dirty = False
             self._project_path = None
             return True
@@ -137,20 +139,43 @@ class Desktop:
         with self._lock:
             return self._workspace.active_sheet()
 
-    def save_project(self, save_as=False, active_sheet=None):
+    def project_navigation(self):
         with self._lock:
-            return self._save_project(save_as, active_sheet)
+            return self._workspace.project_navigation()
 
-    def _save_project(self, save_as=False, active_sheet=None):
+    def save_project(self, save_as=False, active_sheet=None, navigation=None):
+        with self._lock:
+            return self._save_project(save_as, active_sheet, navigation)
+
+    def _save_project(self, save_as=False, active_sheet=None, navigation=None):
         path = None if save_as or not self._project_path else self._project_path
         if path is None:
             path = self._file('MiniJMP 工程 (*.dexpl)', save_as='MiniJMP.dexpl')
         if not path:
             return False
-        self._workspace.save_project(path, active_sheet=active_sheet)
+        downgraded = self._workspace.save_project(
+            path, active_sheet=active_sheet, navigation=navigation, validate_designs=True)
         self._dirty = False
         self._project_path = path
+        if downgraded and self._window is not None:
+            self._warn_downgraded_designs(downgraded)
         return True
+
+    def _warn_downgraded_designs(self, downgraded):
+        from System import Action
+        from System.Windows.Forms import MessageBox
+
+        native = self._window.native
+        reasons = '\n'.join(f'{name}：{reason}' for name, reason in downgraded.items())
+
+        def show():
+            MessageBox.Show(native, f'以下工作表的设计定义已失效，已保留全部数据并按普通工作表保存：\n{reasons}',
+                            'DOE 工作表已按普通工作表保存')
+
+        if native.InvokeRequired:
+            native.Invoke(Action(show))
+        else:
+            show()
 
     def discriminant_model_info(self):
         with self._lock:
