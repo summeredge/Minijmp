@@ -733,6 +733,13 @@ class Workspace:
         return dict(name=name)
 
     def design_analysis_options(self, name, family):
+        if family == 'two_level':
+            result = self._design_options(name, ('two_level_full', 'two_level_fractional'))
+            design = self._project[name]['meta']['doe']['design']
+            result['ss_types'] = (['III'] if design.get('confounded_block_generators')
+                                  else ['I'] if design['design_type'] == 'two_level_fractional' else ['I', 'III'])
+            result['model_order'] = min(2, len(result['factors']))
+            return result
         if family == 'power':
             from doe_core import restore_design_result
             from doe_power import POWER_DESIGNS, power_design_matrix

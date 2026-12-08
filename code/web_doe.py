@@ -43,7 +43,8 @@ def analyze(frame, metadata, column, options, emit):
     if int(order) != order:
         raise ValueError('最高交互阶数必须是整数。')
     if family == 'two_level_full':
-        result = analyze_factorial(frame, metadata, response, int(order), ss_type=options['ss_type'])
+        ss_type = 'III' if metadata['design'].get('confounded_block_generators') else options['ss_type']
+        result = analyze_factorial(frame, metadata, response, int(order), ss_type=ss_type)
     elif family == 'two_level_fractional' and options['ss_type'] == 'I':
         result = analyze_fractional(frame, metadata, response, int(order))
     elif family == 'two_level_fractional':
@@ -70,9 +71,11 @@ def analyze(frame, metadata, column, options, emit):
                             *[result['inference'][key][i] if result['inference'] else None
                               for key in ('se', 't', 'p')]]
                            for i, name in enumerate(result['names'])]))
-    emit(StatTable(title='方差分析', headers=['来源', '平方和', '自由度', '均方', 'F', 'p'],
+    type_iii = result.get('ss_type') == 'III'
+    emit(StatTable(title='方差分析（Type III）' if type_iii else '方差分析',
+                   headers=['来源', '平方和', '自由度', '均方', 'F', 'p'] + (['可估计性'] if type_iii else []),
                    values=[[row.get(key) for key in ('term', 'ss', 'df', 'ms', 'f', 'p')]
-                           for row in result['anova']]))
+                           + ([row.get('status', '可估计')] if type_iii else []) for row in result['anova']]))
     runs = result.get('observed_runs', result['design'].runs)
     emit(StatTable(title='拟合与残差', headers=['运行ID', '响应', '拟合值', '残差'],
                    values=[[run.run_id, run.responses[response], result['fitted'][i], result['residuals'][i]]

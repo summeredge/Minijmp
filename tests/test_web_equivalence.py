@@ -4,6 +4,26 @@ import pytest
 from start_web import Desktop
 
 
+def test_confounded_factorial_defaults_to_type_iii():
+    from doe_analysis import analyze_factorial
+    from workspace_api import wire_result
+
+    desktop = Desktop(None)
+    workspace = desktop._workspace
+    factors = [dict(factor_id=key, name=key, low=-1, high=1) for key in 'ABC']
+    name = desktop.create_two_level_design(factors, ['Y'], 17, 1, 0, [], False, 'AB')['name']
+    assert desktop.design_analysis_options(name, 'two_level')['ss_types'] == ['III']
+    record = workspace._project[name]
+    frame = record['table']
+    a, b, c = (frame[f'设定_{key}'] for key in 'ABC')
+    frame['响应_Y'] = 20 + 2*a - 3*b + .5*c + 4*a*b - 2*a*c + 3*b*c + 5*a*b*c
+    result = workspace.analyze(name, 'doe_two_level', [frame.columns.get_loc('响应_Y')])
+    expected = analyze_factorial(frame, record['meta']['doe'], 'Y', 2, ss_type='III')
+    assert result['statistics']['anova'] == wire_result(expected['anova'])
+    block = next(item for item in result['report'] if item.get('title') == '方差分析（Type III）')
+    assert block['headers'][-1] == '可估计性'
+
+
 @pytest.mark.parametrize('family', ['general_factorial', 'plackett_burman', 'definitive_screening'])
 def test_factorial_previews_match_created_runs(family):
     desktop = Desktop(None)
