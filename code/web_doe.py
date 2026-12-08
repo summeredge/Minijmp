@@ -114,9 +114,11 @@ def analyze_general(frame, metadata, column, options, emit):
     emit(result['ss_method'])
     emit(StatTable(title='模型', headers=['运行数', '秩', '模型自由度', '残差自由度', 'SSE'],
                    values=[[result['n'], result['rank'], result['rank'] - 1, result['df'], result['sse']]]))
-    emit(StatTable(title='分类因子 ANOVA', headers=['来源', '偏平方和', '自由度', '均方', 'F', 'p', '可估计性'],
-                   values=[[row.get(key) for key in ('term', 'ss', 'df', 'ms', 'f', 'p', 'status')]
-                           for row in result['anova']]))
+    type_iii = result['ss_type'] == 'III'
+    emit(StatTable(title='分类因子 ANOVA（Type III）' if type_iii else '分类因子 ANOVA',
+                   headers=['来源', '偏平方和', '自由度', '均方', 'F', 'p'] + (['可估计性'] if type_iii else []),
+                   values=[[row.get(key) for key in ('term', 'ss', 'df', 'ms', 'f', 'p')]
+                           + ([row.get('status', '可估计')] if type_iii else []) for row in result['anova']]))
     emit(StatTable(title='边际均值', headers=['因子', '水平', '均值', '运行数'],
                    values=[[row[key] for key in ('factor_id', 'level', 'mean', 'n')]
                            for row in result['marginal_means']]))

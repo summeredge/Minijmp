@@ -95,8 +95,9 @@ type ResponseObjective = {
   power_low: number; power_high: number; weight: number
 }
 const responseObjectives = ref<Record<string, ResponseObjective>>({})
-const twoLevelSumsOfSquares = ref<string[]>([])
-const twoLevelResponses = ref<string[]>([])
+const factorialSumsOfSquares = ref<string[]>([])
+const factorialResponses = ref<string[]>([])
+const factorialAnalysis = computed(() => method.value?.id === 'doe_two_level' || method.value?.id === 'doe_general_factorial')
 const factorPlotFamilies: Record<string, string> = {
   doe_two_level: 'two_level',
   doe_general_factorial: 'general_full_factorial',
@@ -1400,10 +1401,10 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
     void action('正在读取试验设计…', async () => {
       const options = await (await desktop()).design_analysis_options(name, family)
       designFactors.value = options.factors
-      if (family === 'two_level') {
-        twoLevelSumsOfSquares.value = options.ss_types ?? ['I']
-        twoLevelResponses.value = options.responses
-        parameters.value.ss_type = twoLevelSumsOfSquares.value[0]
+      if (factorialAnalysis.value) {
+        factorialSumsOfSquares.value = options.ss_types ?? ['I']
+        factorialResponses.value = options.responses
+        parameters.value.ss_type = factorialSumsOfSquares.value[0]
         parameters.value.order = options.model_order ?? 2
       }
       if (family === 'overlay_contours') {
@@ -2897,7 +2898,7 @@ onMounted(async () => {
           <option v-if="index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
-                         && (method?.id !== 'doe_two_level' || twoLevelResponses.includes(column.name))" :value="i"
+                         && (!factorialAnalysis || factorialResponses.includes(column.name))" :value="i"
                     :disabled="fixedEffects && fixedPredictors.includes(i)">{{ column.name }}</option>
           </template>
         </select>
@@ -3222,12 +3223,12 @@ onMounted(async () => {
             <input v-model.number="level.value" type="number" step="any" min="0" required>
           </label>
         </fieldset>
-        <label v-else-if="method?.id === 'doe_two_level' && field.id === 'ss_type'">{{ field.label }}
-          <select v-model="parameters.ss_type" :disabled="twoLevelSumsOfSquares.length === 1">
-            <option v-for="kind in twoLevelSumsOfSquares" :key="kind" :value="kind">Type {{ kind }}</option>
+        <label v-else-if="factorialAnalysis && field.id === 'ss_type'">{{ field.label }}
+          <select v-model="parameters.ss_type" :disabled="factorialSumsOfSquares.length === 1">
+            <option v-for="kind in factorialSumsOfSquares" :key="kind" :value="kind">Type {{ kind }}</option>
           </select>
         </label>
-        <label v-else-if="method?.id === 'doe_two_level' && field.id === 'order'">{{ field.label }}
+        <label v-else-if="factorialAnalysis && field.id === 'order'">{{ field.label }}
           <select v-model="parameters.order">
             <option v-for="(_, index) in designFactors" :key="index" :value="index + 1">{{ index + 1 }}</option>
           </select>

@@ -837,12 +837,15 @@ def test_workspace_general_factorial_matches_core_after_project_reopen(tmp_path,
     options = reopened.design_analysis_options(name, 'general_full_factorial')
     assert options['factors'] == [{'id': 'A', 'name': '温度'}, {'id': 'B', 'name': '工艺'}]
     assert options['responses'] == ['响应_Y']
+    assert options['ss_types'] == ['I', 'III'] and options['model_order'] == 2
     actual = reopened.analyze(name, 'doe_general_factorial', [response],
                               parameters={'ss_type': ss_type, 'main_factor': 'B'}, remember=True)
     for key in ('anova', 'marginal_means', 'cell_means', 'residuals'):
         assert actual['statistics'][key] == wire_result(expected[key])
     assert actual['png'].startswith('iVBORw0KGgo')
     assert actual['statistics']['plot_factors'] == ['B', 'A']
+    anova = next(block for block in actual['report'] if block.get('title', '').startswith('分类因子 ANOVA'))
+    assert ('可估计性' in anova['headers']) == (ss_type == 'III')
     with pytest.raises(ValueError, match='两个不同的因子'):
         reopened.analyze(name, 'doe_general_factorial', [response],
                          parameters={'main_factor': 'B', 'interaction_factor': 'B'})

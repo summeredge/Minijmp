@@ -733,8 +733,9 @@ class Workspace:
         return dict(name=name)
 
     def design_analysis_options(self, name, family):
-        if family == 'two_level':
-            result = self._design_options(name, ('two_level_full', 'two_level_fractional'))
+        if family in ('two_level', 'general_full_factorial'):
+            families = ('two_level_full', 'two_level_fractional') if family == 'two_level' else (family,)
+            result = self._design_options(name, families)
             design = self._project[name]['meta']['doe']['design']
             result['ss_types'] = (['III'] if design.get('confounded_block_generators')
                                   else ['I'] if design['design_type'] == 'two_level_fractional' else ['I', 'III'])
