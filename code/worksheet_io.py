@@ -232,9 +232,13 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
                    or c.get('numpy_type') not in ('str', 'object')
                    for c in column_indexes)):
         raise ValueError('工作表包含不支持的数据类型')
+    index_frequency = pandas_metadata.get('minijmp_datetime_index_freq')
+    if index_frequency is not None and (not isinstance(index_frequency, str)
+                                        or not 1 <= len(index_frequency) <= 64):
+        raise ValueError('无效的工作表日期索引频率')
     # Attributes are restored from our explicitly typed JSON, never Parquet metadata.
     pandas_metadata = {key: value for key, value in pandas_metadata.items()
-                       if key not in ('minijmp_categories', 'minijmp_mixed_columns')}
+                       if key not in ('minijmp_categories', 'minijmp_mixed_columns', 'minijmp_datetime_index_freq')}
     pandas_metadata['attributes'] = {}
     source.seek(0)
     batches = []
@@ -266,6 +270,10 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
             declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', index_dtype)
             if declared and declared[1] != frame.index.unit:
                 frame.index = frame.index.as_unit(declared[1], round_ok=False)
+    if index_frequency is not None:
+        if not isinstance(frame.index, pd.DatetimeIndex):
+            raise ValueError('频率仅适用于工作表的日期索引')
+        frame.index = pd.DatetimeIndex(frame.index, freq=index_frequency)
     for position, (name, dtype) in enumerate(zip(frame.columns, frame.dtypes)):
         if isinstance(dtype, pd.DatetimeTZDtype):
             declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', declared_types.get(name, ''))
@@ -368,6 +376,11 @@ def _write_frame(frame):
                 normalized.isetitem(index, frame.iloc[:, index].cat.codes)
         table = pa.Table.from_pandas(normalized, preserve_index=None)
         pandas_metadata = json.loads(table.schema.metadata[b'pandas'])
+        if isinstance(frame.index, pd.DatetimeIndex) and frame.index.freq is not None:
+            frequency = frame.index.freqstr
+            if pd.tseries.frequencies.to_offset(frequency) != frame.index.freq:
+                raise ValueError('工作表日期索引频率不能无损保存')
+            pandas_metadata['minijmp_datetime_index_freq'] = frequency
         if categories:
             pandas_metadata['minijmp_categories'] = categories
         if mixed:

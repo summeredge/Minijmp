@@ -2167,6 +2167,11 @@ def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, index
                             index=index)
     workspace = Workspace()
     name, = workspace._add({'Data': original})
+    path = tmp_path / 'rows.dexpl'
+    workspace.save_project(path)
+    baseline = Workspace()
+    baseline.open_project(path)
+    pd.testing.assert_frame_equal(baseline._frame(name), original)
     workspace.insert_rows(name, 1)
     result = workspace._frame(name).copy()
     assert result.index.name == 'ID'
@@ -2183,7 +2188,6 @@ def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, index
     assert workspace.edit_history(name, redo=True)
     pd.testing.assert_frame_equal(workspace._frame(name), deleted)
     assert workspace.edit_history(name)
-    path = tmp_path / 'rows.dexpl'
     workspace.save_project(path)
     reopened = Workspace()
     reopened.open_project(path)
