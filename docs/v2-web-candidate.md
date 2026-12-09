@@ -1,5 +1,22 @@
 # MiniJMP V2.0 Web 候选验收
 
+
+## 2026-12-09 Phase 3 全局交互候选（3ae643f）
+
+- **构建基线**：next/web-ui@3ae643f（Complete MiniJMP V2 Phase 3 global interactions）。构建时工作区干净，未合并 main、未推送、未打正式标签。
+- **覆盖**：逐入口范围见 reviews/2026-12-09-v2-phase3-acceptance.md（UI-02/03/05/06/08/12/13/14/15）。多图由目录 chart choices 派生并排除无/auto；时间序列只接受当前可用图种。图形选项只对可重绘图件显示，历史 PNG-only 图不显示无效入口。
+- **验证**：npm run build 通过（705 modules）；定向 pytest：test_web_result_gallery.py 9 passed，test_workspace_api.py + test_web_project.py + test_web_quality_analyses.py 269 passed；真实 WebView2 全场景 26 场景几何全对齐，窄窗 9 场景复核通过，关键截图在仓库外证据目录。
+- **候选内容**：运行包 testzip 正常，CRC ok，加密文件 0；SBOM 384 组件；内嵌前端与 web-ui/dist/index.html 均为 1,165,278 字节、SHA-256 50A48807E31A1E2AF57DADC9C8328F32247329CADA253D4274BDEC61F2E2AEC4，逐字节一致。候选 EXE 启动冒烟通过（约 6 秒出现工作区窗口后手动关闭）。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| MiniJMP-WebPreview-3ae643f-Windows-x64-portable.zip | 117,853,589 | C079A35E9EDB0C91D2D6F312967A8A4FFBF8BF10DA735DDDBE700FA482ABDDBB |
+| MiniJMP-WebPreview-3ae643f-Source.zip | 22,276,645 | FCCD2C1C98E661549A7D0C10C49BD6BF182923EAB7BFA73A0E2DFDCB115B5DB0 |
+| SBOM.cdx.json | 618,330 | 779BD8A83312BD962466183FE24C0FC720744900A363CE80D73FAF395CD344F8 |
+
+- 交付目录：dist/MiniJMP-WebPreview-3ae643f-Release；可运行目录 dist/MiniJMP-WebPreview-3ae643f。
+- **剩余现场项**：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证；趋势图布局/PDF 的标准 PNG 不随交互样式同步（直接导出走当前视图），已在验收清单中明确。
+
 验收记录更新于 2026-12-09。分支为 `next/web-ui`，当前最终本地候选为 `WebPreview-7aed60a`，源码提交为 `7aed60aa73dd3934a763fdf83de3e07c5849d57b`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。此前的 `WebPreview-1f3698c`、`WebPreview-1ce0681`、`WebPreview-5ac4878` 等候选保留为历史记录，不再作为最终验收基线。
 
 ## 2026-12-09 V2.0 最终候选统一构建（7aed60a）
