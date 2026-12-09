@@ -34,7 +34,6 @@ def run(output: Path) -> dict:
     import start_web
     from workspace_api import Workspace
     import pandas as pd
-    from worksheet_io import write_project_file
 
     output.mkdir(parents=True, exist_ok=True)
     project = output / 'closeout.dexpl'
@@ -46,20 +45,22 @@ def run(output: Path) -> dict:
     workspace = Workspace()
     workspace._add({'Closeout': pd.DataFrame({
         'Time': pd.date_range('2026-01-01', periods=12, freq='h', tz='Asia/Shanghai'),
-        'A': [1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.],
-        'B': [50., 60., 55., 70., 65., 80., 75., 90., 85., 100., 95., 110.],
+        'Small': [1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.],
+        'Large': [1000., 1200., 1100., 1400., 1300., 1600., 1500., 1800., 1700., 2000., 1900., 2200.],
         'X': list(range(1, 13)),
         'Y': [2., 4., 6., 8., 10., 12., 14., 16., 18., 20., 22., 24.],
         'Z': [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2],
     })})
     trend = workspace.create_time_trend_result(
-        'Closeout', [1, 2], {'time_column': 'Time', 'mode': '双 Y 轴', 'assignments': '{"B": 2}'})
+        'Closeout', [1, 2], {'time_column': 'Time', 'mode': '双 Y 轴', 'assignments': '{"Large": 2}'})
+    scatter = workspace.create_scatter_result('Closeout', 3, 4, 5, {'grid': True, 'show_legend': True})
     workspace.save_project(project)
 
     reopened = Workspace()
     reopened.open_project(project)
     trend_before = reopened.result_snapshot(trend)['png']
-    trend_styled = reopened.update_chart_style(trend, {'title': '趋势样式验收', 'grid': False})
+    trend_styled = reopened.update_chart_style(trend, {'title': '趋势样式验收', 'grid': False,
+                                                        'y_min': 0, 'y_max': 15})
     assert reopened.result_snapshot(trend)['figure_editable'] is True
     assert trend_styled['png'] != trend_before
     reopened.save_project(project)
@@ -104,6 +105,8 @@ def run(output: Path) -> dict:
                 until("!!document.querySelector('.grid-row .grid-cell')", limit=40)
                 until("document.querySelector('footer [role=status]')?.innerText === '就绪'", limit=40)
                 until("[...document.querySelectorAll('aside .result-name')].some(el => el.textContent.includes('时间序列图'))", limit=40)
+                report['result_titles'] = js("[...document.querySelectorAll('aside .result-name')].map(x => x.textContent)")
+                assert report['result_titles'] == ['时间序列图', '散点图']
 
                 # Trend result: the saved interactive chart must expose the
                 # options dialog and keep the applied title/grid state.
@@ -121,8 +124,95 @@ def run(output: Path) -> dict:
                           hasYBounds: labels.some(t => t.startsWith('y 下限'))};
                 })()""")
                 capture(window, output / 'trend-chart-options.png')
-                js("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === '取消')?.click()")
+                js("const d = document.querySelector('dialog[open].chart-options-dialog');"
+                   "const fields = [...d.querySelectorAll('label')];"
+                   "const set = (name, value) => { const f = fields.find(el => el.textContent.trim().startsWith(name));"
+                   " const i = f?.querySelector('input, select'); if (!i) throw new Error(name);"
+                   " if (i.tagName === 'SELECT') { i.value = value; i.dispatchEvent(new Event('change', {bubbles: true})); }"
+                   " else { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;"
+                   " s.call(i, String(value)); i.dispatchEvent(new Event('input', {bubbles: true})); } };"
+                   "set('y 下限', 0); set('y 上限', 15); set('标记形状', 'diamond'); set('线型', 'dashed');"
+                   "set('颜色', '#123456');"
+                   "document.querySelector('dialog[open] button[type=submit]')?.click()")
                 until("!document.querySelector('dialog[open].chart-options-dialog')")
+                until("document.querySelector('footer [role=status]')?.innerText === '就绪'")
+                report['trend_after_apply'] = js("""(() => {
+                  const node = document.querySelector('.trend-plot');
+                  return {count: document.querySelectorAll('aside .result-name').length,
+                          title: [...document.querySelectorAll('.result-heading h2')].map(x => x.textContent),
+                          rendered: node?.dataset.ready === 'true'};
+                })()""")
+                # pywebview turns a returned Promise into a blocking round
+                # trip, so stash the resolved JSON before reading it.
+                js("window.__trendSnapshot = null; window.pywebview.api.result_snapshot(0).then(x => { window.__trendSnapshot = x; })")
+                until("!!window.__trendSnapshot", limit=20)
+                snapshot = js("window.__trendSnapshot")
+                report['trend_persisted_style'] = snapshot.get('chart_style') if isinstance(snapshot, dict) else None
+                # The snapshot PNG is the persisted standard image that PDF,
+                # multi-figure layout and direct export use.
+                if isinstance(snapshot, dict) and snapshot.get('png'):
+                    standard = output / 'trend-standard.png'
+                    standard.write_bytes(b64decode(snapshot['png']))
+                    report['trend_standard_png'] = {
+                        'bytes': standard.stat().st_size,
+                        'changed': snapshot['png'] != trend_before,
+                    }
+                # Export the updated trend through the real current-view
+                # action and verify the file is a PNG without adding results.
+                project_before = (output / 'trend-export.png')
+                export_saved = start_web.Desktop._file
+                start_web.Desktop._file = lambda *args, **kwargs: str(project_before)
+                js("[...document.querySelectorAll('.result-heading button')].find(b => b.textContent.trim() === '导出当前视图')?.click()")
+                deadline = perf_counter() + 20
+                while perf_counter() < deadline and not project_before.exists():
+                    sleep(.05)
+                start_web.Desktop._file = export_saved
+                report['trend_export'] = {
+                    'exists': project_before.exists(),
+                    'bytes': project_before.stat().st_size if project_before.exists() else 0,
+                    'result_count': js("document.querySelectorAll('aside .result-name').length"),
+                }
+
+                # Scatter: change title and marker through the real dialog,
+                # then verify the live view, export, and persisted count.
+                js("[...document.querySelectorAll('aside .sheet')].find(b => b.querySelector('.result-name')?.textContent.includes('散点图'))?.click()")
+                until("document.querySelector('.result-heading h2')?.textContent.includes('散点图')")
+                until("!!document.querySelector('.scatter canvas')")
+                js("[...document.querySelectorAll('.result-heading button')].find(b => b.textContent.includes('图形选项'))?.click()")
+                until("!!document.querySelector('dialog[open].chart-options-dialog')")
+                js("const d = document.querySelector('dialog[open].chart-options-dialog');"
+                   "const fields = [...d.querySelectorAll('label')];"
+                   "const set = (name, value) => { const f = fields.find(el => el.textContent.trim().startsWith(name));"
+                   " const i = f?.querySelector('input, select'); if (!i) throw new Error(name);"
+                   " if (i.tagName === 'SELECT') { i.value = value; i.dispatchEvent(new Event('change', {bubbles: true})); }"
+                   " else { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;"
+                   " s.call(i, String(value)); i.dispatchEvent(new Event('input', {bubbles: true})); } };"
+                   "set('标题', '散点标题验收'); set('标记形状', 'rect');"
+                   "document.querySelector('dialog[open] button[type=submit]')?.click()")
+                until("!document.querySelector('dialog[open].chart-options-dialog')")
+                until("document.querySelector('footer [role=status]')?.innerText === '就绪'")
+                report['scatter_title_after_apply'] = js("document.querySelector('.result-heading h2')?.textContent")
+                scatter_png = output / 'scatter-export.png'
+                export_saved = start_web.Desktop._file
+                start_web.Desktop._file = lambda *args, **kwargs: str(scatter_png)
+                js("[...document.querySelectorAll('.result-heading button')].find(b => b.textContent.trim() === '导出当前视图')?.click()")
+                deadline = perf_counter() + 20
+                while perf_counter() < deadline and not scatter_png.exists():
+                    sleep(.05)
+                start_web.Desktop._file = export_saved
+                report['scatter_after_apply'] = {
+                    'count': js("document.querySelectorAll('aside .result-name').length"),
+                    'exportExists': scatter_png.exists(),
+                    'exportBytes': scatter_png.stat().st_size if scatter_png.exists() else 0,
+                }
+                js("window.__scatterSnapshot = null; window.pywebview.api.result_snapshot(1).then(x => { window.__scatterSnapshot = x; })")
+                until("!!window.__scatterSnapshot", limit=20)
+                snapshot = js("window.__scatterSnapshot")
+                report['scatter_persisted_style'] = snapshot.get('chart_style') if isinstance(snapshot, dict) else None
+                if isinstance(snapshot, dict) and snapshot.get('png'):
+                    standard = output / 'scatter-standard.png'
+                    standard.write_bytes(b64decode(snapshot['png']))
+                    report['scatter_standard_png'] = {'bytes': standard.stat().st_size}
 
                 # Build the editable regression gallery through the real
                 # analysis dialog in this session. Reopening a saved

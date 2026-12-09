@@ -57,10 +57,11 @@ onMounted(() => {
       const per = chartStyle.series_styles?.[name] ?? {}
       const lineStyle = per.line_style ?? chartStyle.line_style
       const width = per.line_width ?? chartStyle.line_width
+      const marker = per.marker ?? chartStyle.marker
       return {
         type: 'line', name, yAxisIndex: axis, connectNulls: false,
-        showSymbol: Boolean(per.marker ?? chartStyle.marker),
-        symbol: per.marker ?? chartStyle.marker ?? 'circle',
+        showSymbol: marker !== 'none',
+        symbol: marker ?? 'circle',
         symbolSize: per.marker_size ?? chartStyle.marker_size ?? 7,
         lineStyle: { ...(lineStyle ? { type: lineStyle } : {}), ...(width ? { width } : {}),
           ...(per.color ?? chartStyle.color ? { color: per.color ?? chartStyle.color } : {}),

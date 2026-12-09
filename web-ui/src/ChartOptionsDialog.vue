@@ -34,7 +34,7 @@ const isTrend = computed(() => props.mode === 'trend')
 // Map the dialog's Chinese labels to the token each renderer expects.
 const markerValues = computed(() => isScatter.value || isTrend.value
   ? { circle: '圆形', rect: '方形', diamond: '菱形', triangle: '三角形', pin: '定位针', arrow: '箭头', none: '无标记' }
-  : { o: '圆形', s: '方形', D: '菱形', '^': '三角形', '+': '十字', 'none': '无特殊标记' })
+  : { o: '圆形', s: '方形', D: '菱形', '^': '三角形', '+': '十字', none: '无特殊标记' })
 const markerModel = computed({
   get: () => active.value.marker ?? '',
   set: (value: string) => {
@@ -56,6 +56,13 @@ function markColorTouched() {
 }
 function apply() {
   const out: ChartStyle = { ...draft }
+  // A cleared number input yields '' (or NaN through v-model.number); both
+  // mean "keep the original value" rather than an invalid style payload.
+  const numeric = ['line_width', 'marker_size', 'opacity', 'x_min', 'x_max', 'y_min', 'y_max'] as const
+  for (const key of numeric) {
+    const value = (out as Record<string, unknown>)[key]
+    if (value === '' || (typeof value === 'number' && !Number.isFinite(value))) delete out[key]
+  }
   // Unchecked boxes emit false only when the user actually toggled them via
   // the draft's initial value; a stored false must round-trip, and an
   // untouched undefined must stay absent rather than becoming a forced off.
@@ -66,7 +73,9 @@ function apply() {
   const series: Record<string, ChartStyle> = {}
   for (const [name, value] of Object.entries(local)) {
     const clean = Object.fromEntries(Object.entries(value).filter(([key, item]) =>
-      item !== undefined && item !== '' && item !== null && !(key === 'color' && !colorTouched[name]))) as ChartStyle
+      item !== undefined && item !== '' && item !== null
+      && !(typeof item === 'number' && !Number.isFinite(item))
+      && !(key === 'color' && !colorTouched[name]))) as ChartStyle
     if (Object.keys(clean).length) series[name] = clean
   }
   if (Object.keys(series).length) out.series_styles = series

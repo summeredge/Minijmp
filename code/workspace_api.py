@@ -3211,6 +3211,7 @@ class Workspace:
         if rendered is None:
             return self.result_snapshot(index, report_limit=100)
         png, slot = rendered
+        previous_png = record.get('png')
         if len(png) > MAX_RESULT_FIGURE_BYTES:
             raise ValueError('工程附图超过单图容量限制。')
         if slot == '__main__' or (slot == 0 and not record.get('figures')):
@@ -3228,7 +3229,26 @@ class Workspace:
             if slot == 0:
                 record['png'] = png
                 record['chart_style'] = clean
+        if record.get('png') is png:
+            self._refresh_layout_png(record, previous_png, png)
         return self.result_snapshot(index, report_limit=100)
+
+    def _refresh_layout_png(self, record, previous_png, png):
+        """Update layout copies that still hold the record's replaced image.
+
+        Layout cells store an independent PNG copy and have no result index, so
+        the project format cannot be used to look the result up. Only cells
+        whose stored image is byte-identical to the previous primary image are
+        refreshed; user-edited or other results keep their own snapshots.
+        """
+        if previous_png is None or previous_png == png:
+            return
+        for layout in self._project['meta'].get('layouts', ()):
+            for graph in layout.get('cells', {}).values():
+                if (graph.get('png') == previous_png
+                        and graph.get('analysis') == record.get('title')
+                        and graph.get('source') == record.get('source_label')):
+                    graph['png'] = png
 
     def _render_styled_figure(self, record, figure_id, style):
         from project_results import apply_chart_style, figure_png
@@ -3339,38 +3359,78 @@ class Workspace:
             locator = AutoDateLocator()
             main.xaxis.set_major_locator(locator)
             main.xaxis.set_major_formatter(ConciseDateFormatter(locator))
-        if data.get('legend', True):
+        visible_style = style or {}
+        if visible_style.get('legend', data.get('legend', True)):
             main.legend(handles=lines)
         for label, ax in zip(axes_labels, axes):
             ax.set_ylabel(str(label))
             from chart_style import style_axes
             style_axes(ax)
-        return apply_chart_style(figure, style or {})
+        style = style or {}
+        # The shared style applies Figure-level bounds and top-level series
+        # properties. Twin axes must keep their automatic ranges, so only
+        # per-series entries are applied to the axes after the first one.
+        # Axis titles belong to the encoded multi-axis contract (each axis keeps
+        # its original label); x/y labels and grid apply to the primary axes so
+        # twin axes neither duplicate them nor draw a second grid. The legend
+        # was already created above with the series handles.
+        shared = {key: value for key, value in style.items()
+                  if key not in ('series_styles', 'ylabel', 'xlabel', 'legend', 'grid')}
+        if 'xlabel' in style:
+            main.set_xlabel(str(style['xlabel']))
+        if 'grid' in style:
+            main.grid(bool(style['grid']))
+        apply_chart_style(figure, shared)
+        series_styles = style.get('series_styles') or {}
+        from project_results import matplotlib_line_style, matplotlib_marker
+
+        for ax in axes:
+            for line in ax.get_lines():
+                merged = series_styles.get(line.get_label(), {})
+                if 'color' in merged: line.set_color(merged['color'])
+                if 'line_width' in merged: line.set_linewidth(merged['line_width'])
+                if 'line_style' in merged: line.set_linestyle(matplotlib_line_style(merged['line_style']))
+                if 'marker' in merged: line.set_marker(matplotlib_marker(merged['marker']))
+                if 'marker_size' in merged: line.set_markersize(merged['marker_size'])
+                if 'opacity' in merged: line.set_alpha(merged['opacity'])
+        return figure
 
     def _scatter_figure_from_encoded(self, data, options):
         from matplotlib import colormaps
         from matplotlib.figure import Figure
+        from project_results import apply_collection_marker, matplotlib_marker
 
         figure = Figure()
         axes = figure.subplots()
         size = float(options.get('marker_size', 8)) ** 2
         alpha = float(options.get('opacity', 0.72))
+        marker = matplotlib_marker(options.get('marker'), collection=True) if 'marker' in options else 'o'
         if data.get('groups') is None:
             points = np.frombuffer(b64decode(data.get('points', '')), dtype='<f8').reshape(-1, 2) if data.get('points') else np.empty((0, 2))
-            axes.scatter(points[:, 0], points[:, 1], s=size, alpha=alpha, color=str(options.get('color', '#087f74')), label=None)
+            collection = axes.scatter(points[:, 0], points[:, 1], s=size, alpha=alpha,
+                                      color=str(options.get('color', '#087f74')), label=None)
+            apply_collection_marker(collection, marker)
         else:
             colors = colormaps['tab10']
             for group_index, group in enumerate(data['groups']):
                 points = np.frombuffer(b64decode(group['points']), dtype='<f8').reshape(-1, 2)
                 per = (options.get('series_styles') or {}).get(group['label'], {})
-                axes.scatter(points[:, 0], points[:, 1], s=float(per.get('marker_size', options.get('marker_size', 8))) ** 2,
-                             alpha=float(per.get('opacity', alpha)), color=str(per.get('color', options.get('color') or colors(group_index % 10))), label=group['label'])
-            if options.get('show_legend', options.get('legend', False)):
+                group_marker = (matplotlib_marker(per['marker'], collection=True) if 'marker' in per else marker)
+                group_color = per.get('color') or options.get('color') or colors(group_index % 10)
+                collection = axes.scatter(
+                    points[:, 0], points[:, 1], s=float(per.get('marker_size', options.get('marker_size', 8))) ** 2,
+                    alpha=float(per.get('opacity', alpha)), color=group_color, label=group['label'])
+                apply_collection_marker(collection, group_marker)
+            if options.get('show_legend', options.get('legend', data.get('show_legend', False))):
                 axes.legend()
+        if options.get('title'):
+            axes.set_title(str(options['title']))
         axes.set(xlabel=str(options.get('xlabel', data.get('x_label', ''))), ylabel=str(options.get('ylabel', data.get('y_label', ''))))
         axes.set(xlim=(options.get('x_min', data.get('x_min')), options.get('x_max', data.get('x_max'))),
                  ylim=(options.get('y_min', data.get('y_min')), options.get('y_max', data.get('y_max'))))
         axes.grid(bool(options.get('grid', data.get('grid', False))))
+        from chart_style import apply_text_fonts
+        apply_text_fonts(axes)
         return figure
 
     def export_result_figure(self, index, figure_id, filename):
@@ -3771,6 +3831,7 @@ class Workspace:
         clean = validate_chart_style(style)
         rendered = None
         data = chart.get('data', {})
+        previous_png = record.get('png')
         if chart.get('kind') == 'scatter':
             merged = {**data, **(clean or {})}
             rendered = figure_png(self._scatter_figure_from_encoded(data, merged))
@@ -3782,6 +3843,7 @@ class Workspace:
         record['chart_style'] = clean
         if rendered is not None:
             record['png'] = rendered
+            self._refresh_layout_png(record, previous_png, rendered)
         return self.result_snapshot(index, report_limit=100)
 
 

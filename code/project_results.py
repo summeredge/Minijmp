@@ -29,6 +29,32 @@ _RESULT_FIGURE_KINDS = frozenset({
     'residual_qq', 'forecast', 'smoothing',
 })
 _MAX_RESULT_FIGURES = 10
+_ECHARTS_MARKERS = {
+    'circle': 'o', 'rect': 's', 'square': 's', 'diamond': 'D',
+    'triangle': '^', 'pin': 'P', 'arrow': '>', 'cross': '+', '+': '+',
+    'none': 'none',
+}
+
+
+def matplotlib_marker(marker, *, collection=False):
+    """Translate a dialog token to the marker a Matplotlib artist accepts."""
+    if marker is None:
+        return None
+    token = _ECHARTS_MARKERS.get(marker, marker)
+    if token in ('none', ''):
+        return '' if collection else 'none'
+    return token
+
+
+def matplotlib_line_style(style):
+    return {'solid': '-', 'dashed': '--', 'dotted': ':', 'dashdot': '-.'}.get(style, style)
+
+
+def apply_collection_marker(collection, marker):
+    from matplotlib.markers import MarkerStyle
+
+    style = MarkerStyle(marker)
+    collection.set_paths([style.get_path().transformed(style.get_transform())])
 
 def validate_chart_style(style):
     if style is None:
@@ -83,6 +109,8 @@ def validate_chart_style(style):
 def apply_chart_style(figure, style):
     if figure is None or not style:
         return figure
+    from matplotlib.collections import PathCollection
+
     series_styles = style.get('series_styles') or {}
     for axes_index, axes in enumerate(figure.axes):
         if 'xlabel' in style: axes.set_xlabel(style['xlabel'])
@@ -100,8 +128,8 @@ def apply_chart_style(figure, style):
             merged = {**style, **series_styles.get(line.get_label(), {})}
             if 'color' in merged: line.set_color(merged['color'])
             if 'line_width' in merged: line.set_linewidth(merged['line_width'])
-            if 'line_style' in merged: line.set_linestyle(merged['line_style'])
-            if 'marker' in merged: line.set_marker(merged['marker'])
+            if 'line_style' in merged: line.set_linestyle(matplotlib_line_style(merged['line_style']))
+            if 'marker' in merged: line.set_marker(matplotlib_marker(merged['marker']))
             if 'marker_size' in merged: line.set_markersize(merged['marker_size'])
             if 'opacity' in merged: line.set_alpha(merged['opacity'])
         for collection in axes.collections:
@@ -109,13 +137,21 @@ def apply_chart_style(figure, style):
             if 'color' in merged:
                 try: collection.set_color(merged['color'])
                 except Exception: pass
+            # Only scatter-style collections carry marker offsets; replacing
+            # paths on box/errorbar patches would corrupt their geometry.
+            if 'marker' in merged and isinstance(collection, PathCollection):
+                try: apply_collection_marker(collection, matplotlib_marker(merged['marker'], collection=True))
+                except Exception: pass
             if 'marker_size' in merged:
                 try: collection.set_sizes([merged['marker_size'] ** 2] * len(collection.get_offsets()))
                 except Exception: pass
             if 'opacity' in merged: collection.set_alpha(merged['opacity'])
         if 'legend' in style:
             legend = axes.get_legend()
-            if legend is not None: legend.set_visible(bool(style['legend']))
+            if legend is not None:
+                legend.set_visible(bool(style['legend']))
+            elif style['legend'] and axes.get_legend_handles_labels()[0]:
+                axes.legend()
     if 'title' in style and figure.axes:
         figure.axes[0].set_title(style['title'])
     return figure

@@ -4,6 +4,7 @@ import json
 from zipfile import ZipFile
 
 import pandas as pd
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -293,6 +294,97 @@ def test_time_trend_style_rebuilds_standard_png_without_reanalysis(tmp_path):
     assert restyled['png'] != saved['png']
     assert restyled['chart_style']['grid'] is False
     assert len(reloaded.result_history()) == 1
+
+
+def test_trend_style_axis_ranges_and_marker_mapping_apply_per_axis():
+    workspace = Workspace()
+    workspace._add({'Two Axes': pd.DataFrame({
+        'Time': pd.date_range('2026-01-01', periods=6, freq='h'),
+        'Small': [1., 2., 3., 4., 5., 6.],
+        'Large': [1000., 2000., 3000., 4000., 5000., 6000.],
+    })})
+    trend = workspace.create_time_trend_result(
+        'Two Axes', [1, 2], {'time_column': 'Time', 'mode': '双 Y 轴', 'assignments': '{"Large": 2}'})
+    figure = workspace._trend_figure_from_encoded(
+        workspace.result_snapshot(trend)['chart']['data'],
+        {'y_min': 0, 'y_max': 10, 'marker': 'diamond', 'line_style': 'dashed',
+         'color': '#123456', 'ylabel': '不应覆盖轴标题', 'legend': True, 'grid': False,
+         'series_styles': {'Large': {'marker': 'rect', 'line_style': 'dotted',
+                                     'color': '#884422'}}})
+    first, second = figure.axes
+    assert first.get_ylim() == (0, 10)
+    assert second.get_ylim()[0] > 10
+    # Each twin axis keeps the label encoded in the trend result.
+    assert first.get_ylabel() == 'Small'
+    assert second.get_ylabel() == 'Large'
+    # ECharts names must be translated before Matplotlib sees them.
+    assert first.lines[0].get_marker() == 'D'
+    assert first.lines[0].get_linestyle() == '--'
+    assert first.lines[0].get_color() == '#123456'
+    # A per-series entry changes only its own axis line.
+    assert second.lines[0].get_marker() == 's'
+    assert second.lines[0].get_linestyle() == ':'
+    assert second.lines[0].get_color() == '#884422'
+    # A shared legend/grid belongs to the primary axes only; the twin axes
+    # must not duplicate either one.
+    assert first.get_legend() is not None
+    assert second.get_legend() is None
+    assert not first.xaxis._major_tick_kw.get('gridOn', True)
+    assert not second.xaxis._major_tick_kw.get('gridOn', True)
+
+    no_marker = workspace._trend_figure_from_encoded(
+        workspace.result_snapshot(trend)['chart']['data'], {'marker': 'none'})
+    assert no_marker.axes[0].lines[0].get_marker() == 'none'
+
+
+def test_scatter_figure_applies_title_marker_and_axis_names(tmp_path):
+    workspace = Workspace()
+    workspace._add({'Scatter': pd.DataFrame({'X': [1., 2., 3., 4.], 'Y': [2., 4., 1., 5.],
+                                              'Group': ['A', 'B', 'A', 'B']})})
+    scatter = workspace.create_scatter_result('Scatter', 0, 1, 2, {})
+    data = workspace.result_snapshot(scatter)['chart']['data']
+    figure = workspace._scatter_figure_from_encoded(
+        data, {'title': '散点标题', 'xlabel': '横轴', 'ylabel': '纵轴', 'marker': 'rect'})
+    axes = figure.axes[0]
+    assert axes.get_title() == '散点标题'
+    assert axes.get_xlabel() == '横轴'
+    assert axes.get_ylabel() == '纵轴'
+    labels = [collection.get_label() for collection in axes.collections]
+    assert labels == ['A', 'B']
+    # ECharts 'rect' must reach Matplotlib as a square collection, not the
+    # default circle. Compare the rendered marker path rather than only that
+    # a style call succeeded.
+    square = workspace._scatter_figure_from_encoded(
+        data, {'marker': 'rect'})
+    circle = workspace._scatter_figure_from_encoded(
+        data, {'marker': 'circle'})
+    square_vertices = square.axes[0].collections[0].get_paths()[0].vertices
+    circle_vertices = circle.axes[0].collections[0].get_paths()[0].vertices
+    assert square_vertices.shape != circle_vertices.shape
+    project_results.apply_chart_style(square, {'marker': 'diamond'})
+    styled_vertices = square.axes[0].collections[0].get_paths()[0].vertices
+    assert not np.array_equal(styled_vertices, square_vertices)
+
+
+def test_chart_style_refresh_updates_layout_copy_but_not_other_results(gallery_workspace):
+    scatter = gallery_workspace.create_scatter_result('Training', 0, 1, None, {})
+    other = gallery_workspace.create_scatter_result('Training', 1, 0, None, {})
+    gallery_workspace.configure_layout(None, {'name': 'Layout'})
+    gallery_workspace.edit_layout_cell('Layout', 'add', 0, scatter)
+    gallery_workspace.edit_layout_cell('Layout', 'add', 1, other)
+    cells = gallery_workspace._layout('Layout')['cells']
+    original, untouched = cells[0]['png'], cells[1]['png']
+    assert original == b64decode(gallery_workspace.result_snapshot(scatter)['png'])
+
+    styled = gallery_workspace.update_chart_style(scatter, {'title': '布局同步'})
+    updated = b64decode(styled['png'])
+    assert updated != original
+    cells = gallery_workspace._layout('Layout')['cells']
+    assert cells[0]['png'] == updated
+    assert cells[1]['png'] == untouched
+    # PDF export reads the refreshed primary image, not the stale copy.
+    assert gallery_workspace._primary_result_png(gallery_workspace._result(scatter)) == updated
+    assert len(gallery_workspace.result_history()) == 2
 
 
 def test_matplotlib_style_rejects_series_axis_bounds():
