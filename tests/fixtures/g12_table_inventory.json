@@ -232,6 +232,7 @@
     "web_mixture.py",
     "web_multivariate.py",
     "web_pca.py",
+    "web_plot_builder.py",
     "web_quality_analyses.py",
     "web_rank_analyses.py",
     "web_regression.py",
@@ -242,6 +243,7 @@
     "worksheet_calculations.py",
     "worksheet_columns.py",
     "worksheet_core/__init__.py",
+    "worksheet_core/cell_colors.py",
     "worksheet_core/cell_updates.py",
     "worksheet_core/csv_import.py",
     "worksheet_core/import_limits.py",
@@ -507,24 +509,26 @@
       ],
       "exception_reason": ""
     },
-    "GRR.py::grr_master": {
+    "GRR.py::_grr_anova_table": {
       "sites": [
         "construct:gen_table#1",
-        "emit:structured:print_port#1",
         "construct:StatTable#1"
       ],
       "classification": "statistical",
-      "logical_tables": 1,
+      "logical_tables": 3,
       "titles": [
-        "GRR 交互项筛选：完整模型 ANOVA"
+        "GRR 交互项筛选：完整模型 ANOVA",
+        "GRR 完整模型 ANOVA",
+        "GRR 池化模型 ANOVA"
       ],
       "entry_points": [
         "GRRDialog.apply",
-        "grr_master(inter=Auto 且有操作者)"
+        "grr_master(inter=Auto/On/Off 且有操作者)"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g11_quality_tables.py::test_all_report_producers_keep_txt_results_and_export_real_files"
+        "tests/test_g3_anova_reports.py::test_grr_random_effect_denominators_and_pooled_table",
+        "tests/test_workspace_api.py::test_grr_random_effect_report_survives_reopen_and_numeric_export"
       ],
       "exception_reason": ""
     },
@@ -2377,7 +2381,9 @@
         "construct:StatTable#1",
         "construct:StatTable#2",
         "construct:StatTable#3",
-        "construct:StatTable#4"
+        "construct:StatTable#4",
+        "construct:StatTable#5",
+        "construct:StatTable#6"
       ],
       "classification": "statistical",
       "entry_points": [
@@ -2386,14 +2392,17 @@
       "titles": [
         "诊断",
         "系数与效应",
+        "系数与别名组效应",
+        "别名与代表项",
         "方差分析",
         "拟合与残差"
       ],
       "status": "StatTable",
-      "logical_tables": 4,
+      "logical_tables": 6,
       "exception_reason": "",
       "tests": [
-        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core"
+        "tests/test_workspace_api.py::test_workspace_two_level_design_keeps_lineage_and_matches_core",
+        "tests/test_workspace_api.py::test_fractional_doe_web_report_preserves_signed_alias_and_intervals"
       ]
     },
     "web_doe.py::analyze_binary": {
@@ -2526,17 +2535,19 @@
     },
     "web_doe.py::analyze_split_plot": {
       "sites": [
-        "construct:StatTable#1"
+        "construct:StatTable#1",
+        "construct:StatTable#2"
       ],
       "classification": "statistical",
       "entry_points": [
         "Web / MCP 裂区设计分析"
       ],
       "titles": [
+        "诊断",
         "裂区设计分析结果"
       ],
       "status": "StatTable",
-      "logical_tables": 1,
+      "logical_tables": 2,
       "exception_reason": "",
       "tests": [
         "tests/test_workspace_api.py::test_workspace_creates_mixed_split_plot_and_matches_core"
