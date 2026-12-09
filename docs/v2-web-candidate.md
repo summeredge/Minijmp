@@ -1,6 +1,26 @@
 # MiniJMP V2.0 Web 候选验收
 
 
+## 2026-12-10 图形属性编辑收尾候选（3772ae8）
+
+- 构建基线：next/web-ui@3772ae8（Fix chart style parity and layout refresh）。构建时工作区干净，Git HEAD 与构建输入一致；未合并 main、未推送、未打正式标签。
+- 本轮关闭：趋势多纵轴公共范围只作用于第一轴，其余轴保持自动，各系列轴和轴标题保持原值；补齐 ECharts 标记（circle/rect/diamond/triangle/pin/arrow/none）与线型到 Matplotlib 的枚举转换，修正散点分组颜色、标题和标记形状未进入标准 PNG；`none` 在交互图与标准 PNG 都表示不画标记。修正清空数值控件或输入 NaN 时误提交无效配置。
+- 结果管理：样式修改只重绘标准 PNG，不重跑统计/拟合、不新增结果；散点标题中文字体沿用共用字体回退；样式更新后，含该结果的多图布局副本同步替换为同一张新图，PDF、布局与直接导出保持一致；工程保存重开后样式、可编辑标记与标准 PNG 均恢复。
+- 固定角色复核：已核对 App.vue 的 analysisPilot、genericRoles 与专用分支。双样本 t、判别预测、因果图及单列/汇总输入继续使用专用模板；未发现明确属于 B 类而遗漏的固定角色入口，本轮不再迁移。
+- 验证：前端生产构建通过（705 modules）；定向测试 tests/test_web_result_gallery.py、tests/test_workspace_api.py、tests/test_web_project.py 共 277 passed。真实 WebView2 窗口对双纵轴趋势应用 0–15 第一轴范围、菱形、虚线与颜色，对散点应用标题与方形标记；确认交互图、当前视图导出与标准快照 PNG 均更新，结果数保持 2，第二纵轴自动范围，标准 PNG 另行人工查看。证据在本机 PythonEnvs/minijmp-phase3-evidence/graph-style-fix-3772ae8/。
+- 候选内容：运行包与源码包各 1,322 项，CRC ok，加密文件 0；SBOM 384 组件；公开候选一致性校验与候选 EXE 启动冒烟通过（约 5 秒出现工作区窗口）。内嵌前端与 web-ui/dist/index.html 均为 1,165,934 字节、SHA-256 0D91297348DDFA8EFA2E39C4A49A924431DBEE5A5BA00C72173EDBB7B9FBE5D3，逐字节一致。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| MiniJMP-WebPreview-3772ae8-Windows-x64-portable.zip | 117,861,460 | 39CBD240B3C776A4F9A390AEEA27160DD2D7FBEA94951A6EE1EE48F167DC7B0B |
+| MiniJMP-WebPreview-3772ae8-Source.zip | 22,292,816 | 78946F2ACBBE4D18413C2449BEAFB924B79F7662F37C170D114949A56CD3FF85 |
+| SBOM.cdx.json | 618,330 | 5A44A6842CB7AF1DC584331A6998E93537DB1E567E34F4E5CAB2F31FED5BC0EA |
+
+- 交付目录：dist/MiniJMP-WebPreview-3772ae8-Release；可运行目录 dist/MiniJMP-WebPreview-3772ae8。
+- 剩余现场项：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证。当前分支为 next/web-ui，等待人工验收；未经确认不合并 main、不创建正式标签、不发布。
+
+验收记录更新于 2026-12-10。当前候选为 WebPreview-3772ae8；此前 WebPreview-4cfe5e6、WebPreview-7aed60a 与 WebPreview-3ae643f 等候选保留为历史记录。
+
 ## 2026-12-10 Phase 3 收尾候选（4cfe5e6）
 
 - 构建基线：next/web-ui@4cfe5e6（Close Phase 3 interaction fixes）。构建时工作区干净，未合并 main、未推送、未打正式标签。
@@ -18,7 +38,7 @@
 - 交付目录：dist/MiniJMP-WebPreview-4cfe5e6-Release；可运行目录 dist/MiniJMP-WebPreview-4cfe5e6。
 - 剩余现场项：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证。当前分支为 next/web-ui，等待人工验收；未经确认不合并 main、不创建正式标签、不发布。
 
-验收记录更新于 2026-12-10。Phase 3 收尾候选为 WebPreview-4cfe5e6；此前 WebPreview-7aed60a 与 WebPreview-3ae643f 等候选保留为历史记录。
+验收记录更新于 2026-12-10。该阶段历史候选为 WebPreview-4cfe5e6，图形属性编辑的后续修复已并入 WebPreview-3772ae8；此前 WebPreview-7aed60a 与 WebPreview-3ae643f 等候选保留为历史记录。
 
 ## 2026-12-09 Phase 3 全局交互候选（3ae643f）
 
