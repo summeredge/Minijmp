@@ -1986,12 +1986,14 @@ function runAnalysis() {
   }
   dialog.value?.close()
   const fittingRegression = regressionModel.value || fixedEffects.value
+  const hoeffdingMatrix = choice.id === 'correlation_matrix' && parameters.value.hoeffding === true
   const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
     : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
       : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…'
         : advancedTimeSeries.value ? '正在分析时间序列…'
           : advancedSpc.value ? '正在分析控制图…'
-            : capabilityAnalysis.value ? '正在分析过程能力…' : '正在计算…'
+            : capabilityAnalysis.value ? '正在分析过程能力…'
+              : hoeffdingMatrix ? '正在计算相关矩阵…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -2015,7 +2017,8 @@ function runAnalysis() {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
           : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
             : advancedTimeSeries.value ? '时间序列分析已取消'
-              : advancedSpc.value ? '控制图分析已取消' : '属性一致性分析已取消'
+              : advancedSpc.value ? '控制图分析已取消'
+                : hoeffdingMatrix ? '相关矩阵分析已取消' : '属性一致性分析已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -2040,6 +2043,7 @@ function runAnalysis() {
 }
 
 const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…',
+  '正在计算相关矩阵…',
   '正在拟合 PCA…', '正在分析时间序列…', '正在分析控制图…', '正在分析过程能力…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined

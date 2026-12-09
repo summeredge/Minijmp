@@ -169,7 +169,7 @@ def _run_pair(series, options, emit, *, residual=False):
 def _correlation(frame, columns, options, emit, *, matrix=False):
     from matplotlib.figure import Figure
     from linear_plot import fit_plot, multi_fit
-    from nonpara_cor import hoeffding, kendall, rank_correlation_matrix, spearman
+    from nonpara_cor import check_hoeffding_matrix, hoeffding, kendall, rank_correlation_matrix, spearman
     from utilities import number_2Dlist, number_2lists
 
     if len(columns) < 2 or len(set(columns)) != len(columns):
@@ -183,20 +183,24 @@ def _correlation(frame, columns, options, emit, *, matrix=False):
     if not len(data) or len(data[0]) < 2:
         raise ValueError('相关分析至少需要两行完整数值。')
     settings = dict(options)
+    cancel = settings.pop('cancel', None)
     pearson = settings.pop('pearson')
     ranks = [
         (settings.pop('spearman'), "Spearman's rho", spearman),
         (settings.pop('kendall'), "Kendall's tau", kendall),
         (settings.pop('hoeffding'), "Hoeffding's D", hoeffding),
     ]
-    if ranks[-1][0] and len(data[0]) < 5:
-        raise ValueError('Hoeffding D 至少需要五对观测。')
+    if ranks[-1][0]:
+        if matrix:
+            check_hoeffding_matrix(len(data[0]), len(columns))
+        elif len(data[0]) < 5:
+            raise ValueError('Hoeffding D 至少需要五对观测。')
     for key in ('ellipse', 'red_ellipse'):
         settings[key] = settings[key] and pearson
     result = {}
     for enabled, label, calculate in ranks:
         if enabled:
-            result[label] = (rank_correlation_matrix(data, columns, calculate, print_port=emit, name=label)
+            result[label] = (rank_correlation_matrix(data, columns, calculate, print_port=emit, name=label, cancel=cancel)
                              if matrix else calculate(*data, print_out=True, print_port=emit))
     figure = Figure(figsize=(7, 7) if matrix else (9, 5), layout='constrained')
     axis = figure.add_subplot()

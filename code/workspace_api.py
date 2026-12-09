@@ -4,6 +4,7 @@ from numbers import Integral, Real
 from datetime import datetime
 from base64 import b64decode, b64encode
 from copy import deepcopy
+from weakref import ref
 import math
 
 import pandas as pd
@@ -123,6 +124,7 @@ class Workspace:
         self._binary_rsm_fit = None
         self._discriminant = None
         self._views = {}
+        self._find_cache = None
         self._undo = {}
         self._redo = {}
         self._rotatable_plot = None
@@ -1396,6 +1398,7 @@ class Workspace:
 
             model = decode_pca(encoded)
         self._project = project
+        self._find_cache = None
         self._regression_fit = None
         self._mca_details = None
         self._time_series_result = None
@@ -1422,6 +1425,7 @@ class Workspace:
                 if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
                     chart['data'].pop('source', None)
         del self._project[name]
+        self._find_cache = None
         if self._pca_source and self._pca_source[0] == name:
             self._pca_source = None
         for state in (self._views, self._undo, self._redo):
@@ -1453,6 +1457,7 @@ class Workspace:
         self._frame(name)
         if not text and operator == '包含文本':
             self._views.pop(name, None)
+            self._find_cache = None
             return
         original = self._project[name]['table']
         if not 0 <= column < original.shape[1]:
@@ -1464,6 +1469,7 @@ class Workspace:
 
             mask = subset_row_mask(original, conditions=[(column, operator, text, upper)])
         self._views[name] = original.loc[mask], np.flatnonzero(mask)
+        self._find_cache = None
 
     def query_dataset(self, name, expression='', conditions=(), *, show_only=True):
         from worksheet_core.worksheet_selection import worksheet_query_mask
@@ -1473,13 +1479,16 @@ class Workspace:
         mask = worksheet_query_mask(frame, expression, conditions)
         if mask is None:
             self._views.pop(name, None)
+            self._find_cache = None
             return dict(count=len(frame))
         matches = mask.to_numpy(dtype=bool)
         count = int(matches.sum())
         if show_only:
             self._views[name] = frame.loc[matches], np.flatnonzero(matches)
+            self._find_cache = None
             return dict(count=count)
         self._views.pop(name, None)
+        self._find_cache = None
         first = int(matches.argmax()) if count else None
         packed = np.packbits(matches, bitorder='little')
         return dict(count=count, first=first, row_mask=b64encode(packed.tobytes()).decode('ascii'))
@@ -1505,6 +1514,7 @@ class Workspace:
         frames = self._frames()
         frames[name] = updated
         import_limits.check_frames(frames)
+        self._find_cache = None
         if preserve_filter and name in self._views:
             positions = self._views[name][1]
             self._views[name] = updated.iloc[positions], positions
@@ -1676,22 +1686,28 @@ class Workspace:
             raise ValueError('查找结果的起点或页大小无效。')
         frame = self._frame(name)
         if not query.replace(' ', ''):
+            self._find_cache = None
             return dict(total=0, matches=[])
-        page = []
-        total = 0
-        # Scan in row blocks, keeping the string conversion bounded for wide sheets.
-        block_rows = max(1, 65_536 // max(1, frame.shape[1]))
-        for start in range(0, len(frame), block_rows):
-            block = frame.iloc[start:start + block_rows]
-            rows, columns = np.nonzero(exact_cell_matches(block, query, case_sensitive).to_numpy())
-            lo = max(0, offset - total)
-            hi = min(len(rows), offset + limit - total)
-            if hi > lo:
-                page.extend(dict(row=int(row) + start, column=int(column),
-                                 value=wire_cell(block.iat[row, column]))
-                            for row, column in zip(rows[lo:hi], columns[lo:hi]))
-            total += len(rows)
-        return dict(total=total, matches=page)
+        key = name, query, case_sensitive
+        cached = self._find_cache
+        width = frame.shape[1]
+        if cached is None or cached[0] != key or cached[1]() is not frame:
+            # One row-major position per hit. The worksheet cell limit fits uint32.
+            parts = []
+            block_rows = max(1, 65_536 // max(1, width))
+            for start in range(0, len(frame), block_rows):
+                block = frame.iloc[start:start + block_rows]
+                mask = exact_cell_matches(block, query, case_sensitive).to_numpy()
+                parts.append((np.flatnonzero(mask) + start * width).astype(np.uint32))
+            hits = np.concatenate(parts) if parts else np.empty(0, dtype=np.uint32)
+            self._find_cache = key, ref(frame), hits
+        else:
+            hits = cached[2]
+        matches = []
+        for position in hits[offset:offset + limit]:
+            row, column = divmod(int(position), width)
+            matches.append(dict(row=row, column=column, value=wire_cell(frame.iat[row, column])))
+        return dict(total=len(hits), matches=matches)
 
     def replace_cells(self, name, query, replacement, *, case_sensitive=False):
         from worksheet_editing import exact_cell_matches
@@ -1961,6 +1977,7 @@ class Workspace:
             return False
         target.setdefault(name, []).append(record)
         self._project[name] = source[name].pop()
+        self._find_cache = None
         return True
 
     def active_sheet(self):
@@ -3141,6 +3158,8 @@ class Workspace:
             if 'run_frame' in spec:
                 if method == 'attribute_agreement' and cancel is not None:
                     parameters['cancel_event'] = cancel
+                if method == 'correlation_matrix' and cancel is not None:
+                    parameters['cancel'] = cancel
                 if 'prediction_dataset' in parameters:
                     destination = parameters['prediction_dataset']
                     parameters['prediction_sheet'] = destination

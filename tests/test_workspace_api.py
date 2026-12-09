@@ -1977,6 +1977,49 @@ def test_workspace_advanced_query_preserves_order_and_export_contract(tmp_path):
     assert workspace._frame(name).equals(frame)
 
 
+def test_find_cells_reuses_large_search_positions_and_invalidates_after_changes(monkeypatch):
+    from time import perf_counter
+    import numpy as np
+    import pandas as pd
+    import worksheet_editing
+
+    values = np.tile([['MATCH', 'match', 'other', 'other'], ['MATCH', 'other', 'other', 'other']], (50_000, 1))
+    workspace = Workspace()
+    name, = workspace._add({'Search': pd.DataFrame(values, columns=list('ABCD'))})
+    calls = 0
+    exact = worksheet_editing.exact_cell_matches
+
+    def counted(*args):
+        nonlocal calls
+        calls += 1
+        return exact(*args)
+
+    monkeypatch.setattr(worksheet_editing, 'exact_cell_matches', counted)
+    start = perf_counter()
+    first = workspace.find_cells(name, 'match', limit=1000)
+    first_seconds = perf_counter() - start
+    assert first['total'] == 150_000 and calls == 7
+    actual = [(cell['row'], cell['column']) for cell in first['matches']]
+    start = perf_counter()
+    for offset in range(1000, 150_000, 1000):
+        page = workspace.find_cells(name, 'match', offset=offset, limit=1000)
+        assert page['total'] == 150_000
+        actual.extend((cell['row'], cell['column']) for cell in page['matches'])
+    print(f'find first={first_seconds:.3f}s, next 149 pages={perf_counter()-start:.3f}s, scans={calls}')
+    assert calls == 7
+    assert actual == [(row, col) for row in range(100_000) for col in range(2 if row % 2 == 0 else 1)]
+    assert workspace.find_cells(name, 'match', case_sensitive=True)['total'] == 50_000
+    assert workspace.find_cells(name, 'other')['total'] == 250_000
+    workspace.edit_cell(name, 0, 0, 'other')
+    assert workspace.find_cells(name, 'other')['total'] == 250_001
+    workspace.filter_dataset(name, 1, 'match')
+    assert workspace.find_cells(name, 'other')['total'] == 100_001
+    workspace.filter_dataset(name, 1, '')
+    assert workspace.find_cells(name, 'other')['total'] == 250_001
+    workspace.edit_history(name)
+    assert workspace.find_cells(name, 'other')['total'] == 250_000
+
+
 def test_workspace_find_replace_exact_page_order_and_atomic_types():
     import pandas as pd
 
@@ -3307,6 +3350,41 @@ def test_doe_power_uses_the_base_design_without_response_data(solve):
     unsupported = api.create_two_level_design(factors, ['Y'], seed=9, center_points=1)
     with pytest.raises(ValueError, match='中心点'):
         api.analyze(unsupported, 'doe_power', [])
+
+
+def test_hoeffding_matrix_limits_effective_work_and_can_cancel(monkeypatch):
+    from threading import Event
+    import numpy as np
+    import pandas as pd
+    import nonpara_cor
+
+    workspace = Workspace()
+    x = np.arange(5000, dtype=float)
+    workspace._add({'Small': pd.DataFrame({'X': x, 'Y': [*x[:10][::-1], *([np.nan] * 4990)]}),
+                    'Large': pd.DataFrame({'X': x, 'Y': x[::-1]}),
+                    'Wide': pd.DataFrame({f'X{i}': x[:5] for i in range(33)})})
+    options = {'hoeffding': True, 'pearson': False}
+    actual = workspace.analyze('Small', 'correlation_matrix', [0, 1], parameters=options)
+    assert actual['statistics']["Hoeffding's D"]['correlation'][0][1] == pytest.approx(1)
+
+    event = Event()
+    original = nonpara_cor.hoeffding
+    calls = []
+
+    def stop_after_first(x_values, y_values, **kwargs):
+        calls.append(len(x_values))
+        event.set()
+        return original(x_values, y_values, **kwargs)
+
+    monkeypatch.setattr(nonpara_cor, 'hoeffding', stop_after_first)
+    for sheet, columns in [('Large', [0, 1]), ('Wide', list(range(33)))]:
+        with pytest.raises(ValueError, match='矩阵工作量过大'):
+            workspace.analyze(sheet, 'correlation_matrix', columns, parameters=options, remember=True)
+    assert calls == [] and workspace.result_history() == []
+    with pytest.raises(InterruptedError, match='相关矩阵分析已取消'):
+        workspace.analyze('Small', 'correlation_matrix', [0, 1], parameters=options, remember=True, cancel=event)
+    assert calls == [10] and workspace.result_history() == []
+    assert workspace.page('Small', 0, 1) == [[0, 9]]
 
 
 def test_correlation_workflows_use_complete_observations_and_legacy_methods():

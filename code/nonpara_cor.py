@@ -129,8 +129,18 @@ def hoeffding(x, y, print_out=False, print_port=print):
     return {"cor": D, "p": p}
 
 
+def check_hoeffding_matrix(rows, columns):
+    pairs = columns * (columns + 1) // 2
+    if rows < 5:
+        raise ValueError('Hoeffding D 至少需要五行完整观测。')
+    # Diagonal entries are evaluated too. Bound both quadratic rank work and chart size.
+    if pairs > 528 or rows**2 * pairs > 50_000_000:
+        raise ValueError(f'Hoeffding D 矩阵工作量过大（{rows:,} 行有效观测、{columns} 列、'
+                         f'{pairs:,} 个计算项），请减少观测或变量。')
+
+
 def rank_correlation_matrix(
-        data, labels, func, print_port=print, name=""):
+        data, labels, func, print_port=print, name="", *, cancel=None):
     t = gen_table([["\\"] + labels])
     t2 = gen_table([["\\"] + labels])
     values, p_values = [], []
@@ -140,6 +150,8 @@ def rank_correlation_matrix(
         row = [labels[y]]
         row2 = [labels[y]]
         for x in range(n):
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError('相关矩阵分析已取消。')
             # Correlation methods are symmetric; evaluate their real diagonals too.
             if x < y:
                 r = {'cor': values[x][y + 1], 'p': p_values[x][y + 1]}

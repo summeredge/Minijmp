@@ -873,7 +873,8 @@ class Desktop:
                                     'time_series', 'dated_time_series', 'process_capability',
                                     'capability_compare_stage', 'capability_compare_time') \
                 or method in advanced_spc_methods or (
-                method.startswith('regression_') and method != 'regression_residuals')
+                method.startswith('regression_') and method != 'regression_residuals') or (
+                method == 'correlation_matrix' and (parameters or {}).get('hoeffding') is True)
             cancel = Event() if cancelable else None
             self._analysis_cancel = cancel
             try:

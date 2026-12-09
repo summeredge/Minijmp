@@ -8,7 +8,7 @@ from linear_plot import fit_plot, multi_fit
 from dialog import Dialogs, addListBox
 from Residual import linear_fit_resid_test
 from utilities import number_2lists, number_2Dlist
-from nonpara_cor import spearman, kendall, hoeffding, rank_correlation_matrix
+from nonpara_cor import check_hoeffding_matrix, spearman, kendall, hoeffding, rank_correlation_matrix
 
 
 class LinearFitDialog(Dialogs):
@@ -427,6 +427,12 @@ class MCorDialog(Dialogs):
 
         data = number_2Dlist(df=self.df, cols=self.grpcols,
                              print_out=True, print_port=self.app.print)
+        if self.cor_h.get():
+            try:
+                check_hoeffding_matrix(len(data[0]) if data else 0, len(self.grpcols))
+            except ValueError as reason:
+                self.error(str(reason))
+                return
         #  axs = []
         #  n = len(data)
         try:
