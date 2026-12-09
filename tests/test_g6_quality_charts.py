@@ -45,6 +45,22 @@ def test_web_spc_subgroups_keep_observation_order_for_nelson_trend(means, trend)
                for row in table['rows']) is trend
 
 
+def test_web_spc_axis_labels_follow_subgroups():
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'SPC': pd.DataFrame({
+        'X': [1, 3, 8, 11, 5, 13],
+        'Subgroup': ['S1', 'S1', 'S2', 'S10', 'S2', 'S10'],
+        'Date': ['D1', 'D1', None, 'D10', 'D2', 'D10'],
+    })})
+    result = workspace.analyze(name, 'spc_xbar_r', [0, 1, 2])
+    detail = next(table for table in result['statistics']['tables']
+                  if table['title'] == 'Xbar 图（子组均值）')
+    assert [row[1] for row in detail['rows']] == ['D1', 'D2', 'D10']
+    assert [row[3] for row in detail['rows']] == [2, 6.5, 12]
+
+
 def test_historical_sigma_mr_chart_center_and_report():
     sample = [100., 120.] * 3
     report = []

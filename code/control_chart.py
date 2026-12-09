@@ -12,16 +12,21 @@ except ImportError:
     from utilities import add_Y_refs, gen_table, c4_values
 
 
-def spc_subgroups(values, labels):
+def spc_subgroups(values, labels, axis_labels=None):
     """子组以首次有效观测排序，同一 ID 的非连续观测仍归入同组。"""
     from pandas import isna
     from utilities import is_number, is_void
 
     groups = {}
-    for value, label in zip(values, labels):
+    from itertools import repeat
+
+    display_labels = {}
+    for value, label, display_label in zip(values, labels, repeat(None) if axis_labels is None else axis_labels):
         if not isna(label) and not is_void(label) and is_number(value):
             groups.setdefault(label, []).append(value)
-    return list(groups.values()), list(groups)
+            if not isna(display_label) and not is_void(display_label):
+                display_labels.setdefault(label, display_label)
+    return list(groups.values()), [display_labels.get(label, label) for label in groups]
 
 
 def x_mR(x, mr, k=3, sigma=None, mean=None):  # , print_out=True, xLabels=None,max_xlabels=25):

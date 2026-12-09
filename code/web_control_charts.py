@@ -103,13 +103,12 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
             groups = [values[i:i + int(size)] for i in range(0, len(values), int(size))]
             keys = range(1, len(groups) + 1)
         elif len(series) >= 2:
-            groups, keys = spc_subgroups(series[0], series[1])
+            groups, keys = spc_subgroups(*series)
         else:
             raise ValueError('请选择子组标识列或输入固定子组大小。')
-        label_count = 2 if layout == 'fixed' else 3
         if wide and label_series is not None:
             keys = label_series.tolist()
-        elif not wide and len(series) == label_count:
+        elif layout == 'fixed' and len(series) == 2:
             keys = list(range(1, len(groups) + 1))
             custom, = filter_voids([series[-1].tolist()])
             keys[:len(custom)] = custom[:len(keys)]
