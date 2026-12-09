@@ -34,7 +34,7 @@
   },
   "fit_dialog": {
     "LinearFitDialog.apply": "59a253d7f2731048794bd576824b9e7478841e40e600f04e80c1490f9f1ff1ba",
-    "CorrelationDialog.apply": "8e40f281cc3d032f9dfc2a9b12a663163ad6a80ee33951886c6f7830849e7dbf",
+    "CorrelationDialog.apply": "ca8ae3e0245438d165f3d40b91f84dbb573ea79e25524d19c54750224c1224b5",
     "ResidDialog.apply": "0a99608b47aa1a7bd6f23def39a8fe5c2818aa11f6c4e02a5894f3974aa2cb24",
     "MCorDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
     "MCorDialog.apply": "25994c6877e002a8ddfab9c57a20b9924eb6823aa08fff9baf980e418e86135c"
