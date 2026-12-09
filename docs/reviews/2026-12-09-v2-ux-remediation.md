@@ -41,4 +41,5 @@ UX-01～UX-14 均已按任务范围处理。UX-01～UX-04 关闭；UX-05～UX-11
 - `docs/review/v2-ui-redesign/ux-fix-css640/`：CSS 视口 640×360，直方图、CSV、DOE 优化、通用绘图器。
 - `docs/review/v2-ui-redesign/ux-behavior/behavior.json`：键盘、工作表切换与结果页返回的视图恢复、显示精度、菜单焦点、散点 A→B→A、角色显隐、失败草稿、高级 CSV、导出标签与 Token 实测。
 - `tests/test_web_project.py`、`tests/test_workspace_api.py`、`tests/test_pi_reader.py`：工程归档、取消、CSV、PI 与能力定向测试。
-- 候选 `WebPreview-1775eab` 由干净提交构建；包内 HTML 与上述源码 WebView2 验证所用 `web-ui/dist/index.html` 字节一致（`6D202825…F490D`）。实际 EXE 已通过启动、十项菜单、新增工作表、方向键/行内编辑 Tab 提交、菜单焦点归还与无结果空状态检查。
+- `docs/review/v2-ui-redesign/ux-behavior/candidate.json`：候选 EXE 内的十项菜单、新建 20×20 表、Tab 编辑提交、结果页返回选区恢复、菜单与子菜单焦点、Esc 归还实测。
+- 候选 `WebPreview-1ce0681` 由干净提交构建；包内 HTML 与上述源码 WebView2 验证所用 `web-ui/dist/index.html` 字节一致（1,078,393 字节，`971B434…E4987D`）。实际 EXE 已通过启动、十项菜单、新增工作表、方向键/行内编辑 Tab 提交、结果页返回视图恢复、菜单与子菜单焦点、Esc 归还与无结果空状态检查。

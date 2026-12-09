@@ -1,19 +1,19 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 UX 缺陷修复提交为 `1775eab`，当前本地候选 `WebPreview-1775eab`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-5ac4878`、`WebPreview-33e0f0b` 等历史验收记录。
+验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 UX 缺陷修复提交为 `1ce0681`，当前本地候选 `WebPreview-1ce0681`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-5ac4878`、`WebPreview-33e0f0b` 等历史验收记录。
 
 ## 2026-12-09 独立 UI/UX 审查缺陷修复候选
 
 - UX-01～UX-14 的根因、修改位置、验证与剩余现场项见 [缺陷闭合清单](reviews/2026-12-09-v2-ux-remediation.md)。散点 A→B→A 画布哈希、工作表键盘与视图恢复、SPC/时间序列角色显隐、失败参数草稿、高级 CSV 与公共 Token 均有真实 WebView2 证据。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。`tests/test_web_project.py tests/test_workspace_api.py tests/test_pi_reader.py tests/test_web_quality_analyses.py` 为 272 passed；新增七张各 10 万点散点的工程归档、取消迟到结果、CSV 文本表头、PI 路径与能力取消检查点测试。
-- 候选由干净提交 `1775eab` 构建。运行归档 1,322 文件、源码归档 1,305 文件、SBOM 384 项组件；无加密文件、无 PI SDK 组件，归档 CRC 与公开候选校验通过。包内实际加载的 `minijmp_web_assets.HTML` 与 `web-ui/dist/index.html` 字节一致，SHA-256 均为 `6D20282563C7AFC449629EF3DA07FB066C05AF006E9E91F5D534E3075D5F490D`。
-- 实际候选 EXE：启动冒烟 2 秒出现 `MiniJMP · 工作区`；通过 WebView2 CDP 在候选进程内核对十项菜单、新增工作表 20×20/100 单元格、方向键与行内编辑 `9`+Tab 提交右移、菜单右移/下移/Esc 焦点归还，以及当前表无结果的空状态。候选内未重做需要原生文件选择器的散点 A→B→A 与 CSV 全链路；这些已在与包内 HTML 字节一致的源码 WebView2 中验证。
+- 候选由干净提交 `1ce0681` 构建。运行归档 1,322 文件、源码归档 1,305 文件、SBOM 384 项组件；无加密文件、无 PI SDK 组件，归档 CRC 与公开候选校验通过。包内实际加载的 `minijmp_web_assets.HTML` 与 `web-ui/dist/index.html` 字节一致（1,078,393 字节），SHA-256 均为 `971B43417DF627AE0F3F012C99BC177B34FBCF6870AFD164ACE0EB3E21E4987D`。
+- 实际候选 EXE：启动冒烟 2 秒出现 `MiniJMP · 工作区`；通过 WebView2 CDP 在候选进程内核对十项菜单、新增工作表 20×20/100 单元格、方向键与行内编辑 `9`+Tab 提交右移、菜单右移/下移、子菜单 `导入 CSV` 焦点进入与 Esc 归还触发器，以及当前表无结果的空状态。新修复的“查看统计结果后返回数据页恢复视图”也在候选内复验：选区仍为第 10 行第 3 列；候选默认窗口下 20 行未产生纵向滚动，scrollTop 往返为 0，滚动位置恢复以源码 WebView2 的 140 证据为准。候选内未重做需要原生文件选择器的散点 A→B→A 与 CSV 全链路；这些已在与包内 HTML 字节一致的源码 WebView2 中验证。
 
 | 产物 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `MiniJMP-WebPreview-1775eab-Windows-x64-portable.zip` | 117,788,439 | `3AE127ABF20B90165EFC810D706EAAFFD1819B3387F7131DC43D25CF06964085` |
-| `MiniJMP-WebPreview-1775eab-Source.zip` | 22,164,023 | `A8791F2B2DB54289184B3ADD9249C8FB1639A7FB78BECD6733C1FE54A1933BC4` |
-| `SBOM.cdx.json` | 618,330 | `BC7C5E3171385FF7D3E469589E09FC15EAD5BF5CA722CC41A2FD525B6764DF05` |
+| `MiniJMP-WebPreview-1ce0681-Windows-x64-portable.zip` | 117,787,624 | `5002782CF403449E5AB52541F1E7B026648C683D50DEAE3183BCABD79636C236` |
+| `MiniJMP-WebPreview-1ce0681-Source.zip` | 22,166,884 | `632D661ACA3B1D4C3C3EBA46224C8E91202017F9E45804AB747D327E8EA36430` |
+| `SBOM.cdx.json` | 618,330 | `F362F58ADFB1E9423AB2D2C83AC53857B9504D35BE516AD8AE77766EED297B3B` |
 
 未验证：Windows 实际 200% 显示缩放、真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮；单图 SVG/PDF 矢量导出和三维连续拖动旋转保留用户决策。
 

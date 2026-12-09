@@ -1,0 +1,89 @@
+{
+  "candidate": "1ce0681",
+  "ready": true,
+  "menus": [
+    "文件",
+    "编辑",
+    "视图",
+    "工作表",
+    "数据",
+    "计算",
+    "统计",
+    "质量",
+    "图形",
+    "帮助"
+  ],
+  "newSheet": {
+    "name": "工作表 (3)",
+    "cells": 100
+  },
+  "arrows": {
+    "cells": [
+      {
+        "row": 1,
+        "column": 0,
+        "text": ""
+      },
+      {
+        "row": 1,
+        "column": 1,
+        "text": ""
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 0,
+    "scrollLeft": 0
+  },
+  "tabEdit": {
+    "text": "9",
+    "selection": {
+      "cells": [
+        {
+          "row": 1,
+          "column": 2,
+          "text": ""
+        }
+      ],
+      "active": "grid-scroller",
+      "scrollTop": 0,
+      "scrollLeft": 0
+    }
+  },
+  "beforeResult": {
+    "cells": [
+      {
+        "row": 9,
+        "column": 2,
+        "text": ""
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 0,
+    "scrollLeft": 0
+  },
+  "empty": {
+    "empty": true,
+    "title": "工作表 (3) · 暂无统计结果"
+  },
+  "panelRestore": {
+    "cells": [
+      {
+        "row": 9,
+        "column": 2,
+        "text": ""
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 0,
+    "scrollLeft": 0
+  },
+  "menuRight": "编辑",
+  "menuDown": "撤销Ctrl+Z",
+  "escapeFocus": "编辑",
+  "submenuFocus": {
+    "inSubmenu": true,
+    "text": "导入 CSV"
+  },
+  "escapeFocusSubmenu": "文件",
+  "ok": true
+}
