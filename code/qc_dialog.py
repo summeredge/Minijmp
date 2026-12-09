@@ -7,7 +7,7 @@ from tkinter import TOP, LEFT, X, BOTH
 ########### Own Modules ###########
 from dialog import Dialogs
 from GRR import grr_master, grr_nested
-from utilities import is_void, is_number, grouping_by_labels, number_list, get_number
+from utilities import fixed_measurement_subgroups, is_void, is_number, grouping_by_labels, number_list, get_number
 from cpk_plot import cpk_plot
 from ti import ti_norm, ti_nonparametric
 from grr_plot import grr_plot
@@ -474,13 +474,13 @@ class CpkSubDialog(Dialogs):
                 len(y_r))
             data = grouping_by_labels(y_r, id_r, keys=list(dict.fromkeys(id_r)))
         elif "ize" in m:
-            y = number_list(self.df[self.xvar.get()])
-            size = int(self.subsize.get())
-            if size < 2:
-                self.error('子组大小输入有误。')
+            size = self.subsize.get()
+            try:
+                data = fixed_measurement_subgroups(self.df[self.xvar.get()], size)
+            except ValueError as error:
+                self.error(str(error))
                 return
-            data = [y[i:i + size] for i in range(0, len(y), size)]
-            if len(y) % size > 0:
+            if any(len(group) != size for group in data):
                 self.app.print("警告：子组大小不相等。")
         else:
             data = number_list(self.df[self.xvar.get()])

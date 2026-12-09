@@ -74,51 +74,70 @@ def fit_dynamic(signal, response, reference=None):
     if x.size < 2 or float(x.max()) == float(x.min()):
         raise ValueError("动态回归需要至少两个不同信号水平")
     if reference is None:
-        design = np.column_stack((np.ones(x.size), x))
-        coefficients, _, rank, _ = np.linalg.lstsq(design, y, rcond=None)
-        if rank != 2:
+        # Reduce by a reference observation, then centre the (now small)
+        # offsets. Subtracting x[0]/y[0] first keeps a large baseline or a large
+        # signal offset from destroying the small differences that carry the
+        # slope; centring afterwards keeps the normal equations well posed.
+        offset_x, offset_y = x - x[0], y - y[0]
+        x_mean, y_mean = float(offset_x.mean()), float(offset_y.mean())
+        centred_x, centred_y = offset_x - x_mean, offset_y - y_mean
+        sum_squares = float(centred_x @ centred_x)
+        if not sum_squares > 0:
             raise ValueError("信号因子设计矩阵秩亏，无法同时估计截距与斜率")
-        intercept, slope = float(coefficients[0]), float(coefficients[1])
+        slope = float(centred_x @ centred_y / sum_squares)
+        intercept = float(y[0]) + y_mean - slope * (float(x[0]) + x_mean)
+        fitted = (float(y[0]) + y_mean) + slope * centred_x
+        residuals = centred_y - slope * centred_x
     else:
         signal_ref, response_ref = (_finite([reference[0]], "参考信号")[0],
                                     _finite([reference[1]], "参考响应")[0])
         centred = x - signal_ref
-        if not float((centred ** 2).sum()) > 0:
+        sum_squares = float(centred @ centred)
+        if not sum_squares > 0:
             raise ValueError("全部信号水平等于参考信号，无法估计斜率")
-        slope = float((centred * (y - response_ref)).sum() / (centred ** 2).sum())
+        shifted = y - response_ref
+        slope = float((centred @ shifted) / sum_squares)
         intercept = response_ref - slope * signal_ref
-    fitted = intercept + slope * x
-    residuals = y - fitted
+        residuals = shifted - slope * centred
+        fitted = y - residuals
     df = x.size - 2 if reference is None else x.size - 1
     sse = float(residuals @ residuals)
     if df < 1:
         raise ValueError("动态回归残差自由度不足，无法估计 MSE")
     mse = sse / df
+    # A residual is only identifiable if it exceeds the representation error of
+    # the values that produced it. Both axes are judged at the offset scale
+    # actually used by the fit: reducing by the reference observation makes the
+    # signal step (not its absolute magnitude) the error that propagates.
+    if reference is None:
+        signal_error = float(np.spacing(np.abs(x - x[0])).max())
+        response_error = float(np.spacing(np.abs(y - y[0])).max())
+    else:
+        signal_error = float(np.spacing(np.abs(x - signal_ref)).max())
+        response_error = float(np.spacing(np.abs(y - response_ref)).max())
+    input_error = abs(slope) * signal_error + response_error
+    sse_floor = x.size * (2 * input_error) ** 2
     return {"slope": slope, "intercept": intercept, "fitted": fitted,
             "residuals": residuals, "sse": sse, "df": df, "mse": mse,
-            "signal": x, "response": y, "reference": reference}
+            "mse_floor": sse_floor / df, "signal": x, "response": y,
+            "reference": reference, "signal_ss": sum_squares}
 
 
 def dynamic_sn(fit, adjusted=False):
     """动态 S/N = 10 log10(slope² / MSE)；adjusted 再减去 1/r。"""
     slope, mse = fit["slope"], fit["mse"]
-    # Judge residual identifiability against the variation the model can
-    # explain, not the raw response level: a constant offset must not change
-    # the result of an intercept model.
-    response = fit["response"]
-    scale = float(((response - response.mean()) ** 2).mean())
     # shortcut: 数值上不可辨识的 MSE 与精确零同样处理，避免报告巨大的伪 S/N
-    if not mse > 1e-12 * scale:
+    if not mse > fit.get("mse_floor", 0.0):
         raise ValueError("MSE 为零或数值上不可辨识，动态 S/N 无定义")
     ratio = slope ** 2 / mse
     if adjusted:
-        x = fit["signal"]
-        reference = fit["reference"]
-        ref = reference[0] if reference is not None else float(x.mean())
-        r = float(((x - ref) ** 2).sum())
-        if r <= 0:
-            raise ValueError("adjusted 动态 S/N 需要非零信号跨度")
-        ratio -= 1 / r
+        # Both terms must use the same offset-stable signal SS as the fit.
+        # Their difference can be rounding noise even when MSE itself is real.
+        correction = 1 / fit["signal_ss"]
+        adjusted_ratio = ratio - correction
+        if adjusted_ratio <= 4 * max(math.ulp(ratio), math.ulp(correction)):
+            raise ValueError("动态 S/N 的对数自变量非正或数值上不可辨识")
+        ratio = adjusted_ratio
     if ratio <= 0:
         raise ValueError("动态 S/N 的对数自变量非正")
     return 10 * _log10(ratio)

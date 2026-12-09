@@ -105,3 +105,47 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 | `SBOM.cdx.json` | 618,330 | `358FC1AAC5B7B51AAC4ABE222F2CACFFD49CA64F0D86435F4856C50AB1B5000D` |
 
 本轮结论：七项缺陷均已按各自关闭条件完成源码、定向测试及真实桥接/归档验证；未合并 main、未推送、未创建正式发布标签，等待独立复审。
+
+## 第三轮复审整改（RR-01～RR-08，本地未提交）
+
+复审基线为 `next/web-ui` 的 `1f3698c`（工作区 HEAD `7b2271a`）。本轮在工作区就地修改，未提交 Git，便于独立复审直接核对 diff。
+
+| 编号 | 根因与修改位置 | 原始反例与修复后结果 | 回归与关闭条件 |
+| --- | --- | --- | --- |
+| RR-01 | `code/worksheet_io.py::read_project_file` 额外拒绝“结果含外置 `blocks`/`chart` 成员但版本小于 4”，而旧写入器确实生成过这类 v1/v2/v3 归档。删除该一致性拒绝，保留 ZIP 路径、成员集合、单项容量与解压上限校验。新写仍按实际成员升到 v4。 | 用 `0d59b9e` 的历史 writer 生成 v1 内联图、v1 外置图、v3 外置图+布局；当前读取器三份均可读，`ext_v3_layout.dexpl` 重存后 manifest 为 v4。另以真实写入结果改回 v1/v2/v3 的测试覆盖三种历史清单，内联 v1 图形仍可读。 | `test_legacy_archived_charts_still_open_and_resave_as_v4`（v1/v2/v3）与 `test_legacy_v1_inline_chart_still_opens` 通过；V1.5.0 读取 v1/v3 仍成功。关闭。 |
+| RR-02 | MultiIndex 层级在 Parquet 中经 Arrow 物理列往返，大整数会被浮点化；`to_flat_index()` 也会把缺失码层升为 float。`code/worksheet_io.py` 将 `levels`/`codes`/`names` 移入独立成员并按声明 dtype 重建；`code/workspace_api.py` 新增 `_index_values`（按层级码读标量）与 `_index_as_columns`（Int64/UInt64/string/DatetimeIndex/boolean），`grid_page` 按层级码生成标签。 | `(9007199254740993,'A')`、`(9007199254740995,'B')` 插行后复制索引列得 `(9007199254740993,'A')`、`(None,None)`、`(9007199254740995,'B')`，重开一致；重置并保留索引列为 Int64 的 `9007199254740993 / <NA> / 9007199254740995`。日期+整数两层插行保存后层级为 `datetime64[us]`/`int64`，缺失码 `[0,-1,1]`，标签 `2026-01-02 00:00:00, 10`、`NaN, NaN`、`2026-01-03 00:00:00, 20`。 | `test_multiindex_copy_reset_and_reopen_keep_large_integer_values`、`test_multiindex_datetime_and_integer_insert_round_trip` 及既有四组整数索引用例共 8 项通过；真实 WebView2 复制、标签、保存重开通过。关闭。 |
+| RR-03 | 多层索引副本原写入 16 MiB manifest，60 万行连续 10¹⁸ 索引即超限。索引副本超过 1 MiB 时改写入独立成员 `worksheets/index_XXX.json`（独立上限 256 MiB），小索引仍内联在 manifest 以保持 v1 兼容；超限在临时文件阶段报错，`os.replace` 前失败不替换原件。 | 60 万行、第一层 10¹⁸ 连续、第二层周期 50：索引成员 29.0 MiB，manifest 957 字节，版本 v4，重开 int64 首值精确。180 万行、低基数两整数层：成员 86.5 MiB，重开精确。monkeypatch 将上限调至 1 KiB 时保存报错且原文件字节不变，读取同样拒绝。 | `test_large_multiindex_uses_separate_member_and_keeps_original_on_limit` 通过；两个原始规模反例实测通过。普通多层索引工程仍为 v1，V1.5.0 可读。关闭。 |
+| RR-04 | `fit_dynamic` 用未中心化 `lstsq`，大基线或常数响应的舍入残差被当成真实误差；`dynamic_sn` 门槛只看中心化尺度，无法识别这类浮点残差。改为对自由截距模型先中心化再估计斜率，并给出 `mse_floor`（响应量级 8 ulp）；`dynamic_sn` 同时比较相对尺度与 `mse_floor`。固定参考点定义与既有公式不变。 | X=`[0,0,1,1]`、Y 常数 1：斜率 0、MSE 0，S/N 报“不可辨识”；Y=`10¹⁰+2+2X`：斜率 2、MSE 0，同样报不可辨识。原 `Y=[1,1.2,2,2.2]` 得 16.989700043360 dB，缩放 10⁻⁶ 同值，平移 +10⁶ 为 16.989700045383 dB（差值约 2e-9 dB，属双精度舍入）。完美拟合仍报 MSE 为零。 | `tests/test_doe_taguchi_dynamic.py` 19 项通过，含新增两个退化反例与实际 `analyze_dynamic` 组合报表拒绝路径；平移断言按浮点精度放宽到 1e-6 dB 并在用例中注明依据。关闭。 |
+| RR-05 | 可选标签回填用 `utilities.is_void`，该函数不识别 `pd.NaT`/`pd.NA`。在 `code/web_control_charts.py` 适配层新增 `missing_label`（先 `pd.isna` 再 `is_void`），公共函数未改。 | P/NP/C/U 四图分别以 None、`pd.NA`、`NaT` 作第 4 组标签：标签均回填为 4，有效点数、控制限表与异常点记录与原无标签结果一致。 | 新增 12 项参数化用例与既有缺标签用例共 16 项通过。关闭。 |
+| RR-06 | `update_regression_result` 在预测成功、图形渲染前就写 `record['prediction_sheet']` 和参数，PLS `cv=0` 请求 CV 图时渲染抛错但历史已改。改为先完成预测与图形，全部成功后再一次性写入目标、报告、参数与 PNG。 | PLS `cv=0`、`n_components=1`、目标 B 后请求 C 的 CV 图：返回“请启用 PLS 交叉验证后查看误差曲线”，`result_snapshot` 与 `result_history` 完全不变，仍为 B；随后预测 C 成功，重开工程仍为 C。 | `test_pls_cv_rejection_keeps_previous_prediction_target` 与真实 WebView2 路径通过。关闭。 |
+| RR-07 | 旧工程只在参数保存预测目标，`rename_dataset`/`remove_dataset` 仅比较 `prediction_sheet` 字段，旧记录改名后仍指向旧名、删除后仍显示不存在目标。新增 `_prediction_link` 统一新旧链接判定（旧记录要求报告含“预测工作表”），改名/删除与快照均走该判定；报告内文本保持生成时内容。 | 旧 WLS/OLS 记录（无 `prediction_sheet`，参数 B）改名 B→B2 后快照与参数均为 B2，报告文本仍为 B；删除 B2 后快照无 `prediction_sheet`、参数键移除。新记录 OLS A→B→C 快照、历史、重开、CSV 均为 C。 | `test_legacy_wls_parameter_target_follows_rename_and_removal`、`test_ols_reprediction_keeps_prediction_source_across_results` 通过。关闭。 |
+| RR-08 | `packaging/windows/USAGE.txt` 与 `docs/release/INSTALL-USAGE.md` 未写 v4 外置成员、64 MiB 单成员上限，并把 V1.5.0 笼统写成不支持 v3。 | 两份说明改为：v4 覆盖外置交互图、外置报告及多层索引成员；单图/报告 64 MiB、索引成员 256 MiB；V1.5.0 读取白名单 v1–v3，实测可读纯布局 v3，v4 提示版本不支持。 | 文档修改与 `test_windows_release_tools.py`、`test_release_workflow.py` 文档守卫通过。关闭。 |
+
+### 定向验证与未验项
+
+- `tests/test_workspace_api.py tests/test_web_project.py tests/test_worksheets.py tests/test_g6_quality_charts.py tests/test_doe_taguchi_dynamic.py tests/test_file_io.py tests/test_web_equivalence.py tests/test_release_workflow.py tests/test_windows_release_tools.py` 合计 551 项通过（其中 workspace/web_project/worksheets 300 项、质量图 92 项、田口动态 19 项、工程与发行守卫 140 项）。上述为按改动选择的定向批次，不是全量回归成绩。
+- `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules，产物 1,080.11 kB。
+- 真实 WebView2（生产 HTML + Desktop/Workspace）通过 RR-02 复制/标签/保存重开、RR-04 提交前后取消、RR-05 `NaT` 标签、RR-06 PLS 拒绝保持与成功切换；证据 `webview-rr/webview.json`，`result: PASS`，工程 SHA-256 `c934e3ee…23ba`。
+- 未验证：本轮未重新构建 Windows 候选包、未做候选 EXE 启动冒烟；未在实机重复大索引 60 万/180 万行的前端渲染（仅后端保存重开）。RR-04 原始审查响应未提供，使用文件给出的 X/Y 与等价公式反例。
+- Git：全部修改留在工作区未提交；未推送、未合并 main、未打标签。
+
+## 第四轮复审整改（RR-08a、RR-02a/b/c、RR-03、RR-04、RR-07、RR-08，本地未提交）
+
+本轮在上一轮工作区基础上继续修改，未提交。用 `6572719` 的真实读取器（`worksheets.py` + `project_results.py`）复核，单文件近似会误判，以下结论均来自完整旧版读取器。
+
+| 编号 | 根因与修改 | 复现与修复后结果 | 验证 |
+| --- | --- | --- | --- |
+| RR-08a | 含缺失码的整数索引、日期层级依赖显式 `minijmp_multi_index`，但工程仍写 v1，旧版按 Parquet 物理列读成浮点并静默另存。新增 `_index_meta_required`：缺失码整数/布尔层、日期层、元组/时间戳标签列均按内容升 v4；另对单层可空整数索引（`_single_index_needs_v4`）同样升 v4，因为它同样经浮点读回。无缺失的普通多层整数索引仍写 v1。 | 旧版对插空行 `9007199254740993/9007199254740995` 的 v1 文件读出 `9007199254740992.0/9007199254740996.0` 并成功另存；单层可空 Int64 索引同样被读成浮点。现在两者均写 v4，旧版报“不支持的工程格式或版本”，新版精确读回。普通 `(10,A)/(20,B)` 仍 v1，旧版可读。 | `test_indexed_projects_are_labelled_by_content_requirement`（含单层可空整数）、`test_plain_multiindex_project_keeps_v1_for_older_readers`、`test_multiindex_insert_save_reopen_and_undo_keeps_integer_levels`；真实旧读取器实测。 |
+| RR-02a | `_encode_json` 不识别 `Timestamp`，索引复制成元组列后整档拒存。新增 `$timestamp`（ISO8601）与 `$timedelta` 标签及解码，并把含元组/时间标签的对象列按内容升 v4。 | 日期+整数索引复制到列后保存成功，重开元组仍为 `Timestamp` 与整数，网格与剪贴板保留 `.123000` 精度。 | `test_multiindex_copy_datetime_level_round_trips_exactly`；真实 Workspace 网格/剪贴板/重开实测。 |
+| RR-02b | 日期层恢复用 `pd.to_datetime(values)` 按首个值推断格式，同层整秒与小数秒混合时另存失败（正序、反序、带时区均复现）。改用 `format='ISO8601'` 逐值解析，再按声明单位/时区重建。 | 混合精度层保存、打开、不编辑另存、重开均成功，顺序与 `.123` 精度保留；正序、反序、`Asia/Shanghai` 时区用例通过。 | `test_multiindex_mixed_precision_datetime_saves_and_reopens`（正/反序）；真实 Workspace 保存重开。 |
+| RR-03 | 仅按单表 1 MiB 判断内联，18 张表各带索引副本时 manifest 超 16 MiB。新增全工程 `INLINE_INDEX_BUDGET = 8 MiB` 累计预算，超出部分写独立成员；不抬高 manifest 16 MiB 上限。 | `c0068c8` 生成的 18 表、各 175000×1 uint8、两层索引工程 12,860 字节可打开；新版另存 99,135 字节，manifest 11,569,182 字节（<16 MiB），7 张索引外置、11 张内联。 | `test_many_sheets_keep_index_copies_out_of_the_manifest`；真实旧档打开→另存→重开；60 万/180 万单表复跑仍为 29.0/86.5 MiB 成员、manifest 957 字节。 |
+| RR-04 | `fit_dynamic` 原用未中心化 `lstsq`；上一轮的 `mse_floor` 以响应绝对量级计算，既拒绝真实小残差又放过高信号偏移。改为先减参考观测（`x[0]`/`y[0]`）再中心化两轴，斜率/残差在偏移坐标计算；`mse_floor` 用偏移后两轴的 `np.spacing` 与实际斜率传播；`dynamic_sn` 只与 `mse_floor` 比较，去掉宽泛的 `1e-12×方差` 阈值。 | X=`[1700000000×2,1700000000.01×2]`、Y=`[1,1,3,3]`：斜率 200.00019、MSE 0，报不可辨识，不再出 135.4635 dB。X=`[0,0,1,1]`、Y=`10^15+[1,2,3,4]`：斜率 2、MSE .5、S/N 9.03089987 dB。X=`[0,1,2]`、Y=`[0,100,200.0001]`：MSE 1.6667e-9、S/N 127.78151685 dB。原 16.989700 dB 缩放/平移保持；常量、完美拟合仍拒绝。 | `tests/test_doe_taguchi_dynamic.py` 23 项通过，含新增三个反例与实际 `analyze_dynamic` 高信号偏移路径。 |
+| RR-02c | `_index_as_columns` 只处理整数/布尔/日期，float 层落入字符串分支，保留索引重置后 `10.5` 排在 `2.5` 前。新增 Float32/Float64 可空列分支。 | float 索引重置后为 `Float64`，保存重开排序为 `[2.5, 10.5]`；整数、字符串、布尔、日期分支回归通过。 | `test_reset_keeps_float_index_level_numeric`。 |
+| RR-07 | 旧档删除预测表后仅参数残留 B，加载时未清理；新建同名 B 后 `_prediction_link` 重新绑定。`open_project` 现按加载时的表集合一次性解析旧参数：存在则写 `prediction_sheet` 稳定链接，不存在则删除 `prediction_dataset`/`prediction_weight`，同名新表不会复活。 | 用 `c0068c8` 真实生成 A→B（weight_B）→删 B 的旧档：新版打开不显示 B，新建同名 B 后仍不绑定，改名 Unrelated、另存重开均无链接；报告文字与统计保留。 | `test_stale_legacy_prediction_target_does_not_rebind_to_new_sheet`；真实 `c0068c8` 归档实测；旧 B 正常改名/删除与 RR-06 用例回归通过。 |
+| RR-08 | 两份说明把 V1.5.0 写成可读 v1 外置图，并用“版本白名单”暗示内容兼容。按真实旧读取器改写：v1 内联图、v3 纯布局可读；外置 `results/chart_*.json` 的 v1/v2/v3 报“工程文件结构无效”；v4 与元组/时间戳标签拒绝；注明历史上已被旧版改值的文件无法恢复。 | 真实旧读取器实测：`ext_v1`/`ext_v3_layout`（外置 chart）报结构无效，`inline_v1`、纯布局 v3 可读，v4 报版本不支持。 | `test_windows_release_tools.py`、`test_release_workflow.py` 40 项通过。 |
+
+### 本轮验证与未验项
+
+- 定向 pytest：`test_workspace_api.py test_web_project.py test_worksheets.py test_g6_quality_charts.py test_doe_taguchi_dynamic.py test_file_io.py test_web_equivalence.py test_release_workflow.py test_windows_release_tools.py` 合计 563 项通过。为按改动选择的定向批次，不是全量回归成绩。
+- 真实 WebView2（生产 HTML + Desktop/Workspace）复跑通过 RR-02 复制/标签/保存重开、RR-04 提交前后取消、RR-05 `NaT` 标签、RR-06 PLS 拒绝保持与成功切换，`result: PASS`，工程 SHA-256 `531b8a5d…7c4e`。
+- 未验证：本轮未重建 Windows 候选包、未做候选 EXE 冒烟；大索引只做后端保存/重开，未做前端渲染；RR-04 原始审查响应未提供。

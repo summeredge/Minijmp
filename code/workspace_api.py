@@ -282,7 +282,7 @@ class Workspace:
         elif operation == 'reset':
             if not isinstance(value, bool):
                 raise ValueError('请选择是否保留原索引列。')
-            updated = frame.reset_index(drop=value)
+            updated = frame.reset_index(drop=value) if value else self._index_as_columns(frame)
             rows = range(len(frame))
             if not value:
                 columns = (*([-1] * frame.index.nlevels), *range(frame.shape[1]))
@@ -291,7 +291,7 @@ class Workspace:
             if label in record['meta'].get('formulas', {}):
                 raise ValueError('请通过编辑列公式修改公式列。')
             updated = frame.copy(deep=False)
-            updated[label] = frame.index.to_flat_index()
+            updated[label] = self._index_values(frame.index)
         elif operation == 'rename':
             if not isinstance(value, str) or not value.strip():
                 raise ValueError('索引名称不能为空。')
@@ -301,6 +301,59 @@ class Workspace:
         else:
             raise ValueError('请选择有效的索引操作。')
         self._save_cell_edit(name, record, updated, color_rows=rows, color_columns=columns)
+
+    @staticmethod
+    def _index_values(index):
+        """Index scalars read by level code, avoiding float conversion."""
+        if not isinstance(index, pd.MultiIndex):
+            return index
+        codes = list(zip(*index.codes))
+
+        def scalar(value):
+            # numpy scalars stringify as "np.int64(...)" in tuple columns.
+            return value.item() if isinstance(value, np.generic) else value
+
+        values = [tuple(scalar(index.levels[level][code]) if code >= 0 else None
+                        for level, code in enumerate(row)) for row in codes]
+        # Build an object Index directly: pandas otherwise turns a tuple list
+        # into a MultiIndex (or fills missing tuples with NaN and upcasts ints).
+        result = np.empty(len(values), dtype=object)
+        result[:] = values
+        return pd.Index(result)
+
+    @classmethod
+    def _index_as_columns(cls, frame):
+        """reset_index that keeps large integer index levels exact."""
+        index = frame.index
+        if not isinstance(index, pd.MultiIndex):
+            return frame.reset_index()
+        updated = frame.reset_index(drop=True)
+        names = [name if name is not None else f'level_{position}'
+                 for position, name in enumerate(index.names)]
+        for position, (name, level, code) in enumerate(zip(names, index.levels, index.codes)):
+            dtype = level.dtype
+            if isinstance(level, pd.DatetimeIndex):
+                column = pd.Series(level.take(code, allow_fill=True, fill_value=pd.NaT),
+                                   index=updated.index)
+            elif pd.api.types.is_integer_dtype(dtype):
+                values = [level[item] if item >= 0 else None for item in code]
+                nullable = ('UInt' if dtype.kind == 'u' else 'Int') + str(dtype.itemsize * 8)
+                column = pd.Series(pd.array(values, dtype=nullable), index=updated.index)
+            elif pd.api.types.is_float_dtype(dtype):
+                # Keep a numeric float level numeric: stringifying it would make
+                # a later sort lexicographic (10.5 before 2.5).
+                nullable = 'Float' + str(dtype.itemsize * 8)
+                column = pd.Series(pd.array([level[item] if item >= 0 else None for item in code],
+                                            dtype=nullable), index=updated.index)
+            elif pd.api.types.is_bool_dtype(dtype):
+                column = pd.Series(pd.array([level[item] if item >= 0 else None for item in code],
+                                            dtype='boolean'), index=updated.index)
+            else:
+                # Native expansion keeps category order, durations and their
+                # missing markers; string conversion changes downstream sorts.
+                column = pd.Series(index.get_level_values(position).array, index=updated.index)
+            updated.insert(position, name, column)
+        return updated
 
     @staticmethod
     def _show_index(meta):
@@ -1420,6 +1473,25 @@ class Workspace:
 
     def open_project(self, filename):
         project = read_project_file(filename)
+        # Older projects recorded the prediction target only in the analysis
+        # parameters. Resolve that link once at load: keep a live target as a
+        # stable reference so rename/removal follow it, and drop a target whose
+        # sheet no longer exists so a later same-named sheet cannot revive it.
+        sheets = set(project) - {'meta'}
+        for record in project.get('meta', {}).get('results', ()):
+            if not isinstance(record, dict) or 'prediction_sheet' in record:
+                continue
+            parameters = record.get('parameters')
+            if not isinstance(parameters, dict):
+                continue
+            sheet = parameters.get('prediction_dataset')
+            if not sheet:
+                continue
+            if sheet in sheets:
+                record['prediction_sheet'] = sheet
+            else:
+                parameters.pop('prediction_dataset', None)
+                parameters.pop('prediction_weight', None)
         encoded = project['meta'].pop('pca_model', None)
         model = None
         if encoded is not None:
@@ -1453,7 +1525,7 @@ class Workspace:
                 chart = record.get('chart')
                 if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
                     chart['data'].pop('source', None)
-            if record.get('prediction_sheet') == name:
+            if self._prediction_link(record) == name:
                 record.pop('prediction_sheet', None)
                 record.get('parameters', {}).pop('prediction_dataset', None)
         del self._project[name]
@@ -1481,7 +1553,9 @@ class Workspace:
                 chart = record.get('chart')
                 if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
                     chart['data']['source'] = new_name
-            if record.get('prediction_sheet') == name:
+            if self._prediction_link(record) == name:
+                # The stored report text keeps the name produced at prediction
+                # time; the live target link follows the renamed worksheet.
                 record['prediction_sheet'] = new_name
                 record.get('parameters', {})['prediction_dataset'] = new_name
         for state in (self._views, self._undo, self._redo):
@@ -1570,7 +1644,7 @@ class Workspace:
     def copy_table(self, name):
         from worksheet_core.table_export import protected_frame
 
-        return protected_frame(self._frame(name)).to_csv(
+        return protected_frame(self._frame(name), index=True).to_csv(
             index=True, header=True, sep='\t', na_rep='', lineterminator='\n')
 
     @staticmethod
@@ -2723,17 +2797,23 @@ class Workspace:
         return self.result_snapshot(index, report_limit=100)
 
     @staticmethod
-    def _prediction_context(record):
-        parameters = record.get('parameters', {})
+    def _prediction_link(record):
+        """Current prediction target for a regression result, old or new."""
         sheet = record.get('prediction_sheet')
         if sheet is None:
-            # Projects saved before the metadata field stored the target only in
-            # the analysis parameters; keep reading those unchanged.
-            sheet = parameters.get('prediction_dataset')
+            # Records saved before the metadata field kept the target only in
+            # the parameters; it is a live link only when the stored report
+            # actually carries the prediction table.
+            sheet = record.get('parameters', {}).get('prediction_dataset')
             if sheet and not any('预测工作表' in block.get('headers', ())
                                  for block in record.get('blocks', ())):
                 sheet = None
-        if sheet:
+        return sheet or None
+
+    def _prediction_context(self, record):
+        parameters = record.get('parameters', {})
+        sheet = self._prediction_link(record)
+        if sheet and sheet in self._project:
             return dict(prediction_sheet=sheet,
                         prediction_weight=parameters.get('prediction_weight') or None)
         return {}
@@ -2760,22 +2840,29 @@ class Workspace:
         _, method, (model, prediction, _), source_snapshot = self._regression_fit
         blocks = record['blocks']
         parameters = {**record['parameters'], 'chart': chart}
+        source = record.get('prediction_sheet')
         if prediction_sheet is not None:
             alpha = float(parameters.get('alpha', '.05'))
             frame = self._frame(prediction_sheet)
             weight = prediction_weight or None
+            # Compute everything first; a rejected chart must leave the stored
+            # prediction target, report and parameters untouched.
             prediction = model.predict(frame, alpha=alpha, weight=weight)
             blocks = [block for block in blocks if block.get('title') != TABLE_TITLES['prediction']]
             blocks.append(report_block(prediction_report(prediction, prediction_sheet, weight,
                                                          controls['weighted']), '\n'))
             parameters.update(prediction_dataset=prediction_sheet, prediction_weight=weight or '')
-            record['prediction_sheet'] = prediction_sheet
+            source = prediction_sheet
         data = model, prediction, chart
         picked = []
         figure = self._analysis_figure(method, data, parameters, on_pick=picked.append)
         png = figure_png(figure) if figure is not None else None
         record['blocks'] = blocks
         record['parameters'] = parameters
+        if source is not None:
+            record['prediction_sheet'] = source
+        else:
+            record.pop('prediction_sheet', None)
         if png is None:
             record.pop('png', None)
         else:

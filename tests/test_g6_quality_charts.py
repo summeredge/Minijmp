@@ -122,6 +122,34 @@ def test_web_attribute_control_chart_ignores_missing_axis_label(chart, method, c
     assert any(row[1] == 4 for row in labeled_alarms['rows'])
 
 
+@pytest.mark.parametrize('label', [None, pd.NA, pd.NaT])
+@pytest.mark.parametrize('chart, method, columns, size', [
+    ('P', 'spc_p', [0, 1], None),
+    ('NP', 'spc_np', [0], 200),
+    ('C', 'spc_c', [0], None),
+    ('U', 'spc_u', [0, 1], None),
+])
+def test_web_attribute_control_chart_backfills_each_missing_label_type(chart, method, columns, size, label):
+    from workspace_api import Workspace
+
+    counts = [1, 2, 3, 100, 5, 6] if chart != 'C' else [2, 3, 4, 30, 5, 6]
+    data = {'Count': counts, 'Size': [100] * 6,
+            'Date': ['D1', 'D2', 'D3', label, 'D5', 'D6']}
+    workspace = Workspace()
+    name, = workspace._add({chart: pd.DataFrame(data)})
+    options = {} if size is None else {'size': size}
+    plain = workspace.analyze(name, method, columns, parameters=options)['statistics']
+    labeled = workspace.analyze(name, method, columns + [2], parameters=options)['statistics']
+    assert labeled['tables'][0] == plain['tables'][0]
+    assert [row[3] for row in labeled['tables'][1]['rows']] == \
+        [row[3] for row in plain['tables'][1]['rows']]
+    assert [row[1] for row in labeled['tables'][1]['rows']] == ['D1', 'D2', 'D3', 4, 'D5', 'D6']
+    alarms = next(table for table in plain['tables'] if table['title'] == '异常点记录')
+    labeled_alarms = next(table for table in labeled['tables'] if table['title'] == '异常点记录')
+    assert [(row[1], row[7], row[8]) for row in labeled_alarms['rows']] == \
+        [(row[1], row[7], row[8]) for row in alarms['rows']]
+
+
 def test_historical_sigma_mr_chart_center_and_report():
     sample = [100., 120.] * 3
     report = []

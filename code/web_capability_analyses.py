@@ -12,7 +12,7 @@ def _legacy_cpk(series, parameters, emit, *, subgrouped):
     from matplotlib.figure import Figure
 
     from cpk_plot import cpk_plot
-    from utilities import grouping_by_labels, is_number, is_void, number_list
+    from utilities import fixed_measurement_subgroups, grouping_by_labels, is_number, is_void, number_list
 
     measurement = series[0]
     data = number_list(measurement)
@@ -25,12 +25,10 @@ def _legacy_cpk(series, parameters, emit, *, subgrouped):
         labels = [label for label, _ in pairs]
         data = grouping_by_labels([value for _, value in pairs], labels, keys=list(dict.fromkeys(labels)))
     elif subgrouped:
-        size = int(parameters['subgroup_size'])
-        if size < 2:
-            raise ValueError('子组大小输入有误。')
-        if len(data) % size:
+        size = parameters['subgroup_size']
+        data = fixed_measurement_subgroups(measurement, size)
+        if any(len(group) != size for group in data):
             emit('警告：子组大小不相等。')
-        data = [data[start:start + size] for start in range(0, len(data), size)]
     if subgrouped and (not data or min(map(len, data)) < 2):
         raise ValueError('每个子组至少需要两个观测值，请检查末尾子组或子组标识。')
 

@@ -4,9 +4,23 @@ from functools import partial
 
 def _run(series, parameters, emit, *, chart):
     from control_chart import cu_plot, p_np_plot
+    from proportion_test import integer_count
     from matplotlib.figure import Figure
     from stat_table import StatTable
     from utilities import is_number, is_void
+
+    import pandas as pd
+
+    def missing_label(value):
+        # NaT (and other NA scalars) are not detected by the shared is_void
+        # helper; an optional label must still fall back to the observation
+        # number without dropping the row.
+        try:
+            if bool(pd.isna(value)):
+                return True
+        except (TypeError, ValueError):
+            pass
+        return is_void(value)
 
     variable_size = chart in ('P', 'U')
     columns = [column.tolist() for column in series]
@@ -20,17 +34,24 @@ def _run(series, parameters, emit, *, chart):
     records = [tuple(column[i] for column in required) for i in positions]
     if not records:
         raise ValueError('没有有效的子组。')
-    counts = [float(row[0]) for row in records]
-    sizes = ([float(row[1]) for row in records] if variable_size else
-             [parameters.get('size', 1)] * len(records))
-    if any(value <= 0 for value in sizes) or any(value < 0 for value in counts):
-        raise ValueError('检验基数须为正数，计数须为非负数。')
+    counts = [integer_count(row[0]) for row in records]
+    if any(value is None or value < 0 for value in counts):
+        raise ValueError('计数须为非负整数。')
     binomial = chart in ('P', 'NP')
-    if binomial and any(count > size for count, size in zip(counts, sizes)):
-        raise ValueError('不合格品数不得超过检验基数。')
+    if binomial:
+        sizes = ([integer_count(row[1]) for row in records] if variable_size else
+                 [integer_count(parameters['size'])] * len(records))
+        if any(value is None or value <= 0 for value in sizes):
+            raise ValueError('检验基数须为正整数。')
+        if any(count > size for count, size in zip(counts, sizes)):
+            raise ValueError('不合格品数不得超过检验基数。')
+    else:
+        sizes = [float(row[1]) for row in records] if variable_size else [1] * len(records)
+        if any(value <= 0 for value in sizes):
+            raise ValueError('检查单位数须为正数。')
     if labels_selected:
         custom = columns[-1]
-        labels = [custom[i] if not is_void(custom[i]) else n
+        labels = [custom[i] if not missing_label(custom[i]) else n
                   for n, i in enumerate(positions, 1)]
     else:
         labels = list(range(1, len(records) + 1))

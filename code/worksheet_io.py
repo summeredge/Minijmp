@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from numbers import Number
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import numpy as np
@@ -46,11 +47,38 @@ _PANDAS_DTYPES = _NUMPY_DTYPES | {
 _NUMPY_SCALARS = {dtype.__name__: dtype for dtype in (
     np.bool_, np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16,
     np.uint32, np.uint64, np.float16, np.float32, np.float64, np.str_)}
+MAX_INDEX_BYTES = 256 * 1024**2
+# Small index copies stay in the manifest so ordinary MultiIndex projects keep
+# their existing version and remain readable by older readers. The cumulative
+# budget bounds the index portion before the complete manifest is measured.
+INLINE_INDEX_BYTES = 1024**2
+INLINE_INDEX_BUDGET = 8 * 1024**2
 
 
 def _safe_dtype(dtype):
     return (isinstance(dtype, str) and (dtype in _PANDAS_DTYPES
             or re.fullmatch(r'(?:datetime64|timedelta64)\[(?:s|ms|us|ns)(?:, [A-Za-z0-9_./+:-]+)?\]', dtype)))
+
+
+def _index_meta_required(index):
+    """Whether older readers cannot rebuild this MultiIndex from Parquet alone.
+
+    v1–v3 readers ignore the explicit level copy, so archives that depend on it
+    (datetime levels, or integer levels with missing codes that Arrow stores as
+    nullable columns and reads back as float) must be labelled v4.
+    """
+    for level, code in zip(index.levels, index.codes):
+        if isinstance(level, pd.DatetimeIndex):
+            return True
+        if (pd.api.types.is_integer_dtype(level.dtype) or pd.api.types.is_bool_dtype(level.dtype)) \
+                and (code < 0).any():
+            return True
+    return False
+
+
+def _single_index_needs_v4(index):
+    """A single nullable integer index also reads back as float in v1–v3."""
+    return (pd.api.types.is_integer_dtype(index.dtype) and index.hasnans)
 
 
 def _encode_json(value):
@@ -68,6 +96,15 @@ def _encode_json(value):
         return [_encode_json(item) for item in value]
     if type(value) is tuple:
         return {'$tuple': [_encode_json(item) for item in value]}
+    if isinstance(value, pd.Timestamp):
+        # An ISO offset alone loses DST rules; an ISO fraction alone can also
+        # hide the declared scalar unit (e.g. a whole second stored as ns).
+        zone = getattr(value.tz, 'key', None) or getattr(value.tz, 'zone', None)
+        if value.tz is not None and not zone and value.tz.utcoffset(None) is None:
+            raise ValueError('无法无损保存未命名的动态时区')
+        return {'$timestamp': [value.isoformat(), value.unit, zone]}
+    if isinstance(value, pd.Timedelta):
+        return {'$timedelta': [int(value.asm8.view('i8')), value.unit]}
     if type(value) is dict:
         return {'$map': [[_encode_json(key), _encode_json(item)]
                          for key, item in value.items()]}
@@ -92,6 +129,29 @@ def _decode_json(value):
         return _NUMPY_SCALARS[parts[0]](item)
     if type(value) is dict and set(value) == {'$tuple'} and type(value['$tuple']) is list:
         return tuple(_decode_json(item) for item in value['$tuple'])
+    if type(value) is dict and set(value) == {'$timestamp'}:
+        parts = value['$timestamp']
+        try:
+            if isinstance(parts, str):  # Earlier v4 archives used only ISO text.
+                return pd.Timestamp(parts)
+            if (type(parts) is not list or len(parts) != 3 or not isinstance(parts[0], str)
+                    or parts[1] not in ('s', 'ms', 'us', 'ns')):
+                raise ValueError
+            stamp = pd.Timestamp(parts[0]).as_unit(parts[1], round_ok=False)
+            return stamp if parts[2] is None else stamp.tz_convert(ZoneInfo(parts[2]))
+        except (KeyError, ValueError, TypeError, OverflowError) as exc:
+            raise ValueError('无效的时间戳元数据') from exc
+    if type(value) is dict and set(value) == {'$timedelta'}:
+        parts = value['$timedelta']
+        try:
+            if isinstance(parts, str):
+                return pd.Timedelta(parts)
+            if (type(parts) is not list or len(parts) != 2 or type(parts[0]) is not int
+                    or parts[1] not in ('s', 'ms', 'us', 'ns')):
+                raise ValueError
+            return pd.Timedelta(parts[0], unit=parts[1]).as_unit(parts[1], round_ok=False)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise ValueError('无效的时间差元数据') from exc
     if type(value) is dict and set(value) == {'$map'} and type(value['$map']) is list:
         result = {}
         for pair in value['$map']:
@@ -152,7 +212,7 @@ def _restore_columns(info):
 _OBJECT_NULLS = {'none': None, 'nan': float('nan'), 'na': pd.NA, 'nat': pd.NaT,
                  'float16': np.float16('nan'), 'float32': np.float32('nan'),
                  'float64': np.float64('nan')}
-_MIXED_SCALARS = {bool, int, float, str, *_NUMPY_SCALARS.values()}
+_MIXED_SCALARS = {bool, int, float, str, tuple, *_NUMPY_SCALARS.values()}
 
 
 def _encode_mixed_cell(value):
@@ -196,10 +256,17 @@ def _decode_mixed_cell(value):
                     return decoded
             except (ValueError, TypeError, OverflowError) as exc:
                 raise error from exc
+    if type(payload) is dict and set(payload) == {'$tuple'}:
+        # A copied MultiIndex level is a tuple cell; keep its scalar types and
+        # exact integer values through the JSON round trip.
+        try:
+            return _decode_json(payload)
+        except ValueError as exc:
+            raise error from exc
     raise error
 
 
-def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, version=1):
+def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, version=1, index_meta=None):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -248,7 +315,7 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
                                         or not 1 <= len(index_frequency) <= 64):
         raise ValueError('无效的工作表日期索引频率')
     # Attributes are restored from our explicitly typed JSON, never Parquet metadata.
-    multi_index = pandas_metadata.get('minijmp_multi_index')
+    multi_index = index_meta if index_meta is not None else pandas_metadata.get('minijmp_multi_index')
     pandas_metadata = {key: value for key, value in pandas_metadata.items()
                        if key not in ('minijmp_categories', 'minijmp_mixed_columns',
                                       'minijmp_datetime_index_freq', 'minijmp_multi_index')}
@@ -283,6 +350,21 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
             level = pd.Index(extension)
         else:
             level = pd.Index(table[field].to_pandas())
+            declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\](?:, .*)?', index_dtype)
+            if declared and isinstance(level, pd.DatetimeIndex):
+                if declaration.get('pandas_type') == 'datetimetz':
+                    # Older archives had no explicit level copy. Parquet
+                    # normalised the physical timestamps to UTC, while pandas
+                    # kept the intended local zone in the field declaration.
+                    meta = declaration.get('metadata')
+                    zone = meta.get('timezone') if isinstance(meta, dict) else None
+                    if not isinstance(zone, str) or level.tz is None:
+                        raise ValueError('无效的工作表日期索引时区')
+                    if not re.fullmatch(r'(?:UTC)?[+-]\d\d:\d\d', zone):
+                        zone = ZoneInfo(zone)
+                    level = level.tz_convert(zone)
+                if declared[1] != level.unit:
+                    level = level.as_unit(declared[1], round_ok=False)
         if 'name' in declaration:
             level = level.rename(declaration['name'])
         return level
@@ -305,8 +387,21 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
                 if (not isinstance(item, dict) or set(item) != {'dtype', 'values'}
                         or not _safe_dtype(item.get('dtype')) or not isinstance(item.get('values'), list)):
                     raise ValueError('无效的多层索引层级')
-                levels.append(pd.Index(_decode_json(item['values']), dtype=item['dtype'],
-                                       tupleize_cols=False))
+                values = _decode_json(item['values'])
+                if re.fullmatch(r'datetime64\[(?:s|ms|us|ns)(?:, .*)?\]', item['dtype']):
+                    # Arrow writes a MultiIndex datetime level as a plain
+                    # timestamp column; rebuild the declared unit explicitly.
+                    # Values may mix whole and fractional seconds, so parse each
+                    # ISO-8601 string instead of inferring one format.
+                    zone = item['dtype'].split(', ', 1)[1].rstrip(']') if ', ' in item['dtype'] else None
+                    parsed = pd.to_datetime(values, format='ISO8601', utc=zone is not None)
+                    level = pd.DatetimeIndex(parsed).tz_convert(zone) if zone is not None \
+                        else pd.DatetimeIndex(parsed)
+                    level = level.as_unit(
+                        re.fullmatch(r'datetime64\[(s|ms|us|ns)(?:, .*)?\]', item['dtype'])[1])
+                else:
+                    level = pd.Index(values, dtype=item['dtype'], tupleize_cols=False)
+                levels.append(level)
             codes = multi_index['codes']
             if any(not isinstance(code, list) or any(type(value) is not int for value in code)
                    or len(code) != len(frame) for code in codes):
@@ -333,7 +428,16 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
             raise ValueError('频率仅适用于工作表的日期索引')
         frame.index = pd.DatetimeIndex(frame.index, freq=index_frequency)
     for position, (name, dtype) in enumerate(zip(frame.columns, frame.dtypes)):
-        if isinstance(dtype, pd.DatetimeTZDtype):
+        index_dtype = declarations.get(name, {}).get('numpy_type', '')
+        duration = re.fullmatch(r'timedelta64\[(s|ms|us|ns)\]', index_dtype)
+        if duration:
+            # Parquet has no duration logical type. Restore from its exact
+            # physical int64 ticks before pandas can round nullable ticks.
+            ticks = table[name]
+            if ticks.type != pa.int64():
+                raise ValueError('工作表时间差的 Parquet 类型与声明不一致')
+            frame.isetitem(position, ticks.cast(pa.duration(duration[1])).to_pandas().array)
+        elif isinstance(dtype, pd.DatetimeTZDtype):
             declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]',
                                     declarations.get(name, {}).get('numpy_type', ''))
             unit = declared[1] if declared else dtype.unit
@@ -415,11 +519,28 @@ def _write_frame(frame):
                 scalar_types.add(type(value))
                 continue
             object_nulls.append([column, row, kind])
-        if len(scalar_types) > 1 and scalar_types <= _MIXED_SCALARS:
+        if scalar_types and scalar_types <= _MIXED_SCALARS and (
+                len(scalar_types) > 1 or tuple in scalar_types):
             mixed.append((column, {row for _, row, _ in object_nulls[first_null:]}))
     normalized = frame.copy(deep=False)
     normalized.attrs = {}
     normalized.columns = [f'column_{index:06d}' for index in range(frame.shape[1])]
+    if isinstance(normalized.index, pd.MultiIndex):
+        # Arrow serializes an int64 MultiIndex level as float when another
+        # level is datetime or contains missing codes; nullable integer levels
+        # are written exactly in that case.
+        levels = normalized.index.levels
+        needs_nullable = any((code < 0).any() for code in normalized.index.codes)
+        if needs_nullable:
+            normalized.index = pd.MultiIndex(
+                levels=[level.astype(('UInt' if level.dtype.kind == 'u' else 'Int')
+                                     + str(level.dtype.itemsize * 8))
+                        if pd.api.types.is_integer_dtype(level.dtype) else level
+                        for level in levels],
+                codes=normalized.index.codes, names=normalized.index.names)
+    # The nullable-level copy above changes only the serialized physical
+    # columns; the restored levels keep the declared original dtype.
+    comparison = frame
     try:
         categories = []
         for position, null_rows in mixed:
@@ -435,20 +556,25 @@ def _write_frame(frame):
                 normalized.isetitem(index, frame.iloc[:, index].cat.codes)
         table = pa.Table.from_pandas(normalized, preserve_index=None)
         pandas_metadata = json.loads(table.schema.metadata[b'pandas'])
+        index_meta = None
         if isinstance(frame.index, pd.MultiIndex):
             # Parquet stores MultiIndex levels as physical columns and loses the
-            # level dtype when codes contain -1. Keep levels/codes explicitly.
+            # level dtype when codes contain -1. Keep levels/codes explicitly;
+            # large copies go to their own member so they do not fill the
+            # 16 MiB manifest.
             try:
                 # Store the scalar values themselves; Index.tolist() would
                 # convert large int64 levels through float.
                 levels = [{'dtype': str(level.dtype),
-                           'values': _encode_json([level[i] for i in range(len(level))])}
+                           'values': _encode_json([level[i] for i in range(len(level))]
+                                                  if not isinstance(level, pd.DatetimeIndex)
+                                                  else [item.isoformat() for item in level])}
                           for level in frame.index.levels]
             except (ValueError, TypeError, OverflowError):
                 levels = None
             if levels is not None and all(_safe_dtype(item['dtype']) for item in levels):
                 try:
-                    pandas_metadata['minijmp_multi_index'] = {
+                    index_meta = {
                         'levels': levels,
                         'codes': [list(map(int, code)) for code in frame.index.codes],
                         'names': _encode_json(list(frame.index.names))}
@@ -468,8 +594,8 @@ def _write_frame(frame):
         pq.write_table(table, output, store_schema=False, write_statistics=False)
         content = output.getvalue()
         restored = _read_frame(content, columns, attrs, pandas_metadata, object_nulls,
-                               version=2 if mixed else 1)
-        pd.testing.assert_frame_equal(frame, restored, check_exact=True,
+                               version=2 if mixed else 1, index_meta=index_meta)
+        pd.testing.assert_frame_equal(comparison, restored, check_exact=True,
                                       check_index_type=True, check_column_type=True)
         for index, dtype in enumerate(frame.dtypes):
             if dtype == object and any(type(a) is not type(b) for a, b in
@@ -477,7 +603,18 @@ def _write_frame(frame):
                 raise ValueError('对象列中的值或缺失值类型发生变化')
     except Exception as error:
         raise ValueError(f'工作表无法使用安全格式无损保存：{error}') from error
-    return content, columns, attrs, pandas_metadata, object_nulls, restored
+    # Copied MultiIndex cells use $tuple/$timestamp tags that older readers
+    # cannot decode; such archives must be labelled v4 as well. The column may
+    # be a plain object column, not only a mixed one.
+    tagged_cells = any(any(isinstance(value, (tuple, pd.Timestamp, pd.Timedelta))
+                           for value in frame.iloc[:, position])
+                       for position, dtype in enumerate(frame.dtypes) if dtype == object)
+    requires_v4 = (isinstance(frame.index, pd.MultiIndex) and _index_meta_required(frame.index)) \
+        or (not isinstance(frame.index, pd.MultiIndex) and _single_index_needs_v4(frame.index)) \
+        or any(pd.api.types.is_timedelta64_dtype(dtype) for dtype in frame.dtypes) \
+        or tagged_cells
+    return (content, columns, attrs, pandas_metadata, object_nulls, restored, index_meta,
+            requires_v4)
 
 
 def _reject_legacy_overwrite(filename):
@@ -512,18 +649,38 @@ def write_project_file(filename, data):
             with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED,
                                  compresslevel=1) as archive:
                 cells = memory = 0
+                index_members = False
+                index_bytes = 0
+                requires_v4 = False
                 for index, (name, record) in enumerate(sheets.items(), 1):
-                    content, columns, attrs, pandas_metadata, object_nulls, restored = _write_frame(record['table'])
+                    content, columns, attrs, pandas_metadata, object_nulls, restored, index_meta, v4_index = \
+                        _write_frame(record['table'])
+                    requires_v4 = requires_v4 or v4_index
                     if 'minijmp_mixed_columns' in pandas_metadata:
                         manifest['version'] = 2
                     cells, memory = import_limits.check_frame_budget(restored, cells, memory)
                     del restored
                     path = f'worksheets/sheet_{index:03d}.parquet'
                     archive.writestr(path, content)
-                    manifest['sheets'].append({'name': name, 'file': path, 'columns': columns,
-                                               'attrs': attrs, 'pandas': pandas_metadata,
-                                               'object_nulls': object_nulls,
-                                               'metadata': _encode_json(record.get('meta', {}))})
+                    entry = {'name': name, 'file': path, 'columns': columns,
+                             'attrs': attrs, 'pandas': pandas_metadata,
+                             'object_nulls': object_nulls,
+                             'metadata': _encode_json(record.get('meta', {}))}
+                    if index_meta is not None:
+                        payload = json.dumps(index_meta, ensure_ascii=False,
+                                             allow_nan=False, separators=(',', ':')).encode('utf-8')
+                        if (len(payload) <= INLINE_INDEX_BYTES
+                                and index_bytes + len(payload) <= INLINE_INDEX_BUDGET):
+                            entry['pandas']['minijmp_multi_index'] = index_meta
+                            index_bytes += len(payload)
+                        else:
+                            member = f'worksheets/index_{index:03d}.json'
+                            if len(payload) > MAX_INDEX_BYTES:
+                                raise ValueError('工作表索引信息超过容量限制。')
+                            archive.writestr(member, payload)
+                            entry['index'] = member
+                            index_members = True
+                    manifest['sheets'].append(entry)
                 if results:
                     manifest['results'] = write_results(archive, results)
                 if layouts:
@@ -534,10 +691,34 @@ def write_project_file(filename, data):
                 if any(isinstance(entry.get(key), dict)
                        for entry in manifest.get('results', ()) for key in ('blocks', 'chart')):
                     manifest['version'] = 4
+                if index_members:
+                    # The index member is not understood by v1–v3 readers;
+                    # label the archive so they report an unsupported version
+                    # instead of a corrupt structure.
+                    manifest['version'] = 4
+                if requires_v4:
+                    # The explicit level copy is required to restore datetime
+                    # levels or integer levels with missing codes exactly.
+                    manifest['version'] = 4
                 if pca_model is not None:
                     archive.writestr('models/pca.json', pca_model)
                     manifest['pca_model'] = 'models/pca.json'
+                    manifest['version'] = 4
                 content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
+                if len(content) > import_limits.MAX_METADATA_BYTES:
+                    # Other metadata shares the manifest with index copies.
+                    # Spill the inline copies only when the complete file needs
+                    # it; once any spills, an older reader cannot open it anyway.
+                    for index, entry in enumerate(manifest['sheets'], 1):
+                        inline = entry['pandas'].pop('minijmp_multi_index', None)
+                        if inline is not None:
+                            member = f'worksheets/index_{index:03d}.json'
+                            payload = json.dumps(inline, ensure_ascii=False, allow_nan=False,
+                                                 separators=(',', ':')).encode('utf-8')
+                            archive.writestr(member, payload)
+                            entry['index'] = member
+                            manifest['version'] = 4
+                    content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
                 if len(content) > import_limits.MAX_METADATA_BYTES:
                     raise ValueError('工程元数据超过 16 MiB 上限。')
                 archive.writestr('manifest.json', content)
@@ -572,9 +753,8 @@ def read_project_file(filename):
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
                     or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4)
                     or ('layouts' in manifest and manifest['version'] < 3)
-                    or any(isinstance(entry, dict) and isinstance(entry.get(key), dict)
-                           for entry in manifest.get('results', ()) if isinstance(manifest.get('results'), list)
-                           for key in ('blocks', 'chart')) and manifest['version'] < 4
+                    # Older writers stored archived charts while keeping v1–v3;
+                    # the member path and capacity checks below still apply.
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
             import_limits.check_sheet_count(len(manifest['sheets']))
@@ -594,10 +774,23 @@ def read_project_file(filename):
                 meta = _decode_json(entry.get('metadata'))
                 if not isinstance(meta, dict):
                     raise ValueError('无效的工作表信息')
+                index_meta = None
+                index_path = entry.get('index')
+                if index_path is not None:
+                    if (manifest['version'] < 4
+                            or index_path != f'worksheets/index_{index:03d}.json' or index_path in paths
+                            or archive.getinfo(index_path).file_size > MAX_INDEX_BYTES):
+                        raise ValueError('无效的工作表索引归档路径或容量。')
+                    paths.add(index_path)
+                    try:
+                        index_meta = json.loads(archive.read(index_path))
+                    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                        raise ValueError('无效的工作表索引归档。') from error
                 data[name] = {'table': _read_frame(archive.read(path), entry.get('columns'),
                                                     entry.get('attrs'), entry.get('pandas'),
                                                     entry.get('object_nulls'),
-                                                    version=manifest['version']), 'meta': meta}
+                                                    version=manifest['version'],
+                                                    index_meta=index_meta), 'meta': meta}
                 cells, memory = import_limits.check_frame_budget(data[name]['table'], cells, memory)
             if 'results' in manifest:
                 data['meta']['results'] = read_results(archive, manifest['results'], paths,

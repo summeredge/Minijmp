@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent / 'fixtures' / 'source_baselines'
 def assert_remediated_statistics_source(name, source):
     """冻结本轮核准的统计源码，另以独立反例验证预期行为变化。"""
     expected = {
-        'utilities.py': '9883bb6e5ea23403da622dbde1d1507bf1e7d5d0ab1638a0132bea5bccf5da79',
+        # Final review changes only event_count and adds fixed_measurement_subgroups.
+        'utilities.py': '71097d4693b843f7286e311c7fada53abf6975d31cdbf493cb49f8c6916ec4a6',
         'ctrlchart_dialog.py': 'bbe0153956e7f98b5920c2922fcf437602a68242e3c8cc1c4b2cc6c8d269a470',
         'two_way_anova.py': 'd4700bfb7b444046c51f117a7573b65aecad9cbd639299e60d9425c3d1e2fb2b',
         'one_way_ANOVA.py': 'a01ba2ce25d507d35803a4844be3bde75cf89caea0636eb46a32a1c6cdb6b3da',
@@ -110,7 +111,7 @@ def normalize_two_way_observations(tree):
 
 
 def normalize_p2_legacy(tree, module, baseline):
-    """仅接管 REVIEW-018/019 的精确函数；含报告在内的任何后续变动均拒绝。"""
+    """仅接管已批准的精确函数；含报告在内的任何后续变动均拒绝。"""
     name = {'cpk.py': 'cpk', 'qc_dialog.py': 'CpkSubDialog.apply'}[module]
     owner, original = tree, baseline
     if '.' in name:
@@ -123,6 +124,14 @@ def normalize_p2_legacy(tree, module, baseline):
     assert hashlib.sha256(ast.dump(node).encode()).hexdigest() == hashes[key], key
     before = next(n for n in original.body if isinstance(n, ast.FunctionDef) and n.name == name)
     owner.body[owner.body.index(node)] = copy.deepcopy(before)
+    if module == 'qc_dialog.py':
+        # Final source review: one new import for fixed row subgrouping,
+        # independently exercised in test_review_final_round.py.
+        utilities = next(n for n in tree.body if isinstance(n, ast.ImportFrom)
+                         and n.module == 'utilities')
+        helper = next(n for n in utilities.names if n.name == 'fixed_measurement_subgroups')
+        assert helper.asname is None
+        utilities.names.remove(helper)
     return normalize_spec_calls(tree)
 
 

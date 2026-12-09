@@ -1,11 +1,13 @@
 from stat_table import StatTable
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 import numpy as np
 import statistics as stat
 from math import isfinite
 from worksheet_columns import is_void, verifyNewColName
 import re
-from pandas import DataFrame as DF, Series
+from pandas import DataFrame as DF, Series, isna
+from pandas.api.types import is_scalar
 from prettytable import PrettyTable as PT
 
 def gen_table(input_list):
@@ -116,23 +118,24 @@ def make_dict(data, col_names):
 
 
 def event_count(data, x):
-    xs = str(x).upper()
-    cnt = ttl = 0
-    for _ in data:
+    def numeric(value):
+        if isinstance(value, (bool, np.bool_)):
+            return Decimal(int(value))
         try:
-            if is_void(_):
-                continue
-        except BaseException:
-            pass
+            parsed = Decimal(str(value))
+            return None if parsed.is_nan() else parsed
+        except InvalidOperation:
+            return None
+
+    xs = str(x).upper()
+    target = numeric(x)
+    cnt = ttl = 0
+    for value in data:
+        if (is_scalar(value) and isna(value)) or is_void(value):
+            continue
         ttl += 1
-        if str(_).upper() == xs:
+        if str(value).upper() == xs or (target is not None and numeric(value) == target):
             cnt += 1
-        else:
-            try:
-                if float(_) == float(x):
-                    cnt += 1
-            except BaseException:
-                pass
     return ttl, cnt
 
 
@@ -564,6 +567,18 @@ def number_list(data, col_name="unknown", print_out=False,
               ", inputs: %d, valid numbers: %d" %
               (count, len(res)))
     return res
+
+
+def fixed_measurement_subgroups(data, size):
+    """Assign groups by source rows, then omit invalid measurements in each."""
+    try:
+        count = int(size)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError('子组大小须为至少 2 的整数。') from None
+    if count != size or count < 2:
+        raise ValueError('子组大小须为至少 2 的整数。')
+    values = list(data)
+    return [number_list(values[start:start + count]) for start in range(0, len(values), count)]
 
 
 def number_2lists(d1, d2, col_name1="unknown",

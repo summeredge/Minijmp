@@ -184,7 +184,7 @@ def computation_hash(module):
         start = next(i for i, n in enumerate(old_prop.body)
                      if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == 'mode')
         changes = [
-            (None, 'from scipy.stats import norm, binom, hypergeom, fisher_exact',
+            (None, 'from scipy.stats import norm, binom, hypergeom, fisher_exact, binomtest',
              ast.parse('from scipy.stats import norm, binom, hypergeom').body),
             ('prop_2sample', 'p_f = fisher_exact([[e1, n1 - e1], [e2, n2 - e2]]).pvalue',
              old_prop.body[start:start + 3]),
@@ -201,6 +201,19 @@ def computation_hash(module):
             formula = 'dfn * F / (dfd + dfn * F)'
             changes.append(('prop_test_1sample', f'{name} = {endpoint} else {formula}',
                             ast.parse(f'{name} = {formula}').body))
+        # The final review corrected only the Sterne PMF/ordering path.
+        # test_review_final_round computes its replacement with Fraction.
+        changes.extend([
+            (None, 'def p_sterne(n, p, k):\n'
+             '    """Exact probability-ordered two-sided binomial test."""\n'
+             '    if not 0 <= k <= n:\n        return 0.0\n'
+             '    if n == 0 and 0 <= p <= 1:\n        return 1.0\n'
+             "    return binomtest(k, n, p, alternative='two-sided').pvalue",
+             [node for node in frozen.body if isinstance(node, ast.FunctionDef)
+              and node.name in ('p_sterne', '_p_sterne')]),
+            ('prop_test_1sample', 'p_s = p_sterne(N, p0, events)',
+             ast.parse("p_s = _p_sterne(b_res['pmf'], b_res['px'])").body),
+        ])
         # 第四批只新增输入校验并保留原拒绝路径；数值与报告由独立参考接管。
         changes.append(('prop_2sample', 'if None in [n1, n2, e1, e2]:\n    return',
                         ast.parse('if None in [n1, n2, e1, e2] or n1 * n2 == 0:\n'
@@ -247,7 +260,8 @@ def computation_hash(module):
     ('Zs = pd / SE_sep if SE_sep > 0 else np.nan',
      'Zs = pd / SE_pooled if SE_sep > 0 else np.nan'),
     ('0.0 if events == 0 else', '0.1 if events == 0 else'),
-    ('if probability <= PTK', 'if probability < PTK'),
+    ("binomtest(k, n, p, alternative='two-sided')",
+     "binomtest(k, n, p, alternative='less')"),
 ])
 def test_review_proportion_normalization_rejects_other_changes(monkeypatch, old, new):
     path = ROOT / 'code/proportion_test.py'

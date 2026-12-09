@@ -76,10 +76,11 @@ def protected_frame(frame, index=False):
     for attribute in (['columns', 'index'] if index else ['columns']):
         axis = getattr(result, attribute)
         if isinstance(axis, pd.MultiIndex):
-            axis = pd.MultiIndex.from_arrays([
-                values.map(escape_text) if any(map(_risky, values)) else values
-                for values in (axis.get_level_values(level) for level in range(axis.nlevels))
-            ], names=[escape_text(name) for name in axis.names])
+            # Work on unique levels rather than expanding codes: expansion
+            # with a missing code can cast exact integer labels to float.
+            levels = [level.map(escape_text) if any(map(_risky, level)) else level
+                      for level in axis.levels]
+            axis = axis.set_levels(levels, verify_integrity=False).set_names(list(map(escape_text, axis.names)))
         else:
             if any(map(_risky, axis)):
                 axis = axis.map(escape_text)

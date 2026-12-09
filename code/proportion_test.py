@@ -1,5 +1,5 @@
 from stat_table import StatTable
-from scipy.stats import norm, binom, hypergeom, fisher_exact
+from scipy.stats import norm, binom, hypergeom, fisher_exact, binomtest
 from scipy.stats import f as f_dist
 from scipy.special import rel_entr
 #  from functools import lru_cache
@@ -13,9 +13,14 @@ from blakerCI import binom_blaker_p, binom_blaker_limits
 def integer_count(value):
     """返回整数计数；10 与 10.0 可用，10.5 或非数值返回 None。"""
     try:
-        if float(value).is_integer():
-            return int(value)
-    except (TypeError, ValueError, OverflowError):
+        if isinstance(value, str):
+            from decimal import Decimal
+
+            value = Decimal(value)
+        number = int(value)
+        if number == value:
+            return number
+    except (ArithmeticError, TypeError, ValueError):
         pass
     return None
 
@@ -143,14 +148,12 @@ def _p_blaker(n, p, k, rv, probabilities):
 
 
 def p_sterne(n, p, k):
-    rv = binom(n, p)
-    probabilities = rv.pmf(np.arange(n + 1))
-    PTK = probabilities[k] if 0 <= k <= n else 0.0
-    return _p_sterne(probabilities, PTK)
-
-
-def _p_sterne(probabilities, PTK):
-    return sum(probability for probability in probabilities if probability <= PTK)
+    """Exact probability-ordered two-sided binomial test."""
+    if not 0 <= k <= n:
+        return 0.0
+    if n == 0 and 0 <= p <= 1:
+        return 1.0
+    return binomtest(k, n, p, alternative='two-sided').pvalue
 
 
 def p_likelihood_ratio(n, p0, x):
@@ -218,7 +221,7 @@ def prop_test_1sample(events=1, N=1, p0=.5, print_port=print,
     F = f_dist.ppf(1 - alpha, dfn, dfd)
     p_exct_high = 1.0 if events == N else dfn * F / (dfd + dfn * F)
 
-    p_s = _p_sterne(b_res['pmf'], b_res['px'])
+    p_s = p_sterne(N, p0, events)
     p_b = _p_blaker(N, p0, events, binom(N, p0), b_res['pmf'])
 
     if print_out:

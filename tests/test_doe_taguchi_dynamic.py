@@ -139,9 +139,94 @@ def test_dynamic_sn_matches_review_high_baseline_case():
     assert dynamic_sn(fit_dynamic(signal, [value * 1e-6 for value in response])) == \
         pytest.approx(expected, abs=1e-9)
     shifted = fit_dynamic(signal, [value + 1e6 for value in response])
+    # Centring removes the offset; the remaining difference from the shifted
+    # representation is at double-precision rounding level (about 2e-8 dB).
     assert shifted['slope'] == pytest.approx(1, abs=1e-9)
-    assert shifted['mse'] == pytest.approx(.02, abs=1e-9)
-    assert dynamic_sn(shifted) == pytest.approx(expected, abs=1e-9)
+    assert shifted['mse'] == pytest.approx(.02, rel=1e-6)
+    assert dynamic_sn(shifted) == pytest.approx(expected, abs=1e-6)
+
+
+@pytest.mark.parametrize('signal, response', [
+    ([0, 0, 1, 1], [1, 1, 1, 1]),
+    ([0, 0, 1, 1], [10**10 + 2, 10**10 + 2, 10**10 + 4, 10**10 + 4]),
+])
+def test_dynamic_sn_rejects_unidentifiable_residuals(signal, response):
+    # A free-intercept fit of a constant response, and a noise-free response
+    # with a 1e10 baseline, have only rounding residuals. They must not produce
+    # a finite S/N or a spurious factor ranking.
+    fit = fit_dynamic(signal, response)
+    assert fit['sse'] <= fit['mse_floor'] * fit['df']
+    with pytest.raises(ValueError, match='不可辨识'):
+        dynamic_sn(fit)
+
+
+def test_dynamic_sn_rejects_zero_residual_with_large_signal_offset():
+    # Signal levels differ by one representable step near 1.7e9; the response is
+    # an exact line, so there is no real residual and no S/N.
+    fit = fit_dynamic([1700000000, 1700000000, 1700000000.01, 1700000000.01],
+                      [1, 1, 3, 3])
+    assert fit['mse'] == 0
+    with pytest.raises(ValueError, match='不可辨识'):
+        dynamic_sn(fit)
+
+
+def test_dynamic_sn_keeps_real_residual_under_huge_response_baseline():
+    # A 10^15 offset is exactly representable here; the residual pattern is real
+    # and must not be mistaken for rounding noise.
+    fit = fit_dynamic([0, 0, 1, 1], [10**15 + value for value in (1, 2, 3, 4)])
+    assert fit['slope'] == pytest.approx(2, abs=1e-12)
+    assert fit['mse'] == pytest.approx(.5, abs=1e-12)
+    assert dynamic_sn(fit) == pytest.approx(10 * math.log10(4 / .5), abs=1e-9)
+
+
+def test_dynamic_sn_keeps_small_low_baseline_residual():
+    fit = fit_dynamic([0, 1, 2], [0, 100, 200.0001])
+    assert fit['mse'] == pytest.approx(1.6666666667e-9, rel=1e-6)
+    assert dynamic_sn(fit) == pytest.approx(127.78151684649183, abs=1e-6)
+
+
+def test_dynamic_analysis_keeps_high_signal_offset_and_real_residual():
+    # Production-shaped L4: the signal sits near 1.7e9 and the response follows
+    # an exact line, so the combination must be rejected rather than ranked.
+    # Two signal levels repeated twice per control combination (df = 2).
+    frame, metadata = create_taguchi(dynamic_spec(signal=(1700000000, 1700000000.01)),
+                                     replicates=2)
+    design = restore_design_result(frame, metadata)
+    values = {run.run_id: 1.0 if run.settings['S'] == 1700000000 else 3.0
+              for run in design.runs}
+    frame['响应_Y'] = [values[run_id] for run_id in frame['运行ID']]
+    with pytest.raises(ValueError, match='不可辨识'):
+        analyze_dynamic(frame, metadata, 'Y')
+
+
+def test_dynamic_analysis_rejects_unidentifiable_residuals():
+    frame, metadata = create_taguchi(dynamic_spec())
+    design = restore_design_result(frame, metadata)
+    values = {run.run_id: 1.0 for run in design.runs}
+    frame['响应_Y'] = [values[run_id] for run_id in frame['运行ID']]
+    with pytest.raises(ValueError, match='不可辨识'):
+        analyze_dynamic(frame, metadata, 'Y')
+
+
+@pytest.mark.parametrize('delta', [0.0, -1e-8, 1e-8])
+def test_adjusted_dynamic_analysis_near_zero_on_offset_signal(delta):
+    lo, hi = 1_700_000_000., 1_700_000_000.01
+    frame, metadata = create_taguchi(dynamic_spec(signal=(lo, hi)), replicates=2)
+    design = restore_design_result(frame, metadata)
+    values = {run.run_id: ((0., 2.) if run.settings['S'] == lo else (2., 2. + delta))[run.replicate - 1]
+              for run in design.runs}
+    frame['响应_Y'] = [values[key] for key in frame['运行ID']]
+    if delta <= 0:
+        with pytest.raises(ValueError, match='对数自变量'):
+            analyze_dynamic(frame, metadata, 'Y', adjusted=True)
+    else:
+        # Two-group means differ by 1+d/2 and pooled MSE is 1+d²/4;
+        # simplify analytically before evaluating the near-zero difference.
+        d = (2. + delta) - 2.
+        expected = 10 * math.log10(d / ((1 + d*d/4) * (hi - lo)**2))
+        rows = analyze_dynamic(frame, metadata, 'Y', adjusted=True)['combinations']
+        assert len(rows) == 4
+        assert [row['sn'] for row in rows] == pytest.approx([expected] * 4, abs=1e-6)
 
 
 def test_dynamic_analysis_reports_slope_per_control_combination():

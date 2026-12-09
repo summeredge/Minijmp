@@ -15,6 +15,135 @@ from PIL import Image
 import io
 
 
+def _rewrite_manifest_version(path, version):
+    with zipfile.ZipFile(path) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    manifest = json.loads(members['manifest.json'])
+    manifest['version'] = version
+    members['manifest.json'] = json.dumps(manifest, ensure_ascii=False).encode('utf-8')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+
+
+def test_old_multiindex_without_level_copy_preserves_named_timezone(tmp_path):
+    from worksheet_io import read_project_file, write_project_file
+
+    dates = pd.DatetimeIndex(['2026-01-17 09:20:00', '2026-07-17 09:20:00.000000123'],
+                             tz='America/New_York')
+    index = pd.MultiIndex.from_arrays([dates, [1, 2]], names=['time', 'batch'])
+    frame = pd.DataFrame({'x': [1, 2]}, index=index)
+    path = tmp_path / 'legacy-zone.dexpl'
+    write_project_file(path, {'Data': {'table': frame}})
+    with zipfile.ZipFile(path) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    # v1 stored the named zone in Arrow's pandas field declaration, without
+    # the later duplicate of the MultiIndex levels in the project manifest.
+    manifest = json.loads(members['manifest.json'])
+    manifest['version'] = 1
+    pandas_metadata = manifest['sheets'][0]['pandas']
+    del pandas_metadata['minijmp_multi_index']
+    assert any((field.get('metadata') or {}).get('timezone') == 'America/New_York'
+               for field in pandas_metadata['columns'])
+    members['manifest.json'] = json.dumps(manifest).encode()
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    project = read_project_file(path)
+    pd.testing.assert_frame_equal(project['Data']['table'], frame, check_exact=True)
+    write_project_file(path, project)
+    pd.testing.assert_frame_equal(read_project_file(path)['Data']['table'], frame, check_exact=True)
+
+
+def test_temporal_scalar_tags_read_older_iso_and_preserve_duration_units():
+    from worksheet_io import _decode_json, _encode_json
+
+    assert _decode_json({'$timestamp': '2026-01-17T09:20:00-05:00'}) == pd.Timestamp('2026-01-17T14:20:00Z')
+    assert _decode_json({'$timedelta': 'P2DT0H0M0S'}) == pd.Timedelta(days=2)
+    for unit in ('s', 'ms', 'us', 'ns'):
+        before = pd.Timedelta(-2, unit=unit).as_unit(unit)
+        after = _decode_json(_encode_json(before))
+        assert after == before and after.unit == before.unit
+
+
+@pytest.mark.parametrize('version', [1, 2, 3])
+def test_legacy_archived_charts_still_open_and_resave_as_v4(tmp_path, version):
+    from worksheet_io import read_project_file, write_project_file
+
+    chart = chart_payload()
+    record = dict(title='c', source='Sheet', source_label='Sheet', time='', blocks=[], chart=chart)
+    project = {'Sheet': {'table': pd.DataFrame({'x': [1]})}, 'meta': {'results': [record]}}
+    legacy = tmp_path / 'legacy.dexpl'
+    write_project_file(legacy, project)
+    # Writers before v4 archived the chart payload but kept the manifest at v1
+    # or v2; with layouts the same archive was labelled v3.
+    _rewrite_manifest_version(legacy, version)
+    assert read_project_file(legacy)['meta']['results'][0]['chart'] == chart
+
+    resaved = tmp_path / 'resaved.dexpl'
+    write_project_file(resaved, read_project_file(legacy))
+    with zipfile.ZipFile(resaved) as archive:
+        assert json.loads(archive.read('manifest.json'))['version'] == 4
+    assert read_project_file(resaved)['meta']['results'][0]['chart'] == chart
+
+
+def test_legacy_v1_inline_chart_still_opens(tmp_path):
+    from worksheet_io import read_project_file, write_project_file
+
+    chart = chart_payload()
+    record = dict(title='c', source='Sheet', source_label='Sheet', time='', blocks=[], chart=chart)
+    project = {'Sheet': {'table': pd.DataFrame({'x': [1]})}, 'meta': {'results': [record]}}
+    path = tmp_path / 'inline.dexpl'
+    write_project_file(path, project)
+    # A genuine v1 writer kept the chart inline in the manifest; make the
+    # fixture match that shape instead of only relabelling an external archive.
+    with zipfile.ZipFile(path) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    manifest = json.loads(members['manifest.json'])
+    manifest['version'] = 1
+    manifest['results'][0]['chart'] = chart
+    members['manifest.json'] = json.dumps(manifest, ensure_ascii=False).encode('utf-8')
+    members.pop('results/chart_0001.json')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    assert read_project_file(path)['meta']['results'][0]['chart'] == chart
+
+
+def test_indexed_projects_are_labelled_by_content_requirement(tmp_path):
+    from worksheet_io import read_project_file, write_project_file
+
+    values = [9007199254740993, 9007199254740995]
+    index = pd.MultiIndex.from_arrays([values, ['A', 'B']], names=['id', 'tag'])
+    plain = tmp_path / 'plain-index.dexpl'
+    write_project_file(plain, {'Sheet': {'table': pd.DataFrame({'x': [1, 2]}, index=index)}})
+    with zipfile.ZipFile(plain) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    # Without missing codes the Parquet columns already carry these values.
+    assert manifest['version'] == 1
+
+    gap = pd.MultiIndex(levels=[pd.Index(values), pd.Index(['A', 'B'])],
+                        codes=[[0, -1, 1], [0, -1, 1]], names=['id', 'tag'])
+    inserted = tmp_path / 'inserted-index.dexpl'
+    write_project_file(inserted, {'Sheet': {'table': pd.DataFrame({'x': [1, 2, 3]}, index=gap)}})
+    with zipfile.ZipFile(inserted) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    # A v1–v3 reader would read the integer level back through float.
+    assert manifest['version'] == 4
+    restored = read_project_file(inserted)['Sheet']['table'].index
+    assert restored.levels[0].tolist() == values
+    assert restored.codes[0].tolist() == [0, -1, 1]
+
+    single = tmp_path / 'single-index.dexpl'
+    nullable = pd.Index(pd.array([values[0], None, values[1]], dtype='Int64'), name='id')
+    write_project_file(single, {'Sheet': {'table': pd.DataFrame({'x': [1, 2, 3]}, index=nullable)}})
+    with zipfile.ZipFile(single) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    assert manifest['version'] == 4
+    reopened = read_project_file(single)['Sheet']['table'].index
+    assert [str(value) for value in reopened] == [str(values[0]), '<NA>', str(values[1])]
+
+
 def _png():
     buffer = io.BytesIO()
     Image.new('RGB', (2, 2)).save(buffer, format='PNG')
@@ -578,3 +707,88 @@ def test_cancel_during_result_rendering_keeps_committed_result(tmp_path, monkeyp
     assert rendered
     assert result['result_index'] == 0
     assert len(workspace.result_history()) == 1
+
+
+def test_pls_cv_rejection_keeps_previous_prediction_target(tmp_path):
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    workspace._add({'A': pd.DataFrame({'x1': [1, 2, 3, 4, 5, 6, 7, 8],
+                                       'x2': [2, 1, 4, 3, 6, 5, 8, 7],
+                                       'Y': [2, 4, 6, 8, 10, 12, 14, 16]}),
+                    'B': pd.DataFrame({'x1': [1, 3], 'x2': [2, 4]}),
+                    'C': pd.DataFrame({'x1': [2, 5], 'x2': [3, 6]})})
+    result = workspace.analyze('A', 'regression_pls', [2, 0, 1], remember=True,
+                               parameters={'cv': 0, 'n_components': 1,
+                                           'prediction_dataset': 'B', 'chart': 'prediction'})
+    index = result['result_index']
+    assert result['prediction_sheet'] == 'B'
+    before = workspace.result_snapshot(index)
+    history = workspace.result_history()[index]
+    with pytest.raises(ValueError, match='交叉验证'):
+        workspace.update_regression_result(index, 'cv', 'C')
+    assert workspace.result_snapshot(index) == before
+    assert workspace.result_history()[index] == history
+    updated = workspace.update_regression_result(index, 'prediction', 'C')
+    assert updated['prediction_sheet'] == 'C'
+    path = tmp_path / 'pls.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert reopened.result_snapshot(index)['prediction_sheet'] == 'C'
+
+
+def test_stale_legacy_prediction_target_does_not_rebind_to_new_sheet(tmp_path):
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    workspace._add({'A': pd.DataFrame({'X': [1, 2, 3, 4, 5, 6],
+                                       'Y': [2, 5, 4, 9, 9, 14]}),
+                    'B': pd.DataFrame({'X': [2, 4]})})
+    index = workspace.analyze('A', 'regression_ols', [1, 0], remember=True,
+                              parameters={'prediction_dataset': 'B',
+                                          'chart': 'prediction'})['result_index']
+    record = workspace._project['meta']['results'][index]
+    record.pop('prediction_sheet', None)  # project written by an older version
+    workspace.remove_dataset('B')          # only the stale parameter survives
+    assert 'prediction_dataset' not in record['parameters']
+    path = tmp_path / 'stale.dexpl'
+    workspace.save_project(path)
+
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert 'prediction_sheet' not in reopened.result_snapshot(index)
+    reopened._add({'B': pd.DataFrame({'X': [3, 7]})})  # unrelated same-named sheet
+    assert 'prediction_sheet' not in reopened.result_snapshot(index)
+    reopened.rename_dataset('B', 'Unrelated')
+    assert 'prediction_sheet' not in reopened.result_snapshot(index)
+    second = tmp_path / 'stale-2.dexpl'
+    reopened.save_project(second)
+    again = Workspace()
+    again.open_project(second)
+    assert 'prediction_sheet' not in again.result_snapshot(index)
+    # The stored report text keeps the statistics produced at prediction time.
+    block = next(item for item in again.result_snapshot(index)['report']
+                 if item.get('title') == '新数据预测')
+    assert [row[-1] for row in block['rows']] == ['B', 'B']
+
+
+def test_legacy_wls_parameter_target_follows_rename_and_removal():
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    workspace._add({'A': pd.DataFrame({'X': [1, 2, 3, 4, 5, 6],
+                                       'Y': [2, 5, 4, 9, 9, 14]}),
+                    'B': pd.DataFrame({'X': [2, 4]})})
+    result = workspace.analyze('A', 'regression_ols', [1, 0], remember=True,
+                               parameters={'prediction_dataset': 'B', 'chart': 'prediction'})
+    index = result['result_index']
+    record = workspace._project['meta']['results'][index]
+    record.pop('prediction_sheet', None)  # project written by an older version
+    assert workspace.result_snapshot(index)['prediction_sheet'] == 'B'
+    workspace.rename_dataset('B', 'B2')
+    assert workspace.result_snapshot(index)['prediction_sheet'] == 'B2'
+    assert record['parameters']['prediction_dataset'] == 'B2'
+    workspace.remove_dataset('B2')
+    assert 'prediction_sheet' not in workspace.result_snapshot(index)
+    assert 'prediction_dataset' not in record['parameters']

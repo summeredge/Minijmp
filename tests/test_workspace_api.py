@@ -2279,9 +2279,152 @@ def test_multiindex_insert_save_reopen_and_undo_keeps_integer_levels(tmp_path, v
     reopened = Workspace()
     reopened.open_project(path)
     pd.testing.assert_frame_equal(reopened._frame(name), inserted)
+    # The index copy stays inline, but missing codes make the level depend on
+    # it: a v1–v3 reader would read the integer level back through float.
+    import json
+    import zipfile
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['version'] == 4
+        assert 'index' not in manifest['sheets'][0]
+        assert 'minijmp_multi_index' in manifest['sheets'][0]['pandas']
     workspace.worksheet_index(name, 'toggle')
     labels = workspace.grid_page(name, 0, 3, 0, 1)['index_labels']
     assert labels == [f'{values[0]}, A', 'NaN, NaN', f'{values[1]}, B']
+
+
+def test_plain_multiindex_project_keeps_v1_for_older_readers(tmp_path):
+    import json
+    import zipfile
+    import pandas as pd
+
+    index = pd.MultiIndex.from_tuples([(10, 'A'), (20, 'B')], names=['batch', 'tag'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]}, index=index)})
+    path = tmp_path / 'plain.dexpl'
+    workspace.save_project(path)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    assert manifest['version'] == 1
+    assert 'index' not in manifest['sheets'][0]
+    assert 'minijmp_multi_index' in manifest['sheets'][0]['pandas']
+
+
+def test_many_sheets_keep_index_copies_out_of_the_manifest(tmp_path):
+    import json
+    import zipfile
+    import numpy as np
+    import pandas as pd
+
+    rows = 175_000
+    index = pd.MultiIndex.from_arrays([np.arange(rows) % 2, np.arange(rows) % 3])
+    frame = pd.DataFrame({'v': np.zeros(rows, dtype=np.uint8)}, index=index)
+    project = {f'S{number}': {'table': frame} for number in range(18)}
+    path = tmp_path / 'many.dexpl'
+    workspace = Workspace()
+    workspace._project = {**project, 'meta': {}}
+    workspace.save_project(path)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert archive.getinfo('manifest.json').file_size <= 16 * 1024**2
+        # The cumulative budget spills the later index copies to members.
+        assert any('index' in entry for entry in manifest['sheets'])
+    reopened = Workspace()
+    reopened.open_project(path)
+    restored = reopened._frame('S0').index
+    assert [str(level.dtype) for level in restored.levels] == ['int64', 'int64']
+    assert restored.levels[0].tolist() == [0, 1]
+
+
+def test_reset_keeps_float_index_level_numeric(tmp_path):
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]},
+                                                 index=pd.Index([10.5, 2.5], name='f'))})
+    workspace.worksheet_index(name, 'reset', False)
+    assert str(workspace._frame(name)['f'].dtype) == 'float64'
+    path = tmp_path / 'float.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    values = reopened._frame(name).sort_values('f')['f'].tolist()
+    assert values == [2.5, 10.5]
+
+
+def test_multiindex_manifest_accounts_for_other_metadata(tmp_path, monkeypatch):
+    import zipfile
+    import pandas as pd
+    from worksheet_core import import_limits
+
+    # Measure the real serialized file, then make the remaining capacity one
+    # byte smaller than its inline form. Non-index metadata alone still fits.
+    workspace = Workspace()
+    index = pd.MultiIndex.from_arrays([[1, 2] * 500, ['x', 'y'] * 500])
+    frame = pd.DataFrame({'v': range(1000)}, index=index)
+    workspace._project = {'Data': {'table': frame}, 'meta': {'notes': '文' * 2000}}
+    path = tmp_path / 'budget.dexpl'
+    workspace.save_project(path)
+    with zipfile.ZipFile(path) as archive:
+        size = archive.getinfo('manifest.json').file_size
+        assert 'index' not in json.loads(archive.read('manifest.json'))['sheets'][0]
+    monkeypatch.setattr(import_limits, 'MAX_METADATA_BYTES', size - 1)
+    workspace.save_project(path)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['version'] == 4 and manifest['sheets'][0]['index'] in archive.namelist()
+        assert archive.getinfo('manifest.json').file_size < size
+    restored = Workspace()
+    restored.open_project(path)
+    pd.testing.assert_frame_equal(restored._frame('Data'), frame)
+    assert restored._project['meta']['notes'] == '文' * 2000
+    before = path.read_bytes()
+    monkeypatch.setattr(import_limits, 'MAX_METADATA_BYTES', 5000)
+    with pytest.raises(ValueError, match='元数据'):
+        workspace.save_project(path)
+    assert path.read_bytes() == before
+
+
+def test_multiindex_reset_preserves_category_and_duration_semantics(tmp_path):
+    import pandas as pd
+
+    levels = [pd.CategoricalIndex(['a', 'z'], categories=['z', 'a', 'unused'], ordered=True),
+              pd.to_timedelta([10, 2], unit='D').as_unit('ms')]
+    index = pd.MultiIndex(levels=levels, codes=[[0, -1, 1], [0, -1, 1]], names=['grade', 'delta'])
+    frame = pd.DataFrame({'v': [10, 20, 30]}, index=index)
+    workspace = Workspace()
+    name, = workspace._add({'Data': frame})
+    workspace.worksheet_index(name, 'reset', False)
+    path = tmp_path / 'typed-reset.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    result = reopened._frame(name)
+    pd.testing.assert_frame_equal(result, frame.reset_index(), check_categorical=True)
+    reopened.sort_dataset(name, 0)
+    assert reopened._frame(name)['v'].tolist() == [30, 10, 20]
+
+
+def test_multiindex_copy_keeps_named_timezone_dst_and_scalar_unit(tmp_path):
+    import pandas as pd
+
+    stamps = pd.DatetimeIndex(['2026-01-17 09:20', '2026-07-17 09:20'],
+                              tz='America/New_York').as_unit('ns')
+    index = pd.MultiIndex.from_arrays([stamps, [1, 2]], names=['stamp', 'id'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'v': [1, 2]}, index=index)})
+    workspace.insert_rows(name, 1)
+    workspace.worksheet_index(name, 'copy')
+    path = tmp_path / 'named-zone.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    rows = reopened._frame(name)['index'].tolist()
+    assert rows[1] == (None, None)
+    for (restored, _), source in zip([rows[0], rows[2]], stamps):
+        assert restored == source and restored.unit == source.unit
+        assert str(restored.tz) == str(source.tz)
+        assert restored + pd.DateOffset(months=6) == source + pd.DateOffset(months=6)
 
 
 def test_workspace_wire_precision_survives_page_copy_and_project_round_trip(tmp_path):
@@ -2301,6 +2444,132 @@ def test_workspace_wire_precision_survives_page_copy_and_project_round_trip(tmp_
     reopened.open_project(path)
     assert reopened._frame(name)['id'].tolist() == values
     assert reopened.page(name) == expected
+
+
+def test_multiindex_copy_reset_and_reopen_keep_large_integer_values(tmp_path):
+    import pandas as pd
+
+    index = pd.MultiIndex.from_tuples([(9007199254740993, 'A'),
+                                       (9007199254740995, 'B')], names=['id', 'tag'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]}, index=index)})
+    workspace.worksheet_index(name, 'copy')
+    copied = workspace._frame(name)['index'].tolist()
+    assert [(str(a), b) for a, b in copied] == [('9007199254740993', 'A'),
+                                                ('9007199254740995', 'B')]
+    path = tmp_path / 'copy.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert [(str(a), b) for a, b in reopened._frame(name)['index'].tolist()] == [
+        ('9007199254740993', 'A'), ('9007199254740995', 'B')]
+    assert [str(value) for value in reopened._frame(name).index.levels[0]] == [
+        '9007199254740993', '9007199254740995']
+
+    reopened.insert_rows(name, 1)
+    reopened.worksheet_index(name, 'reset', False)
+    frame = reopened._frame(name)
+    assert [str(value) for value in frame['id'].tolist()] == [
+        '9007199254740993', '<NA>', '9007199254740995']
+    assert frame['tag'].tolist()[:1] == ['A'] and frame['tag'].isna().tolist() == [False, True, False]
+    assert str(frame['id'].dtype) == 'Int64'
+
+
+def test_multiindex_copy_datetime_level_round_trips_exactly(tmp_path):
+    import pandas as pd
+
+    stamps = pd.to_datetime(['2026-01-02 00:00:00', '2026-01-03 00:00:00.123'], format='ISO8601')
+    index = pd.MultiIndex.from_arrays([stamps, [1001, 1002]], names=['time', 'id'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]}, index=index)})
+    workspace.worksheet_index(name, 'copy')
+    path = tmp_path / 'dated-copy.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    frame = reopened._frame(name)
+    assert [str(value) for value in frame.index.levels[0]] == [
+        '2026-01-02 00:00:00', '2026-01-03 00:00:00.123000']
+    assert str(frame.index.levels[0].dtype) == 'datetime64[us]'
+    copied = frame['index'].tolist()
+    assert [(str(item[0]), item[1]) for item in copied] == [
+        ('2026-01-02 00:00:00', 1001), ('2026-01-03 00:00:00.123000', 1002)]
+    assert all(isinstance(item[0], pd.Timestamp) for item in copied)
+
+
+@pytest.mark.parametrize('order', ['ascending', 'descending'])
+def test_multiindex_mixed_precision_datetime_saves_and_reopens(tmp_path, order):
+    import pandas as pd
+
+    stamps = pd.to_datetime(['2026-01-02 00:00:00', '2026-01-03 00:00:00.123'], format='ISO8601')
+    ids = [1001, 1002]
+    if order == 'descending':
+        stamps, ids = stamps[::-1], ids[::-1]
+    index = pd.MultiIndex.from_arrays([stamps, ids], names=['time', 'id'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]}, index=index)})
+    path = tmp_path / f'{order}.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    restored = reopened._frame(name).index
+    assert [str(value) for value in restored] == [str(value) for value in index]
+    assert str(restored.levels[0].dtype) == 'datetime64[us]'
+    reopened.save_project(tmp_path / f'{order}-resaved.dexpl')
+
+
+def test_multiindex_datetime_and_integer_insert_round_trip(tmp_path):
+    import pandas as pd
+
+    index = pd.MultiIndex.from_arrays(
+        [pd.to_datetime(['2026-01-02', '2026-01-03']), [10, 20]], names=['date', 'batch'])
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'x': [1.0, 2.0]}, index=index)})
+    workspace.insert_rows(name, 1)
+    path = tmp_path / 'dated.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    restored = reopened._frame(name)
+    assert [str(level.dtype) for level in restored.index.levels] == ['datetime64[us]', 'int64']
+    assert [str(value) for value in restored.index.levels[1]] == ['10', '20']
+    assert [code.tolist() for code in restored.index.codes] == [[0, -1, 1], [0, -1, 1]]
+    reopened.worksheet_index(name, 'toggle')
+    assert reopened.grid_page(name, 0, 3, 0, 1)['index_labels'] == [
+        '2026-01-02 00:00:00, 10', 'NaN, NaN', '2026-01-03 00:00:00, 20']
+
+
+def test_large_multiindex_uses_separate_member_and_keeps_original_on_limit(tmp_path, monkeypatch):
+    import json
+    import zipfile
+    import worksheet_io
+    import numpy as np
+    import pandas as pd
+
+    rows = 60_000
+    index = pd.MultiIndex.from_arrays([np.arange(10**18, 10**18 + rows), np.arange(rows) % 50],
+                                      names=['serial', 'phase'])
+    project = {'Data': {'table': pd.DataFrame({'x': np.arange(rows, dtype=float)}, index=index)}}
+    path = tmp_path / 'large.dexpl'
+    worksheet_io.write_project_file(path, project)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        # The separate index member is not a v1 structure; old readers must
+        # report an unsupported version rather than a corrupt archive.
+        assert manifest['version'] == 4
+        assert archive.getinfo('manifest.json').file_size < 16 * 1024**2
+        assert manifest['sheets'][0]['index'] == 'worksheets/index_001.json'
+        assert archive.getinfo('worksheets/index_001.json').file_size > 0
+    restored = worksheet_io.read_project_file(path)['Data']['table']
+    assert restored.index.levels[0].tolist() == list(range(10**18, 10**18 + rows))
+
+    before = path.read_bytes()
+    monkeypatch.setattr(worksheet_io, 'MAX_INDEX_BYTES', 1024)
+    with pytest.raises(ValueError, match='索引信息超过容量限制'):
+        worksheet_io.write_project_file(path, project)
+    assert path.read_bytes() == before
+    with pytest.raises(ValueError, match='索引归档路径或容量'):
+        worksheet_io.read_project_file(path)
 
 
 def test_multiindex_column_headers_keep_integer_levels(tmp_path):

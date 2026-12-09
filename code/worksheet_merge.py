@@ -1,5 +1,6 @@
 """Merge two project worksheets without copying their analysis metadata."""
 
+import numpy as np
 import pandas as pd
 
 from df_combine import _nullable_dtype
@@ -118,12 +119,21 @@ def _preserve_nullable_columns(frame, labels):
     return updated
 
 
-def _check_combine_size(left, right, left_keys, right_keys, how, shared_keys):
+def _check_combine_size(left, right, left_keys, right_keys, how, shared_keys, boxed):
     key_positions = list(range(len(left_keys)))
+    lvalues = left.loc[:, left_keys].set_axis(key_positions, axis=1)
+    rvalues = right.loc[:, right_keys].set_axis(key_positions, axis=1)
+    for position in boxed:
+        # Group by shared exact codes: value_counts can otherwise infer a
+        # float Index for a boxed integer column containing a missing key.
+        values = np.concatenate([lvalues[position].to_numpy(dtype=object),
+                                 rvalues[position].to_numpy(dtype=object)])
+        codes, _ = pd.factorize(values)
+        lvalues[position], rvalues[position] = codes[:len(left)], codes[len(left):]
     counts = []
-    for frame, keys in ((left, left_keys), (right, right_keys)):
-        values = frame.loc[:, keys].set_axis(key_positions, axis=1)
-        counts.append(values.value_counts(sort=False, dropna=False).reset_index(name=len(counts) + len(keys)))
+    for values in (lvalues, rvalues):
+        counts.append(values.value_counts(sort=False, dropna=False)
+                      .reset_index(name=len(counts) + len(key_positions)))
     matches = counts[0].merge(counts[1], on=key_positions, how=how)
     rows = int(matches.iloc[:, -2:].fillna(1).prod(axis=1).sum())
     check_shape(rows, left.shape[1] + right.shape[1] - len(shared_keys))
@@ -147,10 +157,32 @@ def combine_tables(left, right, *, method='merge', left_on=None, right_on=None,
     }
     left_keys = list(left_on) if left_on else list(left.columns.intersection(right.columns))
     right_keys = list(right_on) if right_on else left_keys
-    if left_keys:
-        _check_combine_size(left, right, left_keys, right_keys, how, shared_keys)
+    boxed = []
+    for position, (lkey, rkey) in enumerate(zip(left_keys, right_keys)):
+        ltype, rtype = left[lkey].dtype, right[rkey].dtype
+        if ltype != rtype and all(pd.api.types.is_numeric_dtype(dtype) for dtype in (ltype, rtype)):
+            boxed.append(position)
+    if left_keys and len(left_keys) == len(right_keys):
+        _check_combine_size(left, right, left_keys, right_keys, how, shared_keys, boxed)
     if how in ('right', 'outer'):
         left = _preserve_nullable_columns(left, set(left.columns) - shared_keys)
     if how in ('left', 'outer'):
         right = _preserve_nullable_columns(right, set(right.columns) - shared_keys)
-    return pd.merge(left, right, left_on=left_on, right_on=right_on, suffixes=suffixes, how=how)
+    if not boxed:
+        return pd.merge(left, right, left_on=left_on, right_on=right_on, suffixes=suffixes, how=how)
+    # Compare Python numbers without coercing a large integer to float. A
+    # shared mixed key must stay boxed to hold either side without rounding.
+    left, right = left.copy(deep=False), right.copy(deep=False)
+    overlap = (set(left.columns) & set(right.columns)) - shared_keys
+    restore = {}
+    for position in boxed:
+        for frame, key, suffix in ((left, left_keys[position], suffixes[0]),
+                                   (right, right_keys[position], suffixes[1])):
+            if key not in shared_keys:
+                result_key = f'{key}{suffix}' if key in overlap and suffix is not None else key
+                restore[result_key] = frame[key].dtype
+            frame[key] = frame[key].astype(object)
+    result = pd.merge(left, right, left_on=left_on, right_on=right_on, suffixes=suffixes, how=how)
+    for key, dtype in restore.items():
+        result[key] = result[key].astype(dtype)
+    return result

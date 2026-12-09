@@ -3,7 +3,9 @@
 Independent formula and work-count tests supplement the legacy comparisons.
 """
 import ast
+from fractions import Fraction
 import inspect
+from math import comb
 from pathlib import Path
 import statistics as stat
 import types
@@ -253,12 +255,19 @@ def test_f04_binomial_probability_mode(old, pvalue):
 def test_f04_proportion_functions(old, n, p, k):
     import proportion_test as prop
     # G20 tests LR independently: the historical LR ordering is statistically wrong.
-    for name in ('p_blaker', 'p_sterne'):
-        equal(getattr(prop, name)(n, p, k), getattr(old.proportion_test, name)(n, p, k))
-    reference = old.proportion_test.prop_test_1sample
+    equal(prop.p_blaker(n, p, k), old.proportion_test.p_blaker(n, p, k))
+    # Only the authorized Sterne change replaces the historical oracle.
+    p_exact = Fraction(str(p))
+    masses = [comb(n, i) * p_exact**i * (1-p_exact)**(n-i) for i in range(n+1)]
+    sterne = float(sum(mass for mass in masses if mass <= masses[k]))
+    equal(prop.p_sterne(n, p, k), sterne)
+    source = read_source_baseline(BEFORE, 'code/proportion_test.py')
+    wrong = "p_s = p_sterne(N, p0, events)"
+    assert source.count(wrong) == 1
+    source = source.replace(wrong, 'p_s = reference_sterne')
+    limits = {}
     if k in (0, n):
         # Correct only endpoint Clopper-Pearson limits, including their report cells.
-        source = read_source_baseline(BEFORE, 'code/proportion_test.py')
         two_sided = stats.binomtest(k, n).proportion_ci(method='exact')
         lower = stats.binomtest(k, n, alternative='greater').proportion_ci(method='exact')
         upper = stats.binomtest(k, n, alternative='less').proportion_ci(method='exact')
@@ -268,10 +277,10 @@ def test_f04_proportion_functions(old, n, p, k):
             wrong = f'{name} = dfn * F / (dfd + dfn * F)'
             assert source.count(wrong) == 1
             source = source.replace(wrong, f'{name} = reference_limits[{name!r}]')
-        namespace = dict(old.proportion_test.__dict__, reference_limits=limits)
-        exec(compile(source, 'g16_reference/proportion_test.py', 'exec'), namespace)
-        namespace['binomial'] = old.binomial.binomial
-        reference = namespace['prop_test_1sample']
+    namespace = dict(old.proportion_test.__dict__, reference_limits=limits, reference_sterne=sterne)
+    exec(compile(source, 'g16_reference/proportion_test.py', 'exec'), namespace)
+    namespace['binomial'] = old.binomial.binomial
+    reference = namespace['prop_test_1sample']
     same_call(prop.prop_test_1sample, reference,
               k, n, p, print_out=True)
 
@@ -293,10 +302,13 @@ def test_f04_individual_pmf_call_counts(monkeypatch):
     rv = stats.binom(20, .4)
     rv.pmf = Mock(wraps=rv.pmf)
     monkeypatch.setattr(prop, 'binom', lambda *a: rv)
-    for name in ('p_blaker', 'p_sterne', 'p_likelihood_ratio'):
+    for name in ('p_blaker', 'p_likelihood_ratio'):
         rv.pmf.reset_mock()
         getattr(prop, name)(20, .4, 7)
         assert rv.pmf.call_count == 1
+    rv.pmf.reset_mock()
+    prop.p_sterne(20, .4, 7)
+    rv.pmf.assert_not_called()  # binomtest does not build our full-support PMF
 
 
 def test_f04_empty_tail_guards_remain():

@@ -198,7 +198,8 @@ def test_split_worksheet_names_use_existing_rules():
 def test_project_category_codes_restore_ordered_labels_and_reject_invalid_position():
     labels = pd.date_range('2026-11-19', periods=3, tz='Asia/Shanghai')
     frame = pd.DataFrame({'日期类别': pd.Categorical.from_codes([1, -1], labels, ordered=True)})
-    content, columns, attrs, metadata, nulls, _ = worksheets._write_frame(frame)
+    content, columns, attrs, metadata, nulls, _, index_meta, _ = worksheets._write_frame(frame)
+    assert index_meta is None
     assert_frame_equal(worksheets._read_frame(content, columns, attrs, metadata, nulls), frame)
     metadata['minijmp_categories'][0][0] = 1
     with pytest.raises(ValueError, match='无效的分类列信息'):
