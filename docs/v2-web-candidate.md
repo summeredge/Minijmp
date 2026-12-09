@@ -1,19 +1,39 @@
 # MiniJMP V2.0 Web 候选验收
 
-验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 UX 缺陷修复提交为 `1ce0681`，当前本地候选 `WebPreview-1ce0681`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-5ac4878`、`WebPreview-33e0f0b` 等历史验收记录。
+验收记录更新于 2026-12-09。分支为 `next/web-ui`，当前最终本地候选为 `WebPreview-7aed60a`，源码提交为 `7aed60aa73dd3934a763fdf83de3e07c5849d57b`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。此前的 `WebPreview-1f3698c`、`WebPreview-1ce0681`、`WebPreview-5ac4878` 等候选保留为历史记录，不再作为最终验收基线。
 
-## 2026-12-09 第三轮复审整改（RR-01～RR-08，未提交、未打包）
+## 2026-12-09 V2.0 最终候选统一构建（7aed60a）
+
+- **构建基线**：`next/web-ui` 的 `7aed60aa73dd3934a763fdf83de3e07c5849d57b`（提交说明：`Fix MiniJMP V2 statistical and project review findings`）。构建时本地 HEAD 与 `origin/next/web-ui` 一致，Git 工作区干净。
+- **构建环境**：使用 `PythonEnvs/minijmp-release-validation`，Python 3.11.9；锁依赖、43 个 wheel 的 SHA-256、`pip check` 与 PyInstaller 6.22.3 校验通过。命令为 `tools\build_windows_release.ps1 -WebPreview -PythonPath <release-env>\Scripts\python.exe`。
+- **构建时间**：`2026-12-09T17:58:23.1533969+08:00`（BUILD-INFO 记录）；打包与校验完成于 17:59。构建模式为未签名公开候选，onedir，内嵌 WebView2 前端，复用 PIReader 1.0.0.0，不含 PI SDK。
+- **前端构建**：`npm ci`、`vue-tsc --noEmit` 与 Vite 生产构建通过，679 modules，`web-ui/dist/index.html` 为 1,080,110 字节。从候选 EXE 的 `PYZ.pyz` 提取的 `minijmp_web_assets` 常量和生产页面均为 1,080,110 字节，逐字节一致，SHA-256 均为 `3370B79679FE9F2A1DC24A6FFFB3F34343B96F1198793E1BB846F045DD92EC66`。
+- **测试记录**：整改期间已记录的 563 项定向测试保留为提交前历史基线，本次不重跑；另补充当时未纳入批次的直接相关测试 `tests/test_review_final_round.py tests/test_g16_statistics.py tests/test_g9_tables.py`，结果为 **260 passed、0 failed、27 warnings**。本次未重跑全量回归，不能将上述数字解释为完整回归总数。
+- **候选内容与校验**：运行归档 1,322 项、源码归档 1,308 项、SBOM 384 项组件；运行包 `testzip()` 正常，公开候选一致性校验 `PASS`，同一提交的 BUILD-INFO、运行包与源码包一致。运行包无测试目录、缓存、虚拟环境、`node_modules`、临时文件或三个专有 PI SDK DLL；加密文件为 0。
+- **启动与冒烟**：构建脚本完成构建目录和独立解压目录两次 EXE 启动，均在约 4 秒出现 `MiniJMP · 工作区`。本次另在候选 EXE 中打开 5 行×3 列 `Smoke` 工程，确认工作表单元格显示；运行描述性统计并进入结果页，确认 `X` 的 N=5、均值 3.000、中位数 3.000、结果记录 1 条；保存后关闭并重启候选，重新打开同一 `.dexpl`，工作表、结果记录及统计内容均保留。该冒烟使用临时工程，不进入候选包。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-7aed60a-Windows-x64-portable.zip` | 117,813,589 | `7E7BB996759397406DDA13583D3B4F633728D1D579F8BF3A0790535337A92A1E` |
+| `MiniJMP-WebPreview-7aed60a-Source.zip` | 22,221,622 | `39754F3C3710C8C0AEB1FE480A53E7412C0B5025E79F2040CE9F49A627F2EF77` |
+| `SBOM.cdx.json` | 618,330 | `AC9632B6B7595FBE06A10F90819890921D6EF6C12EB4855A0752C71FB5AEC38E` |
+| `BUILD-INFO.txt` | 1,555 | `33A90E5CCD208D0A490F14B11F3891FE7F696EEAAC78D7991DC5F269B418F1A7` |
+
+- 交付目录：`dist\MiniJMP-WebPreview-7aed60a-Release`，内含两个 ZIP、`SBOM.cdx.json`、`SHA256SUMS-WebPreview-7aed60a.txt`、`BUILD-INFO.txt`、构建日志与输入清单；同一 `BUILD-INFO.txt` 也是可运行目录 `dist\MiniJMP-WebPreview-7aed60a` 的随包文件。
+- **剩余现场项**：真实 PI Server、企业 Defender/加密/DLP、普通用户部署、系统剪贴板、Windows 200% 缩放及人工完整业务验收仍未由本次候选执行。未合并 main、未推送新增提交、未创建正式标签、未发布 GitHub Release；等待人工验收及 V2.0 正式固化授权。
+
+## 2026-12-09 第三、四轮复审整改（历史记录，已并入 7aed60a）
 
 ### 第四轮补充（RR-08a、RR-02a/b/c、RR-03、RR-04、RR-07、RR-08）
 
 - 多层索引按内容决定版本：缺失码整数/日期层、复制后的元组或时间戳标签、超过 1 MiB 的索引副本写 v4，旧版显式拒绝而不是静默改值；普通多层整数索引仍为 v1。日期+整数复制、混合精度日期层可精确保存重开；索引内联改全工程 8 MiB 预算。
 - 田口动态回归先减参考观测再中心化，`mse_floor` 用偏移坐标的 spacing 与斜率传播；高信号偏移零残差拒绝，`10^15` 基线与低基线真实小残差保留，16.9897 dB 保持。
 - 旧预测目标在 `open_project` 一次性解析，失效旧参数清除，同名新表不复活。
-- 定向 pytest 合计 563 项通过；真实 WebView2 复跑 PASS。真实 V1.5.0 读取器实测：v1 内联图、v3 纯布局可读，外置 chart 的 v1/v2/v3 报结构无效，v4 报版本不支持；两份说明已按此改写。未重建候选包、未做 EXE 冒烟。
+- 定向 pytest 合计 563 项通过；真实 WebView2 复跑 PASS。真实 V1.5.0 读取器实测：v1 内联图、v3 纯布局可读，外置 chart 的 v1/v2/v3 报结构无效，v4 报版本不支持；两份说明已按此改写。整改当时尚未重建候选包、未做 EXE 冒烟，最终由 `7aed60a` 统一候选关闭。
 
-- 工作区基于 `7b2271a` 就地修改 `code/worksheet_io.py`、`code/workspace_api.py`、`code/doe_taguchi_sn.py`、`code/web_control_charts.py` 及两份随包说明。逐项根因、反例与验证见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md#第三轮复审整改rr-01rr-08本地未提交)。
+- 整改当时基于 `7b2271a` 就地修改 `code/worksheet_io.py`、`code/workspace_api.py`、`code/doe_taguchi_sn.py`、`code/web_control_charts.py` 及两份随包说明；这些修改最终并入 `7aed60a`。逐项根因、反例与验证见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md#第三轮复审整改rr-01rr-08已并入-7aed60a)。
 - 定向验证：workspace/web_project/worksheets 300 项、质量图 92 项、田口动态 19 项、工程与发行守卫 140 项，合计 551 项通过；`npm run build` 679 modules。真实 WebView2 生产页面通过 RR-02 复制与重开、RR-04 两种取消时序、RR-05 `NaT` 标签、RR-06 PLS 拒绝保持与成功切换，证据 `webview-rr/webview.json`。
-- 本轮未构建 Windows 候选包、未做候选 EXE 冒烟；未推送、未合并 main、未打标签，等待独立复审。
+- 本轮当时未构建 Windows 候选包、未做候选 EXE 冒烟；后续已由 `7aed60a` 完成提交、推送与统一构建，未合并 main、未创建正式标签。
 
 ## 2026-12-09 第二轮独立复审整改候选（R-01～R-07）
 
@@ -86,7 +106,7 @@
 
 ## 2026-12-08 全局 UI/UX 重构 Phase 0–2 候选
 
-- 本轮来源为 `next/web-ui` 的 `51144141007393b7f39ada4be74868298165bc97`（本地提交，未推送、未合并 main、未打标签）。改动集中在对话框公共网格：标签列按表单最长标签测量（`web-ui/src/fieldGrid.ts`），同一控件列内的输入框、数值框与下拉框等宽等高，关联参数并排，复选框 14×14；直方图、完整回归、PCA、过程能力、DOE 创建与响应面分析、通用绘图器、CSV 导入、首选项按业务分区重排，`count` 等后端枚举显示为中文而提交值不变。统计计算、Workspace API、MCP 与工程格式未改。
+- 本轮来源为 `next/web-ui` 的 `51144141007393b7f39ada4be74868298165bc97`；该历史提交现已包含在 `7aed60a` 中，仍未合并 main、未打正式标签。改动集中在对话框公共网格：标签列按表单最长标签测量（`web-ui/src/fieldGrid.ts`），同一控件列内的输入框、数值框与下拉框等宽等高，关联参数并排，复选框 14×14；直方图、完整回归、PCA、过程能力、DOE 创建与响应面分析、通用绘图器、CSV 导入、首选项按业务分区重排，`count` 等后端枚举显示为中文而提交值不变。统计计算、Workspace API、MCP 与工程格式未改。
 - 真实 WebView2（1266×746）GEOMETRY 复测：12 个界面 `misalignedFullWidthControls` 均为 0，对话框均无滚动；直方图 680×474、绘图器 1215×642（预览 990×605，参数栏 360 与预览并排）、回归 1000×657、PCA 1000×456、过程能力 1000×582、BBD 创建 960×638、BBD 分析 1000×324、CSV 导入 760×636。窄窗口 806×686 下直方图仍为 680×474 两列且无滚动。证据与对照截图见 [V2.0 UI 重构记录](review/v2-ui-redesign/README.md)。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。定向 `pytest tests/test_web_project.py tests/test_web_quality_analyses.py` 为 24 passed / 1 failed；失败项 `test_quality_analysis_metadata_matches_tk_defaults_and_roles` 在未修改的回退状态同样失败（读取不存在的 `required` 键），属既有基线问题。
 - `web-ui/DESIGN.md` 为本轮新写的规范产物，仓库此前没有该文件；其内容依据任务书与实测尺寸推导，若存在用户原始版本应以原件为准。

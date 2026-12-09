@@ -6,10 +6,19 @@
 | 审查基线 | `571403bf79a2b2d56cf60caed2fb67f8df0661fb` 及审查期间的相关未提交修改 |
 | 历史对照 | V1.5.0 `657271973bc08b61d34c3b006f3b68fd7b9afff0` |
 | 固定回归与实机基线 | `58f7e9b4890cea64840233befe553aab58778260` |
-| 最终 Windows 候选 | `d80807e64e8bef55f6cec205821b4ddae61f8ce2`，仅追加 Tk Pearson 的 AST 测试基线 |
-| 当前结论 | 待人工确认。原始审查报告及其部分原始反例待提供。 |
+| 最终 Windows 候选 | `7aed60aa73dd3934a763fdf83de3e07c5849d57b`，统一包含统计、工程持久化及后续复审整改 |
+| 历史回归候选 | `d80807e64e8bef55f6cec205821b4ddae61f8ce2`，仅追加 Tk Pearson 的 AST 测试基线 |
+| 当前结论 | 候选构建与直接相关验证通过，等待用户人工验收及 V2.0 正式固化授权。原始审查报告及其部分原始反例仍待提供。 |
 
 V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考实现及目标文件明确给出的反例。目标文件有明确数值时按其输入复现，未取得原值时采用能独立触发相同缺陷的构造数据，并在对应行标明。
+
+## 最终候选统一构建（7aed60a）
+
+- `next/web-ui` 的 `7aed60aa73dd3934a763fdf83de3e07c5849d57b` 已推送至 `origin/next/web-ui`，本地 HEAD 一致且工作区干净。构建使用 `tools\build_windows_release.ps1 -WebPreview`、锁定依赖和独立发布环境；产品版本保持 V1.5.0 / 1.5.0.0，不创建正式标签。
+- 候选交付目录为 `dist\MiniJMP-WebPreview-7aed60a-Release`。运行包 117,813,589 字节，SHA-256 `7E7BB996759397406DDA13583D3B4F633728D1D579F8BF3A0790535337A92A1E`；源码包 22,221,622 字节，SHA-256 `39754F3C3710C8C0AEB1FE480A53E7412C0B5025E79F2040CE9F49A627F2EF77`；SBOM 618,330 字节，SHA-256 `AC9632B6B7595FBE06A10F90819890921D6EF6C12EB4855A0752C71FB5AEC38E`。
+- 归档 CRC、1,322 项运行归档、1,308 项源码归档、384 项 SBOM 组件、公开候选一致性检查和两次 EXE 启动均通过；无测试目录、缓存、开发环境文件、加密文件或三个专有 PI SDK DLL。内嵌 `minijmp_web_assets` 与 `web-ui/dist/index.html` 均为 1,080,110 字节且逐字节一致。
+- 已记录的 563 项定向测试保留为整改阶段历史基线；本次补充尚未纳入该批次的 `test_review_final_round.py`、`test_g16_statistics.py`、`test_g9_tables.py`，得到 260 passed、0 failed。未重跑全量回归。
+- 候选 EXE 实测打开 5 行×3 列工作表，运行描述性统计并进入结果页，保存后关闭重启并重新打开工程；工作表、统计结果和统计数值均保留。真实 PI Server、企业 Defender/DLP、普通用户部署与人工完整业务验收仍未执行。
 
 ## 逐项整改
 
@@ -96,7 +105,7 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 - `tests/test_workspace_api.py` 206 项通过；`tests/test_web_project.py` 32 项通过；工程读写、工作表、布局、DOE 持久化、安全与 pickle 批次 162 项通过；质量图、田口动态/静态、高级回归与报告 279 项通过。上述为按改动范围选择的定向批次，不是跨提交累计的全量成绩。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。
 - 真实 WebView2 使用生产 HTML 与 Desktop/Workspace：P 图标签不变性、六个整数边界值的单元格/剪贴板、MultiIndex 插入保存重开、OLS 预测来源 C、提交前后两种取消时序均通过。证据 `webview.json` 记录 `result: PASS`。
-- 候选包从当前干净提交 `1f3698c` 统一构建：`dist/MiniJMP-WebPreview-1f3698c-Release/`，运行归档 1,322 文件、源码归档 1,307 文件、SBOM 384 项组件，CRC、公开候选一致性校验与独立解压启动通过。内嵌 HTML 为 1,080,110 字节，SHA-256 `3370B79679FE9F2A1DC24A6FFFB3F34343B96F1198793E1BB846F045DD92EC66`。更早的 `7f47f1a`、`2c7dfc8`、`d7c91c5` 候选因后续补充作废，不再分发。
+- 该轮候选由当时干净提交 `1f3698c` 构建：`dist/MiniJMP-WebPreview-1f3698c-Release/`，运行归档 1,322 文件、源码归档 1,307 文件、SBOM 384 项组件，CRC、公开候选一致性校验与独立解压启动通过。内嵌 HTML 为 1,080,110 字节，SHA-256 `3370B79679FE9F2A1DC24A6FFFB3F34343B96F1198793E1BB846F045DD92EC66`。该包已被 `7aed60a` 最终候选取代；更早的 `7f47f1a`、`2c7dfc8`、`d7c91c5` 候选不再分发。
 
 | 候选产物 | 字节数 | SHA-256 |
 | --- | ---: | --- |
@@ -104,11 +113,11 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 | `MiniJMP-WebPreview-1f3698c-Source.zip` | 22,197,491 | `7A54DC4E8956316CEE4FB515E46A86135C585FB2FB3E58A95A661E24CCE9FE5C` |
 | `SBOM.cdx.json` | 618,330 | `358FC1AAC5B7B51AAC4ABE222F2CACFFD49CA64F0D86435F4856C50AB1B5000D` |
 
-本轮结论：七项缺陷均已按各自关闭条件完成源码、定向测试及真实桥接/归档验证；未合并 main、未推送、未创建正式发布标签，等待独立复审。
+该轮结论：七项缺陷均已按各自关闭条件完成源码、定向测试及真实桥接/归档验证；后续已由 `7aed60a` 提交并推送，未合并 main、未创建正式发布标签。
 
-## 第三轮复审整改（RR-01～RR-08，本地未提交）
+## 第三轮复审整改（RR-01～RR-08，已并入 7aed60a）
 
-复审基线为 `next/web-ui` 的 `1f3698c`（工作区 HEAD `7b2271a`）。本轮在工作区就地修改，未提交 Git，便于独立复审直接核对 diff。
+复审基线为 `next/web-ui` 的 `1f3698c`（整改时工作区 HEAD `7b2271a`）。本轮当时在工作区就地修改、未提交 Git，便于独立复审核对 diff；相关修改最终由 `7aed60a` 提交并推送。
 
 | 编号 | 根因与修改位置 | 原始反例与修复后结果 | 回归与关闭条件 |
 | --- | --- | --- | --- |
@@ -126,12 +135,12 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 - `tests/test_workspace_api.py tests/test_web_project.py tests/test_worksheets.py tests/test_g6_quality_charts.py tests/test_doe_taguchi_dynamic.py tests/test_file_io.py tests/test_web_equivalence.py tests/test_release_workflow.py tests/test_windows_release_tools.py` 合计 551 项通过（其中 workspace/web_project/worksheets 300 项、质量图 92 项、田口动态 19 项、工程与发行守卫 140 项）。上述为按改动选择的定向批次，不是全量回归成绩。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules，产物 1,080.11 kB。
 - 真实 WebView2（生产 HTML + Desktop/Workspace）通过 RR-02 复制/标签/保存重开、RR-04 提交前后取消、RR-05 `NaT` 标签、RR-06 PLS 拒绝保持与成功切换；证据 `webview-rr/webview.json`，`result: PASS`，工程 SHA-256 `c934e3ee…23ba`。
-- 未验证：本轮未重新构建 Windows 候选包、未做候选 EXE 启动冒烟；未在实机重复大索引 60 万/180 万行的前端渲染（仅后端保存重开）。RR-04 原始审查响应未提供，使用文件给出的 X/Y 与等价公式反例。
-- Git：全部修改留在工作区未提交；未推送、未合并 main、未打标签。
+- 未验证（整改当时）：尚未重新构建 Windows 候选包、尚未做候选 EXE 启动冒烟；后续已由 `7aed60a` 完成构建与启动冒烟。大索引 60 万/180 万行仍未做前端渲染实测，仅验证后端保存重开。RR-04 原始审查响应未提供，使用文件给出的 X/Y 与等价公式反例。
+- Git（整改当时）：修改留在工作区；后续已由 `7aed60a` 提交并推送至 `origin/next/web-ui`，未合并 main、未创建正式标签。
 
-## 第四轮复审整改（RR-08a、RR-02a/b/c、RR-03、RR-04、RR-07、RR-08，本地未提交）
+## 第四轮复审整改（RR-08a、RR-02a/b/c、RR-03、RR-04、RR-07、RR-08，已并入 7aed60a）
 
-本轮在上一轮工作区基础上继续修改，未提交。用 `6572719` 的真实读取器（`worksheets.py` + `project_results.py`）复核，单文件近似会误判，以下结论均来自完整旧版读取器。
+本轮当时在上一轮工作区基础上继续修改、未提交；相关修改最终并入 `7aed60a`。用 `6572719` 的真实读取器（`worksheets.py` + `project_results.py`）复核，单文件近似会误判，以下结论均来自完整旧版读取器。
 
 | 编号 | 根因与修改 | 复现与修复后结果 | 验证 |
 | --- | --- | --- | --- |
@@ -148,4 +157,4 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 
 - 定向 pytest：`test_workspace_api.py test_web_project.py test_worksheets.py test_g6_quality_charts.py test_doe_taguchi_dynamic.py test_file_io.py test_web_equivalence.py test_release_workflow.py test_windows_release_tools.py` 合计 563 项通过。为按改动选择的定向批次，不是全量回归成绩。
 - 真实 WebView2（生产 HTML + Desktop/Workspace）复跑通过 RR-02 复制/标签/保存重开、RR-04 提交前后取消、RR-05 `NaT` 标签、RR-06 PLS 拒绝保持与成功切换，`result: PASS`，工程 SHA-256 `531b8a5d…7c4e`。
-- 未验证：本轮未重建 Windows 候选包、未做候选 EXE 冒烟；大索引只做后端保存/重开，未做前端渲染；RR-04 原始审查响应未提供。
+- 未验证（整改当时）：尚未重建 Windows 候选包、尚未做候选 EXE 冒烟；后续已由 `7aed60a` 关闭这两项。大索引只做后端保存/重开，未做前端渲染；RR-04 原始审查响应未提供。
