@@ -115,4 +115,5 @@
 - 640×360：`ux-fix-css640/` 使用 CDP `Emulation.setDeviceMetricsOverride` 取得真实 CSS 视口；绘图器纵向 608×346，参数区局部滚动，确认/取消可达。
 - `ux-fix-640/` 为普通窗口缩放尝试；应用最小窗口限制使实际视口为 746×466，仅作留档，640×360 验收以 `ux-fix-css640/` 为准。
 - 键盘、视图、菜单、角色、失败草稿与 CSV 实测：`ux-behavior/behavior.json`。散点 A→B→A 画布哈希一致回到 A；Xbar-R 默认显示横轴标识列；时间序列相关显示配对列、移动平均隐藏；过程能力无效规格保留 20/10。
+- 候选 EXE 内复核：`ux-behavior/candidate.json`。十项菜单、新建 20×20 表、Tab 编辑提交、查看结果后返回数据恢复选区、菜单/子菜单焦点与 Esc 归还。
 - 闭合清单与剩余现场项见 [UX-01～UX-14 缺陷闭合](../reviews/2026-12-09-v2-ux-remediation.md)。
