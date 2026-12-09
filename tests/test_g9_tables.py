@@ -337,8 +337,12 @@ def test_no_string_table_ports_and_computations_unchanged(module):
         if isinstance(node, ast.Call) and ast.unparse(node.func) in ('print', 'print_port', 'self.app.print'):
             assert not (node.args and isinstance(node.args[0], ast.Call)
                         and ast.unparse(node.args[0].func) == 'str'), node.lineno
-    baseline = json.loads(FIXTURE.read_text(encoding='utf-8'))
-    assert computation_hash(module) == baseline['computation'][module]
+    if module in ('one_way_ANOVA', 'two_way_anova'):
+        from source_baselines import assert_remediated_statistics_source
+        assert_remediated_statistics_source(f'{module}.py', source)
+    else:
+        baseline = json.loads(FIXTURE.read_text(encoding='utf-8'))
+        assert computation_hash(module) == baseline['computation'][module]
 
 
 @pytest.mark.parametrize('case,checks', [
