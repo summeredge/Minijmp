@@ -231,8 +231,8 @@ class CorrelationDialog(LinearFitDialog):
                              self.df[self.yvar.get()],
                              col_name1=self.xvar.get(), col_name2=self.yvar.get(),
                              print_out=True, print_port=self.app.print)
-        if self.cor_p.get() and len(x) < 2:
-            self.error('Pearson 相关至少需要两对有效观测。')
+        if self.cor_p.get() and (len(x) < 2 or len(set(x)) < 2 or len(set(y)) < 2):
+            self.error('Pearson 相关至少需要两对有效观测，且 X 和 Y 均不能为常量。')
             return
         if self.cor_h.get() and len(x) < 5:
             self.error('Hoeffding D 至少需要五对数据。')

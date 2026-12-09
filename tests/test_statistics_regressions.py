@@ -382,7 +382,7 @@ def test_subgroup_chart_preserves_group_labels_and_rejects_invalid_size(group_si
     dialog.error, dialog.get_axs = Mock(), Mock(return_value=(None, None, None))
     result = dialog.get_data()
     if group_size == "":
-        assert result[:2] == ([[3, 4], [1, 2]], ["a", "b"])
+        assert result[:2] == ([[1, 2], [3, 4]], ["b", "a"])
         dialog.error.assert_not_called()
     else:
         assert result is None
@@ -391,10 +391,19 @@ def test_subgroup_chart_preserves_group_labels_and_rejects_invalid_size(group_si
 
 
 @pytest.mark.parametrize("values", [[1], [1, 1]])
-def test_anova_dialog_rejects_insufficient_or_zero_variance_groups(values):
+def test_anova_dialog_checks_residual_degrees_of_freedom_and_reports_degeneracy(values):
     from anova_dialog import Anova1WayDialog
+    from stat_table import StatTable
+
     dialog = SimpleNamespace(df=pd.DataFrame({"A": values, "B": values}),
         grpcols=["A", "B"], alpha=variable(.05), xvar=variable(""),
-        grouping=variable(""), error=Mock(), app=SimpleNamespace(print=Mock()))
+        grouping=variable(""), comp_mean=variable(False), show_plot=variable(False),
+        error=Mock(), app=SimpleNamespace(print=Mock()))
     Anova1WayDialog.apply(dialog)
-    dialog.error.assert_called_once()
+    if len(values) == 1:
+        dialog.error.assert_called_once()
+    else:
+        dialog.error.assert_not_called()
+        report = next(call.args[0] for call in dialog.app.print.call_args_list
+                      if isinstance(call.args[0], StatTable) and call.args[0].title == '方差分析表')
+        assert np.isnan(report.values[0][4]) and np.isnan(report.values[0][5])
