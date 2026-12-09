@@ -76,6 +76,20 @@ def test_web_spc_axis_labels_follow_fixed_subgroup_windows():
     assert [row[3] for row in detail['rows']] == [1.5, 3.5, 5.5, 7.5]
 
 
+def test_web_spc_individual_keeps_observation_without_axis_label():
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'SPC': pd.DataFrame({
+        'X': [1, 2, 3, 100, 5, 6],
+        'Date': ['D1', 'D2', 'D3', None, 'D5', 'D6'],
+    })})
+    plain = workspace.analyze(name, 'spc_i_mr', [0])['statistics']['limits']
+    labeled = workspace.analyze(name, 'spc_i_mr', [0, 1])['statistics']['limits']
+    assert plain['bar1'] == 19.5
+    assert labeled == plain
+
+
 def test_historical_sigma_mr_chart_center_and_report():
     sample = [100., 120.] * 3
     report = []

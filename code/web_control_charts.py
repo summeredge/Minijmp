@@ -76,7 +76,7 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
     from control_chart import plot_median_chart, spc_subgroups, x_plot
     from matplotlib.figure import Figure
     from stat_table import StatTable
-    from utilities import filter_voids, is_number, is_void
+    from utilities import is_number, is_void
 
     p = parameters
     individual = chart in ('I', 'MR', 'I-MR')
@@ -86,9 +86,13 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
     if max_labels < 1:
         raise ValueError('最多显示标签数须至少为 1。')
     if individual:
-        rows = [row for row in zip(*filter_voids([item.tolist() for item in series])) if is_number(row[0])]
-        data = [float(row[0]) for row in rows]
-        labels = [row[1] for row in rows] if len(series) == 2 else list(range(1, len(rows) + 1))
+        data, labels = [], []
+        custom = series[1].tolist() if len(series) == 2 else None
+        for i, value in enumerate(series[0]):
+            if is_number(value):
+                data.append(float(value))
+                label = custom[i] if custom is not None else None
+                labels.append(len(data) if pd.isna(label) or is_void(label) else label)
     else:
         if wide:
             if len(series) < 2:
