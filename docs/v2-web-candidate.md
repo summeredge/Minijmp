@@ -6,7 +6,13 @@
 
 - 修复 R-01 计数控制图标签丢失观测、R-02 多层整数索引插行保存、R-03 最小 int64 桥接、R-04 取消提交边界、R-05 OLS 预测来源、R-06 动态田口高基线、R-07 外置图版本。逐项根因、反例与验证见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md#第二轮独立复审整改r-01r-07)。
 - 定向验证：`tests/test_workspace_api.py` 206 passed；`tests/test_web_project.py` 32 passed；工程/工作表/布局/DOE/安全批次 162 passed；质量图、田口、高级回归与报告批次 279 passed；`npm run build` 通过，679 modules。真实 WebView2 生产页面与 Desktop/Workspace 验证标签不变性、六个整数边界的单元格与剪贴板、MultiIndex 插入保存重开、OLS A→B→C 来源及提交前后两种取消时序。
-- 候选包、摘要与启动冒烟结果在本节补记。
+- 候选由干净提交 `7f47f1a` 构建：`dist/MiniJMP-WebPreview-7f47f1a-Release/`。运行归档 1,322 文件、源码归档 1,307 文件，SBOM 384 项组件；归档 CRC、公开候选一致性校验和路径长度保护后的独立解压启动通过。内嵌 HTML 与 `web-ui/dist/index.html` 均为 1,080,110 字节、SHA-256 `3370B796…EC66`。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-7f47f1a-Windows-x64-portable.zip` | 117,801,725 | `0E3965F91CF973AD39B1D146C508D1C8ED08ED4865C628BB0F451CBCB6A39FFC` |
+| `MiniJMP-WebPreview-7f47f1a-Source.zip` | 22,196,096 | `5663FE3EE314E9167F87C34AF31BB3BD68289B9744C917987526E1DD93FB623F` |
+| `SBOM.cdx.json` | 618,330 | `DFE08232B2E295694FF1D02E513FBE97409E3B0A895BE985FCEE7AF64BF1015F` |
 
 ## 2026-12-09 独立源码审查整改候选
 
