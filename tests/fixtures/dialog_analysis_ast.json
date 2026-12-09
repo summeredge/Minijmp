@@ -1,10 +1,10 @@
 {
   "anova_dialog": {
-    "Anova2WayDialog.apply": "395784ffecebc2308462dbf4da8a7a8f9ac9c2c5be22591a166f59a107a79a80",
+    "Anova2WayDialog.apply": "56f92adbf60dcd14f0dd29093c3694d9bb5eac3563fd43e89df20b81801c0582",
     "Anova1WayDialog_old.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
     "Anova1WayDialog_old.apply": "cf4376d156ef71c339e53df1cead38a159b0f5029021417e999c4d1f8e266015",
     "Anova1WayDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
-    "Anova1WayDialog.apply": "46e132ab541b9f9188466baff81de22bbde82a85586f427d3e3102dee7f67cd6",
+    "Anova1WayDialog.apply": "ccc0114a9f9d4f79197507232e0a4b94050e7f8fdd8a5a237e87be8405e94b35",
     "TtestDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
     "TtestDialog.apply": "7291575c2a5d0dda238e28f8e957be8a550b339b45bd6941984a00470c47448f"
   },
@@ -34,10 +34,10 @@
   },
   "fit_dialog": {
     "LinearFitDialog.apply": "59a253d7f2731048794bd576824b9e7478841e40e600f04e80c1490f9f1ff1ba",
-    "CorrelationDialog.apply": "b3b628768827a419c7d5176dfec0df7ebcea91c071358358e16f5a36ab12017c",
+    "CorrelationDialog.apply": "8e40f281cc3d032f9dfc2a9b12a663163ad6a80ee33951886c6f7830849e7dbf",
     "ResidDialog.apply": "0a99608b47aa1a7bd6f23def39a8fe5c2818aa11f6c4e02a5894f3974aa2cb24",
     "MCorDialog.ok": "7c2d06691803cb0fb935f84c0280c0e17a7e7df08b8c9e6818a0c8ea65399a0f",
-    "MCorDialog.apply": "61310a41477ec30f213f73c0098d57ab17f8212c582353e14388cb7fa3a00918"
+    "MCorDialog.apply": "25994c6877e002a8ddfab9c57a20b9924eb6823aa08fff9baf980e418e86135c"
   },
   "qc_dialog": {
     "GRR_Nested_Dialog.apply": "33675f57b19e849dbe03ae9408ace9c4f12416d62cf6331b7acb39a49805d2f0",
