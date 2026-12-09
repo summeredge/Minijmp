@@ -10,6 +10,10 @@ from PIL import Image
 from stat_table import StatTable
 
 
+MAX_CHART_BYTES = 64 * 1024**2
+MAX_REPORT_BYTES = 64 * 1024**2
+
+
 def _cell(value):
     if value is None or isinstance(value, (str, bool)):
         return value
@@ -127,6 +131,14 @@ def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):
         metadata = {key: value for key, value in record.items() if key not in ("png", "chart")}
+        if metadata.get("blocks"):
+            path = f"{prefix}/report_{i:04d}.json"
+            content = json.dumps(metadata["blocks"], ensure_ascii=False,
+                                 allow_nan=False, separators=(",", ":")).encode("utf-8")
+            if len(content) > MAX_REPORT_BYTES:
+                raise ValueError("统计报告超过工程单报告容量限制。")
+            archive.writestr(path, content)
+            metadata["blocks"] = {"file": path}
         if "png" in record:
             path = f"{prefix}/figure_{i:04d}.png"
             archive.writestr(path, record["png"])
@@ -136,8 +148,11 @@ def write_results(archive, records, *, prefix="results"):
             # their own archive members so the manifest stays inside the 16 MiB
             # metadata limit while preserving the chart exactly.
             path = f"{prefix}/chart_{i:04d}.json"
-            archive.writestr(path, json.dumps(record["chart"], ensure_ascii=False,
-                                              allow_nan=False, separators=(",", ":")).encode("utf-8"))
+            content = json.dumps(record["chart"], ensure_ascii=False,
+                                 allow_nan=False, separators=(",", ":")).encode("utf-8")
+            if len(content) > MAX_CHART_BYTES:
+                raise ValueError("交互图形超过工程单图容量限制。")
+            archive.writestr(path, content)
             metadata["chart"] = {"file": path}
         entries.append(metadata)
     return entries
@@ -152,12 +167,20 @@ def read_snapshot(archive, entry, paths, expected):
     png_image(entry["png"], verify=True)
 
 
-def read_results(archive, entries, paths, sheet_names, *, prefix="results"):
+def read_results(archive, entries, paths, sheet_names, *, prefix="results", version=1):
     if not isinstance(entries, list):
         raise ValueError("无效的工程结果列表。")
     for i, entry in enumerate(entries, 1):
         if not isinstance(entry, dict):
             raise ValueError("无效的工程结果。")
+        blocks = entry.get("blocks")
+        if version >= 4 and isinstance(blocks, dict) and set(blocks) == {"file"}:
+            path = blocks["file"]
+            if (path != f"{prefix}/report_{i:04d}.json" or path in paths
+                    or archive.getinfo(path).file_size > MAX_REPORT_BYTES):
+                raise ValueError("无效的统计报告归档路径或容量。")
+            paths.add(path)
+            entry["blocks"] = json.loads(archive.read(path))
         source = entry.get("source")
         if (source is not None and (not isinstance(source, str) or source not in sheet_names)
                 or not all(isinstance(entry.get(k), str) for k in ("title", "time", "source_label"))
@@ -183,7 +206,7 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results"):
             if isinstance(chart, dict) and set(chart) == {"file"}:
                 path = chart["file"]
                 expected = f"{prefix}/chart_{i:04d}.json"
-                if path != expected or path in paths or archive.getinfo(path).file_size > 64 * 1024**2:
+                if path != expected or path in paths or archive.getinfo(path).file_size > MAX_CHART_BYTES:
                     raise ValueError("无效的交互图形归档路径。")
                 paths.add(path)
                 try:

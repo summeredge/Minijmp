@@ -54,20 +54,24 @@ def _read_records(lines, delimiter, partial=False, header_rows=0):
     return rows
 
 
-def _safe_number(value, decimal="."):
+def _parse_safe_number(value, decimal="."):
     if not isinstance(value, str):
-        return False
+        return None
     normalized = value.replace(decimal, ".") if decimal and decimal != "." else value
     if not NUMBER.fullmatch(normalized):
-        return False
+        return None
     if "." not in normalized and "e" not in normalized.lower():
-        return len(normalized.lstrip("+-")) <= 15
+        return int(normalized) if len(normalized.lstrip("+-")) <= 15 else None
     try:
         exact = Decimal(normalized)
         number = float(normalized)
     except (InvalidOperation, OverflowError, ValueError):
-        return False
-    return math.isfinite(number) and Decimal(str(number)) == exact
+        return None
+    return number if math.isfinite(number) and Decimal(str(number)) == exact else None
+
+
+def _safe_number(value, decimal="."):
+    return _parse_safe_number(value, decimal) is not None
 
 
 def infer_numeric_columns(frame, decimal="."):
@@ -76,14 +80,10 @@ def infer_numeric_columns(frame, decimal="."):
         values = frame.iloc[:, position]
         present = values.notna() & values.ne("")
         tokens = values[present].unique()
-        if len(tokens) and all(_safe_number(value, decimal) for value in tokens):
-            cleaned = values.where(present).astype(object)
-            if decimal and decimal != ".":
-                cleaned = cleaned.str.replace(decimal, ".", regex=False)
-            converted = pd.to_numeric(cleaned, errors="coerce")
-            if converted[present].notna().all() and not converted.isin([float("inf"), -float("inf")]).any():
-                frame.isetitem(position, converted)
-                continue
+        parsed = {value: _parse_safe_number(value, decimal) for value in tokens}
+        if parsed and all(number is not None for number in parsed.values()):
+            frame.isetitem(position, values.map(parsed))
+            continue
         frame.isetitem(position, values.map(
             lambda value: float("nan") if pd.isna(value) or
             (isinstance(value, str) and value == "") else value))

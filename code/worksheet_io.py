@@ -425,6 +425,8 @@ def write_project_file(filename, data):
 
                     manifest['layouts'] = write_layouts(archive, layouts)
                     manifest['version'] = 3
+                if any(isinstance(entry.get('blocks'), dict) for entry in manifest.get('results', ())):
+                    manifest['version'] = 4
                 if pca_model is not None:
                     archive.writestr('models/pca.json', pca_model)
                     manifest['pca_model'] = 'models/pca.json'
@@ -461,8 +463,8 @@ def read_project_file(filename):
                 raise ValueError('工程元数据超过 16 MiB 上限。')
             manifest = json.loads(archive.read('manifest.json'))
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
-                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3)
-                    or ('layouts' in manifest and manifest['version'] != 3)
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4)
+                    or ('layouts' in manifest and manifest['version'] < 3)
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
             import_limits.check_sheet_count(len(manifest['sheets']))
@@ -489,7 +491,7 @@ def read_project_file(filename):
                 cells, memory = import_limits.check_frame_budget(data[name]['table'], cells, memory)
             if 'results' in manifest:
                 data['meta']['results'] = read_results(archive, manifest['results'], paths,
-                                                       set(data) - {'meta'})
+                                                       set(data) - {'meta'}, version=manifest['version'])
             if 'layouts' in manifest:
                 from graph_layout import read_layouts
 

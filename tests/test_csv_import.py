@@ -16,6 +16,21 @@ from pandastable_local import core_orig, dialogs
 from pandastable_local.data import TableModel
 
 
+def test_numeric_inference_preserves_validated_float_values():
+    from worksheet_core.csv_import import infer_numeric_columns
+
+    frame = pd.DataFrame({
+        "small": ["0.00000000000000001", "1e-17", ""],
+        "adjacent": ["0.3", "0.30000000000000004", ""],
+        "long": ["9007199254740993", "9007199254740992", ""],
+    })
+    result = infer_numeric_columns(frame)
+    assert result["small"].iloc[:2].tolist() == [1e-17, 1e-17]
+    assert result["adjacent"].iloc[:2].tolist() == [0.3, 0.30000000000000004]
+    assert result["long"].iloc[:2].tolist() == ["9007199254740993", "9007199254740992"]
+    assert result.iloc[2].isna().all()
+
+
 @pytest.fixture
 def csv_app(tk_root, monkeypatch):
     from MiniJMP import Minijmp

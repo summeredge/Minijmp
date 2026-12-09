@@ -1956,6 +1956,36 @@ def test_workspace_row_and_empty_column_operations_are_atomic_and_undoable():
     assert pd.isna(frame['When'].iloc[1])
 
 
+@pytest.mark.parametrize('date_index', [False, True])
+def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, date_index):
+    import pandas as pd
+
+    index = (pd.date_range('2026-01-01', periods=2, name='ID') if date_index
+             else pd.Index(['abc', 'def'], name='ID'))
+    original = pd.DataFrame({'signed': pd.array([2**53 + 1, -2**63], dtype='int64'),
+                             'unsigned': pd.array([2**64 - 1, 2**63], dtype='uint64')},
+                            index=index)
+    workspace = Workspace()
+    name, = workspace._add({'Data': original})
+    workspace.insert_rows(name, 1)
+    result = workspace._frame(name).copy()
+    assert result.index.name == 'ID'
+    assert list(result.index[[0, 2]]) == list(index)
+    assert pd.isna(result.index[1])
+    assert result.dtypes.astype(str).tolist() == ['Int64', 'UInt64']
+    for column in original:
+        assert result[column].dropna().tolist() == original[column].tolist()
+    workspace.delete_rows(name, 0)
+    assert workspace._frame(name).index[-1] == index[-1]
+    assert workspace.edit_history(name)
+    pd.testing.assert_frame_equal(workspace._frame(name), result)
+    path = tmp_path / 'rows.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    pd.testing.assert_frame_equal(reopened._frame(name), result)
+
+
 def test_workspace_advanced_text_import_preserves_legacy_controls(tmp_path):
     source = tmp_path / 'advanced.csv'
     source.write_text('# exported\nID;Value;When\n001;1,5;2026-01-02\n002;2,5;2026-01-03\n', encoding='utf-8')

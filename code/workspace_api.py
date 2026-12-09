@@ -1571,10 +1571,9 @@ class Workspace:
         self._apply_cell_updates(name, row, column, len(values), len(values[0]), values)
 
     @staticmethod
-    def _blank_row(frame, count):
-        # Match the legacy table: integer and boolean columns widen as needed,
-        # while nullable, categorical and datetime columns keep their type.
-        return frame.head(0).reindex(range(count))
+    def _default_row_index(index):
+        return (isinstance(index, pd.RangeIndex) and index.name is None
+                and index.start == 0 and index.step == 1)
 
     def insert_rows(self, name, row, count=1, *, duplicate=False):
         record = self._editable_record(name)
@@ -1584,13 +1583,30 @@ class Workspace:
                 or not 0 <= row <= len(frame) or not 1 <= count <= 1000):
             raise ValueError('插入位置或行数超出范围。')
         row, count = int(row), int(count)
+        default_index = self._default_row_index(frame.index)
         if duplicate:
             if row >= len(frame):
                 raise ValueError('请选择要复制的数据行。')
             inserted = pd.concat([frame.iloc[[row]]] * count, ignore_index=True)
         else:
-            inserted = self._blank_row(frame, count)
-        updated = pd.concat((frame.iloc[:row], inserted, frame.iloc[row:]), ignore_index=True)
+            frame = frame.copy(deep=False)
+            for position, dtype in enumerate(frame.dtypes):
+                if isinstance(dtype, np.dtype) and dtype.kind in 'iu':
+                    nullable = ('UInt' if dtype.kind == 'u' else 'Int') + str(dtype.itemsize * 8)
+                    frame.isetitem(position, frame.iloc[:, position].astype(nullable))
+            inserted = frame.head(0).reset_index(drop=True).reindex(range(count))
+        if not default_index:
+            # Inserted rows have no assigned business identifier, including copies.
+            index = frame.index
+            if isinstance(index.dtype, np.dtype) and index.dtype.kind in 'iu':
+                nullable = ('UInt' if index.dtype.kind == 'u' else 'Int') + str(index.dtype.itemsize * 8)
+                frame = frame.set_axis(index.astype(nullable))
+                index = frame.index
+            elif index.dtype == np.dtype('bool'):
+                frame = frame.set_axis(index.astype('boolean'))
+                index = frame.index
+            inserted.index = index.take([-1] * count, allow_fill=True, fill_value=True)
+        updated = pd.concat((frame.iloc[:row], inserted, frame.iloc[row:]), ignore_index=default_index)
         if record['meta'].get('cell_colors'):
             sources = [*range(row), *([row if duplicate else -1] * count), *range(row, len(frame))]
             self._save_cell_edit(name, record, updated, color_rows=sources)
@@ -1605,7 +1621,8 @@ class Workspace:
                 or isinstance(count, bool) or not isinstance(count, Integral)
                 or row < 0 or count < 1 or row + count > len(frame)):
             raise ValueError('删除行范围超出工作表。')
-        updated = pd.concat((frame.iloc[:row], frame.iloc[row + count:]), ignore_index=True)
+        updated = pd.concat((frame.iloc[:row], frame.iloc[row + count:]),
+                            ignore_index=self._default_row_index(frame.index))
         sources = (*range(row), *range(row + count, len(frame))) if record['meta'].get('cell_colors') else None
         self._save_cell_edit(name, record, updated, color_rows=sources)
         return self._frame(name)

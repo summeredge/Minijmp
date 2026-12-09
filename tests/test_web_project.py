@@ -11,6 +11,30 @@ import pytest
 from start_web import Desktop
 
 
+def test_project_external_reports_round_trip_and_reject_oversize(tmp_path, monkeypatch):
+    import project_results
+    from worksheet_io import read_project_file, write_project_file
+
+    path = tmp_path / 'reports.dexpl'
+    blocks = [{'text': '统计' * 3_000_000}]
+    record = dict(title='统计', source='Sheet', source_label='Sheet', time='', blocks=blocks)
+    data = {'Sheet': {'table': pd.DataFrame({'x': [1]})},
+            'meta': {'results': [record, dict(record, title='另一份报告')]}}
+    write_project_file(path, data)
+    before = path.read_bytes()
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['version'] == 4
+        assert archive.getinfo('manifest.json').file_size < 4096
+        assert archive.getinfo('results/report_0001.json').file_size > 16 * 1024**2
+    assert read_project_file(path)['meta']['results'] == data['meta']['results']
+
+    monkeypatch.setattr(project_results, 'MAX_REPORT_BYTES', 1024)
+    with pytest.raises(ValueError, match='单报告容量'):
+        write_project_file(path, data)
+    assert path.read_bytes() == before
+
+
 def test_web_project_new_save_and_save_as_keep_current_path(tmp_path):
     desktop = Desktop(None)
     first = tmp_path / 'first.dexpl'
@@ -366,6 +390,48 @@ def test_project_archives_seven_large_interactive_charts_without_manifest_bloat(
     with pytest.raises(ValueError):
         write_project_file(path, broken)
     assert path.read_bytes() == before
+
+
+def test_project_chart_member_capacity_boundary(tmp_path, monkeypatch):
+    import project_results
+    from worksheet_io import read_project_file, write_project_file
+
+    chart = {'kind': 'scatter', 'data': dict(count=0, x_label='横轴', y_label='纵轴', points='')}
+    record = dict(title='图', time='', source='Sheet', source_label='Sheet', blocks=[], chart=chart)
+    project = {'Sheet': {'table': pd.DataFrame({'x': [1]})}, 'meta': {'results': [record]}}
+    size = len(json.dumps(chart, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    path = tmp_path / 'boundary.dexpl'
+    monkeypatch.setattr(project_results, 'MAX_CHART_BYTES', size)
+    write_project_file(path, project)
+    assert read_project_file(path)['meta']['results'][0]['chart'] == chart
+    before = path.read_bytes()
+    chart['data']['x_label'] += 'a'
+    with pytest.raises(ValueError, match='单图容量'):
+        write_project_file(path, project)
+    assert path.read_bytes() == before
+
+
+def test_project_rejects_400k_row_16_series_trend_without_replacing_file(tmp_path):
+    import numpy as np
+    from workspace_api import Workspace
+    from worksheet_io import read_project_file, write_project_file
+
+    path = tmp_path / 'trend.dexpl'
+    initial = {'Sheet': {'table': pd.DataFrame({'x': [123]})}}
+    write_project_file(path, initial)
+    before = path.read_bytes()
+    workspace = Workspace()
+    values = np.arange(400_000, dtype=float)
+    frame = pd.DataFrame({f'X{i}': values + i for i in range(16)})
+    name, = workspace._add({'Sheet': frame})
+    chart = workspace.time_trend_data(name, list(range(16)), {'sample_order': True})
+    assert chart['count'] == 400_000 and len(chart['series']) == 16
+    record = dict(title='趋势图', time='', source=name, source_label=name, blocks=[],
+                  chart=dict(kind='time_trend', data=chart))
+    with pytest.raises(ValueError, match='单图容量'):
+        write_project_file(path, {name: {'table': frame}, 'meta': {'results': [record]}})
+    assert path.read_bytes() == before
+    assert read_project_file(path)['Sheet']['table']['x'].tolist() == [123]
 
 
 def test_invalid_pi_config_choice_does_not_replace_saved_path(tmp_path, monkeypatch):
