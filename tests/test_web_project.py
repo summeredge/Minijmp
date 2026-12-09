@@ -10,6 +10,19 @@ import pytest
 
 from start_web import Desktop
 
+from PIL import Image
+
+import io
+
+
+def _png():
+    buffer = io.BytesIO()
+    Image.new('RGB', (2, 2)).save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
+PNG = _png()
+
 
 def test_project_external_reports_round_trip_and_reject_oversize(tmp_path, monkeypatch):
     import project_results
@@ -33,6 +46,38 @@ def test_project_external_reports_round_trip_and_reject_oversize(tmp_path, monke
     with pytest.raises(ValueError, match='单报告容量'):
         write_project_file(path, data)
     assert path.read_bytes() == before
+
+
+def chart_payload(source='Sheet'):
+    return {'kind': 'scatter', 'data': {
+        'count': 1, 'source': source, 'x_label': 'X', 'y_label': 'Y', 'points': '[[1,2]]',
+        'grid': False, 'show_legend': False}}
+
+
+@pytest.mark.parametrize('results, version, members', [
+    ([dict(title='t', source='Sheet', source_label='Sheet', time='', blocks=[], png=PNG)], 1, ()),
+    ([dict(title='t', source='Sheet', source_label='Sheet', time='', blocks=[],
+           chart=chart_payload())], 4, ('results/chart_0001.json',)),
+    ([dict(title='t', source='Sheet', source_label='Sheet', time='',
+           blocks=[{'text': '报告'}])], 4, ('results/report_0001.json',)),
+    ([dict(title='t', source='Sheet', source_label='Sheet', time='', blocks=[], png=PNG),
+      dict(title='c', source='Sheet', source_label='Sheet', time='', blocks=[], chart=chart_payload()),
+      dict(title='r', source='Sheet', source_label='Sheet', time='', blocks=[{'text': '报告'}])],
+     4, ('results/chart_0002.json', 'results/report_0003.json')),
+])
+def test_project_version_follows_external_members(tmp_path, results, version, members):
+    from worksheet_io import read_project_file, write_project_file
+
+    path = tmp_path / 'version.dexpl'
+    data = {'Sheet': {'table': pd.DataFrame({'x': [1]})}, 'meta': {'results': results}}
+    write_project_file(path, data)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['version'] == version
+        for member in members:
+            assert archive.getinfo(member).file_size > 0
+    restored = read_project_file(path)
+    assert restored['meta']['results'][0]['blocks'] == results[0]['blocks']
 
 
 def test_web_project_new_save_and_save_as_keep_current_path(tmp_path):
@@ -453,14 +498,83 @@ def test_invalid_pi_config_choice_does_not_replace_saved_path(tmp_path, monkeypa
     assert saved == [{'config_path': str(valid)}]
 
 
-def test_cancelled_capability_analysis_never_publishes_a_late_result():
+def test_cancelled_capability_analysis_before_commit_publishes_nothing():
     desktop = Desktop(None)
     desktop._workspace._add({'A': pd.DataFrame({'x': [1, 2, 3]})})
 
-    def late_result(*_args, **kwargs):
+    def interrupted(*_args, **kwargs):
+        kwargs['cancel'].set()
+        raise InterruptedError('分析已取消。')
+
+    desktop._workspace.analyze = interrupted
+    assert desktop.analyze('A', 'process_capability', [0], {}) is None
+    assert desktop._dirty is False
+
+
+def test_cancel_after_workspace_commit_returns_success():
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1, 2, 3]})})
+
+    def committed(*_args, **kwargs):
         kwargs['cancel'].set()
         return {'result_index': 0}
 
-    desktop._workspace.analyze = late_result
-    assert desktop.analyze('A', 'process_capability', [0], {}) is None
-    assert desktop._dirty is False
+    desktop._workspace.analyze = committed
+    assert desktop.analyze('A', 'process_capability', [0], {}) == {'result_index': 0}
+    assert desktop._dirty is True
+
+
+def test_workspace_cancel_boundary_keeps_history_and_flags_commit():
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'A': pd.DataFrame({'x': [1, 2, 3, 4, 5]})})
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(InterruptedError):
+        workspace.analyze(name, 'describe', [0], remember=True, cancel=cancel)
+    assert workspace.result_history() == []
+    result = workspace.analyze(name, 'describe', [0], remember=True)
+    assert result['result_index'] == 0
+
+
+def test_real_capability_cancel_before_commit_registers_nothing(tmp_path):
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'A': pd.DataFrame({'x': [1, 2, 3, 4, 5, 6, 7, 8]})})
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(InterruptedError):
+        workspace.analyze(name, 'process_capability', [0], remember=True, cancel=cancel,
+                          parameters={'lsl': 0, 'usl': 10})
+    assert workspace.result_history() == []
+    result = workspace.analyze(name, 'process_capability', [0], remember=True,
+                               parameters={'lsl': 0, 'usl': 10})
+    assert result['result_index'] == 0 and workspace.result_history()
+    path = tmp_path / 'capability.dexpl'
+    workspace.save_project(path)
+    assert path.exists()
+
+
+def test_cancel_during_result_rendering_keeps_committed_result(tmp_path, monkeypatch):
+    import project_results
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'A': pd.DataFrame({'x': [1, 2, 3, 4, 5, 6, 7, 8]})})
+    cancel = Event()
+    rendered = []
+    real_figure_png = project_results.figure_png
+
+    def render(figure, **kwargs):
+        rendered.append(figure)
+        cancel.set()
+        return real_figure_png(figure, **kwargs)
+
+    monkeypatch.setattr(project_results, 'figure_png', render)
+    result = workspace.analyze(name, 'process_capability', [0], remember=True, cancel=cancel,
+                               parameters={'lsl': 0, 'usl': 10})
+    assert rendered
+    assert result['result_index'] == 0
+    assert len(workspace.result_history()) == 1

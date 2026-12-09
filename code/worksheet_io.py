@@ -110,8 +110,14 @@ def _decode_json(value):
 
 def _column_info(columns):
     if isinstance(columns, pd.MultiIndex):
-        return {'kind': 'multi', 'values': _encode_json(columns.tolist()),
-                'names': _encode_json(columns.names)}
+        levels = [{'dtype': str(level.dtype),
+                   'values': _encode_json([level[i] for i in range(len(level))])}
+                  for level in columns.levels]
+        if not all(_safe_dtype(item['dtype']) for item in levels):
+            raise ValueError('不支持安全保存此列索引类型：MultiIndex')
+        return {'kind': 'multi', 'levels': levels,
+                'codes': [list(map(int, code)) for code in columns.codes],
+                'names': _encode_json(list(columns.names))}
     if isinstance(columns, pd.RangeIndex):
         return {'kind': 'range', 'start': columns.start, 'stop': columns.stop,
                 'step': columns.step, 'name': _encode_json(columns.name)}
@@ -130,6 +136,11 @@ def _restore_columns(info):
         return pd.RangeIndex(info['start'], info['stop'], info['step'],
                              name=_decode_json(info.get('name')))
     if info.get('kind') == 'multi':
+        if set(info) == {'kind', 'levels', 'codes', 'names'}:
+            levels = [pd.Index(_decode_json(item['values']), dtype=item['dtype'],
+                               tupleize_cols=False) for item in info['levels']]
+            return pd.MultiIndex(levels=levels, codes=info['codes'],
+                                 names=_decode_json(info['names']), verify_integrity=True)
         return pd.MultiIndex.from_tuples(_decode_json(info['values']),
                                          names=_decode_json(info['names']))
     if info.get('kind') == 'index' and _safe_dtype(info.get('dtype')):
@@ -237,8 +248,10 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
                                         or not 1 <= len(index_frequency) <= 64):
         raise ValueError('无效的工作表日期索引频率')
     # Attributes are restored from our explicitly typed JSON, never Parquet metadata.
+    multi_index = pandas_metadata.get('minijmp_multi_index')
     pandas_metadata = {key: value for key, value in pandas_metadata.items()
-                       if key not in ('minijmp_categories', 'minijmp_mixed_columns', 'minijmp_datetime_index_freq')}
+                       if key not in ('minijmp_categories', 'minijmp_mixed_columns',
+                                      'minijmp_datetime_index_freq', 'minijmp_multi_index')}
     pandas_metadata['attributes'] = {}
     source.seek(0)
     batches = []
@@ -256,7 +269,8 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
     declarations = {column['field_name']: column for column in column_metadata
                     if isinstance(column.get('field_name'), str)}
     index_fields = pandas_metadata.get('index_columns', [])
-    if len(index_fields) == 1 and isinstance(field := index_fields[0], str):
+
+    def restore_level(field):
         declaration = declarations.get(field, {})
         index_dtype = declaration.get('numpy_type', '')
         if re.fullmatch(r'U?Int(?:8|16|32|64)|boolean', index_dtype):
@@ -266,7 +280,48 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
             if values.type != pa.from_numpy_dtype(dtype.numpy_dtype):
                 raise ValueError('工作表索引的 Parquet 类型与声明不一致')
             extension = values.to_pandas(types_mapper=lambda _: dtype)
-            frame.index = pd.Index(extension)
+            level = pd.Index(extension)
+        else:
+            level = pd.Index(table[field].to_pandas())
+        if 'name' in declaration:
+            level = level.rename(declaration['name'])
+        return level
+
+    if len(index_fields) > 1 and all(isinstance(field, str) for field in index_fields):
+        # MultiIndex levels with missing codes are written as nullable columns;
+        # Arrow would convert an int level to float. New projects carry the
+        # levels and codes explicitly so both survive the round trip.
+        if multi_index is not None:
+            if (not isinstance(multi_index, dict) or set(multi_index) != {'levels', 'codes', 'names'}
+                    or not isinstance(multi_index['levels'], list)
+                    or not isinstance(multi_index['codes'], list)
+                    or not isinstance(multi_index['names'], list)
+                    or len(multi_index['levels']) != len(index_fields)
+                    or len(multi_index['codes']) != len(index_fields)
+                    or len(multi_index['names']) != len(index_fields)):
+                raise ValueError('无效的多层索引信息')
+            levels = []
+            for item in multi_index['levels']:
+                if (not isinstance(item, dict) or set(item) != {'dtype', 'values'}
+                        or not _safe_dtype(item.get('dtype')) or not isinstance(item.get('values'), list)):
+                    raise ValueError('无效的多层索引层级')
+                levels.append(pd.Index(_decode_json(item['values']), dtype=item['dtype'],
+                                       tupleize_cols=False))
+            codes = multi_index['codes']
+            if any(not isinstance(code, list) or any(type(value) is not int for value in code)
+                   or len(code) != len(frame) for code in codes):
+                raise ValueError('无效的多层索引编码')
+            frame.index = pd.MultiIndex(levels=levels, codes=codes,
+                                        names=_decode_json(multi_index['names']),
+                                        verify_integrity=True)
+        else:
+            frame.index = pd.MultiIndex.from_arrays(
+                [restore_level(field) for field in index_fields])
+    elif len(index_fields) == 1 and isinstance(field := index_fields[0], str):
+        declaration = declarations.get(field, {})
+        index_dtype = declaration.get('numpy_type', '')
+        if re.fullmatch(r'U?Int(?:8|16|32|64)|boolean', index_dtype):
+            frame.index = restore_level(field)
         elif isinstance(frame.index, pd.DatetimeIndex):
             declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', index_dtype)
             if declared and declared[1] != frame.index.unit:
@@ -380,6 +435,25 @@ def _write_frame(frame):
                 normalized.isetitem(index, frame.iloc[:, index].cat.codes)
         table = pa.Table.from_pandas(normalized, preserve_index=None)
         pandas_metadata = json.loads(table.schema.metadata[b'pandas'])
+        if isinstance(frame.index, pd.MultiIndex):
+            # Parquet stores MultiIndex levels as physical columns and loses the
+            # level dtype when codes contain -1. Keep levels/codes explicitly.
+            try:
+                # Store the scalar values themselves; Index.tolist() would
+                # convert large int64 levels through float.
+                levels = [{'dtype': str(level.dtype),
+                           'values': _encode_json([level[i] for i in range(len(level))])}
+                          for level in frame.index.levels]
+            except (ValueError, TypeError, OverflowError):
+                levels = None
+            if levels is not None and all(_safe_dtype(item['dtype']) for item in levels):
+                try:
+                    pandas_metadata['minijmp_multi_index'] = {
+                        'levels': levels,
+                        'codes': [list(map(int, code)) for code in frame.index.codes],
+                        'names': _encode_json(list(frame.index.names))}
+                except (ValueError, TypeError, OverflowError):
+                    pass
         if isinstance(frame.index, pd.DatetimeIndex) and frame.index.freq is not None:
             frequency = frame.index.freqstr
             if pd.tseries.frequencies.to_offset(frequency) != frame.index.freq:
@@ -457,7 +531,8 @@ def write_project_file(filename, data):
 
                     manifest['layouts'] = write_layouts(archive, layouts)
                     manifest['version'] = 3
-                if any(isinstance(entry.get('blocks'), dict) for entry in manifest.get('results', ())):
+                if any(isinstance(entry.get(key), dict)
+                       for entry in manifest.get('results', ()) for key in ('blocks', 'chart')):
                     manifest['version'] = 4
                 if pca_model is not None:
                     archive.writestr('models/pca.json', pca_model)
@@ -497,6 +572,9 @@ def read_project_file(filename):
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
                     or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4)
                     or ('layouts' in manifest and manifest['version'] < 3)
+                    or any(isinstance(entry, dict) and isinstance(entry.get(key), dict)
+                           for entry in manifest.get('results', ()) if isinstance(manifest.get('results'), list)
+                           for key in ('blocks', 'chart')) and manifest['version'] < 4
                     or not isinstance(manifest.get('sheets'), list) or not manifest['sheets']):
                 raise ValueError('不支持的工程格式或版本')
             import_limits.check_sheet_count(len(manifest['sheets']))

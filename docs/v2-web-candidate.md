@@ -2,6 +2,12 @@
 
 验收记录更新于 2026-12-09。分支为 `next/web-ui`，Phase 2 UX 缺陷修复提交为 `1ce0681`，当前本地候选 `WebPreview-1ce0681`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。下方保留 `WebPreview-5ac4878`、`WebPreview-33e0f0b` 等历史验收记录。
 
+## 2026-12-09 第二轮独立复审整改候选（R-01～R-07）
+
+- 修复 R-01 计数控制图标签丢失观测、R-02 多层整数索引插行保存、R-03 最小 int64 桥接、R-04 取消提交边界、R-05 OLS 预测来源、R-06 动态田口高基线、R-07 外置图版本。逐项根因、反例与验证见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md#第二轮独立复审整改r-01r-07)。
+- 定向验证：`tests/test_workspace_api.py` 206 passed；`tests/test_web_project.py` 32 passed；工程/工作表/布局/DOE/安全批次 162 passed；质量图、田口、高级回归与报告批次 279 passed；`npm run build` 通过，679 modules。真实 WebView2 生产页面与 Desktop/Workspace 验证标签不变性、六个整数边界的单元格与剪贴板、MultiIndex 插入保存重开、OLS A→B→C 来源及提交前后两种取消时序。
+- 候选包、摘要与启动冒烟结果在本节补记。
+
 ## 2026-12-09 独立源码审查整改候选
 
 - `WebPreview-707f5e4` 本地包、固定产品源码及工程验收记录见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md)。

@@ -90,6 +90,38 @@ def test_web_spc_individual_keeps_observation_without_axis_label():
     assert labeled == plain
 
 
+@pytest.mark.parametrize('chart, method, columns, size', [
+    ('P', 'spc_p', [0, 1], None),
+    ('NP', 'spc_np', [0], 200),
+    ('C', 'spc_c', [0], None),
+    ('U', 'spc_u', [0, 1], None),
+])
+def test_web_attribute_control_chart_ignores_missing_axis_label(chart, method, columns, size):
+    from workspace_api import Workspace
+
+    counts = [1, 2, 3, 100, 5, 6]
+    data = {'Count': counts, 'Size': [100] * 6,
+            'Date': ['D1', 'D2', 'D3', None, 'D5', 'D6']}
+    if chart == 'C':
+        data['Count'] = [2, 3, 4, 30, 5, 6]
+    workspace = Workspace()
+    name, = workspace._add({chart: pd.DataFrame(data)})
+    options = {} if size is None else {'size': size}
+    plain = workspace.analyze(name, method, columns, parameters=options)['statistics']
+    labeled = workspace.analyze(name, method, columns + [2], parameters=options)['statistics']
+    assert plain['tables'][0] == labeled['tables'][0]
+    detail = plain['tables'][1]
+    labeled_detail = labeled['tables'][1]
+    assert len(labeled_detail['rows']) == len(detail['rows']) == 6
+    assert [row[3] for row in labeled_detail['rows']] == [row[3] for row in detail['rows']]
+    assert [row[1] for row in labeled_detail['rows']] == ['D1', 'D2', 'D3', 4, 'D5', 'D6']
+    alarms = next(table for table in plain['tables'] if table['title'] == '异常点记录')
+    labeled_alarms = next(table for table in labeled['tables'] if table['title'] == '异常点记录')
+    assert [(row[1], row[7], row[8]) for row in labeled_alarms['rows']] == \
+        [(row[1], row[7], row[8]) for row in alarms['rows']]
+    assert any(row[1] == 4 for row in labeled_alarms['rows'])
+
+
 def test_historical_sigma_mr_chart_center_and_report():
     sample = [100., 120.] * 3
     report = []

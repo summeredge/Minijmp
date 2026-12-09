@@ -6,13 +6,18 @@ def _run(series, parameters, emit, *, chart):
     from control_chart import cu_plot, p_np_plot
     from matplotlib.figure import Figure
     from stat_table import StatTable
-    from utilities import filter_voids, is_number
+    from utilities import is_number, is_void
 
     variable_size = chart in ('P', 'U')
     columns = [column.tolist() for column in series]
     labels_selected = len(columns) > (2 if variable_size else 1)
-    records = [row for row in zip(*filter_voids(columns))
-               if all(is_number(value) for value in row[:2 if variable_size else 1])]
+    # Only the columns required by the statistic decide whether an observation
+    # is usable; an optional axis label must never drop a valid observation.
+    required = columns[:2 if variable_size else 1]
+    positions = [i for i, row in enumerate(zip(*required))
+                 if not any(is_void(value) for value in row)
+                 and all(is_number(value) for value in row)]
+    records = [tuple(column[i] for column in required) for i in positions]
     if not records:
         raise ValueError('没有有效的子组。')
     counts = [float(row[0]) for row in records]
@@ -23,7 +28,12 @@ def _run(series, parameters, emit, *, chart):
     binomial = chart in ('P', 'NP')
     if binomial and any(count > size for count, size in zip(counts, sizes)):
         raise ValueError('不合格品数不得超过检验基数。')
-    labels = [row[-1] for row in records] if labels_selected else list(range(1, len(records) + 1))
+    if labels_selected:
+        custom = columns[-1]
+        labels = [custom[i] if not is_void(custom[i]) else n
+                  for n, i in enumerate(positions, 1)]
+    else:
+        labels = list(range(1, len(records) + 1))
     max_labels = parameters['max_labels']
     if max_labels < 1:
         raise ValueError('最多显示标签数须至少为 1。')

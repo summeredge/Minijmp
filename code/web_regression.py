@@ -107,8 +107,12 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
 def prediction_report(prediction, sheet, weight, weighted):
     from regression_report import report_table
 
-    if weighted and sheet is not None:
-        prediction = prediction.assign(预测工作表=sheet, 预测权重列=weight)
+    # Every model that predicts onto another sheet must identify that sheet;
+    # only WLS additionally uses a prediction weight column.
+    if sheet is not None:
+        prediction = prediction.assign(预测工作表=sheet)
+        if weighted:
+            prediction = prediction.assign(预测权重列=weight)
     return report_table('prediction', prediction)
 
 

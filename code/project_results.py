@@ -187,6 +187,9 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results", vers
         if (source is not None and (not isinstance(source, str) or source not in sheet_names)
                 or not all(isinstance(entry.get(k), str) for k in ("title", "time", "source_label"))
                 or ("saved_name" in entry and not isinstance(entry["saved_name"], str))
+                or ("prediction_sheet" in entry
+                    and (not isinstance(entry["prediction_sheet"], str)
+                         or entry["prediction_sheet"] not in sheet_names))
                 or not isinstance(entry.get("blocks"), list)):
             raise ValueError("无效的工程结果来源或内容。")
         for block in entry["blocks"]:

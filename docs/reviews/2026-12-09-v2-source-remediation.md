@@ -75,4 +75,25 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 
 ## 格式兼容
 
-新读取器继续读取 v1/v2/v3（包括内联报告、旧内联图形和已分离图形）。含独立报告的 v4 需要新读取器，既有旧读取器的版本白名单为 1–3。工程依然采用 JSON/Parquet ZIP 和原子替换。
+新读取器继续读取 v1/v2/v3（包括内联报告、旧内联图形和已分离图形）。含独立交互图或独立报告的 v4 需要新读取器，既有旧读取器的版本白名单为 1–3。工程依然采用 JSON/Parquet ZIP 和原子替换。
+
+## 第二轮独立复审整改（R-01～R-07）
+
+审查基线为 `next/web-ui` 的 `c0068c8`，Windows 候选基线 `d80807e`，V1.5.0 对照 `6572719`。本轮仅处理七项残余缺陷，不重复上轮已关闭项。
+
+| 编号 | 根因与修改位置 | 原始反例与修复后结果 | 回归与关闭条件 |
+| --- | --- | --- | --- |
+| R-01 | `code/web_control_charts.py::_run` 先对全部所选列调用 `filter_voids`，可选横轴标签为空时整行被丢弃。改为只按统计必需列（P/U 两列，NP/C 一列）判断有效观测，标签按原观测位置取值，空标签用该观测的顺序号。`utilities.filter_voids` 未改。 | P 图不合格数 `[1,2,3,100,5,6]`、各组基数 100、第 4 组标签为空：加标签前后均 6 点，CL 均为 0.195，LCL/UCL 均为 0.0761398/0.3138602，第 4 点及报警保留；标签为 D1、D2、D3、4、D5、D6。NP、C、U 用各自有效算例验证统计表与报警不变。 | `test_web_attribute_control_chart_ignores_missing_axis_label` 四类图通过；既有个体图与分组标签测试继续通过。关闭。 |
+| R-02 | MultiIndex 插入空索引行后，Parquet 物理列为可空整数，Arrow 读回时把层级转为浮点，`_write_frame` 的无损比较因此拒绝保存。`code/worksheet_io.py` 在工程元数据中显式保存各层 `levels`（按标量编码，避免 `tolist()` 的浮点化）、`codes` 与名称，读取时按声明 dtype 重建并保留缺失码；无该字段的旧工程仍按原逻辑读取。`code/workspace_api.py` 的 `grid_page` 按层级码读取行标签，避免 MultiIndex 切片把大整数层级升为浮点。 | `(10,A)`、`(20,B)` 插入第 2 行后保存、重开、撤销、重做均保留 int64 层级与缺失码 `[0,-1,1]`；相邻 `2^53/2^53+1`、`2^63-2/2^63-1`、`-2^63/-2^63+1` 同样通过；标签为 `1000000000000000000, A`、`NaN, NaN`、`1000000000000000001, B`。 | `test_multiindex_insert_save_reopen_and_undo_keeps_integer_levels` 四组取值通过；真实 WebView2 插入、保存、重开及标签核对通过；原有索引与工程往返批次 162 项通过。关闭。 |
+| R-03 | `wire_cell` 先对 NumPy 最小 int64 执行 `abs`，溢出后仍为负数，被误判在安全整数范围内并返回数字。改为先转 Python `int` 再判断 `-2^53 < n < 2^53`。底层整数列与统计语义不变。 | `-2^63`、`-2^63+1`、`2^63-1` 及正负 2^53 两侧相邻整数经 `page`、`grid_page`、`copy_cells`、工程保存重开均得到精确十进制文本；真实 WebView2 单元格渲染与系统剪贴板一致。 | `test_workspace_wire_precision_survives_page_copy_and_project_round_trip` 通过；真实 WebView2 六个边界值核对通过。关闭。 |
+| R-04 | 提交边界原先只在 `Workspace.analyze` 计算返回后检查取消，`start_web.Desktop.analyze` 又在结果已登记后再次丢弃返回值，造成“取消但已登记”。现在以 `Workspace.analyze` 计算返回处为唯一提交点：此前取消抛 `InterruptedError` 且不登记；此后取消按成功返回。`start_web` 不再把已提交结果改为 `None`。 | 真实 Desktop→Workspace 路径中，渲染阶段阻塞时触发取消，返回结果索引 3、历史由 3 增至 4；提交前取消时历史保持 3、工程修改状态不变。 | `tests/test_web_project.py` 取消边界 9 项及真实 WebView2 两种时序通过。关闭。 |
+| R-05 | 预测来源只从 WLS 报告中的“预测工作表”列推断，OLS 等模型没有该列，`_prediction_context` 返回空。`code/web_regression.py` 对所有外部预测写入“预测工作表”，仅 WLS 追加权重列；`code/workspace_api.py` 将 `prediction_sheet` 作为结果元数据保存，重复预测时更新，并保留旧工程从参数推断的读取路径。 | OLS 以 A 训练，预测 B 后改预测 C：快照、历史、工程重开、CSV 导出均标识 C，预测值 6.0666667/14.8666667 与独立拟合一致；WLS 原有权重行为保持。 | `test_ols_reprediction_keeps_prediction_source_across_results`、WLS 既有测试及真实 WebView2 A→B→C 通过。关闭。 |
+| R-06 | `dynamic_sn` 用未中心化的响应平方均值作零残差门槛，响应整体平移 10⁶ 后门槛被抬高，正常 MSE 0.4 被判为不可辨识。改为以中心化响应的均方作为有效变化尺度，保留相对容差与完美拟合拒绝。 | 原始响应 S/N 5.563025 dB，缩小 10⁻⁶ 后 5.563025 dB；整体加 10⁶ 后斜率 1.2、MSE 0.4、S/N 5.563025 dB。完美拟合 `[2,4,6]` 仍报“MSE 为零或数值上不可辨识”。 | `test_dynamic_sn_is_invariant_to_response_offset` 与田口动态 15 项通过。关闭。 |
+| R-07 | 工程版本只在报告块为独立成员时升到 v4，外置交互图仍写 v1，与实际归档成员不符。`code/worksheet_io.py` 改为任一结果含独立 `blocks` 或 `chart` 成员即写 v4，并在读取时拒绝“外置成员却标旧版本”的清单。`docs/release/INSTALL-USAGE.md` 说明 v4 及兼容方向。 | 仅静态 PNG 仍为 v1；内联/外置交互图、外置报告、混合结果均为 v4，成员为 `results/chart_*.json`、`results/report_*.json`。V1.5.0 读取静态工程成功，读取 v4 三类工程均提示“不支持的工程格式或版本”。 | `test_project_version_follows_external_members` 四类通过；V1.5.0 `worksheets.read_project_file` 实测通过。关闭。 |
+
+### 定向验证汇总
+
+- `tests/test_workspace_api.py` 206 项通过；`tests/test_web_project.py` 32 项通过；工程读写、工作表、布局、DOE 持久化、安全与 pickle 批次 162 项通过；质量图、田口动态/静态、高级回归与报告 279 项通过。上述为按改动范围选择的定向批次，不是跨提交累计的全量成绩。
+- `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。
+- 真实 WebView2 使用生产 HTML 与 Desktop/Workspace：P 图标签不变性、六个整数边界值的单元格/剪贴板、MultiIndex 插入保存重开、OLS 预测来源 C、提交前后两种取消时序均通过。证据 `webview.json` 记录 `result: PASS`。
+- 候选包从本轮提交统一构建，包完整性、内嵌页面一致性及启动冒烟结果见下方候选记录。

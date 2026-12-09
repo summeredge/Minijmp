@@ -881,10 +881,9 @@ class Desktop:
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
                                                  remember=True, include_statistics=False, report_limit=100,
                                                  fit_index=fit_index)
-                # A cooperative computation may finish after the user pressed
-                # cancel. Never publish that late result.
-                if cancel is not None and cancel.is_set():
-                    return None
+                # Workspace raises InterruptedError only before it commits the
+                # result. Once it returns, the result is registered and a later
+                # cancellation click must not turn success into cancellation.
                 self._dirty = True
                 return result
             except InterruptedError:

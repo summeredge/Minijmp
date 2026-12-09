@@ -109,6 +109,20 @@ def test_zero_residual_mse_makes_dynamic_sn_unavailable():
         dynamic_sn(fit)
 
 
+def test_dynamic_sn_is_invariant_to_response_offset():
+    signal = [1., 2., 3., 4.]
+    y = [3., 5., 5., 7.]
+    fit = fit_dynamic(signal, y)
+    expected = 10 * math.log10(1.2**2 / .4)
+    assert dynamic_sn(fit) == pytest.approx(expected, abs=1e-12)
+    assert dynamic_sn(fit_dynamic(signal, [value * 1e-6 for value in y])) == \
+        pytest.approx(expected, abs=1e-9)
+    shifted = fit_dynamic(signal, [value + 1e6 for value in y])
+    assert shifted['slope'] == pytest.approx(1.2, abs=1e-9)
+    assert shifted['mse'] == pytest.approx(.4, abs=1e-9)
+    assert dynamic_sn(shifted) == pytest.approx(expected, abs=1e-9)
+
+
 def test_dynamic_analysis_reports_slope_per_control_combination():
     frame, metadata = create_taguchi(dynamic_spec())
     design = restore_design_result(frame, metadata)

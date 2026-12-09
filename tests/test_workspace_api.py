@@ -583,7 +583,8 @@ def test_fitted_regression_can_change_chart_and_predict_after_source_edit(tmp_pa
     expected = fit_regression(fit, 'y', ['x'], alpha=.1).predict(validation, alpha=.1)
     prediction_blocks = [block for block in predicted['report'] if block.get('title') == '新数据预测']
     assert len(prediction_blocks) == 1
-    assert prediction_blocks[0]['display'] == report_table('prediction', expected).display
+    expected_table = report_table('prediction', expected.assign(预测工作表=target))
+    assert prediction_blocks[0]['display'] == expected_table.display
     assert workspace.update_regression_result(index, 'prediction', target)['report'] == predicted['report']
     assert len(workspace.result_history()) == 1
     block_index = next(i for i, block in enumerate(predicted['report']) if block.get('title') == '新数据预测')
@@ -597,6 +598,34 @@ def test_fitted_regression_can_change_chart_and_predict_after_source_edit(tmp_pa
     assert reopened['report'] == predicted['report']
     assert reopened['png'] == predicted['png']
     assert reopened['regression'] is None
+
+
+def test_ols_reprediction_keeps_prediction_source_across_results(tmp_path):
+    import pandas as pd
+
+    workspace = Workspace()
+    workspace._add({'A': pd.DataFrame({'X': [1, 2, 3, 4, 5, 6], 'Y': [2, 5, 4, 9, 9, 14]}),
+                    'B': pd.DataFrame({'X': [2, 4]}), 'C': pd.DataFrame({'X': [3, 7]})})
+    result = workspace.analyze('A', 'regression_ols', [1, 0], remember=True,
+                               parameters={'prediction_dataset': 'B', 'chart': 'prediction'})
+    index = result['result_index']
+    assert result['prediction_sheet'] == 'B'
+    assert result['prediction_weight'] is None
+    updated = workspace.update_regression_result(index, 'prediction', 'C')
+    assert (updated['prediction_sheet'], updated['prediction_weight']) == ('C', None)
+    assert workspace.result_history()[index]['prediction_sheet'] == 'C'
+    block = next(block for block in updated['report'] if block.get('title') == '新数据预测')
+    assert block['headers'][-1] == '预测工作表'
+    assert [row[-1] for row in block['rows']] == ['C', 'C']
+    path = tmp_path / 'ols.dexpl'
+    workspace.save_project(path)
+    workspace.open_project(path)
+    reopened = workspace.result_snapshot(index)
+    assert (reopened['source'], reopened['prediction_sheet']) == ('A', 'C')
+    exported = tmp_path / 'ols.csv'
+    block_index = next(i for i, item in enumerate(reopened['report']) if item.get('title') == '新数据预测')
+    workspace.export_result_table(index, block_index, exported)
+    assert pd.read_csv(exported)['预测工作表'].tolist() == ['C', 'C']
 
 
 def test_wls_reprediction_uses_current_target_weights_and_persists_context(tmp_path, monkeypatch):
@@ -2192,6 +2221,80 @@ def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, index
     reopened = Workspace()
     reopened.open_project(path)
     pd.testing.assert_frame_equal(reopened._frame(name), result)
+
+
+@pytest.mark.parametrize('values', [
+    (10, 20),
+    (2**53, 2**53 + 1),
+    (2**63 - 2, 2**63 - 1),
+    (-2**63, -2**63 + 1),
+])
+def test_multiindex_insert_save_reopen_and_undo_keeps_integer_levels(tmp_path, values):
+    import pandas as pd
+
+    index = pd.MultiIndex.from_tuples([(values[0], 'A'), (values[1], 'B')],
+                                      names=['batch', 'tag'])
+    original = pd.DataFrame({'x': [1.0, 2.0]}, index=index)
+    workspace = Workspace()
+    name, = workspace._add({'Data': original})
+    path = tmp_path / 'multi.dexpl'
+    workspace.save_project(path)
+    workspace.insert_rows(name, 1)
+    inserted = workspace._frame(name).copy()
+    assert str(inserted.index.levels[0].dtype) == 'int64'
+    assert inserted.index.codes[0].tolist() == [0, -1, 1]
+    assert inserted.index.levels[0].tolist() == list(values)
+    assert list(inserted.index.names) == ['batch', 'tag']
+    assert workspace.edit_history(name)
+    pd.testing.assert_frame_equal(workspace._frame(name), original)
+    assert workspace.edit_history(name, redo=True)
+    pd.testing.assert_frame_equal(workspace._frame(name), inserted)
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    pd.testing.assert_frame_equal(reopened._frame(name), inserted)
+    workspace.worksheet_index(name, 'toggle')
+    labels = workspace.grid_page(name, 0, 3, 0, 1)['index_labels']
+    assert labels == [f'{values[0]}, A', 'NaN, NaN', f'{values[1]}, B']
+
+
+def test_workspace_wire_precision_survives_page_copy_and_project_round_trip(tmp_path):
+    import pandas as pd
+
+    values = [-2**63, -2**63 + 1, 2**63 - 1, 2**53, -2**53, 2**53 - 1, 1 - 2**53]
+    workspace = Workspace()
+    name, = workspace._add({'Data': pd.DataFrame({'id': pd.Series(values, dtype='int64')})})
+    expected = [[str(value)] if not -2**53 < value < 2**53 else [value] for value in values]
+    assert workspace.page(name) == expected
+    assert workspace.grid_page(name, 0, len(values), 0, 1)['cells'] == expected
+    assert workspace.copy_cells(name, 0, 0, len(values), 1) == ''.join(
+        f'{row[0]}\n' for row in expected)
+    path = tmp_path / 'precision.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    assert reopened._frame(name)['id'].tolist() == values
+    assert reopened.page(name) == expected
+
+
+def test_multiindex_column_headers_keep_integer_levels(tmp_path):
+    import pandas as pd
+
+    columns = pd.MultiIndex.from_arrays(
+        [pd.array([10, None, 20], dtype='Int64'), pd.array(['A', None, 'B'], dtype='string')],
+        names=['batch', 'tag'])
+    original = pd.DataFrame([[1.0, 2.0, 3.0]], columns=columns)
+    workspace = Workspace()
+    name, = workspace._add({'Data': original})
+    path = tmp_path / 'columns.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    restored = reopened._frame(name).columns
+    assert [str(level.dtype) for level in restored.levels] == ['Int64', 'string']
+    assert restored.levels[0].tolist() == [10, 20]
+    assert restored.codes[0].tolist() == [0, -1, 1]
+    pd.testing.assert_frame_equal(reopened._frame(name), original)
 
 
 def test_workspace_advanced_text_import_preserves_legacy_controls(tmp_path):

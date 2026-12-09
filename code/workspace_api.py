@@ -27,10 +27,39 @@ def wire_cell(value):
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
     if isinstance(value, Integral):
-        return int(value) if abs(value) < 2**53 else str(value)
+        # Convert before abs(): abs(np.int64(-2**63)) overflows and stays
+        # negative, which would leak an unsafe integer into JavaScript.
+        number = int(value)
+        return number if -2**53 < number < 2**53 else str(number)
     if isinstance(value, Real):
         return float(value) if math.isfinite(value) else None
     return str(value)
+
+
+def _index_label(label):
+    """Text for a row label without float conversion of integer levels."""
+    if isinstance(label, tuple):
+        return ', '.join(_index_label(item) for item in label)
+    if label is None or label is pd.NA or label is pd.NaT:
+        return 'NaN'
+    if isinstance(label, Integral):
+        return str(int(label))
+    return str(label)
+
+
+def _index_labels(index, start, stop):
+    """Labels for a row window, reading MultiIndex levels by code.
+
+    Slicing a MultiIndex can upcast an int64 level containing missing codes to
+    float; reading the declared levels keeps large identifiers exact.
+    """
+    if not isinstance(index, pd.MultiIndex):
+        return [_index_label(label) for label in index[start:stop]]
+    codes = [code[start:stop] for code in index.codes]
+    return [', '.join(_index_label(index.levels[level][code])
+                      if code >= 0 else 'NaN'
+                      for level, code in enumerate(row))
+            for row in zip(*codes)]
 
 
 def wire_result(value):
@@ -218,7 +247,7 @@ class Workspace:
             alignments.get(label, '') for label in frame.columns[column:column + columns]
         ] if alignments else [],
             'index_name': ' / '.join(str(label) for label in frame.index.names if label is not None),
-            'index_labels': [str(label) for label in frame.index[row:row + len(cells)]]
+            'index_labels': _index_labels(frame.index, row, row + len(cells))
             if self._show_index(meta) else None}
         if search and search['query'].replace(' ', ''):
             from worksheet_editing import exact_cell_matches
@@ -2175,6 +2204,9 @@ class Workspace:
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
         result, blocks = self._analyze(name, method, columns, options, cancel=cancel, fit_index=fit_index)
+        # The commit point is here: after the computation returns, the result is
+        # final. A cancellation observed before it aborts without registering
+        # anything; one observed later is a completed analysis.
         if cancel is not None and cancel.is_set():
             raise InterruptedError('分析已取消。')
         response = dict(report=[report_data(block, report_limit) for block in blocks])
@@ -2252,6 +2284,8 @@ class Workspace:
             self._rotatable_plot = None
             self._pickable_plot = None
             record = self._project['meta']['results'][response['result_index']]
+            if regression and options.get('prediction_dataset'):
+                record['prediction_sheet'] = options['prediction_dataset']
             if method in ('doe_taguchi_static', 'doe_taguchi_dynamic', 'doe_taguchi_noise', 'doe_taguchi_best'):
                 if method == 'doe_taguchi_best' and result.get('model'):
                     record['parameters']['prediction_terms'] = ';'.join('*'.join(term) for term in (result['model_terms'] or ()))
@@ -2685,9 +2719,17 @@ class Workspace:
     @staticmethod
     def _prediction_context(record):
         parameters = record.get('parameters', {})
-        sheet = parameters.get('prediction_dataset')
-        if sheet and any('预测工作表' in block.get('headers', ()) for block in record.get('blocks', ())):
-            return dict(prediction_sheet=sheet, prediction_weight=parameters.get('prediction_weight') or None)
+        sheet = record.get('prediction_sheet')
+        if sheet is None:
+            # Projects saved before the metadata field stored the target only in
+            # the analysis parameters; keep reading those unchanged.
+            sheet = parameters.get('prediction_dataset')
+            if sheet and not any('预测工作表' in block.get('headers', ())
+                                 for block in record.get('blocks', ())):
+                sheet = None
+        if sheet:
+            return dict(prediction_sheet=sheet,
+                        prediction_weight=parameters.get('prediction_weight') or None)
         return {}
 
     def _regression_controls(self, record):
@@ -2721,6 +2763,7 @@ class Workspace:
             blocks.append(report_block(prediction_report(prediction, prediction_sheet, weight,
                                                          controls['weighted']), '\n'))
             parameters.update(prediction_dataset=prediction_sheet, prediction_weight=weight or '')
+            record['prediction_sheet'] = prediction_sheet
         data = model, prediction, chart
         picked = []
         figure = self._analysis_figure(method, data, parameters, on_pick=picked.append)
