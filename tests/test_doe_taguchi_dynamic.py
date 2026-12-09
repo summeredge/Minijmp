@@ -123,6 +123,27 @@ def test_dynamic_sn_is_invariant_to_response_offset():
     assert dynamic_sn(shifted) == pytest.approx(expected, abs=1e-9)
 
 
+def test_dynamic_sn_matches_review_high_baseline_case():
+    # Review case: slope 1, MSE .02 gives 10 log10(50) = 16.989700043... dB.
+    # The original response was not provided; this equivalent response has the
+    # same independently computed fit and S/N under scaling and a large offset.
+    signal = [1., 2., 3., 4.]
+    residual = math.sqrt(.002)
+    response = [x + r for x, r in zip(signal, (-residual, 3 * residual,
+                                               -3 * residual, residual))]
+    expected = 10 * math.log10(50)
+    fit = fit_dynamic(signal, response)
+    assert (fit['slope'], fit['mse']) == (pytest.approx(1, abs=1e-12),
+                                          pytest.approx(.02, abs=1e-12))
+    assert dynamic_sn(fit) == pytest.approx(16.989700043360187, abs=1e-12)
+    assert dynamic_sn(fit_dynamic(signal, [value * 1e-6 for value in response])) == \
+        pytest.approx(expected, abs=1e-9)
+    shifted = fit_dynamic(signal, [value + 1e6 for value in response])
+    assert shifted['slope'] == pytest.approx(1, abs=1e-9)
+    assert shifted['mse'] == pytest.approx(.02, abs=1e-9)
+    assert dynamic_sn(shifted) == pytest.approx(expected, abs=1e-9)
+
+
 def test_dynamic_analysis_reports_slope_per_control_combination():
     frame, metadata = create_taguchi(dynamic_spec())
     design = restore_design_result(frame, metadata)
