@@ -182,6 +182,9 @@ def normalize_p1_numeric(tree, module, baseline):
         if module == 'utilities.py':
             # 51b01f2 延迟导入归一后保留此前 23672e0 的 Pearson 输入校验。
             expected.add({'pearson_correlation': 'c54f6fd40c5f7c70987906cbf54e29ac5bc7a46d477dd428cdb2e6b1f1cd4594', 'c4_values': 'f5f039490f4f3e2f8caaeccfc5607ae40c4e6fb85e82cb58039ccb2ea15ef387'}[name])
+            if name == 'pearson_correlation':
+                # SRC-06 小样本与有效配对由独立数值反例保护。
+                expected.add('d1f2c2acd6505b78d833bc2ec4a545793afb99f8a452dce5d70adaa57a14a745')
         assert hashlib.sha256(ast.dump(node).encode()).hexdigest() in expected, name
         original = next(n for n in baseline.body if isinstance(n, ast.FunctionDef) and n.name == name)
         tree.body[tree.body.index(node)] = copy.deepcopy(original)

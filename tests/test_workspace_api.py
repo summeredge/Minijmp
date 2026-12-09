@@ -640,6 +640,38 @@ def test_crossed_and_nested_grr_workspace_reuse_core(tmp_path):
             assert one_operator['statistics'] == wire_result(grr_master(y=list(y), part=list(part), op=None))
 
 
+@pytest.mark.parametrize('means, expected', [
+    ((0, 2, 4, 2), (1, .5)), ((0, 0, 4, 4), ('inf', 0)),
+])
+def test_grr_random_effect_report_survives_reopen_and_numeric_export(tmp_path, means, expected):
+    import csv
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'GRR': pd.DataFrame({
+        'Y': [mean + error for mean in means for error in (-.1, .1)],
+        'Part': ['A'] * 4 + ['B'] * 4,
+        'Operator': ['X', 'X', 'Y', 'Y'] * 2,
+    })})
+    result = workspace.analyze(name, 'gage_rr_crossed', [0, 1, 2], remember=True)
+    index = result['result_index']
+    block = next(i for i, item in enumerate(result['report'])
+                 if item.get('title') == 'GRR 交互项筛选：完整模型 ANOVA')
+    path = tmp_path / 'grr.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    f, p = reopened.result_snapshot(index)['report'][block]['rows'][0][4:]
+    assert f == (expected[0] if isinstance(expected[0], str) else pytest.approx(expected[0]))
+    assert p == pytest.approx(expected[1])
+    output = tmp_path / 'grr.csv'
+    reopened.export_result_table(index, block, output)
+    with output.open(encoding='utf-8-sig', newline='') as stream:
+        exported = list(csv.reader(stream))[1]
+    assert float(exported[4]) == pytest.approx(float(expected[0]))
+    assert float(exported[5]) == pytest.approx(expected[1])
+
+
 def test_advanced_and_rare_spc_match_existing_core(tmp_path):
     from threading import Event
     import pandas as pd

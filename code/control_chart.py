@@ -12,6 +12,18 @@ except ImportError:
     from utilities import add_Y_refs, gen_table, c4_values
 
 
+def spc_subgroups(values, labels):
+    """子组以首次有效观测排序，同一 ID 的非连续观测仍归入同组。"""
+    from pandas import isna
+    from utilities import is_number, is_void
+
+    groups = {}
+    for value, label in zip(values, labels):
+        if not isna(label) and not is_void(label) and is_number(value):
+            groups.setdefault(label, []).append(value)
+    return list(groups.values()), list(groups)
+
+
 def x_mR(x, mr, k=3, sigma=None, mean=None):  # , print_out=True, xLabels=None,max_xlabels=25):
 
     # Define list variable for moving ranges
@@ -22,14 +34,17 @@ def x_mR(x, mr, k=3, sigma=None, mean=None):  # , print_out=True, xLabels=None,m
 
     x_bar = stat.mean(x) if mean is None else mean
     #  xbar_bar = stat.mean([j for l in data for j in l]) if mean is None else mean
-    R_bar = stat.mean(MR[(mr - 1):])
+    sample_mr_mean = stat.mean(MR[(mr - 1):])
+    d2 = Ctrl_Cht_Const["d2"][mr]
+    R_bar = sample_mr_mean if sigma is None else d2 * sigma
     if sigma is None:
-        sigma = R_bar / Ctrl_Cht_Const["d2"][mr]
+        sigma = sample_mr_mean / d2
+    limit_center = d2 * sigma
     x_UCL = x_bar + k * sigma
     x_LCL = x_bar - k * sigma
 
-    R_UCL = Ctrl_Cht_Const["d2"][mr] * sigma + k * sigma * Ctrl_Cht_Const['d3'][mr]
-    R_LCL = max(0, Ctrl_Cht_Const['d2'][mr] * sigma - k * sigma * Ctrl_Cht_Const['d3'][mr])
+    R_UCL = limit_center + k * sigma * Ctrl_Cht_Const['d3'][mr]
+    R_LCL = max(0, limit_center - k * sigma * Ctrl_Cht_Const['d3'][mr])
     #  R_UCL = D4 * R_bar
     #  R_LCL = 0
     x1 = list(range(len(x)))
@@ -573,6 +588,8 @@ def x_plot(data, bar1=None, pooled=False,
             sizes = 1
             notes = ['移动极差跨度：%d；前 %d 个移动极差未定义。' % (mr_range, mr_range - 1),
                      '过程标准差来源：' + ('指定 sigma = %.6g' % sigma if sigma is not None else '移动极差估计')]
+            if not one_chart and sigma is not None:
+                notes.append('当前样本移动极差均值：%.6g。' % stat.mean(s['Y2'][mr_range - 1:]))
         notes += ['控制限计算参数：k = %.6g；均值来源：%s。' % (
             k, '输入数据估计' if mean is None else '指定 mean = %.6g' % mean),
             '控制限汇总及明细使用实际绘图值（含调用方指定的中心线或控制限）。']

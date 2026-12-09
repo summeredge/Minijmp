@@ -203,31 +203,32 @@ def pearson_correlation(x, y, alpha=0.05, print_out=True, print_port=print):
 
     print = print_port
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if x.ndim != 1 or y.ndim != 1 or len(x) != len(y):
+        raise ValueError("Pearson 相关需要至少两对一维观测值")
+    valid = np.isfinite(x) & np.isfinite(y)
+    x, y = x[valid], y[valid]
     n = len(x)
-    if x.ndim != 1 or y.ndim != 1 or n != len(y) or n < 2:
+    if n < 2:
         raise ValueError("Pearson 相关需要至少两对一维观测值")
     dx, dy = x - np.mean(x), y - np.mean(y)
     cov = np.dot(dx, dy) / (n - 1)
     # 中心化后缩放，避免大基准值消减及平方中间值溢出。
     mx, my = np.max(np.abs(dx)), np.max(np.abs(dy))
-    if mx == 0 or my == 0:
+    if np.all(x == x[0]) or np.all(y == y[0]):
         r = np.nan
+    elif n == 2:
+        r = 1.0 if (x[1] > x[0]) == (y[1] > y[0]) else -1.0
     else:
         ux, uy = dx / mx, dy / my
         r = np.clip(np.dot(ux, uy) / np.sqrt(np.dot(ux, ux) * np.dot(uy, uy)), -1, 1)
-    # https://zhiyzuo.github.io/Pearson-Correlation-CI-in-Python/
-    # below confidence level calc
-    #  print(r)
-    if not np.isfinite(r):
-        r_z = np.nan
-    elif abs(r) < 1:
-        r_z = np.arctanh(r)
+    if n <= 3 or not np.isfinite(r):
+        lo = hi = np.nan
+    elif abs(r) == 1:
+        lo = hi = r
     else:
-        r_z = np.copysign(np.inf, r)
-    se = 1 / np.sqrt(n - 3) if n > 3 else np.inf
-    z = norm.ppf(1 - alpha / 2)
-    lo_z, hi_z = r_z - z * se, r_z + z * se
-    lo, hi = (r, r) if abs(r) == 1 else np.tanh((lo_z, hi_z))
+        r_z = np.arctanh(r)
+        margin = norm.ppf(1 - alpha / 2) / np.sqrt(n - 3)
+        lo, hi = np.tanh((r_z - margin, r_z + margin))
 #     Calculate the t-statistic using the formula:
 #     t = r * √((n-2) / (1-r²))
 #     where n is the sample size
@@ -236,7 +237,8 @@ def pearson_correlation(x, y, alpha=0.05, print_out=True, print_port=print):
     if not np.isfinite(r):
         p = a = b = theta = np.nan
     elif abs(r) == 1:
-        p = a = b = theta = 0
+        p = 1.0 if n == 2 else 0.0
+        a = b = theta = 0
     else:
         t = abs(r * ((n - 2) / (1 - r * r))**.5)
         p = 2 * t_dist.sf(t, n - 2) if n > 2 else 1.0
@@ -276,6 +278,8 @@ def pearson_correlation(x, y, alpha=0.05, print_out=True, print_port=print):
         table.align = 'r'
         print(StatTable(table, 'Pearson 协方差及置信区间', table.field_names,
             [[cov, lo, hi]], display=[[str(v) for v in row] for row in table.rows]))
+        if n <= 3:
+            print("有效配对数不足 4，Fisher 置信区间不可用。")
         print("原假设 H0：总体 Pearson 相关系数 ρ = 0；备择假设 H1：ρ ≠ 0。")
         print("p 值是在原假设及检验模型成立时，得到当前或更极端检验统计量的概率。")
 

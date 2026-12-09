@@ -50,7 +50,7 @@ def equal(actual, expected):
         assert actual == expected
 
 
-def same_call(actual, expected, *args, explain_grr=False, **kwargs):
+def same_call(actual, expected, *args, explain_grr=False, source_review_grr=False, **kwargs):
     before_lines, after_lines = [], []
     result = expected(*args, print_port=before_lines.append, **kwargs)
     equal(actual(*args, print_port=after_lines.append, **kwargs), result)
@@ -58,6 +58,12 @@ def same_call(actual, expected, *args, explain_grr=False, **kwargs):
         descriptions = [line for line in after_lines if line.startswith('总量具 R&R 的研究变异占比为')]
         assert len(descriptions) == 1 and 'AIAG' in descriptions[0]
         after_lines.remove(descriptions[0])
+    if source_review_grr:
+        # The independent SRC-04 oracle covers full and pooled ANOVA tables.
+        for lines in (before_lines, after_lines):
+            lines[:] = [line for line in lines if not (
+                isinstance(line, StatTable) and line.title.endswith('模型 ANOVA')
+                or line.startswith('\n---- GRR 完整模型 ANOVA ----'))]
     assert list(map(str, after_lines)) == list(map(str, before_lines))
 
 
@@ -437,7 +443,7 @@ def test_f08_grr_all_decisions_reports_and_variance_clamps(
         spy.assert_not_called()
         return
     same_call(GRR.grr_master, old.GRR.grr_master, y=y, part=part, op=ops,
-              mode=mode, inter=inter, print_out=True, explain_grr=mode == 'AIAG')
+              mode=mode, inter=inter, print_out=True, explain_grr=mode == 'AIAG', source_review_grr=True)
 
 
 @pytest.mark.parametrize('mode', ['AIAG', 'EMP'])
@@ -491,7 +497,7 @@ def test_f08_retained_interaction_and_exact_threshold(old, mode):
     result = GRR.grr_master(y=strong, part=part, op=op, mode=mode)
     assert result['INT'] > 0
     same_call(GRR.grr_master, old.GRR.grr_master, y=strong, part=part, op=op,
-              mode=mode, print_out=True, explain_grr=mode == 'AIAG')
+              mode=mode, print_out=True, explain_grr=mode == 'AIAG', source_review_grr=True)
     y = np.random.default_rng(81).normal(size=12).tolist()
     p_ab = GRR.two_way_anova(y, factor_listA=part, factor_listB=op)['p AB']
     assert 0 < p_ab < 1

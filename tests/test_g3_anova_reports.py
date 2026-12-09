@@ -294,7 +294,7 @@ def test_real_one_way_apply_cleans_routes_and_preserves_plot(monkeypatch, compar
     assert ('均值逐对比较' in '\n'.join(lines)) == compare
 
 
-@pytest.mark.parametrize('groups', [[], ['甲'], ['甲', '乙']])
+@pytest.mark.parametrize('groups', [[], ['甲']])
 def test_one_way_apply_input_guards_still_stop_analysis(monkeypatch, groups):
     spy = Mock()
     monkeypatch.setattr(anova_dialog, 'one_way_anova', spy)
@@ -370,6 +370,40 @@ def test_real_nested_apply_cleans_and_preserves_validation(monkeypatch):
     dialog.df.loc[0, 'p'] = 9
     assert qc_dialog.GRR_Nested_Dialog.apply(dialog) is None
     dialog.error.assert_called_once()
+
+
+@pytest.mark.parametrize('mode', ['AIAG', 'EMP'])
+def test_grr_random_effect_denominators_and_pooled_table(mode):
+    def tables(means, choice):
+        lines = []
+        GRR.grr_master(y=[mean + error for mean in means for error in (-.1, .1)],
+                       part=['A'] * 4 + ['B'] * 4, op=['X', 'X', 'Y', 'Y'] * 2,
+                       mode=mode, inter=choice, print_out=True, print_port=lines.append)
+        return [line for line in lines if isinstance(line, GRR.StatTable) and line.title.endswith('模型 ANOVA')]
+
+    full, = tables([0, 2, 4, 2], 'Auto')
+    assert full.values[0][4:] == pytest.approx([1, .5])
+    assert full.values[1][4:] == pytest.approx([0, 1])
+    pooled, = tables([0, 2, 4, 2], 'Off')
+    assert pooled.values[0][4] == pytest.approx(8 / ((8 + .08) / 5))
+
+    zero, pooled = tables([0, 0, 4, 4], 'Auto')
+    assert zero.values[0][4:] == [float('inf'), 0]
+    assert all(np.isnan(value) for value in zero.values[1][4:])
+    assert pooled.values[0][4] == pytest.approx(32 / (.08 / 5))
+
+
+def test_two_way_degenerate_models_distinguish_df_zero_from_zero_error():
+    with pytest.raises(ValueError, match='残差自由度'):
+        two.two_way_anova([[[1], [1]], [[5], [5]]])
+    with pytest.raises(ValueError, match='秩亏'):
+        two.two_way_anova([[[1, 2], []], [[5, 6], [7, 8]]])
+    for interaction in (False, True):
+        data = [[[1., 1.], [1., 1.]], [[5., 5.], [5., 5.]]]
+        result = two.two_way_anova(data, interaction=interaction)
+        assert result['MSE'] == 0
+        assert result['F A'] == float('inf') and result['p A'] == 0
+        assert np.isnan(result['F B']) and np.isnan(result['p B'])
 
 
 @pytest.mark.parametrize('mode', ['AIAG', 'EMP'])

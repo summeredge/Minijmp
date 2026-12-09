@@ -26,6 +26,41 @@ def var(value):
     return SimpleNamespace(get=lambda: value)
 
 
+@pytest.mark.parametrize('means, trend', [([1, 3, 4, 5, 6, 2], False), ([1, 2, 3, 4, 5, 6], True)])
+def test_web_spc_subgroups_keep_observation_order_for_nelson_trend(means, trend):
+    from workspace_api import Workspace
+
+    labels = ['S1', 'S2', 'S3', 'S4', 'S5', 'S10']
+    workspace = Workspace()
+    name, = workspace._add({'SPC': pd.DataFrame({
+        'X': [mean + error for error in (-.25, .25) for mean in means],
+        'Subgroup': labels * 2,
+    })})
+    result = workspace.analyze(name, 'spc_xbar_r', [0, 1])
+    tables = result['statistics']['tables']
+    detail = next(table for table in tables if table['title'] == 'Xbar 图（子组均值）')
+    assert [row[1] for row in detail['rows']] == labels
+    assert [row[3] for row in detail['rows']] == means
+    assert any(row[7] == 'Nelson 3' for table in tables if table['title'] == '异常点记录'
+               for row in table['rows']) is trend
+
+
+def test_historical_sigma_mr_chart_center_and_report():
+    sample = [100., 120.] * 3
+    report = []
+    figure, ax = plt.subplots()
+    result = cc.x_plot(sample, sigma=1, mr_range=2, chart_two_only=True, ax=ax,
+                       print_out=True, print_port=report.append)
+    assert result['bar2'] == pytest.approx(2 / np.sqrt(np.pi), abs=.001)
+    assert result['ucl2'] == pytest.approx(2 / np.sqrt(np.pi) + 3 * np.sqrt(2 - 4 / np.pi), abs=.002)
+    assert result['lcl2'] == 0
+    assert cc.x_mR(sample, 2)['bar2'] == 20
+    assert cc.x_mR([value * .01 for value in sample], 2, sigma=.01)['bar2'] == pytest.approx(result['bar2'] * .01)
+    assert any('当前样本移动极差均值：20' in str(block) for block in report)
+    assert any(np.allclose(line.get_ydata(), result['bar2']) for line in ax.lines)
+    plt.close(figure)
+
+
 def test_main_example_passes_spec_limits_by_keyword():
     # 示例曾把规格限按 (target, usl, lsl) 位置传入，与公开签名不符。
     tree = ast.parse((ROOT / 'code' / 'cpk_plot.py').read_text(encoding='utf-8'))

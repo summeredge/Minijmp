@@ -152,8 +152,7 @@ def _anova_validate(data):
 
 
 def _one_way_anova(series, parameters, emit, *, wide=False):
-    from one_way_ANOVA import JMP_ANOVA_t_test, one_way_anova
-    from utilities import group_df_to_list, number_list
+    from one_way_ANOVA import JMP_ANOVA_t_test, one_way_anova, one_way_groups
 
     if wide:
         labels, data = _anova_columns(series, emit)
@@ -161,15 +160,15 @@ def _one_way_anova(series, parameters, emit, *, wide=False):
     else:
         if len(series) != 2 or len(series[0]) != len(series[1]):
             raise ValueError("单因子方差分析需要行数相同的响应值列和分组列。")
-        frame = pd.concat([series[0].rename("响应值"), series[1].rename("分组")], axis=1)
-        labels = list(frame["分组"].unique())
-        data = [number_list(group) for group in group_df_to_list(frame, y_key="响应值", grp_key="分组")]
+        labels, data = one_way_groups(*series, emit)
         xlabel, ylabel = _column_name(series[1], "分组"), _column_name(series[0], "响应值")
-    _anova_validate(data)
     alpha = _alpha(parameters)
     result = one_way_anova(data, labels, print_out=True, print_port=emit, alpha=alpha)
     if parameters.get("comp_mean", False):
-        JMP_ANOVA_t_test(data, labels, print_out=True, print_port=emit, alpha=alpha)
+        if result["MSE"] > 0:
+            JMP_ANOVA_t_test(data, labels, print_out=True, print_port=emit, alpha=alpha)
+        else:
+            emit("组内误差均方为零，逐对比较不可用。")
     return result, labels, data, xlabel, ylabel
 
 
@@ -460,6 +459,8 @@ def _two_way_anova(series, parameters, emit):
 
     factor_a, factor_b, responses = series
     first, second, values = two_way_observations(factor_a, factor_b, responses)
+    if len(values) < len(responses):
+        emit(f"排除观测数：{len(responses) - len(values)}（缺失因子标签或无效响应）。")
     if len(set(first)) < 2 or len(set(second)) < 2:
         raise ValueError("双因子方差分析要求每个因子至少有两个有效水平。")
     return two_way_anova(values, factor_listA=first, factor_listB=second,

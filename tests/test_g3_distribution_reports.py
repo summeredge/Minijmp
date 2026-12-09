@@ -28,7 +28,7 @@ CASES = [
     ("Student's t", 'fit_t', ['位置 loc', '尺度 scale', '自由度 df'],
      (2.5817802627945747, .7843199376161987, .7427137276103728),
      (69.78246880323393, 78.4491354699006, 77.47731687561854),
-     (1.246668065280291, .00304388623514128)),
+     (1.246668065280291, None)),
     ('Gamma', 'fit_gamma', ['形状 shape', '尺度 scale'],
      (.9664322484856769, 7.08394598470946),
      (76.00593557093752, 81.20593557093753, 81.1358342858606),
@@ -44,7 +44,7 @@ CASES = [
     ('Weibull', 'fit_weibull', ['尺度 scale', '形状 shape'],
      (6.346110156213206, .8881557995025409),
      (75.6042544843507, 80.80425448435071, 80.73415319927378),
-     (1.2945953007205286, .002320502783517517)),
+     (1.2945953007205286, None)),
 ]
 ORDER = ['Lognormal', 'Exponential', "Student's t", 'Weibull', 'Gamma', 'Normal']
 WEIGHTS = [.6502410352089961, .13953328621279976, .1347585677096287,
@@ -64,7 +64,7 @@ def tables(monkeypatch):
 
 
 def formatted(values):
-    return ['%.3f' % value for value in values]
+    return ['*' if value is None else '%.3f' % value for value in values]
 
 
 def reference_rv(name, fits):
@@ -79,6 +79,22 @@ def reference_rv(name, fits):
     if name == 'Exponential':
         return stats.expon(loc=0, scale=fits[0])
     return stats.weibull_min(fits[1], loc=0, scale=fits[0])
+
+
+@pytest.mark.parametrize('fit', [dist_fit.fit_t, dist_fit.fit_weibull])
+def test_bimodal_fit_retains_ad_without_uncalibrated_p(fit):
+    sample = np.r_[np.linspace(1, 1.05, 1600), np.linspace(8, 8.05, 1600)]
+    lines = []
+    rv = fit(sample.tolist(), print_port=lines.append)['rv']
+    probability = rv.cdf(np.sort(sample))
+    reference = -len(sample) - sum(
+        (2 * i + 1) * np.log(probability[i] * (1 - probability[-1 - i]))
+        for i in range(len(sample))
+    ) / len(sample)
+    report = next(item for item in lines if isinstance(item, dist_fit.StatTable) and item.title.endswith('拟合优度'))
+    assert report.values[0][1] == pytest.approx(reference)
+    assert report.values[0][2] is None
+    assert report.display[0][2] == '*'
 
 
 @pytest.mark.parametrize('case', CASES, ids=[case[0] for case in CASES])
@@ -108,8 +124,10 @@ def test_all_fits_values_fields_parameter_order_and_output_switch(case, print_ou
     assert result['rv'].kwds == pytest.approx(reference.kwds, rel=2e-6)
     np.testing.assert_allclose(result['rv'].pdf(DATA), reference.pdf(DATA), rtol=2e-6)
     fitted_distribution = name if name in ['Lognormal', 'Gamma', 'Exponential'] else None
-    assert dist_fit.goodness_of_fit(result['rv'], DATA, normal=name == 'Normal',
-                                    fitted_distribution=fitted_distribution) == pytest.approx(gof, rel=2e-6)
+    statistic, p = dist_fit.goodness_of_fit(result['rv'], DATA, normal=name == 'Normal',
+                                           fitted_distribution=fitted_distribution)
+    assert statistic == pytest.approx(gof[0], rel=2e-6)
+    assert p is None if gof[1] is None else p == pytest.approx(gof[1], rel=2e-6)
     silent = getattr(dist_fit, function)(DATA, print_out=False, print_port=lines.append)
     for key in ['fits', 'ABL']:
         assert result[key] == silent[key]
@@ -256,7 +274,7 @@ def test_fitted_distribution_calibrations_match_phase6_native_values():
     _, generic_p = dist_fit.goodness_of_fit(exponential_fit['rv'], DATA)
     assert exponential_p == pytest.approx(.025, abs=.0005)
     assert exponential_p > .01
-    assert generic_p < .01
+    assert generic_p is None
 
     extreme_exponential_fit = dist_fit.fit_expon(normal_ties, print_out=False)
     _, extreme_exponential_p = dist_fit.goodness_of_fit(

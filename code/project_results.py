@@ -21,7 +21,9 @@ def _cell(value):
         return int(value)
     if isinstance(value, Real):
         number = float(value)
-        return number if math.isfinite(number) else None
+        if math.isinf(number):
+            return str(number)
+        return None if math.isnan(number) else number
     return str(value)
 
 

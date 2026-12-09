@@ -16,6 +16,17 @@ def factor(factor_id, levels, numeric=False):
                       level_type="numeric" if numeric else "text")
 
 
+@pytest.mark.parametrize('adjusted', [False, True])
+def test_dynamic_sn_preserves_value_when_response_units_change(adjusted):
+    signal = [1., 2., 3., 4.]
+    y = [3., 5., 5., 7.]
+    # OLS slope 1.2, residuals [−0.2, 0.6, −0.6, 0.2], signal SS = 5.
+    expected = 10 * math.log10(1.2**2 / .4 - (.2 if adjusted else 0))
+    for multiplier in (1., 1e-6):
+        assert dynamic_sn(fit_dynamic(signal, [value * multiplier for value in y]),
+                          adjusted=adjusted) == pytest.approx(expected)
+
+
 def dynamic_spec(array_id="L4(2^3)", signal=(1.0, 2.0, 3.0)):
     array = ARRAYS[array_id]
     factors = (factor("A", ("低", "高")), factor("B", ("低", "高")),

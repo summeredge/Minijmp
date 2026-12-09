@@ -9,6 +9,19 @@ from cpk import cpk
 from linear_plot import fit_plot, multi_fit
 
 
+@pytest.mark.parametrize('sign', [-1, 1])
+@pytest.mark.parametrize('n', [2, 3, 4])
+def test_pearson_small_effective_sample(sign, n):
+    x = np.arange(1., n + 1)
+    y = sign * (6 + 3 * x)
+    result = pearson_correlation([*x, np.nan, 99], [*y, 10, np.nan], print_out=False)
+    assert result['N'] == n
+    assert result['r'] == pytest.approx(sign)
+    assert result['p'] == pytest.approx(1 if n == 2 else 0, abs=1e-14)
+    if n < 4:
+        assert np.isnan(result['r_l']) and np.isnan(result['r_u'])
+
+
 def test_pearson_translation_and_real_consumers():
     x = np.arange(1., 7.)
     y = np.array([1., 4., 2., 5., 3., 7.])

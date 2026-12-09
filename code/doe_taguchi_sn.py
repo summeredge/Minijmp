@@ -102,7 +102,7 @@ def fit_dynamic(signal, response, reference=None):
 def dynamic_sn(fit, adjusted=False):
     """动态 S/N = 10 log10(slope² / MSE)；adjusted 再减去 1/r。"""
     slope, mse = fit["slope"], fit["mse"]
-    scale = max(1.0, float((fit["response"] ** 2).mean()))
+    scale = float((fit["response"] ** 2).mean())
     # shortcut: 数值上不可辨识的 MSE 与精确零同样处理，避免报告巨大的伪 S/N
     if not mse > 1e-12 * scale:
         raise ValueError("MSE 为零或数值上不可辨识，动态 S/N 无定义")

@@ -1,11 +1,24 @@
 from stat_table import StatTable
+from pandas import isna
 import statistics as stat
 import numpy as np
-from scipy.stats import f as f_dist
 from scipy.stats import t as t_test
 ########### Own Modules ############
-from utilities import make_dict, gen_table, format_stat, prediction_statistics
-from t_test import t_test_1sample
+from utilities import make_dict, gen_table, format_stat, prediction_statistics, is_number, is_void
+from two_way_anova import anova_f_test
+
+
+def one_way_groups(values, labels, emit):
+    groups = {}
+    excluded = 0
+    for value, label in zip(values, labels):
+        if isna(label) or is_void(label) or not is_number(value):
+            excluded += 1
+        else:
+            groups.setdefault(label, []).append(float(value))
+    if excluded:
+        emit(f"排除观测数：{excluded}（缺失分组标签或无效响应）。")
+    return list(groups), list(groups.values())
 
 
 def one_way_anova(data, labels, print_out=False, print_port=print,
@@ -15,17 +28,12 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
     k = len(groups)
     ns = [len(dict_data[key]) for key in groups]
     N = sum(ns)
+    if k < 2 or any(n == 0 for n in ns):
+        raise ValueError("单因素方差分析至少需要两个非空组。")
+    if N <= k:
+        raise ValueError("单因素方差分析需要正的残差自由度。")
     means = [stat.mean(dict_data[key]) for key in groups]
-    pooled_variance = sum([stat.stdev(l)**2 * (len(l) - 1)
-                           for l in dict_data.values()]) / (N - k)
-    CIs = [t_test_1sample([], 0, sample_mean=means[i],
-                          sample_n=ns[i], df=N - k,
-                          sample_std=pooled_variance**.5,
-                          alpha=alpha)["u0_95range"]
-           for i in range(k)]
     mean = np.concatenate(list(dict_data.values())).mean()
-    stds = [(pooled_variance)**.5 / (len(dict_data[key]))**.5
-            for key in groups]
 #    SSB = Σ(n_j * (X̄_j - X̄)^2)
     SSB = sum([n * (x - mean)**2 for n, x in zip(ns, means)])
 #        SSW = Σ(X_ij - X̄_j)^2
@@ -44,9 +52,11 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
 
     MSB = SSB / df_between
     MSW = SSW / df_within
-    F = MSB / MSW
-
-    p = f_dist.sf(F, df_between, df_within)
+    pooled_variance = MSW
+    stds = [(MSW / n)**.5 for n in ns]
+    critical = t_test.ppf(1 - alpha / 2, df_within)
+    CIs = [(center - critical * se, center + critical * se) for center, se in zip(means, stds)]
+    F, p = anova_f_test(MSB, MSW, df_between, df_within)
 
     if print_out:
         from utilities import hypothesis_conclusion

@@ -123,12 +123,13 @@ def test_one_way_anova_uses_grouped_valid_values_and_optional_pair_report():
     assert any(isinstance(item, StatTable) and item.title == "均值逐对比较" for item in emitted)
 
 
-def test_one_way_anova_rejects_insufficient_groups_like_dialog():
+def test_one_way_anova_excludes_missing_group_before_fitting():
     response = pd.Series([1, 2, 3, 4])
     group = pd.Series(["A", "A", "B", np.nan])
 
-    with pytest.raises(ValueError, match="ANOVA 要求至少两组"):
-        _run("one_way_anova", [response, group])
+    result, emitted = _run("one_way_anova", [response, group])
+    assert result["F"] == pytest.approx(3)
+    assert any("排除观测数：1" in item for item in emitted if type(item) is str)
 
 
 def test_one_way_anova_default_does_not_emit_optional_pairwise_tables(monkeypatch):

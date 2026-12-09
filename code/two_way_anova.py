@@ -1,11 +1,34 @@
 from stat_table import StatTable
 from scipy.stats import f as f_stat
 import statistics as stat
-import statsmodels.api as sm
+import math
+from itertools import accumulate
+import numpy as np
 from statsmodels.formula.api import ols
 from pandas import DataFrame as DF, isna
 ######## Own Modules ##########
-from utilities import group_by2factors, gen_table, format_stat, prediction_statistics, is_number
+from utilities import group_by2factors, gen_table, format_stat, prediction_statistics, is_number, is_void
+
+
+def anova_f_test(numerator, denominator, df_num, df_den):
+    if df_num <= 0 or df_den <= 0 or not math.isfinite(numerator) or not math.isfinite(denominator):
+        return math.nan, math.nan
+    if denominator == 0:
+        return (math.inf, 0.0) if numerator > 0 else (math.nan, math.nan)
+    statistic = numerator / denominator
+    return statistic, f_stat.sf(statistic, df_num, df_den)
+
+
+def _type3_sums(model, sizes):
+    if model.df_resid <= 0:
+        raise ValueError("双因素方差分析需要正的残差自由度。")
+    # Scale the coefficient covariance by a unit error variance so the
+    # numerator sums of squares remain defined even when MSE is zero.
+    contrasts = np.eye(model.model.exog.shape[1])
+    starts = accumulate((1, *sizes))
+    return tuple(np.float64(model.f_test(contrasts[start:start + size],
+                                        cov_p=model.normalized_cov_params).fvalue * size)
+                 for start, size in zip(starts, sizes))
 
 
 def SSA_SSB(data, *, return_model=False):
@@ -25,8 +48,6 @@ def SSA_SSB(data, *, return_model=False):
     if full_model.model.rank < full_model.model.exog.shape[1]:
         raise ValueError("双因素方差分析模型秩亏，无法独立估计所选效应。")
 
-    # To get the complete ANOVA table with Type 3 SS
-    anova_table = sm.stats.anova_lm(full_model, typ=3)
     # sample output, the Intercept is the [0] element
     #  Intercept              1812.640170
     #  C(A, Sum)                73.870879
@@ -34,9 +55,8 @@ def SSA_SSB(data, *, return_model=False):
     #  C(A, Sum):C(B, Sum)      30.603340
     #  Residual                157.680773
     #  Name: sum_sq, dtype: float64
-    sums = (anova_table.sum_sq.iloc[1],  # SSA
-            anova_table.sum_sq.iloc[2],  # SSB
-            anova_table.sum_sq.iloc[3])  # SSAB
+    a, b = len(data) - 1, len(data[0]) - 1
+    sums = _type3_sums(full_model, (a, b, a * b))
     return (*sums, full_model) if return_model else sums
     # Both type III
 
@@ -54,10 +74,7 @@ def SSA_SSB_simple(data, *, return_model=False):
         raise ValueError("双因素方差分析模型秩亏，无法独立估计所选效应。")
 
     # To get the complete ANOVA table with Type 3 SS
-    anova_table = sm.stats.anova_lm(full_model, typ=3)
-    sums = (anova_table.sum_sq.iloc[1],  # SSA
-            anova_table.sum_sq.iloc[2],  # SSB
-            full_model.ssr)
+    sums = (*_type3_sums(full_model, (len(data) - 1, len(data[0]) - 1)), full_model.ssr)
     return (*sums, full_model) if return_model else sums
 
 
@@ -65,7 +82,7 @@ def two_way_observations(factor_a, factor_b, response):
     """保留因子齐全且响应可转为有限数值的观测行。"""
     a, b, values = [], [], []
     for first, second, value in zip(factor_a, factor_b, response):
-        if isna(first) or isna(second) or not is_number(value):
+        if isna(first) or isna(second) or is_void(first) or is_void(second) or not is_number(value):
             continue
         a.append(first)
         b.append(second)
@@ -114,8 +131,9 @@ def two_way_anova(data, factor_listA=None, print_port=print, interaction=True,
 #    Re_SS_B=sum([(k-y_bar_b[bi])**2 for ai in range(a)
 #                for bi in range(b) for k in d[ai][bi]])
 #    print(SST-Re_SS_B)
+    centered = [[[x - y_bar for x in cell] for cell in row] for row in d]
     if interaction:
-        SSA, SSB, SSAB, fit = SSA_SSB(d, return_model=True)
+        SSA, SSB, SSAB, fit = SSA_SSB(centered, return_model=True)
         SSE = 0
         for row in d:
             for cell in row:
@@ -123,7 +141,7 @@ def two_way_anova(data, factor_listA=None, print_port=print, interaction=True,
                     mean = stat.mean(cell)
                     SSE += sum((x - mean)**2 for x in cell)
     else:
-        SSA, SSB, SSE, fit = SSA_SSB_simple(d, return_model=True)
+        SSA, SSB, SSE, fit = SSA_SSB_simple(centered, return_model=True)
         SSAB = 0
     press, pred_r_squared = prediction_statistics(fit.resid, fit.get_influence().hat_matrix_diag, SST)
 
@@ -133,17 +151,20 @@ def two_way_anova(data, factor_listA=None, print_port=print, interaction=True,
     DFT = n - 1
     DFE = DFT - DFA - DFB - DFAB
 
+    tolerance = SST * (32 * np.finfo(float).eps)**2
+    SSA, SSB = (np.float64(0) if value <= tolerance else value for value in (SSA, SSB))
+    if interaction and SSAB <= tolerance:
+        SSAB = np.float64(0)
+    if not interaction and SSE <= tolerance:
+        SSE = 0.0
     MSA = SSA / DFA
     MSB = SSB / DFB
     MSE = SSE / DFE
-    FA = MSA / MSE
-    FB = MSB / MSE
-    PA = f_stat.sf(FA, DFA, DFE)
-    PB = f_stat.sf(FB, DFB, DFE)
+    FA, PA = anova_f_test(MSA, MSE, DFA, DFE)
+    FB, PB = anova_f_test(MSB, MSE, DFB, DFE)
     if interaction:
         MSAB = SSAB / DFAB
-        FAB = MSAB / MSE
-        PAB = f_stat.sf(FAB, DFAB, DFE)
+        FAB, PAB = anova_f_test(MSAB, MSE, DFAB, DFE)
     else:
         FAB = MSAB = PAB = -1
     #  print(y_bar, y_bar_a, y_bar_b, n_b, n_a)

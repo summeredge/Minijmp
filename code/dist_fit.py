@@ -101,6 +101,8 @@ def print_table(fit_name, para_names, paras, abl, a2, p, print_port=print,
     t.align['近似 p 值'] = 'r'
     print(StatTable(t, fit_name + ' 拟合优度', t.field_names,
         [['Anderson-Darling', a2, p]], display=[[str(v) for v in row] for row in t.rows]))
+    if p is None:
+        print("当前分布及参数估计方法缺少适用的 AD p 值校准，p 值不可用。")
     print("H0：样本来自所拟合的分布；小 p 值提示与该分布不符，未拒绝 H0 不等于证明分布正确。")
     print("p 值不是 H0 成立的概率；p = 0.000 为三位小数舍入结果，不代表概率严格为零。")
     print("AICc、BIC 用于同一数据下候选模型的相对比较，值越小越优；它们与 AD 统计量含义不同。")
@@ -135,9 +137,8 @@ def AD(rv, data):
     n = len(data)
     data = np.array(data, dtype=float)
     data = np.sort(data)
-    cdf = rv.cdf(data)
-# Calculate the AD statistic
-    ad_stat = -n - np.sum((2 * np.arange(1, n + 1) - 1) * (np.log(cdf) + np.log(1 - cdf[::-1]))) / n
+    ad_stat = -n - np.sum((2 * np.arange(1, n + 1) - 1) *
+                         (rv.logcdf(data) + rv.logsf(data[::-1]))) / n
     return ad_stat
 
 
@@ -147,25 +148,6 @@ def p_simulation(rv, a2, n, TTL=10000):
         if AD(rv, rv.rvs(size=n)) >= a2:
             cnt += 1
     return cnt / TTL
-
-
-def approximate_p(ad_adjusted):
-    # The approximate p-value for the second test statistic is computed from a set of four interpolating functions
-    # R.B. D'Augostino and M.A. Stephens, Eds., 1986, Goodness-of-Fit Techniques, Marcel Dekker.
-
-    #  ad_adjusted = ad_stat * (1 + (0.75/n) + (2.25/n**2))
-    # However, I found without adj the p value is closer to the JMP simulated p-value
-
-    if ad_adjusted >= 0.6:
-        p = np.exp(1.2937 - 5.709 * ad_adjusted + 0.0186 * ad_adjusted**2)
-    elif 0.34 < ad_adjusted < 0.6:
-        p = np.exp(0.9177 - 4.279 * ad_adjusted - 1.38 * ad_adjusted**2)
-    elif 0.2 < ad_adjusted <= 0.34:
-        p = 1 - np.exp(-8.318 + 42.796 * ad_adjusted - 59.938 * ad_adjusted**2)
-    else:  # ad_adjusted <= 0.2
-        p = 1 - np.exp(-13.436 + 101.14 * ad_adjusted - 223.73 * ad_adjusted**2)
-
-    return p
 
 
 # Stephens calibration for a zero-location exponential with sample-estimated scale.
@@ -208,8 +190,7 @@ def goodness_of_fit(rv, data, normal=False, fitted_distribution=None):
     elif fitted_distribution == "Gamma":
         p = gamma_ad_p(a2, rv.args[0])
     else:
-        #  p = p_simulation(rv, a2, len(data))
-        p = approximate_p(a2)
+        p = None
     return a2, p
 
 

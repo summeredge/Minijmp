@@ -1,5 +1,6 @@
 """G4：质量报告语义、所有入口、真实返回契约和 Tk 显示回归。"""
 import ast
+import hashlib
 import inspect
 import math
 from fractions import Fraction
@@ -11,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.figure import Figure
-from scipy.stats import norm
+from scipy.stats import f as f_dist, norm
 
 import cpk
 import GRR
@@ -21,13 +22,12 @@ import txt_output
 from cpk_plot import cpk_plot
 from utilities import format_stat
 from test_g1_text_output import viewer
-from source_baselines import (read_source_baseline, normalize_p1_numeric, normalize_p2_legacy, normalize_phase3_press,
+from source_baselines import (read_source_baseline, normalize_p1_numeric, normalize_p2_legacy,
                               normalize_spec_calls, strip_main_guard, normalize_v14_finite_tails)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = '191c3b7b245ff40f600d442bbf18ea7e523a28df'
-SHARED_BASELINE = 'da54ca1bdc1e5e9d197d5a31308b94754a6d0a9f'
 Y = [10., 11., 20., 22., 31., 30., 12., 13., 25., 26., 40., 42.]
 PART = ['P1', 'P1', 'P2', 'P2', 'P3', 'P3'] * 2
 OP = ['甲'] * 6 + ['乙'] * 6
@@ -194,13 +194,20 @@ def test_master_dispatch_interaction_and_screening_table(monkeypatch, originals,
     result = GRR.grr_master(**args, print_port=lines.append)
     equal_result(result, originals['GRR'].grr_master(**args, print_port=lambda s: None))
     screening = [t for t in tables if '平方和 SS' in t.field_names]
-    if mode != 'XBAR/R' and inter == 'Auto':
-        assert len(screening) == 1
-        anova = GRR.two_way_anova(Y, factor_listA=PART, factor_listB=OP)
-        for row, key in zip(screening[0].rows[:3], ['A', 'B', 'AB']):
-            assert row[1:] == [anova['DF ' + key]] + [format_stat(anova[k + key]) for k in ('SS', 'MS', 'F ', 'p ')]
+    if mode != 'XBAR/R':
+        assert screening
+        full = inter != 'Off'
+        anova = GRR.two_way_anova(Y, factor_listA=PART, factor_listB=OP, interaction=full)
+        for row, key in zip(screening[0].rows, ['A', 'B', 'AB'] if full else ['A', 'B']):
+            denominator = anova['MSAB'] if full and key != 'AB' else anova['MSE']
+            df_den = anova['DF AB'] if full and key != 'AB' else (
+                anova['N'] - 1 - anova['DF A'] - anova['DF B'] - anova['DF AB'])
+            f = anova['MS' + key] / denominator
+            p = f_dist.sf(f, anova['DF ' + key], df_den)
+            assert row[1:] == [str(anova['DF ' + key]), format_stat(anova['SS' + key]),
+                               format_stat(anova['MS' + key]), format_stat(f), format_stat(p)]
         assert screening[0].rows[-2][2:4] == [format_stat(anova['SSE']), format_stat(anova['MSE'])]
-        assert '用于交互项筛选' in '\n'.join(lines)
+        assert ('用于交互项筛选' in '\n'.join(lines)) == (inter == 'Auto')
     else:
         assert not screening
 
@@ -609,7 +616,7 @@ def test_original_computations_signatures_and_defaults_are_unchanged(originals, 
             continue
         current = getattr(module, name)
         optimized = module is GRR and name in {
-            'grr_inter', 'grr_anova_EMP', 'grr_anova_AIAG', 'grr_master'}
+            'grr_inter', 'grr_simple', 'grr_anova_EMP', 'grr_anova_AIAG', 'grr_master'}
         if optimized:
             # G16 preserves existing arguments; private keyword-only inputs reuse one fit.
             before_args = inspect.signature(function).parameters
@@ -617,8 +624,8 @@ def test_original_computations_signatures_and_defaults_are_unchanged(originals, 
             assert list(after_args)[:len(before_args)] == list(before_args), name
             assert all(after_args[key] == value for key, value in before_args.items()), name
             extra = list(after_args.values())[len(before_args):]
-            assert [arg.name for arg in extra] == ([] if name == 'grr_master' else
-                ['_anova' if name == 'grr_inter' else '_full_anova'])
+            assert [arg.name for arg in extra] == {'grr_master': [], 'grr_simple': ['print_port'],
+                'grr_inter': ['_anova']}.get(name, ['_full_anova'])
             assert all(arg.kind == inspect.Parameter.KEYWORD_ONLY and arg.default is None for arg in extra)
         else:
             assert inspect.signature(current) == inspect.signature(function), name
@@ -650,39 +657,15 @@ def test_specific_replaced_output_patterns(originals, module, function, old):
 
 
 def test_shared_modules_and_plot_implementations_remain_at_baseline():
-    # txt_output 已接入 G8；真实控件与 TXT 由 G1/G10/G11 测试保护。
-    # utilities.py / dialog.py 的旧 AST 基线已由当前数值和 Tk 行为测试接管。
-    for name in ('two_way_anova.py', 'one_way_ANOVA.py', 'cpk_plot.py', 'grr_plot.py'):
-        # 仅两份绘图源码转为已验收的 G6 基线，其余共享模块仍保留原守卫。
-        baseline = '0320b7bdc49321eb7a54f67ddc89dc08edc32f3e' if name in {'cpk_plot.py', 'grr_plot.py'} else SHARED_BASELINE
-        old = read_source_baseline(baseline, f'code/{name}')
-        if name in {'one_way_ANOVA.py', 'two_way_anova.py'}:
-            # G9 仅迁移报告；计算守卫继续保留，完整 TXT 由 G9 固定夹具验证。
-            current = normalize_phase3_press(ast.parse((ROOT / 'code' / name).read_text(encoding='utf-8')))
-            normalize_v14_finite_tails(current, name)
-            current.body = [node for node in current.body if not (
-                isinstance(node, ast.ImportFrom) and node.module == 'stat_table')]
-            original = ast.parse(old)
-            if name == 'one_way_ANOVA.py':
-                # 仅解除已修复的逐对比较冻结，其他 ANOVA 计算保持守卫。
-                for tree in (current, original):
-                    tree.body = [n for n in tree.body if not (
-                        isinstance(n, ast.FunctionDef) and n.name == 'JMP_ANOVA_t_test')]
-            if name == 'two_way_anova.py':
-                for tree in (current, original):
-                    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                                    and n.name == 'two_way_anova')
-                    branch = next(n for n in function.body if isinstance(n, ast.If)
-                                  and isinstance(n.test, ast.Name) and n.test.id == 'interaction')
-                    # G16 covers optimized cell SSE with frozen values and mean counts.
-                    branch.body = branch.body[:1]
-            if name == 'two_way_anova.py':
-                from source_baselines import normalize_review003, normalize_two_way_observations
-                normalize_two_way_observations(current)
-                normalize_review003(current)
-            assert ast.dump(ComputationOnly().visit(current)) == ast.dump(
-                ComputationOnly().visit(original))
-            continue
+    # SRC-11 的缺失标签与退化模型由 G3 和 Web 反例接管，绘图基线保持原值。
+    for name, expected in {
+        'one_way_ANOVA.py': 'a01ba2ce25d507d35803a4844be3bde75cf89caea0636eb46a32a1c6cdb6b3da',
+        'two_way_anova.py': 'd4700bfb7b444046c51f117a7573b65aecad9cbd639299e60d9425c3d1e2fb2b',
+    }.items():
+        current = ast.parse((ROOT / 'code' / name).read_text(encoding='utf-8'))
+        assert hashlib.sha256(ast.dump(current).encode()).hexdigest() == expected
+    for name in ('cpk_plot.py', 'grr_plot.py'):
+        old = read_source_baseline('0320b7bdc49321eb7a54f67ddc89dc08edc32f3e', f'code/{name}')
         if name == 'cpk_plot.py':
             # 仅放行规格限参数的关键字化与示例调用；图形与返回值由 G6 测试保护。
             current = strip_main_guard(normalize_spec_calls(

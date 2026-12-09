@@ -73,10 +73,10 @@ for chart in ('P', 'NP', 'C', 'U'):
 def _variable(series, parameters, emit, *, chart, layout='group', label_series=None):
     import numpy as np
     import pandas as pd
-    from control_chart import plot_median_chart, x_plot
+    from control_chart import plot_median_chart, spc_subgroups, x_plot
     from matplotlib.figure import Figure
     from stat_table import StatTable
-    from utilities import filter_voids, grouping_by_labels, is_number
+    from utilities import filter_voids, is_number
 
     p = parameters
     individual = chart in ('I', 'MR', 'I-MR')
@@ -103,7 +103,7 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
             groups = [values[i:i + int(size)] for i in range(0, len(values), int(size))]
             keys = range(1, len(groups) + 1)
         elif len(series) >= 2:
-            groups, keys = grouping_by_labels(series[0].tolist(), series[1].tolist(), return_keys=True)
+            groups, keys = spc_subgroups(series[0], series[1])
         else:
             raise ValueError('请选择子组标识列或输入固定子组大小。')
         label_count = 2 if layout == 'fixed' else 3

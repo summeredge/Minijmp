@@ -7,7 +7,7 @@ from scipy.stats import f as f_dist
 from utilities import d2_2D as d2
 from utilities import gen_table, format_stat
 from stat_table import StatTable
-from two_way_anova import two_way_anova
+from two_way_anova import anova_f_test, two_way_anova
 from one_way_ANOVA import one_way_anova
 from utilities import grouping_by_labels
 
@@ -207,10 +207,12 @@ def grr_inter(y, op, part, *, _anova=None):
     return Rept, OP, OPP, PP
 
 
-def grr_simple(y, op, part):
+def grr_simple(y, op, part, *, print_port=None):
     _repeat_counts(y, part, op)
     res = two_way_anova(y, factor_listA=part, factor_listB=op,
                         interaction=False, print_out=False)
+    if print_port is not None:
+        _grr_anova_table(res, y, 'GRR 池化模型 ANOVA', print_port)
 
     a = len(set(part))  # number of parts
     b = len(set(op))  # number of operators
@@ -241,7 +243,7 @@ def grr_anova_EMP(y=None, op=None, part=None, inter=True,
     else:
         Rept, OP, OPP, PP = grr_inter(y, op, part, _anova=_full_anova)
         if OPP == 0 or not inter:
-            Rept, OP, OPP, PP = grr_simple(y, op, part)
+            Rept, OP, OPP, PP = grr_simple(y, op, part, print_port=print_port if print_out else None)
 
     # OPP: operator x part variance, e.g. someone is bad at small parts
     Repd = OP   # reproducibility by human
@@ -349,7 +351,7 @@ def grr_anova_AIAG(y=None, op=None, part=None, inter=True,
     else:
         Rept, OP, OPP, PP = grr_inter(y, op, part, _anova=_full_anova)
         if OPP == 0 or not inter:
-            Rept, OP, OPP, PP = grr_simple(y, op, part)
+            Rept, OP, OPP, PP = grr_simple(y, op, part, print_port=print_port if print_out else None)
 
     # OPP: operator x part variance, e.g. someone is bad at small parts
     Repd = OP + OPP  # reproducibility by human
@@ -390,6 +392,27 @@ def prepare_grr_measurements(measurements, parts, operators=None):
     return values, part_ids, operator_ids if operators is not None else None
 
 
+def _grr_anova_table(res, y, title, emit):
+    headers = ['来源', '自由度', '平方和 SS', '均方 MS', 'F 值', 'p 值']
+    terms = [('A', '零件'), ('B', '操作者')]
+    if res['DF AB']:
+        terms.append(('AB', '零件 x 操作者'))
+    values = [[label, res['DF ' + key], res['SS' + key], res['MS' + key],
+               res['F ' + key], res['p ' + key]] for key, label in terms]
+    df_total = res['N'] - 1
+    df_error = df_total - sum(row[1] for row in values)
+    grand_mean = stats.mean(y)
+    values += [['误差', df_error, res['SSE'], res['MSE'], None, None],
+               ['合计', df_total, sum((value - grand_mean)**2 for value in y), None, None, None]]
+    display = [[label, str(df), *[format_stat(value) for value in numbers]]
+               for label, df, *numbers in values]
+    table = gen_table([headers, *display])
+    for col in headers[1:]:
+        table.align[col] = 'r'
+    emit(StatTable(table, title, headers, values, display=display,
+                   number_formats=['General', '0', '0.000', '0.000', '0.000', '0.000']))
+
+
 def grr_master(y=None, op=None, part=None, mode="aiag", alpha=0.05,
                hist_std=None, use_hist=False, spec_gap=None,
                inter="auto", print_out=False, print_port=print):
@@ -401,44 +424,28 @@ def grr_master(y=None, op=None, part=None, mode="aiag", alpha=0.05,
                           print_out=print_out, print_port=print_port)
 
     full_anova = None
-    if op is not None and inter.upper() == "AUTO":
+    choice = inter.upper() if op is not None else 'OFF'
+    if choice in ('AUTO', 'ON'):
         res = two_way_anova(y, factor_listA=part, factor_listB=op,
                             print_port=print_port, interaction=True,
                             print_out=False, name_a="Part",
                             name_b="Operator")
         full_anova = res
-        inter = (res['p AB'] <= alpha)
+        for key in ('A', 'B'):
+            res['F ' + key], res['p ' + key] = anova_f_test(
+                res['MS' + key], res['MSAB'], res['DF ' + key], res['DF AB'])
+        inter = choice == 'ON' or res['p AB'] <= alpha
         if print_out:
-            print = print_port
-            print("\n---- GRR 交互项筛选：完整模型 ANOVA ----")
-            print("筛选显著性水平 alpha = " + format_stat(alpha) +
-                  ("；交互项达到保留条件。" if inter else "；交互项未达到保留条件。"))
-            rows = [['来源', '自由度', '平方和 SS', '均方 MS', 'F 值', 'p 值']]
-            values = []
-            for key, label in [('A', '零件'), ('B', '操作者'), ('AB', '零件 x 操作者')]:
-                rows.append([label, res['DF ' + key], format_stat(res['SS' + key]),
-                             format_stat(res['MS' + key]), format_stat(res['F ' + key]),
-                             format_stat(res['p ' + key])])
-                values.append([label, res['DF ' + key], res['SS' + key],
-                               res['MS' + key], res['F ' + key], res['p ' + key]])
-            grand_mean = stats.mean(y)
-            rows += [['误差', res['N'] - 1 - res['DF A'] - res['DF B'] - res['DF AB'],
-                      format_stat(res['SSE']), format_stat(res['MSE']), '*', '*'],
-                     ['合计', res['N'] - 1, format_stat(sum((value - grand_mean)**2 for value in y)), '*', '*', '*']]
-            values += [['误差', res['N'] - 1 - res['DF A'] - res['DF B'] - res['DF AB'],
-                        res['SSE'], res['MSE'], '*', '*'],
-                       ['合计', res['N'] - 1, sum((value - grand_mean)**2 for value in y), '*', '*', '*']]
-            table = gen_table(rows)
-            for col in table.field_names[1:]:
-                table.align[col] = 'r'
-            print(StatTable(table, 'GRR 交互项筛选：完整模型 ANOVA', table.field_names, values,
-                            display=[[str(cell) for cell in row] for row in table.rows],
-                            number_formats=['General', '0', '0.000', '0.000', '0.000', '0.000']))
-            print("此表用于交互项筛选；后续分量仍按原方法及其交互项处理规则估计。")
-    elif op is None:
-        inter = False
+            title = 'GRR 交互项筛选：完整模型 ANOVA' if choice == 'AUTO' else 'GRR 完整模型 ANOVA'
+            print_port(f"\n---- {title} ----")
+            if choice == 'AUTO':
+                print_port("筛选显著性水平 alpha = " + format_stat(alpha) +
+                           ("；交互项达到保留条件。" if inter else "；交互项未达到保留条件。"))
+            _grr_anova_table(res, y, title, print_port)
+            if choice == 'AUTO':
+                print_port("此表用于交互项筛选；后续分量仍按原方法及其交互项处理规则估计。")
     else:
-        inter = (inter.upper() == "ON")
+        inter = False
 
     if "EMP" in mode:
         return grr_anova_EMP(y=y, op=op, part=part, inter=inter,

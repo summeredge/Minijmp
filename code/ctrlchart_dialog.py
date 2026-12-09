@@ -6,8 +6,8 @@ from tkinter import TOP, LEFT, X, BOTH, RIGHT
 #  from pandastable_local.dialogs import addListBox
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from utilities import is_number, number_list, filter_voids, grouping_by_labels, get_number
-from control_chart import x_plot, p_np_plot, cu_plot, plot_median_chart
+from utilities import is_number, number_list, filter_voids, get_number
+from control_chart import x_plot, p_np_plot, cu_plot, plot_median_chart, spc_subgroups
 import stage_compare
 
 
@@ -355,8 +355,7 @@ class XBRDialog(IMRDialog):
             if gid not in list(self.df):
                 self.error('无法获取有效的子组划分方式。')
                 return
-            data, keys = grouping_by_labels(self.df[xid],
-                                            self.df[gid], return_keys=True)
+            data, keys = spc_subgroups(self.df[xid], self.df[gid])
         else:
             gsize = int(gsize)
             if gsize < 2:

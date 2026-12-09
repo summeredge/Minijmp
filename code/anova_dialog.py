@@ -6,8 +6,8 @@ from pandas import DataFrame as DF
 #  from pandastable_local.dialogs import addListBox
 ########### Own Modules ###########
 from dialog import Dialogs, addListBox
-from utilities import number_list, stack_df_num_cols, is_void, group_df_to_list, hash_combined
-from one_way_ANOVA import one_way_anova, JMP_ANOVA_t_test
+from utilities import number_list, stack_df_num_cols, is_void, hash_combined
+from one_way_ANOVA import one_way_anova, one_way_groups, JMP_ANOVA_t_test
 from two_way_anova import two_way_anova, two_way_observations
 from sb_misc import interval_plot
 from sbplot_dialog import SBDialog
@@ -54,6 +54,8 @@ class Anova2WayDialog(Dialogs):
     def apply(self):
         first, second, response = two_way_observations(
             self.df[self.xvar.get()], self.df[self.yvar.get()], self.df[self.zvar.get()])
+        if len(response) < len(self.df):
+            self.app.print(f"排除观测数：{len(self.df) - len(response)}（缺失因子标签或无效响应）。")
         two_way_anova(response, factor_listA=first, factor_listB=second,
                       print_out=True, print_port=self.app.print, interaction=self.inter.get(),
                       name_a=self.xvar.get(), name_b=self.yvar.get())
@@ -203,21 +205,19 @@ class Anova1WayDialog(Dialogs):
                 return
             else:
                 self.make_working_df(cols=[grp], numcols=[xvar])
-                data = group_df_to_list(self.df, y_key=xvar, grp_key=grp)
-                data = [number_list(i) for i in data]
-                groups = self.df[grp].unique()
+                groups, data = one_way_groups(self.df[xvar], self.df[grp], self.app.print)
 
-        if (len(data) < 2 or any(len(g) < 2 for g in data)
-                or not any(len(set(g)) > 1 for g in data)):
-            self.error('ANOVA 要求至少两组，每组至少两个观测值，且组内变异大于 0。')
+        if len(data) < 2 or any(not group for group in data) or sum(map(len, data)) <= len(data):
+            self.error('ANOVA 要求至少两个非空组及正的残差自由度。')
             return
         res = one_way_anova(data, groups, print_out=True,
                             print_port=self.app.print,
                             alpha=alpha)
         if self.comp_mean.get():
-            JMP_ANOVA_t_test(data, groups, print_out=True,
-                             print_port=self.app.print,
-                             alpha=alpha)
+            if res['MSE'] > 0:
+                JMP_ANOVA_t_test(data, groups, print_out=True, print_port=self.app.print, alpha=alpha)
+            else:
+                self.app.print('组内误差均方为零，逐对比较不可用。')
 
         if not self.show_plot.get():
             return
