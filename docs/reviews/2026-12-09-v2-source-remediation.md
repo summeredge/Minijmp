@@ -96,12 +96,12 @@ V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考�
 - `tests/test_workspace_api.py` 206 项通过；`tests/test_web_project.py` 32 项通过；工程读写、工作表、布局、DOE 持久化、安全与 pickle 批次 162 项通过；质量图、田口动态/静态、高级回归与报告 279 项通过。上述为按改动范围选择的定向批次，不是跨提交累计的全量成绩。
 - `npm run build`（`vue-tsc --noEmit` + Vite）通过，679 modules。
 - 真实 WebView2 使用生产 HTML 与 Desktop/Workspace：P 图标签不变性、六个整数边界值的单元格/剪贴板、MultiIndex 插入保存重开、OLS 预测来源 C、提交前后两种取消时序均通过。证据 `webview.json` 记录 `result: PASS`。
-- 候选包从本轮最终提交 `d7c91c5` 统一构建：`dist/MiniJMP-WebPreview-d7c91c5-Release/`，运行归档 1,322 文件、源码归档 1,307 文件、SBOM 384 项组件，CRC、公开候选一致性校验与独立解压启动通过。内嵌 HTML 为 1,080,110 字节，SHA-256 `3370B79679FE9F2A1DC24A6FFFB3F34343B96F1198793E1BB846F045DD92EC66`。`7f47f1a` 与 `2c7dfc8` 的候选因后续测试补充作废，不再分发。
+- 候选包从当前干净提交 `1f3698c` 统一构建：`dist/MiniJMP-WebPreview-1f3698c-Release/`，运行归档 1,322 文件、源码归档 1,307 文件、SBOM 384 项组件，CRC、公开候选一致性校验与独立解压启动通过。内嵌 HTML 为 1,080,110 字节，SHA-256 `3370B79679FE9F2A1DC24A6FFFB3F34343B96F1198793E1BB846F045DD92EC66`。更早的 `7f47f1a`、`2c7dfc8`、`d7c91c5` 候选因后续补充作废，不再分发。
 
 | 候选产物 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `MiniJMP-WebPreview-d7c91c5-Windows-x64-portable.zip` | 117,802,469 | `453AF2BB715000715AEE51D61572C6CFCD57CE18A96BCAE95EBCC6ADE1DA7BE3` |
-| `MiniJMP-WebPreview-d7c91c5-Source.zip` | 22,197,499 | `D740CA25437D964DC68305C824679A5AD669A64D7541E187162A04780BDC642C` |
-| `SBOM.cdx.json` | 618,330 | `DCF8B4285AD8201CD00966E2C96FFD5C9B25CB0182517FE8B5BCC88363ABC8C2` |
+| `MiniJMP-WebPreview-1f3698c-Windows-x64-portable.zip` | 117,800,169 | `4380B878E0ADC77A6788EE3D32610863A82845D6AF04CCD583032663B74C2647` |
+| `MiniJMP-WebPreview-1f3698c-Source.zip` | 22,197,491 | `7A54DC4E8956316CEE4FB515E46A86135C585FB2FB3E58A95A661E24CCE9FE5C` |
+| `SBOM.cdx.json` | 618,330 | `358FC1AAC5B7B51AAC4ABE222F2CACFFD49CA64F0D86435F4856C50AB1B5000D` |
 
 本轮结论：七项缺陷均已按各自关闭条件完成源码、定向测试及真实桥接/归档验证；未合并 main、未推送、未创建正式发布标签，等待独立复审。

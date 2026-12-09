@@ -6,13 +6,13 @@
 
 - 修复 R-01 计数控制图标签丢失观测、R-02 多层整数索引插行保存、R-03 最小 int64 桥接、R-04 取消提交边界、R-05 OLS 预测来源、R-06 动态田口高基线、R-07 外置图版本。逐项根因、反例与验证见 [源码整改报告](reviews/2026-12-09-v2-source-remediation.md#第二轮独立复审整改r-01r-07)。
 - 定向验证：`tests/test_workspace_api.py` 206 passed；`tests/test_web_project.py` 32 passed；工程/工作表/布局/DOE/安全批次 162 passed；质量图、田口、高级回归与报告批次 279 passed；`npm run build` 通过，679 modules。真实 WebView2 生产页面与 Desktop/Workspace 验证标签不变性、六个整数边界的单元格与剪贴板、MultiIndex 插入保存重开、OLS A→B→C 来源及提交前后两种取消时序。
-- 候选由干净提交 `d7c91c5` 构建：`dist/MiniJMP-WebPreview-d7c91c5-Release/`。运行归档 1,322 文件、源码归档 1,307 文件，SBOM 384 项组件；归档 CRC、公开候选一致性校验和路径长度保护后的独立解压启动通过。内嵌 HTML 与 `web-ui/dist/index.html` 均为 1,080,110 字节、SHA-256 `3370B796…EC66`。
+- 候选由当前干净提交 `1f3698c` 构建：`dist/MiniJMP-WebPreview-1f3698c-Release/`。运行归档 1,322 文件、源码归档 1,307 文件，SBOM 384 项组件；归档 CRC、公开候选一致性校验和路径长度保护后的独立解压启动通过。内嵌 HTML 与 `web-ui/dist/index.html` 均为 1,080,110 字节、SHA-256 `3370B796…EC66`。
 
 | 产物 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `MiniJMP-WebPreview-d7c91c5-Windows-x64-portable.zip` | 117,802,469 | `453AF2BB715000715AEE51D61572C6CFCD57CE18A96BCAE95EBCC6ADE1DA7BE3` |
-| `MiniJMP-WebPreview-d7c91c5-Source.zip` | 22,197,499 | `D740CA25437D964DC68305C824679A5AD669A64D7541E187162A04780BDC642C` |
-| `SBOM.cdx.json` | 618,330 | `DCF8B4285AD8201CD00966E2C96FFD5C9B25CB0182517FE8B5BCC88363ABC8C2` |
+| `MiniJMP-WebPreview-1f3698c-Windows-x64-portable.zip` | 117,800,169 | `4380B878E0ADC77A6788EE3D32610863A82845D6AF04CCD583032663B74C2647` |
+| `MiniJMP-WebPreview-1f3698c-Source.zip` | 22,197,491 | `7A54DC4E8956316CEE4FB515E46A86135C585FB2FB3E58A95A661E24CCE9FE5C` |
+| `SBOM.cdx.json` | 618,330 | `358FC1AAC5B7B51AAC4ABE222F2CACFFD49CA64F0D86435F4856C50AB1B5000D` |
 
 ## 2026-12-09 独立源码审查整改候选
 
