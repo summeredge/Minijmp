@@ -2151,12 +2151,17 @@ def test_workspace_row_and_empty_column_operations_are_atomic_and_undoable():
     assert pd.isna(frame['When'].iloc[1])
 
 
-@pytest.mark.parametrize('date_index', [False, True])
-def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, date_index):
+@pytest.mark.parametrize('index_type', ['text', 'date', 'timezone_date', 'int64', 'uint64'])
+def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, index_type):
     import pandas as pd
 
-    index = (pd.date_range('2026-01-01', periods=2, name='ID') if date_index
-             else pd.Index(['abc', 'def'], name='ID'))
+    index = {
+        'text': pd.Index(['abc', 'def'], name='ID'),
+        'date': pd.date_range('2026-01-01', periods=2, name='ID').as_unit('s'),
+        'timezone_date': pd.date_range('2026-01-01', periods=2, tz='Asia/Shanghai', name='ID'),
+        'int64': pd.Index([2**53 + 1, -2**63], dtype='int64', name='ID'),
+        'uint64': pd.Index([2**64 - 1, 2**63], dtype='uint64', name='ID'),
+    }[index_type]
     original = pd.DataFrame({'signed': pd.array([2**53 + 1, -2**63], dtype='int64'),
                              'unsigned': pd.array([2**64 - 1, 2**63], dtype='uint64')},
                             index=index)
@@ -2172,8 +2177,12 @@ def test_insert_rows_preserves_large_integers_and_business_index(tmp_path, date_
         assert result[column].dropna().tolist() == original[column].tolist()
     workspace.delete_rows(name, 0)
     assert workspace._frame(name).index[-1] == index[-1]
+    deleted = workspace._frame(name).copy()
     assert workspace.edit_history(name)
     pd.testing.assert_frame_equal(workspace._frame(name), result)
+    assert workspace.edit_history(name, redo=True)
+    pd.testing.assert_frame_equal(workspace._frame(name), deleted)
+    assert workspace.edit_history(name)
     path = tmp_path / 'rows.dexpl'
     workspace.save_project(path)
     reopened = Workspace()
