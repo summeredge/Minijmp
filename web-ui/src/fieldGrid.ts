@@ -63,6 +63,10 @@ export function watchFieldLabels(dialog: Element): void {
       observer.disconnect()
       cancelAnimationFrame(controller!.frame)
       controller!.frame = 0
+      // A reopened dialog must publish a fresh measurement; the previous
+      // width belongs to the old field set and cannot be reused.
+      dialog.removeAttribute('data-field-label')
+      ;(dialog as HTMLElement).style.removeProperty('--ui-field-label')
     })
   }
   fitFieldLabels(dialog)

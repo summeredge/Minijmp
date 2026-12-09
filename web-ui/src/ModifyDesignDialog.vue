@@ -59,9 +59,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!previewBusy && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="modify-design-title"
+          @cancel.prevent="!previewBusy && dialog?.close()">
     <form @submit.prevent="submit" @input="clearPreview" @change="clearPreview">
-      <h2>修改试验设计</h2>
+      <h2 id="modify-design-title">修改试验设计</h2>
       <div class="paired-fields">
         <label>操作
           <select v-model="operation" :disabled="previewBusy">

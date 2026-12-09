@@ -114,9 +114,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="plot-workbench" @cancel="saving && $event.preventDefault()" @close="cancelPreview">
+  <dialog ref="dialog" class="plot-workbench" aria-labelledby="plot-builder-title"
+          @cancel="saving && $event.preventDefault()" @close="cancelPreview">
     <form @submit.prevent="!busy && render(true)">
-      <h2>通用绘图器</h2>
+      <h2 id="plot-builder-title">通用绘图器</h2>
       <div class="plot-body" :disabled="saving">
         <aside class="plot-panel" aria-label="图形参数">
           <h3>数据角色</h3>
@@ -218,7 +219,7 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-dialog { width: min(1320px, 96vw); height: min(86vh, 780px); overflow: hidden; }
+dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; overflow: hidden; }
 .plot-workbench form { height: 100%; min-height: 0; gap: 0; }
 .plot-workbench h2 { flex: 0 0 auto; }
 .plot-body { display: grid; grid-template-columns: minmax(320px, 360px) minmax(0, 1fr); gap: 14px;
@@ -243,8 +244,15 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); overflow: hidden; }
    fixed-height workbench that extra height must not push the dialog over. */
 .plot-workbench footer { position: static; margin: 0; padding: 10px 0 12px; flex: 0 0 auto; }
 @media (max-width: 900px) {
-  .plot-body { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
-  .plot-panel { border-right: 0; padding-right: 0; max-height: 40vh; }
-  .plot-stage { min-height: 320px; }
+  dialog { height: 92dvh; }
+  .plot-body { display: flex; flex-direction: column; gap: 10px; height: auto; overflow-y: auto;
+    overscroll-behavior: contain; }
+  .plot-panel { border-right: 0; padding-right: 0; overflow: visible; flex: 0 0 auto; }
+  .plot-stage { flex: 0 0 auto; min-height: 320px; }
+  .plot-hint { display: none; }
+}
+@media (max-height: 480px) {
+  dialog { height: 96dvh; max-height: 96dvh; }
+  .plot-stage { min-height: 240px; }
 }
 </style>

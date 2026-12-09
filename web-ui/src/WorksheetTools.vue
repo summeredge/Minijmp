@@ -94,9 +94,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-tools-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
-      <h2>{{ names[mode] }}</h2>
+      <h2 id="worksheet-tools-title">{{ names[mode] }}</h2>
       <template v-if="mode === 'merge' || mode === 'combine'">
         <label>右表<select v-model="otherName" :disabled="working" @change="readOther">
           <option v-for="item in datasets.filter(item => item.name !== active.name)" :key="item.name">{{ item.name }}</option>

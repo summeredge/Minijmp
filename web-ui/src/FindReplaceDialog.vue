@@ -70,9 +70,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!busy && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="find-replace-title"
+          @cancel.prevent="!busy && dialog?.close()">
     <form @submit.prevent="find()">
-      <h2>查找与替换</h2>
+      <h2 id="find-replace-title">查找与替换</h2>
       <div class="paired-fields">
         <label>查找整格内容 <input v-model="query" :disabled="busy" required autofocus></label>
         <label v-if="!filtered">替换为 <input v-model="replacement" :disabled="busy"></label>

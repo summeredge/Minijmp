@@ -1,6 +1,7 @@
 """Plain-data snapshots for project reports and completed Matplotlib figures."""
 
 import io
+import json
 import math
 from numbers import Integral, Real
 
@@ -125,11 +126,19 @@ def read_chart(chart):
 def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):
-        metadata = {key: value for key, value in record.items() if key != "png"}
+        metadata = {key: value for key, value in record.items() if key not in ("png", "chart")}
         if "png" in record:
             path = f"{prefix}/figure_{i:04d}.png"
             archive.writestr(path, record["png"])
             metadata["image"] = path
+        if "chart" in record:
+            # Interactive chart payloads are large point arrays. Keep them as
+            # their own archive members so the manifest stays inside the 16 MiB
+            # metadata limit while preserving the chart exactly.
+            path = f"{prefix}/chart_{i:04d}.json"
+            archive.writestr(path, json.dumps(record["chart"], ensure_ascii=False,
+                                              allow_nan=False, separators=(",", ":")).encode("utf-8"))
+            metadata["chart"] = {"file": path}
         entries.append(metadata)
     return entries
 
@@ -143,7 +152,7 @@ def read_snapshot(archive, entry, paths, expected):
     png_image(entry["png"], verify=True)
 
 
-def read_results(archive, entries, paths, sheet_names):
+def read_results(archive, entries, paths, sheet_names, *, prefix="results"):
     if not isinstance(entries, list):
         raise ValueError("无效的工程结果列表。")
     for i, entry in enumerate(entries, 1):
@@ -170,5 +179,20 @@ def read_results(archive, entries, paths, sheet_names):
         else:
             entry.pop("image", None)
         if "chart" in entry:
-            read_chart(entry["chart"])
+            chart = entry["chart"]
+            if isinstance(chart, dict) and set(chart) == {"file"}:
+                path = chart["file"]
+                expected = f"{prefix}/chart_{i:04d}.json"
+                if path != expected or path in paths or archive.getinfo(path).file_size > 64 * 1024**2:
+                    raise ValueError("无效的交互图形归档路径。")
+                paths.add(path)
+                try:
+                    chart = json.loads(archive.read(path))
+                except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                    raise ValueError("无效的交互图形归档。") from error
+                entry["chart"] = read_chart(chart)
+            else:
+                # Projects saved before archived charts stored the payload
+                # inline; keep reading them unchanged.
+                read_chart(chart)
     return entries

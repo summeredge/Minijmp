@@ -56,6 +56,8 @@ const dark = ref(readTheme())
 const wrapHeaders = ref(false)
 const tableRowHeight = ref(readTableSetting('minijmp-row-height', 27))
 const tableCellWidth = ref(readTableSetting('minijmp-cell-width', 148))
+const numberPrecision = ref(readNonnegativeSetting('minijmp-number-precision', 3))
+const thousandsSeparator = ref(readTableSetting('minijmp-thousands', 0) > 0)
 const showResultNavigation = ref(true)
 watchEffect(() => {
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
@@ -63,6 +65,7 @@ watchEffect(() => {
 const busy = ref('')
 const error = ref('')
 const notice = ref('')
+const analysisError = ref('')
 const connected = ref(false)
 const maximized = ref(false)
 const panel = ref<'data' | 'result'>('data')
@@ -72,6 +75,28 @@ const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
 const cellSearch = shallowRef<{ query: string; caseSensitive: boolean }>()
 watch([revision, () => selected.value?.name], () => { queryMark.value = cellSearch.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
+type GridViewState = { anchor?: { row: number; column: number }; endpoint?: { row: number; column: number }
+  selectionKind: 'cell' | 'row' | 'column'; scrollTop: number; scrollLeft: number }
+const sheetViews = new Map<string, GridViewState>()
+
+function saveGridView(name = selected.value?.name) {
+  if (!name || panel.value !== 'data') return
+  const state = dataGrid.value?.viewState()
+  if (state) sheetViews.set(name, state)
+}
+
+async function restoreGridView(name = selected.value?.name) {
+  if (!name) return
+  await nextTick()
+  const state = sheetViews.get(name)
+  if (state) await dataGrid.value?.restoreView(state)
+}
+
+watch(panel, async (next, previous) => {
+  if (next === previous) return
+  if (next === 'result' && previous === 'data') saveGridView()
+  if (next === 'data' && previous === 'result') await restoreGridView()
+})
 const plotBuilder = ref<InstanceType<typeof PlotBuilder>>()
 const graphLayouts = ref<InstanceType<typeof GraphLayouts>>()
 const pcaExplorer = ref<InstanceType<typeof PcaExplorer>>()
@@ -305,8 +330,8 @@ const analysisRoles = computed<{ role: string, index: number }[]>(() => {
   if (!methodValue || methodValue.id === 'correspondence') return []
   const roles = methodValue.multiple_columns ? methodValue.columns.slice(0, -1) : methodValue.columns
   return roles.map((role, index) => ({ role, index })).filter(({ role }) =>
-    !(advancedTimeSeries && !usesTimeSeriesPair && role === '配对列')
-    && !(phaseComparison && role === '横轴标识列'))
+    !(advancedTimeSeries.value && !usesTimeSeriesPair.value && role === '配对列')
+    && !(phaseComparison.value && role === '横轴标识列'))
 })
 /* One role spans the form; an odd last role spans so no cell is left empty.
    Everything else takes exactly one column, which is what keeps two role
@@ -409,7 +434,7 @@ const menus = computed<MenuDefinition[]>(() => {
         { separator: true },
         command('深色主题', () => setTheme(true)),
         command('浅色主题', () => setTheme(false)),
-        command('查看统计结果', () => { panel.value = 'result' }, !hasResults.value),
+        command('查看统计结果', showSheetResult, !!busy.value || !selected.value),
         command('分析导航', () => { showResultNavigation.value = !showResultNavigation.value }, !results.value.length),
         command('隐藏图形', () => { panel.value = 'data' }, !hasGraph.value),
         command('显示图形', () => { panel.value = 'result' }, !hasGraph.value),
@@ -788,6 +813,7 @@ const pcaScoreAxes = computed(() => ['auto', 'score', 'loading', 'biplot'].inclu
 const pcaColorAvailable = computed(() => pcaScoreAxes.value && pcaChartInput.value?.chart !== 'loading')
 const scatter = shallowRef<ChartData>()
 const scatterPlot = ref<InstanceType<typeof ScatterPlot>>()
+const scatterRevision = ref(0)
 const trend = shallowRef<TrendData>()
 const trendRevision = ref(0)
 const trendPlot = ref<InstanceType<typeof TrendPlot>>()
@@ -847,6 +873,9 @@ const formulaInfo = shallowRef<FormulaInfo>()
 const formulaAuto = ref(true)
 const csvOptions = ref<CsvOptions>({ delimiter: ',', encoding: 'utf-8-sig', header: true })
 const csvNames = ref('')
+const csvCustomDelimiter = ref('')
+const csvCustomEncoding = ref('')
+const csvHeaderRow = ref(1)
 const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
 const csvError = ref('')
 const configPath = ref('')
@@ -952,6 +981,8 @@ const nonlinearPresets: Record<string, string> = {
 const inputModeGroup = computed(() => inputModeGroups.find(group => method.value?.id && method.value.id in group.choices))
 const advancedSpc = computed(() => ['spc_ewma', 'spc_cusum', 'spc_nelson', 'spc_t2', 'spc_rare_g', 'spc_rare_t']
   .includes(method.value?.id ?? ''))
+const capabilityAnalysis = computed(() => ['process_capability', 'capability_compare_stage',
+  'capability_compare_time'].includes(method.value?.id ?? ''))
 const spcChoiceLabels: Record<string, string> = { between: '间隔', until: '含终点', dates: '事件日期',
   exponential: '指数', weibull: 'Weibull' }
 const nelsonRuleLabels = ['单点超出 3σ', '连续 9 点在中心同侧', '连续 6 点严格递增或递减',
@@ -1160,7 +1191,23 @@ const validColumns = computed(() => {
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
 
-watch([csvOptions, csvNames], ([options], _, onCleanup) => {
+function effectiveCsvOptions(): CsvOptions {
+  const options = { ...csvOptions.value }
+  if (options.delimiter === 'custom') {
+    if (!csvCustomDelimiter.value) throw new Error('请输入自定义分隔符。')
+    options.delimiter = csvCustomDelimiter.value
+  }
+  if (options.encoding === 'custom') {
+    if (!csvCustomEncoding.value.trim()) throw new Error('请输入自定义编码。')
+    options.encoding = csvCustomEncoding.value.trim()
+  }
+  if (options.header === 'custom') {
+    options.header = Math.max(0, Math.round(csvHeaderRow.value || 1) - 1)
+  }
+  return options
+}
+
+watch([csvOptions, csvNames, csvCustomDelimiter, csvCustomEncoding, csvHeaderRow], ([options], _, onCleanup) => {
   csvPreview.value = undefined
   csvError.value = ''
   if (!csv.value?.open) return
@@ -1168,8 +1215,9 @@ watch([csvOptions, csvNames], ([options], _, onCleanup) => {
   const refresh = window.setTimeout(async () => {
     try {
       const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
+      const effective = effectiveCsvOptions()
       const preview = await (await desktop()).csv_preview({
-        ...options, header: options.advanced ? options.header : options.header ?? false,
+        ...effective, header: options.advanced ? effective.header : effective.header ?? false,
         ...(names.length ? { names } : {}),
       })
       if (current) csvPreview.value = preview
@@ -1198,7 +1246,7 @@ function importCauses() {
   })
 }
 
-async function action(label: string, fn: () => Promise<void>) {
+async function action(label: string, fn: () => Promise<void>, recover?: (reason: Error) => void) {
   if (busy.value) return
   busy.value = label
   error.value = ''
@@ -1206,13 +1254,16 @@ async function action(label: string, fn: () => Promise<void>) {
   try {
     await fn()
   } catch (reason) {
-    error.value = (reason as Error).message || String(reason)
+    const failure = reason as Error
+    error.value = failure.message || String(reason)
+    recover?.(failure)
   } finally {
     busy.value = ''
   }
 }
 
 async function select(item: Dataset | undefined) {
+  if (selected.value && panel.value === 'data') saveGridView(selected.value.name)
   const api = await desktop()
   columns.value = item ? await api.schema(item.name) : []
   display.value = item ? await api.display_settings(item.name, true) : undefined
@@ -1220,6 +1271,8 @@ async function select(item: Dataset | undefined) {
   queryMark.value = undefined
   gridInstance.value++
   panel.value = 'data'
+  await nextTick()
+  await restoreGridView(item?.name)
 }
 
 function setColumnWidth(column: number, width: number) {
@@ -1261,6 +1314,15 @@ function readTableSetting(key: string, fallback: number) {
   }
 }
 
+function readNonnegativeSetting(key: string, fallback: number) {
+  try {
+    const value = Number(window.localStorage.getItem(key))
+    return Number.isFinite(value) && value >= 0 ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
 function setTableSetting(key: string, value: number, minimum: number, maximum: number) {
   const bounded = Math.max(minimum, Math.min(maximum, Math.round(value)))
   try {
@@ -1269,6 +1331,25 @@ function setTableSetting(key: string, value: number, minimum: number, maximum: n
     // The embedded about:blank page may not expose a storage origin.
   }
   return bounded
+}
+
+function setNumberPrecision(value: number) {
+  const bounded = Math.max(0, Math.min(12, Math.round(value)))
+  try {
+    window.localStorage.setItem('minijmp-number-precision', String(bounded))
+  } catch {
+    // The embedded about:blank page may not expose a storage origin.
+  }
+  return bounded
+}
+
+function setThousands(value: boolean) {
+  try {
+    window.localStorage.setItem('minijmp-thousands', value ? '1' : '0')
+  } catch {
+    // The embedded about:blank page may not expose a storage origin.
+  }
+  return value
 }
 
 function toggleHeaderWrap() {
@@ -1311,6 +1392,9 @@ function importAdvancedData() {
       date_format: '', rowsperfile: null,
     }
     csvNames.value = ''
+    csvCustomDelimiter.value = ''
+    csvCustomEncoding.value = ''
+    csvHeaderRow.value = 1
     csv.value?.showModal()
   })
 }
@@ -1320,7 +1404,7 @@ function finishCsv() {
   csv.value?.close()
   void action('正在导入数据…', async () => {
     const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
-    await importSelectedFile({ ...csvOptions.value, ...(names.length ? { names } : {}) })
+    await importSelectedFile({ ...effectiveCsvOptions(), ...(names.length ? { names } : {}) })
   })
 }
 
@@ -1511,6 +1595,7 @@ function changeDiscriminantTarget(event: Event) {
 
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {},
                       binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }, responseColumn?: string) {
+  analysisError.value = ''
   binaryFitIndex.value = binaryFit?.index
   if (which === 'pca_explore') {
     explorePcaSamples()
@@ -1767,6 +1852,7 @@ function runPcaExploration(name: string, options: Record<string, ParameterValue>
 }
 
 function runAnalysis() {
+  analysisError.value = ''
   const fitIndex = binaryFitIndex.value
   const choice = method.value!
   const name = choice.id === 'discriminant_prediction' ? discriminantTarget.value
@@ -1881,7 +1967,8 @@ function runAnalysis() {
     : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
       : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…'
         : advancedTimeSeries.value ? '正在分析时间序列…'
-          : advancedSpc.value ? '正在分析控制图…' : '正在计算…'
+          : advancedSpc.value ? '正在分析控制图…'
+            : capabilityAnalysis.value ? '正在分析过程能力…' : '正在计算…'
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -1923,11 +2010,14 @@ function runAnalysis() {
     resultTitle.value = phaseRequest ? `${phaseRequest.options.chart} 阶段比较` : choice.label
     resultSource.value = name
     panel.value = 'result'
+  }, reason => {
+    analysisError.value = reason.message || String(reason)
+    if (!dialog.value?.open) dialog.value?.showModal()
   })
 }
 
 const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…',
-  '正在拟合 PCA…', '正在分析时间序列…', '正在分析控制图…'].includes(busy.value))
+  '正在拟合 PCA…', '正在分析时间序列…', '正在分析控制图…', '正在分析过程能力…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -2064,6 +2154,28 @@ function showResult(index: number) {
   void action('正在读取工程结果…', () => loadResult(index, true))
 }
 
+function showSheetResult() {
+  const sheet = selected.value?.name
+  if (!sheet) return
+  const current = resultIndex.value === undefined ? undefined
+    : results.value.find(item => item.index === resultIndex.value)
+  if (current?.sheet === sheet) {
+    panel.value = 'result'
+    return
+  }
+  const available = results.value.filter(item => item.sheet === sheet)
+  if (available.length) {
+    showResult(available[available.length - 1].index)
+    return
+  }
+  report.value = scatter.value = trend.value = undefined
+  resultImage.value = ''
+  resultIndex.value = undefined
+  resultTitle.value = `${sheet} · 暂无统计结果`
+  resultSource.value = ''
+  panel.value = 'result'
+}
+
 function updateRegressionResult(chart: string, predictionSheet: string | null = null) {
   const index = resultIndex.value
   if (index === undefined) return
@@ -2160,6 +2272,7 @@ async function loadResult(index: number, open: boolean) {
   report.value = { ...snapshot, result_index: index }
   if (snapshot.chart?.kind === 'scatter') {
     scatter.value = snapshot.chart.data
+    scatterRevision.value++
     trend.value = undefined
     resultImage.value = ''
   } else if (snapshot.chart?.kind === 'time_trend') {
@@ -2345,6 +2458,19 @@ function editCell(row: number, column: number, value: string) {
   tableColumn.value = column
   tableRow.value = row
   tableText.value = value
+}
+
+function applyCellEdit(row: number, column: number, value: string) {
+  const name = selected.value?.name
+  if (!name) return
+  void action('正在保存单元格…', async () => {
+    const api = await desktop()
+    await api.edit_cell(name, row, column, value)
+    if (selected.value?.name === name) {
+      columns.value = await api.schema(name)
+      revision.value++
+    }
+  })
 }
 
 async function updateDataset(items: Dataset[], name: string) {
@@ -2665,7 +2791,7 @@ function choosePiConfig() {
     if (path !== null) {
       const previous = configPath.value.trim()
       configPath.value = path
-      piConfigInfo.value = await (await desktop()).pi_config_info()
+      piConfigInfo.value = await (await desktop()).pi_config_info(path)
       configPath.value = piConfigInfo.value.config_path
       piServer.value = piConfigInfo.value.server
       piUser.value = piConfigInfo.value.user
@@ -2922,7 +3048,8 @@ onMounted(async () => {
         <button v-for="item in results" :key="item.index" class="sheet"
                 :aria-current="resultIndex === item.index ? 'true' : undefined"
                 :title="`${item.source} · ${item.time}`" :disabled="!!busy" @click="showResult(item.index)">
-          {{ item.title }}
+          <span class="result-name">{{ item.title }}</span>
+          <span class="result-source">{{ item.source }}</span>
         </button>
       </template>
     </aside>
@@ -2944,11 +3071,13 @@ onMounted(async () => {
                 :columns="columns" :revision="revision" :busy="!!busy" :query-mark="queryMark"
                 :widths="display?.column_widths" :zoom="zoom" :wrap-headers="wrapHeaders" :cell-search="cellSearch"
                 @error="error = $event" @edit="editCell" @range-action="gridRangeAction" @find="openFindReplace"
+                @edit-value="applyCellEdit"
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
                 @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
                 @display-change="(name, settings) => { if (selected?.name === name) display = settings }"
                 @worksheet-text="mode => worksheetText?.show(mode, dataGrid?.selection)"
-                @resize="setColumnWidth" :row-height="tableRowHeight" :base-column-width="tableCellWidth" />
+                @resize="setColumnWidth" :row-height="tableRowHeight" :base-column-width="tableCellWidth"
+                :number-precision="numberPrecision" :thousands-separator="thousandsSeparator" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
           <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
@@ -2964,10 +3093,18 @@ onMounted(async () => {
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
             <button v-if="(resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
                     @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
-            <button v-if="report?.chart || resultImage" :disabled="!!busy" @click="exportReport(true)">导出图形</button>
+            <button v-if="report?.chart || resultImage" :disabled="!!busy" @click="exportReport(true)"
+                    :title="scatter || trend
+                      ? '导出当前缩放与图例状态；工程登记的标准快照不受影响'
+                      : '导出工程登记的标准图形快照'">
+              {{ scatter || trend ? '导出当前视图' : '导出图形' }}
+            </button>
             <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult">删除结果</button>
           </div>
         </div>
+        <p v-if="!report && !scatter && !trend && !resultImage" class="result-empty">
+          当前工作表暂无可显示的统计结果。可通过“结果”导航打开其他工作表的既有结果。
+        </p>
         <div v-if="report?.regression" class="result-actions">
           <label>诊断图
             <select :value="report.regression.chart" :disabled="!!busy" @change="changeRegressionChart">
@@ -3031,7 +3168,7 @@ onMounted(async () => {
           </label>
           <button :disabled="!!busy || (pcaScoreAxes && pcaChartInput.pc_x === pcaChartInput.pc_y)">更新图形</button>
         </form>
-        <ScatterPlot v-if="scatter" ref="scatterPlot" :data="scatter"
+        <ScatterPlot v-if="scatter" :key="scatterRevision" ref="scatterPlot" :data="scatter"
                      @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
         <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"
                    @source-row="row => trend?.source && trend.source_snapshot && locatePlotSource(trend.source, trend.source_snapshot, row)" />
@@ -3071,9 +3208,9 @@ onMounted(async () => {
   <WorksheetText v-if="selected" ref="worksheetText" :active="selected" />
   <WorksheetTools v-if="selected" ref="worksheetTools" :datasets="datasets" :active="selected"
                   :columns="columns" @created="showCreated" />
-  <dialog ref="supportDialog" class="worksheet-tools support-dialog">
+  <dialog ref="supportDialog" class="worksheet-tools support-dialog" aria-labelledby="support-dialog-title">
     <form @submit.prevent>
-      <h2>{{ supportTitle }}</h2>
+      <h2 id="support-dialog-title">{{ supportTitle }}</h2>
       <pre v-if="supportText" tabindex="0">{{ supportText }}</pre>
       <template v-else>
         <p>MiniJMP Web 开发预览</p>
@@ -3101,8 +3238,9 @@ onMounted(async () => {
   <QueryDialog ref="queryDialog" :columns="columns" @apply="applyWorksheetQuery" />
   <FindReplaceDialog ref="findReplace" :columns="columns" @replaced="refreshAfterReplace" @highlight="cellSearch = $event"
                      @locate="(row, column) => dataGrid?.locateCell(row, column)" />
-  <dialog ref="clusterDialog" class="cluster-dialog" @close="clusterChart = undefined">
-    <h2>聚类散点图</h2>
+  <dialog ref="clusterDialog" class="cluster-dialog" aria-labelledby="cluster-dialog-title"
+          @close="clusterChart = undefined">
+    <h2 id="cluster-dialog-title">聚类散点图</h2>
     <ScatterPlot v-if="clusterChart" :data="clusterChart" @source-row="locateClusterSource" />
     <div class="dialog-actions"><button @click="clusterDialog?.close()">关闭</button></div>
   </dialog>
@@ -3115,9 +3253,11 @@ onMounted(async () => {
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 
-  <dialog ref="dialog" :class="analysisDialogClasses" :data-method="method?.id">
+  <dialog ref="dialog" :class="analysisDialogClasses" :data-method="method?.id"
+          aria-labelledby="analysis-dialog-title">
     <form @submit.prevent="runAnalysis">
-      <h2>{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <h2 id="analysis-dialog-title">{{ inputModeGroup?.title ?? method?.label }}</h2>
+      <p v-if="analysisError" class="error analysis-error" role="alert">参数需要修正：{{ analysisError }}</p>
       <div class="role-fields">
       <label v-if="method?.id === 'pca_projection'">投影工作表
         <select v-model="pcaProjectionTarget" required>
@@ -3588,17 +3728,23 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="csv" class="worksheet-tools csv-import">
+  <dialog ref="csv" class="worksheet-tools csv-import" aria-labelledby="csv-dialog-title">
     <form @submit.prevent="finishCsv">
-      <h2>{{ csvOptions.advanced ? '高级文本导入' : 'CSV 导入' }}</h2>
+      <h2 id="csv-dialog-title">{{ csvOptions.advanced ? '高级文本导入' : 'CSV 导入' }}</h2>
       <div class="csv-fields">
       <label>编码<select v-model="csvOptions.encoding">
         <option>utf-8-sig</option><option>utf-16</option><option>gb18030</option><option>cp1252</option>
+        <option value="custom">自定义…</option>
       </select></label>
       <label>分隔符<select v-model="csvOptions.delimiter">
         <option value=",">逗号</option><option value=";">分号</option>
         <option :value="'\t'">制表符</option><option value="|">竖线</option>
+        <option value="custom">自定义…</option>
       </select></label>
+      <label v-if="csvOptions.encoding === 'custom'">自定义编码
+        <input v-model="csvCustomEncoding" placeholder="例如 cp936" required></label>
+      <label v-if="csvOptions.delimiter === 'custom'">自定义分隔符
+        <input v-model="csvCustomDelimiter" maxlength="1" required></label>
       <label v-if="!csvOptions.advanced">首行<select v-model="csvOptions.header">
         <option :value="null" disabled>请选择</option>
         <option :value="true">用作表头</option><option :value="false">用作数据</option>
@@ -3606,8 +3752,11 @@ onMounted(async () => {
       <label v-else>表头<select v-model="csvOptions.header">
         <option :value="0">第 1 行</option><option :value="1">第 2 行</option>
         <option :value="2">第 3 行</option><option :value="3">第 4 行</option>
+        <option value="custom">自定义行号</option>
         <option :value="null">无表头</option>
       </select></label>
+      <label v-if="csvOptions.advanced && csvOptions.header === 'custom'">表头行号
+        <input v-model.number="csvHeaderRow" type="number" min="1" required></label>
       </div>
       <template v-if="csvOptions.advanced">
         <div class="csv-fields">
@@ -3643,15 +3792,19 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="settings">
+  <dialog ref="settings" aria-labelledby="settings-dialog-title">
     <form @submit.prevent="savePiConnection">
-      <h2>首选项</h2>
+      <h2 id="settings-dialog-title">首选项</h2>
       <div class="paired-fields">
         <label>行高（像素）<input v-model.number="tableRowHeight" type="number" min="18" max="60" required
           @change="tableRowHeight = setTableSetting('minijmp-row-height', tableRowHeight, 18, 60)"></label>
         <label>基础列宽（像素）<input v-model.number="tableCellWidth" type="number" min="60" max="500" required
           @change="tableCellWidth = setTableSetting('minijmp-cell-width', tableCellWidth, 60, 500)"></label>
       </div>
+      <label>小数显示位数<input v-model.number="numberPrecision" type="number" min="0" max="12" required
+        @change="numberPrecision = setNumberPrecision(numberPrecision)"></label>
+      <label class="checkbox"><input :checked="thousandsSeparator" type="checkbox"
+        @change="thousandsSeparator = setThousands(($event.target as HTMLInputElement).checked)">显示千分位</label>
       <label class="wide">PIReader 配置<span class="field-inline">
         <input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt">
         <button type="button" :disabled="!!busy" @click="choosePiConfig">选择…</button>
@@ -3669,9 +3822,9 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="pi" class="pi-import" @cancel.prevent="cancelPi">
+  <dialog ref="pi" class="pi-import" aria-labelledby="pi-dialog-title" @cancel.prevent="cancelPi">
     <form @submit.prevent="importPi">
-      <h2>导入 PI 数据</h2>
+      <h2 id="pi-dialog-title">导入 PI 数据</h2>
       <div class="pi-config-row">
         <label>config.txt<input v-model="configPath" :disabled="!!busy || piBusy"
           @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
@@ -3721,9 +3874,9 @@ onMounted(async () => {
       </div>
     </form>
   </dialog>
-  <dialog ref="tableDialog">
+  <dialog ref="tableDialog" aria-labelledby="table-dialog-title">
     <form @submit.prevent="applyTableAction">
-      <h2>{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', 'rename-column': '重命名列', formula: '列公式',
+      <h2 id="table-dialog-title">{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', 'rename-column': '重命名列', formula: '列公式',
         'insert-rows': '插入行', 'copy-rows': '复制行', 'delete-rows': '删除行', 'append-column': '追加空列' }[tableAction] }}</h2>
       <label v-if="tableAction === 'filter' || (tableAction === 'formula' && !formulaColumn.trim())">列
         <select v-model="tableColumn" @change="tableAction === 'formula' && loadFormulaExpression()">

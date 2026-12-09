@@ -51,9 +51,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!loading && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="foldover-title"
+          @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="submit">
-      <h2>折叠试验设计</h2>
+      <h2 id="foldover-title">折叠试验设计</h2>
       <label>折叠因子
         <select v-model="selected" multiple :size="Math.min(8, factors.length)" :disabled="loading"
                 @change="preview = undefined; error = ''">

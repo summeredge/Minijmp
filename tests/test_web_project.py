@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
+from base64 import b64encode
+import json
+import zipfile
 
 import pandas as pd
 import pytest
@@ -321,3 +324,77 @@ def test_web_export_defaults_to_excel_and_accepts_csv(tmp_path):
     desktop._workspace.filter_dataset('A', 0, '2')
     assert desktop.export_dataset_dialog('A')
     assert pd.read_csv(tmp_path / 'visible.csv')['x'].tolist() == [2]
+
+
+def test_project_archives_seven_large_interactive_charts_without_manifest_bloat(tmp_path):
+    from worksheet_io import read_project_file, write_project_file
+
+    path = tmp_path / 'charts.dexpl'
+    points = b64encode(bytes(range(256)) * 6250).decode('ascii')       # 100,000 XY pairs
+    rows = b64encode(b'\x01\x00\x00\x00' * 100_000).decode('ascii')   # 100,000 source rows
+    charts = [
+        {'kind': 'scatter', 'data': {
+            'x_label': 'X', 'y_label': 'Y', 'count': 100_000, 'points': points,
+            'source_rows': rows, 'source': 'Sheet', 'source_snapshot': 'snapshot',
+        }} for _ in range(7)
+    ]
+    results = [
+        {'title': f'图 {index}', 'time': '2026-12-09 10:00', 'source': 'Sheet',
+         'source_label': 'Sheet', 'blocks': [], 'chart': chart}
+        for index, chart in enumerate(charts, 1)
+    ]
+    project = {'Sheet': {'table': pd.DataFrame({'x': [1, 2]}), 'meta': {}},
+               'meta': {'results': results}}
+    write_project_file(path, project)
+
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert archive.getinfo('manifest.json').file_size < 16 * 1024**2
+        assert manifest['results'][0]['chart'] == {'file': 'results/chart_0001.json'}
+        assert all(f'results/chart_{index:04d}.json' in archive.namelist() for index in range(1, 8))
+        assert all(archive.getinfo(f'results/chart_{index:04d}.json').file_size > 1_000_000
+                   for index in range(1, 8))
+
+    reopened = read_project_file(path)
+    assert [record['chart'] for record in reopened['meta']['results']] == charts
+
+    before = path.read_bytes()
+    broken = {'Sheet': {'table': pd.DataFrame({'x': [1, 2]}), 'meta': {}},
+              'meta': {'results': [{'title': 'bad', 'time': '', 'source': 'Sheet',
+                                    'source_label': 'Sheet', 'blocks': [],
+                                    'chart': {'kind': 'scatter', 'data': {'count': float('nan')}}}]}}
+    with pytest.raises(ValueError):
+        write_project_file(path, broken)
+    assert path.read_bytes() == before
+
+
+def test_invalid_pi_config_choice_does_not_replace_saved_path(tmp_path, monkeypatch):
+    import pi_settings
+
+    desktop = Desktop(None)
+    invalid = tmp_path / 'invalid.txt'
+    invalid.write_text('not a PI connection file\n', encoding='utf-8')
+    saved = []
+    monkeypatch.setattr(pi_settings, 'save_pi_paths', lambda values: saved.append(values))
+    desktop._file = lambda *_args, **_options: str(invalid)
+    assert Path(desktop.choose_pi_config()) == invalid
+    assert saved == []
+
+    valid = tmp_path / 'valid.txt'
+    valid.write_text('Server=pi.example\nUser=operator\nPassword=\n', encoding='utf-8')
+    desktop._file = lambda *_args, **_options: str(valid)
+    assert Path(desktop.choose_pi_config()) == valid
+    assert saved == [{'config_path': str(valid)}]
+
+
+def test_cancelled_capability_analysis_never_publishes_a_late_result():
+    desktop = Desktop(None)
+    desktop._workspace._add({'A': pd.DataFrame({'x': [1, 2, 3]})})
+
+    def late_result(*_args, **kwargs):
+        kwargs['cancel'].set()
+        return {'result_index': 0}
+
+    desktop._workspace.analyze = late_result
+    assert desktop.analyze('A', 'process_capability', [0], {}) is None
+    assert desktop._dirty is False

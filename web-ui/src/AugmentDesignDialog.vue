@@ -62,9 +62,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!running && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="augment-design-title"
+          @cancel.prevent="!running && dialog?.close()">
     <form @submit.prevent="submit">
-      <h2>增补试验运行</h2>
+      <h2 id="augment-design-title">增补试验运行</h2>
       <fieldset :disabled="running">
         <legend>{{ name }}</legend>
         <label>候选设置（每行一组，按因子顺序用逗号分隔）

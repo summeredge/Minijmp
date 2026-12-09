@@ -23,8 +23,8 @@
   --ui-surface-selected: var(--selection);
   --ui-border: var(--line);
   --ui-border-strong: #c5d5d1;
-  --ui-control-border: #a9bcb8;
-  --ui-control-border-hover: #879f9a;
+  --ui-control-border: #616161;
+  --ui-control-border-hover: #424242;
   --ui-text: inherit;
   --ui-text-secondary: #2f423f;
   --ui-text-muted: var(--muted);
@@ -35,6 +35,8 @@
   --ui-danger: var(--error);
   --ui-overlay: rgba(16, 47, 45, .34);
   --ui-shadow-floating: 0 8px 28px rgba(13, 52, 36, .15), 0 2px 7px rgba(13, 52, 36, .08);
+  --ui-focus-inner: #fff;
+  --ui-focus-outer: #000;
   --ui-radius-control: 4px;
   --ui-radius-panel: 6px;
   --ui-check: 14px;
@@ -67,6 +69,8 @@
   --ui-primary-hover: #5fcdbd;
   --ui-overlay: rgba(0, 0, 0, .55);
   --ui-shadow-floating: 0 8px 28px rgba(0, 0, 0, .45), 0 2px 7px rgba(0, 0, 0, .3);
+  --ui-focus-inner: #15201f;
+  --ui-focus-outer: #e7efed;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -83,8 +87,10 @@ button, summary {
 }
 button:hover:not(:disabled), summary:hover { background: var(--selection); }
 button:disabled { color: var(--ui-text-disabled); background: var(--surface); cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--ui-focus-outer); outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ui-focus-inner); }
 .primary:not(:disabled) { background: var(--accent); color: white; border-color: var(--accent); }
+:root[data-theme="dark"] .primary:not(:disabled) { color: #0b1f1c; }
 .primary:hover:not(:disabled) { background: var(--ui-primary-hover); }
 .menubar, footer { display: flex; align-items: center; gap: 7px; }
 .menubar {
@@ -194,6 +200,9 @@ aside h2 span { font-variant-numeric: tabular-nums; }
 aside .sidebar-section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 12px; }
 .sheet { display: flex; gap: 8px; align-items: center; text-align: left; width: 100%; border-color: transparent; background: transparent; overflow-wrap: anywhere; }
 .sheet[aria-current], .pane-tabs button[aria-pressed="true"] { background: var(--selection); color: var(--accent); }
+.result-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.result-source { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--ui-text-muted); font-size: 12px; }
 .sheet-mark { display: block; flex: 0 0 11px; height: 11px; border: 1px solid currentColor; border-radius: 2px; background: linear-gradient(transparent 35%, currentColor 35% 46%, transparent 46%); }
 main { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
 .pane-header, .result-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -203,6 +212,7 @@ h1 { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: no
 h2 { font-size: 13px; }
 .pane-tabs button { border-color: transparent; min-width: 55px; }
 .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 13px; padding: 15px; color: var(--muted); background: var(--grid-surface); }
+.result-empty { padding: 22px 4px; color: var(--ui-text-muted); }
 .empty-grid {
   width: 64px;
   height: 48px;
@@ -327,10 +337,12 @@ dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px
 /* Below this the dialog itself can no longer hold two comfortable columns, so
    every paired grid collapses to one column with the label column intact. */
 @media (max-width: 760px) {
-  .analysis-grid, .selection-roles, fieldset, .csv-fields { grid-template-columns: minmax(0, 1fr); }
-  dialog { --ui-field-label: 116px; }
+  .analysis-grid, .selection-roles, fieldset, .paired-fields, .optimization-factor,
+  .csv-import .csv-fields, .csv-import .csv-checks { grid-template-columns: minmax(0, 1fr); }
+  .analysis-dialog, .analysis-dialog[data-method="regression_ols"], dialog { --ui-field-label: 116px; }
+  .csv-import .csv-fields > .wide { grid-column: 1; }
 }
-@media (max-width: 980px) {
+@media (max-width: 980px) and (min-width: 761px) {
   .analysis-dialog { --ui-field-label: 150px; }
 }
 .role-fields label { grid-template-columns: var(--ui-field-label) minmax(0, 1fr); }
@@ -342,7 +354,7 @@ fieldset > legend { grid-column: 1 / -1; padding: 0; margin-bottom: 2px;
   font-size: 13px; font-weight: 600; color: var(--ui-text-secondary); }
 fieldset > p, fieldset > div:not(.paired-fields):not(.optimization-factor) { grid-column: 1 / -1; }
 .dialog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.optimization-factor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-row-gap) var(--ui-col-gap);
+.optimization-factor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-row-gap) var(--ui-col-gap);
   margin-bottom: 8px; border-top: 1px solid var(--ui-border); padding-top: 8px; }
 .optimization-factor:first-child { border-top: 0; padding-top: 0; }
 .optimization-factor strong { grid-column: 1 / -1; }

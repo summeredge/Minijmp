@@ -32,9 +32,9 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="analysis-guide-title">
     <form @submit.prevent>
-      <h2>统计分析指南</h2>
+      <h2 id="analysis-guide-title">统计分析指南</h2>
       <label>分析目的
         <select v-model="purpose" @change="selectPurpose">
           <option v-for="item in Object.keys(guide)" :key="item">{{ item }}</option>

@@ -5,9 +5,11 @@ import { desktop, type CellSearch, type Column, type Dataset, type DisplaySettin
 
 const props = defineProps<{ dataset: Dataset; columns: Column[]; revision: number; busy: boolean
   queryMark?: { bits: Uint8Array; color: string }; widths?: Record<string, number>; zoom?: number
-  wrapHeaders?: boolean; cellSearch?: CellSearch; rowHeight?: number; baseColumnWidth?: number }>()
+  wrapHeaders?: boolean; cellSearch?: CellSearch; rowHeight?: number; baseColumnWidth?: number
+  numberPrecision?: number; thousandsSeparator?: boolean }>()
 const emit = defineEmits<{
   find: []; error: [message: string]; edit: [row: number, column: number, value: string]
+  editValue: [row: number, column: number, value: string]
   rangeAction: [operation: GridOperation, row: number, column: number, height: number, width: number, wholeColumns: boolean]
   resize: [column: number, width: number]
   rowAction: [operation: 'insert-rows' | 'duplicate-selected-rows' | 'delete-rows' | 'append-rows' | 'append-column']
@@ -101,11 +103,27 @@ function edit(row: number, col: number) {
   }
 }
 
+function displayCell(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value
+  const precision = Math.max(0, Math.min(12, props.numberPrecision ?? 3))
+  if (Number.isInteger(value)) {
+    return props.thousandsSeparator ? value.toLocaleString('en-US') : String(value)
+  }
+  if (precision === 0) return String(value)
+  if (Math.abs(value) < 1) return value.toPrecision(precision)
+  if (props.thousandsSeparator) {
+    return value.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision })
+  }
+  return value.toFixed(precision)
+}
+
 type Position = { row: number; column: number }
 const anchor = ref<Position>()
 const endpoint = ref<Position>()
 type SelectionKind = 'cell' | 'row' | 'column'
 const selectionKind = ref<SelectionKind>('cell')
+type GridViewState = { anchor?: Position; endpoint?: Position; selectionKind: SelectionKind
+  scrollTop: number; scrollLeft: number }
 const wholeColumns = computed(() => selectionKind.value === 'column')
 const context = ref<{ kind: SelectionKind; row: number; column: number; x: number; y: number }>()
 const colorDialog = ref<HTMLDialogElement>()
@@ -171,6 +189,136 @@ function selected(row: number, column: number) {
   const box = selection.value
   return !!box && row >= box.row && row < box.row + box.height
     && column >= box.column && column < box.column + box.width
+}
+
+const editing = ref<{ row: number; column: number; value: string; original: string }>()
+const editorInput = ref<HTMLInputElement>()
+
+function beginCellEdit(row: number, column: number, value: unknown, replace = false, initial?: string) {
+  if (props.busy || props.dataset.filtered) return
+  const original = String(value ?? '')
+  editing.value = { row, column, value: initial ?? (replace ? '' : original), original }
+  void nextTick(() => {
+    editorInput.value?.focus()
+    if (replace) editorInput.value?.select()
+    else editorInput.value?.setSelectionRange(original.length, original.length)
+  })
+}
+
+async function commitCellEdit(move?: 'up' | 'down' | 'left' | 'right') {
+  const state = editing.value
+  if (!state) return
+  editing.value = undefined
+  if (state.value !== state.original) emit('editValue', state.row, state.column, state.value)
+  else scroller.value?.focus({ preventScroll: true })
+  if (move) await moveActive(
+    move === 'up' ? -1 : move === 'down' ? 1 : 0,
+    move === 'left' ? -1 : move === 'right' ? 1 : 0,
+  )
+}
+
+function cancelCellEdit() {
+  editing.value = undefined
+  scroller.value?.focus({ preventScroll: true })
+}
+
+function editorKey(event: KeyboardEvent) {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    void commitCellEdit('down')
+  } else if (event.key === 'Tab') {
+    event.preventDefault()
+    void commitCellEdit(event.shiftKey ? 'left' : 'right')
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelCellEdit()
+  } else if (event.key.startsWith('Arrow')) {
+    event.preventDefault()
+    void commitCellEdit(event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down'
+      : event.key === 'ArrowLeft' ? 'left' : 'right')
+  }
+}
+
+function activeCell(): Position {
+  return endpoint.value ?? anchor.value ?? { row: 0, column: 0 }
+}
+
+async function revealCell(row: number, column: number) {
+  const target = Math.floor(row / SEGMENT)
+  if (target !== segment.value) {
+    segment.value = target
+    await nextTick()
+  }
+  rowVirtual.value.scrollToIndex(row - rowOffset.value, { align: 'auto' })
+  colVirtual.value.scrollToIndex(column, { align: 'auto' })
+  scroller.value?.focus({ preventScroll: true })
+}
+
+async function moveActive(deltaRow: number, deltaColumn: number, extend = false) {
+  if (!props.dataset.rows || !props.columns.length) return
+  const from = activeCell()
+  const row = Math.max(0, Math.min(props.dataset.rows - 1, from.row + deltaRow))
+  const column = Math.max(0, Math.min(props.columns.length - 1, from.column + deltaColumn))
+  if (extend) {
+    if (!anchor.value) anchor.value = { ...from }
+    endpoint.value = { row, column }
+  } else {
+    anchor.value = endpoint.value = { row, column }
+  }
+  selectionKind.value = 'cell'
+  await revealCell(row, column)
+}
+
+async function moveByTab(backward: boolean) {
+  const current = activeCell()
+  if (backward) {
+    if (current.column > 0) return moveActive(0, -1)
+    if (current.row > 0) {
+      const row = current.row - 1
+      anchor.value = endpoint.value = { row, column: props.columns.length - 1 }
+      selectionKind.value = 'cell'
+      return revealCell(row, props.columns.length - 1)
+    }
+    return
+  }
+  if (current.column + 1 < props.columns.length) return moveActive(0, 1)
+  if (current.row + 1 < props.dataset.rows) {
+    const row = current.row + 1
+    anchor.value = endpoint.value = { row, column: 0 }
+    selectionKind.value = 'cell'
+    return revealCell(row, 0)
+  }
+}
+
+function viewState(): GridViewState {
+  return {
+    anchor: anchor.value ? { ...anchor.value } : undefined,
+    endpoint: endpoint.value ? { ...endpoint.value } : undefined,
+    selectionKind: selectionKind.value,
+    scrollTop: scroller.value?.scrollTop ?? 0,
+    scrollLeft: scroller.value?.scrollLeft ?? 0,
+  }
+}
+
+async function restoreView(state?: GridViewState) {
+  if (!state) return
+  selectionKind.value = state.selectionKind ?? 'cell'
+  anchor.value = state.anchor ? { ...state.anchor } : undefined
+  endpoint.value = state.endpoint ? { ...state.endpoint } : undefined
+  const active = activeCell()
+  const target = Math.floor(active.row / SEGMENT)
+  if (target !== segment.value) {
+    segment.value = target
+    await nextTick()
+  }
+  await nextTick()
+  if (!scroller.value) return
+  scroller.value.scrollTop = state.scrollTop
+  scroller.value.scrollLeft = state.scrollLeft
+  const rowVisible = active.row >= Math.floor(scroller.value.scrollTop / ROW.value) - 2
+    && active.row <= Math.floor((scroller.value.scrollTop + scroller.value.clientHeight) / ROW.value) + 2
+  if (!rowVisible) rowVirtual.value.scrollToIndex(active.row - rowOffset.value, { align: 'center' })
+  scroller.value.focus({ preventScroll: true })
 }
 
 function selectAll() {
@@ -264,6 +412,7 @@ function contextRange(op: GridOperation) {
 }
 
 function handleKey(event: KeyboardEvent) {
+  if (editing.value) return
   const key = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
     if (props.busy || props.dataset.filtered) return
@@ -274,6 +423,30 @@ function handleKey(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && key === 'f') {
     event.preventDefault()
     emit('find')
+    return
+  }
+  if (key === 'tab') {
+    event.preventDefault()
+    void moveByTab(event.shiftKey)
+    return
+  }
+  if (key.startsWith('arrow')) {
+    event.preventDefault()
+    const row = key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0
+    const column = key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0
+    void moveActive(row, column, event.shiftKey)
+    return
+  }
+  if (key === 'enter' || key === 'f2') {
+    event.preventDefault()
+    const current = activeCell()
+    beginCellEdit(current.row, current.column, cell(current.row, current.column), key === 'f2')
+    return
+  }
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
+    event.preventDefault()
+    const current = activeCell()
+    beginCellEdit(current.row, current.column, cell(current.row, current.column), true, event.key)
     return
   }
   const operations = { c: 'copy', v: 'paste', x: 'cut', d: 'fill' } as const
@@ -307,7 +480,7 @@ async function locateCell(row: number, column: number) {
   colVirtual.value.scrollToIndex(column, { align: 'center' })
 }
 
-defineExpose({ locateRow, locateRows, locateCell, runRange, selection })
+defineExpose({ locateRow, locateRows, locateCell, runRange, selection, viewState, restoreView })
 
 function queryColor(row: number) {
   const mark = props.queryMark
@@ -390,10 +563,14 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
               @pointerdown.prevent="startSelection($event, row.index + rowOffset, col.index)"
               @contextmenu.prevent="openContext($event, 'cell', row.index + rowOffset, col.index)"
               @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
-              :title="String(cell(row.index, col.index) ?? '')"
+              :title="String(displayCell(cell(row.index, col.index)) ?? '')"
               :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
-              @dblclick="edit(row.index, col.index)" @keydown.enter="edit(row.index, col.index)">
-          {{ cell(row.index, col.index) }}
+              @dblclick="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))"
+              @keydown.enter="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))">
+          <input v-if="editing && editing.row === row.index + rowOffset && editing.column === col.index"
+                 ref="editorInput" v-model="editing.value" class="cell-editor"
+                 @keydown.stop="editorKey" @pointerdown.stop @dblclick.stop @blur="commitCellEdit()">
+          <template v-else>{{ displayCell(cell(row.index, col.index)) }}</template>
         </span>
       </div>
     </div>
@@ -447,9 +624,9 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </div>
     </div>
   </Teleport>
-  <dialog ref="indexDialog">
+  <dialog ref="indexDialog" aria-labelledby="index-dialog-title">
     <form @submit.prevent="submitIndex">
-      <h2>{{ indexMode === 'rename' ? '重命名索引' : '重置索引' }}</h2>
+      <h2 id="index-dialog-title">{{ indexMode === 'rename' ? '重命名索引' : '重置索引' }}</h2>
       <label v-if="indexMode === 'rename'">索引名称 <input v-model="indexName" required></label>
       <label v-else><input v-model="dropIndex" type="checkbox"> 丢弃原索引</label>
       <footer>
@@ -458,9 +635,9 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </footer>
     </form>
   </dialog>
-  <dialog ref="colorDialog">
+  <dialog ref="colorDialog" aria-labelledby="color-dialog-title">
     <form @submit.prevent="applyColors(colorMode)">
-      <h2>{{ formatLabels[colorMode] }}</h2>
+      <h2 id="color-dialog-title">{{ formatLabels[colorMode] }}</h2>
       <label v-if="colorMode === 'color'">背景色 <input v-model="cellFill" type="color"></label>
       <label v-else-if="colorMode === 'values'">色图<select v-model="palette">
         <option value="jet">Jet</option>
@@ -484,6 +661,9 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
 <style scoped>
 .grid-row.queried, .grid-row.queried :deep(.index) { background: var(--query-row-color); }
 .grid-cell.selected { background: var(--selected-cell); }
+.cell-editor { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;
+  padding: 0 7px; border: 1px solid var(--accent); border-radius: 0; text-align: inherit;
+  background: var(--paper); color: inherit; }
 .grid-cell.search-match { box-shadow: inset 0 0 0 2px var(--accent); }
 .grid-row .grid-cell:not(.selected) { background-color: var(--cell-fill, transparent); }
 .grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }

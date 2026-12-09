@@ -203,9 +203,10 @@ defineExpose({ open: (preset?: string) => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools design-dialog" @cancel.prevent="!previewBusy && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools design-dialog" aria-labelledby="design-dialog-title"
+          @cancel.prevent="!previewBusy && dialog?.close()">
     <form @submit.prevent="submit" @input="preview = undefined; previewError = ''" @change="preview = undefined; previewError = ''">
-      <h2>创建因子试验</h2>
+      <h2 id="design-dialog-title">创建因子试验</h2>
       <div class="paired-fields">
         <label>设计类型
           <select v-model="family">

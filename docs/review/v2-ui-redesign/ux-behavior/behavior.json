@@ -1,0 +1,180 @@
+{
+  "arrows": {
+    "cells": [
+      {
+        "row": 1,
+        "column": 0,
+        "text": "2"
+      },
+      {
+        "row": 1,
+        "column": 1,
+        "text": "2"
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 0,
+    "scrollLeft": 0
+  },
+  "tabEdit": {
+    "text": "9",
+    "selection": {
+      "cells": [
+        {
+          "row": 1,
+          "column": 1,
+          "text": "9"
+        }
+      ],
+      "active": "grid-scroller",
+      "scrollTop": 0,
+      "scrollLeft": 0
+    }
+  },
+  "beforeSwitch": {
+    "cells": [
+      {
+        "row": 3,
+        "column": 1,
+        "text": "2"
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 140,
+    "scrollLeft": 0
+  },
+  "restored": {
+    "cells": [
+      {
+        "row": 3,
+        "column": 1,
+        "text": "2"
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 140,
+    "scrollLeft": 0
+  },
+  "cancelEdit": "2",
+  "formatted": "1,234.57",
+  "menuRight": "编辑",
+  "menuDown": "撤销Ctrl+Z",
+  "submenuFocus": {
+    "inSubmenu": true,
+    "text": "导入 CSV"
+  },
+  "escapeFocus": "编辑",
+  "emptyResult": {
+    "empty": true,
+    "title": "One · 暂无统计结果"
+  },
+  "scatterA": {
+    "hash": 19908216,
+    "length": 27614,
+    "title": "散点图",
+    "source": "One"
+  },
+  "scatterB": {
+    "hash": 3087442586,
+    "length": 31242,
+    "title": "散点图",
+    "source": "Two"
+  },
+  "scatterA2": {
+    "hash": 19908216,
+    "length": 27614,
+    "title": "散点图",
+    "source": "One"
+  },
+  "exportLabel": {
+    "text": "导出当前视图",
+    "title": "导出当前缩放与图例状态；工程登记的标准快照不受影响"
+  },
+  "spcDefault": [
+    "输入方式 子组标识列固定子组大小每行一个子组",
+    "启用阶段对比",
+    "测量列 AB",
+    "子组标识列 AB",
+    "横轴标识列 无AB",
+    "横轴名称",
+    "主图纵轴名称",
+    "主图参考线",
+    "最多显示标签数",
+    "历史均值",
+    "历史标准差",
+    "控制限倍数",
+    "波动图纵轴名称",
+    "波动图参考线",
+    "显示标准差参考线",
+    "合并标准差估计"
+  ],
+  "spcPhase": [
+    "输入方式 子组标识列固定子组大小每行一个子组",
+    "启用阶段对比",
+    "测量列 AB",
+    "子组标识列 AB",
+    "阶段划分 阶段标识列时间分界点",
+    "阶段标识列 请选择AB",
+    "控制限模式 各阶段独立控制限改善前固定基线",
+    "显著性水平"
+  ],
+  "advancedCsv": {
+    "headers": [
+      "code",
+      "serial"
+    ],
+    "first": "001234567890",
+    "second": "00099"
+  },
+  "tokens": {
+    "dark": {
+      "color": "rgb(11, 31, 28)",
+      "background": "rgb(69, 184, 168)"
+    },
+    "control": {
+      "border": "rgb(97, 97, 97)"
+    }
+  },
+  "timeDefault": [
+    "输入方式 固定周期时间戳列",
+    "观测列 codeserial",
+    "配对列 无codeserial",
+    "分析方法 全部分析相关分析趋势与季节分解平稳性检验ARIMA 建模SARIMA 建模自动选择 ARIMA移动平均简单指数平滑双指数平滑Winters 平滑",
+    "采样间隔",
+    "缺失值 errordrop",
+    "最大滞后阶数",
+    "显著性水平",
+    "图表 原始序列自相关 ACF偏自相关 PACF交叉相关 CCF趋势分析趋势与季节分解模型残差残差 QQ模型预测平滑与预测无"
+  ],
+  "timeMoving": [
+    "输入方式 固定周期时间戳列",
+    "观测列 codeserial",
+    "分析方法 全部分析相关分析趋势与季节分解平稳性检验ARIMA 建模SARIMA 建模自动选择 ARIMA移动平均简单指数平滑双指数平滑Winters 平滑",
+    "采样间隔",
+    "缺失值 errordrop",
+    "最大滞后阶数",
+    "预测步数",
+    "显著性水平",
+    "移动平均窗口",
+    "居中移动平均",
+    "平滑预测区间",
+    "预测起点",
+    "图表 原始序列自相关 ACF偏自相关 PACF交叉相关 CCF趋势分析趋势与季节分解模型残差残差 QQ模型预测平滑与预测无"
+  ],
+  "timeCorrelation": [
+    "输入方式 固定周期时间戳列",
+    "观测列 codeserial",
+    "配对列 无codeserial",
+    "分析方法 全部分析相关分析趋势与季节分解平稳性检验ARIMA 建模SARIMA 建模自动选择 ARIMA移动平均简单指数平滑双指数平滑Winters 平滑",
+    "采样间隔",
+    "缺失值 errordrop",
+    "最大滞后阶数",
+    "显著性水平",
+    "图表 原始序列自相关 ACF偏自相关 PACF交叉相关 CCF趋势分析趋势与季节分解模型残差残差 QQ模型预测平滑与预测无"
+  ],
+  "analysisFailure": {
+    "error": "参数需要修正：规格要求 LSL < USL；不自动排序",
+    "lsl": "20",
+    "usl": "10"
+  }
+}

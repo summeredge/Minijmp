@@ -111,9 +111,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!running && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="custom-design-title"
+          @cancel.prevent="!running && dialog?.close()">
     <form @submit.prevent="submit(false)" @input="summary = undefined">
-      <h2>定义自定义设计</h2>
+      <h2 id="custom-design-title">定义自定义设计</h2>
       <fieldset :disabled="running">
         <label>来源工作表
           <select :value="name" @change="changeSource">

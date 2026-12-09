@@ -1362,7 +1362,10 @@ class Workspace:
         if limit:
             kwargs['nrows'] = int(limit)
         if options.get('numbers_as_string'):
-            columns = pd.read_csv(filename, nrows=0, **kwargs).columns
+            # Probe only the header. Passing the read limit again here made
+            # pandas reject the duplicate nrows keyword before any import.
+            header_kwargs = {key: value for key, value in kwargs.items() if key != 'nrows'}
+            columns = pd.read_csv(filename, nrows=0, **header_kwargs).columns
             kwargs['converters'] = {column: str for column in columns}
         else:
             kwargs['dtype'] = object
@@ -2109,16 +2112,11 @@ class Workspace:
 
     def search_pi(self, mask, config_path=None):
         from pi_reader import search_pi_tags
-        from pi_settings import load_pi_paths
-
-        return search_pi_tags(mask, config_path=config_path or load_pi_paths().get('config_path'))
+        return search_pi_tags(mask, config_path=config_path)
 
     def read_pi(self, tags, start, end, interval='1m', config_path=None):
         from pi_reader import read_pi_data
-        from pi_settings import load_pi_paths
-
-        return read_pi_data(tags, start, end, interval,
-                            config_path=config_path or load_pi_paths().get('config_path'))
+        return read_pi_data(tags, start, end, interval, config_path=config_path)
 
     def commit_pi(self, frame):
         return self._add({'PI 数据': frame})
@@ -3120,7 +3118,8 @@ class Workspace:
                     parameters['row_positions'] = self._views[name][1]
                 return spec['run_frame'](self._frame(name), [column.name for column in selected],
                                          parameters, blocks.append), blocks
-            if method in ('pca', 'time_series', 'dated_time_series'):
+            if method in ('pca', 'time_series', 'dated_time_series',
+                          'process_capability', 'capability_compare_stage', 'capability_compare_time'):
                 parameters['cancel'] = cancel
             elif cancel is not None:
                 from web_advanced_spc import ANALYSES as advanced_spc_methods

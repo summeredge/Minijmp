@@ -53,9 +53,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools worksheet-text" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools worksheet-text" aria-labelledby="worksheet-text-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="run()">
-      <h2>{{ mode === 'info' ? '表格信息' : '表格转换为文本' }}</h2>
+      <h2 id="worksheet-text-title">{{ mode === 'info' ? '表格信息' : '表格转换为文本' }}</h2>
       <template v-if="mode === 'text'">
         <div class="paired-fields">
           <label>对齐方式<select v-model="options.justify">

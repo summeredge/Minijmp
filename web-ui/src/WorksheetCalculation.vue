@@ -67,9 +67,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-calculation-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
-      <h2>{{ titles[action] }}</h2>
+      <h2 id="worksheet-calculation-title">{{ titles[action] }}</h2>
       <label v-if="usesPair || action === 'probability'">{{ usesPair ? '数据列' : '输入' }}
         <select v-model="source">
           <option v-if="action === 'probability'" :value="-1">常数</option>

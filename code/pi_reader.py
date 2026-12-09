@@ -218,14 +218,36 @@ def _format_time(value, name: str) -> str:
 
 
 def _config_path(configured=None) -> Path:
-    configured = configured or os.environ.get(_CONFIG_ENV)
-    path = Path(configured).expanduser() if configured else application_root() / "PIReader" / "config.txt"
-    path = path.resolve()
+    path = resolve_config_path(configured)
     if not path.is_file():
         raise PIReaderFileError(
             f"找不到 PI 配置文件：{path}。请将 {_CONFIG_ENV} 指向现有的 config.txt。"
         )
     return path
+
+
+def resolve_config_path(configured=None) -> Path:
+    """Resolve the same PI config path for display, search and reading.
+
+    An explicit argument (or PI_CONFIG) is authoritative. Otherwise a saved
+    valid path wins over the packaged default; a stale saved path is skipped.
+    """
+    if configured:
+        return Path(configured).expanduser().resolve()
+    environment = os.environ.get(_CONFIG_ENV)
+    if environment:
+        return Path(environment).expanduser().resolve()
+    candidates = []
+    try:
+        from pi_settings import load_pi_paths
+
+        saved = load_pi_paths().get("config_path")
+    except (ImportError, OSError, ValueError):
+        saved = None
+    if saved:
+        candidates.append(Path(saved).expanduser().resolve())
+    candidates.append((application_root() / "PIReader" / "config.txt").resolve())
+    return next((path for path in candidates if path.is_file()), candidates[0])
 
 
 def _executable_path() -> Path:

@@ -51,9 +51,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!running && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="optimal-design-title"
+          @cancel.prevent="!running && dialog?.close()">
     <form @submit.prevent="submit($event.currentTarget as HTMLFormElement, false)" @input="preview = undefined">
-      <h2>选择最优试验设计</h2>
+      <h2 id="optimal-design-title">选择最优试验设计</h2>
       <fieldset :disabled="running">
         <legend>{{ name }}</legend>
         <label>准则

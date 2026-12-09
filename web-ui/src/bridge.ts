@@ -21,7 +21,7 @@ export type Cell = string | number | boolean | null
 export type Dataset = { name: string; rows: number; columns: number; filtered: boolean }
 export type Column = { name: string; dtype: string }
 export type CsvOptions = {
-  encoding: string; delimiter: string; header: boolean | number | null; advanced?: boolean
+  encoding: string; delimiter: string; header: boolean | number | null | 'custom'; advanced?: boolean
   decimal?: string; comment?: string; skipinitialspace?: boolean; skiprows?: number
   skip_blank_lines?: boolean; numbers_as_string?: boolean; parse_dates?: boolean
   date_format?: string; rowsperfile?: number | null; names?: string[]

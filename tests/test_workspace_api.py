@@ -49,6 +49,36 @@ def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
         workspace.plot_source_row(name, live['source_snapshot'], 3)
 
 
+def test_advanced_csv_text_import_does_not_pass_nrows_to_header_probe(tmp_path):
+    source = tmp_path / 'text.csv'
+    source.write_text('code,serial\n001234567890123456,00042\n007,00099\n008,00100\n',
+                      encoding='utf-8')
+    workspace = Workspace()
+    options = dict(advanced=True, encoding='utf-8', delimiter=',', header=0, decimal='.',
+                   comment='', skiprows=0, rowsperfile=2, numbers_as_string=True,
+                   skipinitialspace=False, skip_blank_lines=True, parse_dates=False)
+    preview = workspace.preview_csv(source, options)
+    assert preview['headers'] == ['code', 'serial']
+    limited = workspace._advanced_csv_frame(source, options)
+    assert list(limited.columns) == ['code', 'serial']
+    assert len(limited) == 2
+    assert limited.iloc[0].tolist() == ['001234567890123456', '00042']
+    assert all(str(dtype) in ('object', 'string', 'str') for dtype in limited.dtypes)
+    full = workspace._advanced_csv_frame(source, {**options, 'rowsperfile': None})
+    assert len(full) == 3
+    assert full.iloc[-1].tolist() == ['008', '00100']
+
+
+def test_capability_analysis_stops_at_cancel_checkpoint():
+    from threading import Event
+    from web_capability_analyses import _continuous
+
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(InterruptedError):
+        _continuous([], {'cancel': cancel}, lambda _message: None)
+
+
 def test_workspace_plot_source_rows_and_whole_table_copy(tmp_path):
     import struct
     from base64 import b64decode

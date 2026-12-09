@@ -870,7 +870,9 @@ class Desktop:
 
         with self._lock:
             cancelable = method in ('doe_binary_optimization', 'attribute_agreement', 'pca',
-                                    'time_series', 'dated_time_series') or method in advanced_spc_methods or (
+                                    'time_series', 'dated_time_series', 'process_capability',
+                                    'capability_compare_stage', 'capability_compare_time') \
+                or method in advanced_spc_methods or (
                 method.startswith('regression_') and method != 'regression_residuals')
             cancel = Event() if cancelable else None
             self._analysis_cancel = cancel
@@ -878,6 +880,10 @@ class Desktop:
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
                                                  remember=True, include_statistics=False, report_limit=100,
                                                  fit_index=fit_index)
+                # A cooperative computation may finish after the user pressed
+                # cancel. Never publish that late result.
+                if cancel is not None and cancel.is_set():
+                    return None
                 self._dirty = True
                 return result
             except InterruptedError:
@@ -1135,22 +1141,21 @@ class Desktop:
             return self._workspace.export_project_graphs(path)
 
     def pi_config(self):
-        from pi_settings import load_pi_paths
+        from pi_reader import resolve_config_path
+        from pi_settings import normalize_pi_path
 
-        return load_pi_paths().get('config_path', '')
+        return normalize_pi_path(resolve_config_path())
 
     def pi_config_info(self, config_path=None):
         from pi_config import read_connection
-        from pi_reader import application_root
-        from pi_settings import load_pi_paths, normalize_pi_path
+        from pi_reader import resolve_config_path
+        from pi_settings import normalize_pi_path
 
         with self._lock:
-            path = normalize_pi_path(
-                config_path or load_pi_paths().get('config_path')
-                or application_root() / 'PIReader' / 'config.txt')
+            path = normalize_pi_path(resolve_config_path(config_path))
             try:
                 fields = read_connection(path)
-                exists = True
+                exists = bool(fields['server'])
             except (OSError, UnicodeError, ValueError):
                 fields = dict.fromkeys(('server', 'user', 'password'), '')
                 exists = False
@@ -1159,13 +1164,11 @@ class Desktop:
 
     def save_pi_connection(self, server, user, password=None, config_path=None):
         from pi_config import read_connection, write_connection
-        from pi_reader import application_root
-        from pi_settings import load_pi_paths, normalize_pi_path, save_pi_paths
+        from pi_reader import resolve_config_path
+        from pi_settings import normalize_pi_path, save_pi_paths
 
         with self._lock:
-            path = normalize_pi_path(
-                config_path or load_pi_paths().get('config_path')
-                or application_root() / 'PIReader' / 'config.txt')
+            path = normalize_pi_path(resolve_config_path(config_path))
             previous = dict.fromkeys(('server', 'user', 'password'), '')
             try:
                 previous = read_connection(path)
@@ -1188,7 +1191,7 @@ class Desktop:
                 raise ValueError('请选择 PI 配置文件。')
             try:
                 fields = read_connection(path)
-                exists = True
+                exists = bool(fields['server'])
             except (OSError, UnicodeError, ValueError):
                 fields = dict.fromkeys(('server', 'user', 'password'), '')
                 exists = False
@@ -1198,11 +1201,18 @@ class Desktop:
                         user=fields['user'], password_set=bool(fields['password']))
 
     def choose_pi_config(self):
+        from pi_config import read_connection
         from pi_settings import save_pi_paths
 
         with self._lock:
             path = self._file('PIReader 配置 (*.txt)')
             if path:
+                try:
+                    fields = read_connection(path)
+                except (OSError, UnicodeError, ValueError):
+                    return path
+                if not fields['server']:
+                    return path
                 save_pi_paths({'config_path': path})
             return path
 

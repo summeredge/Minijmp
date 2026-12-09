@@ -43,9 +43,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools query-dialog" @cancel.prevent="!busy && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools query-dialog" aria-labelledby="query-dialog-title"
+          @cancel.prevent="!busy && dialog?.close()">
     <form @submit.prevent="apply">
-      <h2>高级查询</h2>
+      <h2 id="query-dialog-title">高级查询</h2>
       <label>布尔表达式 <input v-model="expression" :disabled="busy" placeholder="`温度 °C` >= 20"></label>
       <fieldset :disabled="busy" class="query-conditions">
         <legend>条件</legend>

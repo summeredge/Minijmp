@@ -296,6 +296,29 @@ def test_search_pi_tags_does_not_turn_truncation_into_an_exception():
     assert 'if payload.get("truncated"):\n        raise RuntimeError' not in source
 
 
+def test_pi_config_resolution_is_shared_and_prefers_environment(monkeypatch, tmp_path):
+    import pi_settings
+
+    root = tmp_path / 'app'
+    default = root / 'PIReader' / 'config.txt'
+    default.parent.mkdir(parents=True)
+    default.write_text('Server=\n', encoding='utf-8')
+    saved = tmp_path / 'saved.txt'
+    saved.write_text('Server=saved\n', encoding='utf-8')
+    environment = tmp_path / 'environment.txt'
+    environment.write_text('Server=environment\n', encoding='utf-8')
+    monkeypatch.setattr(pi_reader, 'application_root', lambda: root)
+    monkeypatch.setattr(pi_settings, 'load_pi_paths', lambda: {'config_path': str(saved)})
+    monkeypatch.setenv('PI_CONFIG', str(environment))
+    assert pi_reader.resolve_config_path() == environment.resolve()
+    assert pi_reader._config_path() == environment.resolve()
+
+    monkeypatch.delenv('PI_CONFIG')
+    assert pi_reader.resolve_config_path() == saved.resolve()
+    monkeypatch.setattr(pi_settings, 'load_pi_paths', lambda: {'config_path': str(tmp_path / 'missing.txt')})
+    assert pi_reader.resolve_config_path() == default.resolve()
+
+
 def test_search_pi_tags_hides_reader_failure(monkeypatch, tmp_path):
     config_path = tmp_path / "config.txt"
     config_path.write_text("shared PIExport-format config", encoding="utf-8")
@@ -515,6 +538,8 @@ def test_read_pi_data_converts_timeout_to_user_error(monkeypatch, tmp_path):
 
 
 def test_default_config_uses_application_pi_directory(tmp_path, monkeypatch):
+    import pi_settings
+
     root = tmp_path / 'app'
     (root / 'PIReader').mkdir(parents=True)
     target = root / 'PIReader/config.txt'
@@ -522,6 +547,7 @@ def test_default_config_uses_application_pi_directory(tmp_path, monkeypatch):
     (root / 'config.txt').touch()
     (tmp_path / 'config.txt').touch()
     monkeypatch.setattr(pi_reader, 'application_root', lambda: root)
+    monkeypatch.setattr(pi_settings, 'load_pi_paths', lambda: {})
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv('PI_CONFIG', raising=False)
     assert pi_reader._config_path() == target

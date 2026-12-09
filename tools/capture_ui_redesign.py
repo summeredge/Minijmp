@@ -197,8 +197,12 @@ GEOMETRY = r"""
     if (control.tagName === 'TEXTAREA' || (control.tagName === 'SELECT' && control.multiple)) continue
     const lr = label.getBoundingClientRect()
     const cr = control.getBoundingClientRect()
-    if (lr.width < 1 || cr.width < 1 || control.offsetParent === null) continue
     const style = getComputedStyle(label)
+    // Only genuinely hidden fields may be skipped. A field that is rendered
+    // but collapses to zero width is a layout failure, not an exemption.
+    const labelVisible = style.display !== 'none' && style.visibility !== 'hidden'
+      && label.offsetParent !== null
+    if (!labelVisible) continue
     if (!style.display.includes('grid')) continue
     const matrix = matrixOf(label)
     if (!matrix) continue
@@ -217,6 +221,10 @@ GEOMETRY = r"""
       expectedLeft: number(expectedLeft), expectedRight: number(expectedRight),
     }
     controls.push(item)
+    if (cr.width < 1 || cr.height < 1) {
+      failures.push({ ...item, problem: 'visible-control-zero-size' })
+      continue
+    }
     if (start < 0 || end < start) {
       failures.push({ ...item, problem: 'cell-not-on-grid' })
       continue
@@ -375,11 +383,28 @@ def capture(window, path: Path) -> None:
     path.write_bytes(b64decode(content['data']))
 
 
+def set_css_viewport(window, width: int, height: int) -> None:
+    """Apply a CSS viewport smaller than the host window allows."""
+    from System import Action
+
+    payload = json.dumps({'width': width, 'height': height, 'deviceScaleFactor': 1,
+                          'mobile': False})
+    tasks = []
+    native = window.native
+    native.Invoke(Action(lambda: tasks.append(
+        native.webview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+            'Emulation.setDeviceMetricsOverride', payload))))
+    tasks[0].GetAwaiter().GetResult()
+
+
 def wait_labels(js, until) -> None:
-    """Wait for the dialog's first measured label column, not just `open`."""
+    """Wait for this opening's measured label column, not just `open`.
+
+    fieldGrid.ts removes `data-field-label` when a dialog closes, so a stale
+    value from the previous opening can never satisfy the wait.
+    """
     until("(() => { const d = document.querySelector('dialog[open]'); "
-          "return !d || (!!d.getAttribute('data-field-label') && "
-          "getComputedStyle(d).getPropertyValue('--ui-field-label').trim() !== '') })()", limit=40)
+          "return !d || !!d.getAttribute('data-field-label') })()", limit=40)
 
 
 SCENES = [
@@ -404,7 +429,8 @@ SCENES = [
 ]
 
 
-def run(output: Path, width: int, height: int, scenes: list[str]) -> dict:
+def run(output: Path, width: int, height: int, scenes: list[str],
+        css_size: tuple[int, int] | None = None) -> dict:
     import webview
     import start_web
 
@@ -477,8 +503,12 @@ def run(output: Path, width: int, height: int, scenes: list[str]) -> dict:
             try:
                 window.events.loaded.wait(20)
                 window.resize(width, height)
+                if css_size:
+                    set_css_viewport(window, *css_size)
                 js(HELPERS)
                 until('window.__uiReady()')
+                if css_size:
+                    until(f'innerWidth === {css_size[0]} && innerHeight === {css_size[1]}')
                 js("window.__ui.openTop('文件')")
                 until("!!document.querySelector('.top-menu')")
                 js("window.__ui.run('打开项目')")
@@ -720,9 +750,13 @@ if __name__ == '__main__':
     parser.add_argument('--width', type=int, default=1280)
     parser.add_argument('--height', type=int, default=760)
     parser.add_argument('--scene', action='append', default=[])
+    parser.add_argument('--css-width', type=int)
+    parser.add_argument('--css-height', type=int)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    report = run(args.output, args.width, args.height, args.scene)
+    css_size = ((args.css_width, args.css_height)
+                if args.css_width and args.css_height else None)
+    report = run(args.output, args.width, args.height, args.scene, css_size)
     # The Windows console is GBK; write the geometry report as UTF-8 instead.
     (args.output / 'geometry.json').write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')

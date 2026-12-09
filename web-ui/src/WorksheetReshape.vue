@@ -63,9 +63,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-reshape-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
-      <h2>{{ titles[mode] }}</h2>
+      <h2 id="worksheet-reshape-title">{{ titles[mode] }}</h2>
       <template v-if="mode === 'duplicates'">
         <label>比较列（留空使用全部列）
           <select v-model="options.columns" multiple size="5">

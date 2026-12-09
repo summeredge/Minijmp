@@ -133,8 +133,9 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="layout-dialog" @cancel="working && $event.preventDefault()">
-    <h2>多图布局</h2>
+  <dialog ref="dialog" class="layout-dialog" aria-labelledby="layout-dialog-title"
+          @cancel="working && $event.preventDefault()">
+    <h2 id="layout-dialog-title">多图布局</h2>
     <div v-if="settings && options" class="layout-body">
       <section>
         <label>布局<select :value="active" :disabled="working"

@@ -135,9 +135,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!loading && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="mixture-modification-title"
+          @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="run(true)" @input="preview = undefined" @change="preview = undefined">
-      <h2>混料最优设计</h2>
+      <h2 id="mixture-modification-title">混料最优设计</h2>
       <fieldset :disabled="loading">
         <div class="paired-fields">
           <label>操作

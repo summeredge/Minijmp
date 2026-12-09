@@ -59,9 +59,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="column-conversion-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
-      <h2>{{ titles[action] }}</h2>
+      <h2 id="column-conversion-title">{{ titles[action] }}</h2>
       <template v-if="action === 'numeric'">
         <label>转换列（留空使用全部列）
           <select v-model="numericColumns" multiple size="5">

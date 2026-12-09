@@ -2,6 +2,12 @@
 from functools import partial
 
 
+def _check_cancel(cancel):
+    """Cooperative cancellation between analysis stages."""
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError('分析已取消')
+
+
 def _legacy_cpk(series, parameters, emit, *, subgrouped):
     from matplotlib.figure import Figure
 
@@ -78,7 +84,10 @@ def _continuous(series, parameters, emit):
     from capability import analyze_capability, print_capability_report
     from capability_plots import add_control_diagnostics
 
+    cancel = parameters.get('cancel')
+    _check_cancel(cancel)
     options = dict(parameters)
+    options.pop('cancel', None)
     options.pop('sixpack')
     recent = options.pop('recent')
     if recent < 1 or int(recent) != recent:
@@ -91,8 +100,10 @@ def _continuous(series, parameters, emit):
         raise ValueError('子组大小须为正整数。')
     result = analyze_capability(series[0], subgroup_size=1 if len(series) == 2 else int(size),
                                 subgroup_ids=series[1] if len(series) == 2 else None, **options)
+    _check_cancel(cancel)
     add_control_diagnostics(result)
     print_capability_report(result, series[0].name, emit)
+    _check_cancel(cancel)
     return result
 
 
@@ -156,7 +167,10 @@ def _compare(series, parameters, emit, *, split):
     from capability_compare import analyze_capability_comparison, print_report
 
     measurement, boundary = series[:2]
+    cancel = parameters.get('cancel')
+    _check_cancel(cancel)
     options = dict(parameters)
+    options.pop('cancel', None)
     size = options['subgroup_size']
     if len(series) == 3:
         options.update(subgroup_size=1, subgroup_ids=series[2])
@@ -167,6 +181,7 @@ def _compare(series, parameters, emit, *, split):
     frame = pd.concat([measurement, boundary], axis=1)
     result = analyze_capability_comparison(frame, measurement.name, split=split,
                                            **{split: boundary.name}, **options)
+    _check_cancel(cancel)
     print_report(result, emit)
     return result
 

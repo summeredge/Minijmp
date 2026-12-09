@@ -62,6 +62,32 @@ function escape(event: KeyboardEvent) {
   ;(root.value?.querySelector('.menu-trigger[aria-expanded="true"]') as HTMLElement | null)?.focus()
 }
 
+function menuKey(event: KeyboardEvent) {
+  const triggers = [...(root.value?.querySelectorAll<HTMLElement>('.menu-trigger') ?? [])]
+  const current = triggers.indexOf(document.activeElement as HTMLElement)
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    if (current < 0 || !triggers.length) return
+    event.preventDefault()
+    const next = (current + (event.key === 'ArrowRight' ? 1 : -1) + triggers.length) % triggers.length
+    triggers[next].focus()
+    if (active.value.length) {
+      active.value = [next]
+      measure()
+    }
+    return
+  }
+  if (event.key === 'ArrowDown' && current >= 0) {
+    event.preventDefault()
+    if (active.value[0] !== current) {
+      active.value = [current]
+      measure()
+    }
+    void nextTick(() => {
+      topPanel.value?.querySelector<HTMLElement>('.menu-command:not(:disabled)')?.focus()
+    })
+  }
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', outside)
   document.addEventListener('keydown', escape, true)
@@ -73,7 +99,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <nav ref="root" aria-label="应用菜单" class="app-menu" @keydown.esc.stop.prevent="close">
+  <nav ref="root" aria-label="应用菜单" class="app-menu" @keydown="menuKey"
+       @keydown.esc.stop.prevent="close">
     <div v-for="(menu, index) in menus" :key="menu.label" class="menu-root"
          @mouseenter="hoverTop(index)">
       <button class="menu-trigger" :aria-expanded="active[0] === index"

@@ -1,0 +1,947 @@
+{
+  "histogram-reopen": {
+    "title": "单列直方图",
+    "geometry": {
+      "open": true,
+      "title": "单列直方图",
+      "width": 680,
+      "height": 419,
+      "viewport": [
+        746,
+        466
+      ],
+      "dialogScrolls": true,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 11,
+      "fieldControls": 9,
+      "controlWidths": [
+        507
+      ],
+      "fieldLabel": "114",
+      "labelColumn": "114px",
+      "matrixCount": 2,
+      "matrixNames": [
+        "selection-roles",
+        "analysis-grid"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [
+        {
+          "columns": "none",
+          "display": "flex",
+          "labels": []
+        },
+        {
+          "columns": "631px",
+          "display": "grid",
+          "labels": [
+            {
+              "text": "数据列 温度压力流量浓度批次",
+              "left": 50,
+              "top": 88,
+              "width": 631
+            }
+          ]
+        }
+      ],
+      "gridCells": [
+        {
+          "tag": "label",
+          "text": "数据列 温度压力流量浓度批次响应",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 88
+        },
+        {
+          "tag": "h3",
+          "text": "频数与拟合",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 124
+        },
+        {
+          "tag": "label",
+          "text": "频数尺度 频数频率比例百分比密度",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 150
+        },
+        {
+          "tag": "label",
+          "text": "拟合分布 无NormalStud",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 186
+        },
+        {
+          "tag": "h3",
+          "text": "分箱",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 226
+        },
+        {
+          "tag": "label",
+          "text": "组数（空白自动）",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 261
+        },
+        {
+          "tag": "label",
+          "text": "组距（空白自动）",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 297
+        },
+        {
+          "tag": "h3",
+          "text": "坐标轴",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 337
+        },
+        {
+          "tag": "label",
+          "text": "横轴名称",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 372
+        },
+        {
+          "tag": "label",
+          "text": "横轴留白比例",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 408
+        },
+        {
+          "tag": "label",
+          "text": "横轴下限",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 444
+        },
+        {
+          "tag": "label",
+          "text": "横轴上限",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 480
+        },
+        {
+          "tag": "h3",
+          "text": "显示",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 520
+        },
+        {
+          "tag": "label",
+          "text": "图例",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 555
+        },
+        {
+          "tag": "label",
+          "text": "网格线",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 591
+        }
+      ]
+    },
+    "firstLabel": "114"
+  },
+  "histogram": {
+    "title": "单列直方图",
+    "geometry": {
+      "open": true,
+      "title": "单列直方图",
+      "width": 680,
+      "height": 419,
+      "viewport": [
+        746,
+        466
+      ],
+      "dialogScrolls": true,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 11,
+      "fieldControls": 9,
+      "controlWidths": [
+        507
+      ],
+      "fieldLabel": "114",
+      "labelColumn": "114px",
+      "matrixCount": 2,
+      "matrixNames": [
+        "selection-roles",
+        "analysis-grid"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [
+        {
+          "columns": "none",
+          "display": "flex",
+          "labels": []
+        },
+        {
+          "columns": "631px",
+          "display": "grid",
+          "labels": [
+            {
+              "text": "数据列 温度压力流量浓度批次",
+              "left": 50,
+              "top": 88,
+              "width": 631
+            }
+          ]
+        }
+      ],
+      "gridCells": [
+        {
+          "tag": "label",
+          "text": "数据列 温度压力流量浓度批次响应",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 88
+        },
+        {
+          "tag": "h3",
+          "text": "频数与拟合",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 124
+        },
+        {
+          "tag": "label",
+          "text": "频数尺度 频数频率比例百分比密度",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 150
+        },
+        {
+          "tag": "label",
+          "text": "拟合分布 无NormalStud",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 186
+        },
+        {
+          "tag": "h3",
+          "text": "分箱",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 226
+        },
+        {
+          "tag": "label",
+          "text": "组数（空白自动）",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 261
+        },
+        {
+          "tag": "label",
+          "text": "组距（空白自动）",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 297
+        },
+        {
+          "tag": "h3",
+          "text": "坐标轴",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 337
+        },
+        {
+          "tag": "label",
+          "text": "横轴名称",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 372
+        },
+        {
+          "tag": "label",
+          "text": "横轴留白比例",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 408
+        },
+        {
+          "tag": "label",
+          "text": "横轴下限",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 444
+        },
+        {
+          "tag": "label",
+          "text": "横轴上限",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 480
+        },
+        {
+          "tag": "h3",
+          "text": "显示",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 520
+        },
+        {
+          "tag": "label",
+          "text": "图例",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 555
+        },
+        {
+          "tag": "label",
+          "text": "网格线",
+          "left": 50,
+          "right": 681,
+          "width": 631,
+          "top": 591
+        }
+      ],
+      "focus": {
+        "tag": "select",
+        "active": true,
+        "outline": "rgb(0, 0, 0) solid 2px",
+        "outlineWidth": "2px"
+      },
+      "narrow": {
+        "beforeWidth": 680,
+        "narrowedWidth": 714,
+        "overflow": false,
+        "gridColumnsAtNarrow": "665px",
+        "formColumns": "none",
+        "distinctLeftEdges": [
+          157
+        ],
+        "distinctRightEdges": [
+          698
+        ]
+      }
+    },
+    "extra": {},
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\histogram.png"
+  },
+  "plot-builder": {
+    "title": "通用绘图器",
+    "geometry": {
+      "open": true,
+      "title": "通用绘图器",
+      "width": 714,
+      "height": 447,
+      "viewport": [
+        746,
+        466
+      ],
+      "dialogScrolls": false,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 27,
+      "fieldControls": 14,
+      "controlWidths": [
+        551
+      ],
+      "fieldLabel": "96",
+      "labelColumn": "96px",
+      "matrixCount": 2,
+      "matrixNames": [
+        "plot-panel",
+        "plot-axis-grid"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [],
+      "gridCells": []
+    },
+    "extra": {
+      "workbench": true,
+      "imageWidth": 990,
+      "imageHeight": 605,
+      "panelWidth": 665,
+      "stageWidth": 665,
+      "stageHeight": 415,
+      "sideBySide": false
+    },
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\plot-builder.png"
+  },
+  "doe-optimize-result": {
+    "title": "响应面优化",
+    "result": {
+      "heading": "连续响应面优化",
+      "actions": [
+        "导出报告",
+        "加入多图布局",
+        "导出图形",
+        "删除结果",
+        "重绘等高线",
+        "另存为工作表",
+        "导出 CSV",
+        "导出 Excel",
+        "导出 PNG",
+        "复制到 Excel",
+        "另存为工作表",
+        "导出 CSV",
+        "导出 Excel",
+        "导出 PNG",
+        "复制到 Excel",
+        "另存为工作表",
+        "导出 CSV",
+        "导出 Excel",
+        "导出 PNG",
+        "复制到 Excel",
+        "另存为工作表",
+        "导出 CSV",
+        "导出 Excel",
+        "导出 PNG",
+        "复制到 Excel"
+      ],
+      "charts": [
+        "响应 响应_响应",
+        "横轴 ABC",
+        "纵轴 ABC"
+      ],
+      "tables": 4,
+      "imageWidth": 880,
+      "imageHeight": 660,
+      "toolbarVisible": true,
+      "documentScrolls": false
+    },
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\doe-optimize-result.png"
+  },
+  "doe-optimize": {
+    "title": "响应面优化",
+    "geometry": {
+      "open": true,
+      "title": "连续响应面优化",
+      "width": 709,
+      "height": 419,
+      "viewport": [
+        746,
+        466
+      ],
+      "dialogScrolls": true,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 15,
+      "fieldControls": 14,
+      "controlWidths": [
+        553.7
+      ],
+      "fieldLabel": "96",
+      "labelColumn": "96px",
+      "matrixCount": 5,
+      "matrixNames": [
+        "optimization-factor",
+        "analysis-grid"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [
+        {
+          "columns": "none",
+          "display": "flex",
+          "labels": []
+        },
+        {
+          "columns": "659.688px",
+          "display": "grid",
+          "labels": []
+        }
+      ],
+      "gridCells": [
+        {
+          "tag": "div",
+          "text": "响应_响应目标 最大化最小化目标",
+          "left": 36,
+          "right": 695,
+          "width": 660,
+          "top": 96
+        },
+        {
+          "tag": "div",
+          "text": "A (A)下限 上限 B (B)",
+          "left": 36,
+          "right": 695,
+          "width": 660,
+          "top": 320
+        },
+        {
+          "tag": "label",
+          "text": "等高线响应 自动响应_响应",
+          "left": 36,
+          "right": 695,
+          "width": 660,
+          "top": 644
+        },
+        {
+          "tag": "label",
+          "text": "等高线 X 因子 自动A (A)",
+          "left": 36,
+          "right": 695,
+          "width": 660,
+          "top": 680
+        },
+        {
+          "tag": "label",
+          "text": "等高线 Y 因子 自动A (A)",
+          "left": 36,
+          "right": 695,
+          "width": 660,
+          "top": 716
+        }
+      ]
+    },
+    "extra": {},
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\doe-optimize.png"
+  },
+  "csv-import": {
+    "title": "CSV 导入",
+    "geometry": {
+      "open": true,
+      "title": "高级文本导入",
+      "width": 701,
+      "height": 419,
+      "viewport": [
+        746,
+        466
+      ],
+      "dialogScrolls": true,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 13,
+      "fieldControls": 9,
+      "controlWidths": [
+        546.2
+      ],
+      "fieldLabel": "96",
+      "labelColumn": "96px",
+      "matrixCount": 2,
+      "matrixNames": [
+        "csv-fields"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [],
+      "gridCells": []
+    },
+    "extra": {},
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\csv-import.png"
+  },
+  "workspace": {
+    "rows": 22,
+    "sidebar": 124,
+    "gridHeight": 357,
+    "menubarHeight": 35,
+    "documentScrolls": false
+  },
+  "histogram-narrow": {
+    "geometry": {
+      "open": true,
+      "title": "单列直方图",
+      "width": 680,
+      "height": 474,
+      "viewport": [
+        806,
+        686
+      ],
+      "dialogScrolls": false,
+      "documentScrolls": false,
+      "formScrolls": false,
+      "checkboxSizes": [
+        14,
+        14
+      ],
+      "actionsVisible": true,
+      "controls": 11,
+      "fieldControls": 9,
+      "controlWidths": [
+        190,
+        522
+      ],
+      "fieldLabel": "114",
+      "labelColumn": "114px",
+      "matrixCount": 2,
+      "matrixNames": [
+        "selection-roles",
+        "analysis-grid"
+      ],
+      "misalignedFullWidthControls": [],
+      "roleGrid": [
+        {
+          "columns": "none",
+          "display": "flex",
+          "labels": []
+        },
+        {
+          "columns": "314px 314px",
+          "display": "grid",
+          "labels": [
+            {
+              "text": "数据列 温度压力流量浓度批次",
+              "left": 80,
+              "top": 171,
+              "width": 646
+            }
+          ]
+        }
+      ],
+      "gridCells": [
+        {
+          "tag": "label",
+          "text": "数据列 温度压力流量浓度批次响应",
+          "left": 80,
+          "right": 726,
+          "width": 646,
+          "top": 171
+        },
+        {
+          "tag": "h3",
+          "text": "频数与拟合",
+          "left": 80,
+          "right": 726,
+          "width": 646,
+          "top": 207
+        },
+        {
+          "tag": "label",
+          "text": "频数尺度 频数频率比例百分比密度",
+          "left": 80,
+          "right": 394,
+          "width": 314,
+          "top": 233
+        },
+        {
+          "tag": "label",
+          "text": "拟合分布 无NormalStud",
+          "left": 412,
+          "right": 726,
+          "width": 314,
+          "top": 233
+        },
+        {
+          "tag": "h3",
+          "text": "分箱",
+          "left": 80,
+          "right": 726,
+          "width": 646,
+          "top": 273
+        },
+        {
+          "tag": "label",
+          "text": "组数（空白自动）",
+          "left": 80,
+          "right": 394,
+          "width": 314,
+          "top": 308
+        },
+        {
+          "tag": "label",
+          "text": "组距（空白自动）",
+          "left": 412,
+          "right": 726,
+          "width": 314,
+          "top": 308
+        },
+        {
+          "tag": "h3",
+          "text": "坐标轴",
+          "left": 80,
+          "right": 726,
+          "width": 646,
+          "top": 348
+        },
+        {
+          "tag": "label",
+          "text": "横轴名称",
+          "left": 80,
+          "right": 394,
+          "width": 314,
+          "top": 383
+        },
+        {
+          "tag": "label",
+          "text": "横轴留白比例",
+          "left": 412,
+          "right": 726,
+          "width": 314,
+          "top": 383
+        },
+        {
+          "tag": "label",
+          "text": "横轴下限",
+          "left": 80,
+          "right": 394,
+          "width": 314,
+          "top": 419
+        },
+        {
+          "tag": "label",
+          "text": "横轴上限",
+          "left": 412,
+          "right": 726,
+          "width": 314,
+          "top": 419
+        },
+        {
+          "tag": "h3",
+          "text": "显示",
+          "left": 80,
+          "right": 726,
+          "width": 646,
+          "top": 459
+        },
+        {
+          "tag": "label",
+          "text": "图例",
+          "left": 80,
+          "right": 394,
+          "width": 314,
+          "top": 494
+        },
+        {
+          "tag": "label",
+          "text": "网格线",
+          "left": 412,
+          "right": 726,
+          "width": 314,
+          "top": 494
+        }
+      ],
+      "afterDistribution": {
+        "open": true,
+        "title": "单列直方图",
+        "width": 680,
+        "height": 474,
+        "viewport": [
+          806,
+          686
+        ],
+        "dialogScrolls": false,
+        "documentScrolls": false,
+        "formScrolls": false,
+        "checkboxSizes": [
+          14,
+          14
+        ],
+        "actionsVisible": true,
+        "controls": 11,
+        "fieldControls": 9,
+        "controlWidths": [
+          190,
+          522
+        ],
+        "fieldLabel": "114",
+        "labelColumn": "114px",
+        "matrixCount": 2,
+        "matrixNames": [
+          "selection-roles",
+          "analysis-grid"
+        ],
+        "misalignedFullWidthControls": [],
+        "roleGrid": [
+          {
+            "columns": "none",
+            "display": "flex",
+            "labels": []
+          },
+          {
+            "columns": "314px 314px",
+            "display": "grid",
+            "labels": [
+              {
+                "text": "数据列 温度压力流量浓度批次",
+                "left": 80,
+                "top": 171,
+                "width": 646
+              }
+            ]
+          }
+        ],
+        "gridCells": [
+          {
+            "tag": "label",
+            "text": "数据列 温度压力流量浓度批次响应",
+            "left": 80,
+            "right": 726,
+            "width": 646,
+            "top": 171
+          },
+          {
+            "tag": "h3",
+            "text": "频数与拟合",
+            "left": 80,
+            "right": 726,
+            "width": 646,
+            "top": 207
+          },
+          {
+            "tag": "label",
+            "text": "频数尺度 频数频率比例百分比密度",
+            "left": 80,
+            "right": 394,
+            "width": 314,
+            "top": 233
+          },
+          {
+            "tag": "label",
+            "text": "拟合分布 无NormalStud",
+            "left": 412,
+            "right": 726,
+            "width": 314,
+            "top": 233
+          },
+          {
+            "tag": "h3",
+            "text": "分箱",
+            "left": 80,
+            "right": 726,
+            "width": 646,
+            "top": 273
+          },
+          {
+            "tag": "label",
+            "text": "组数（空白自动）",
+            "left": 80,
+            "right": 394,
+            "width": 314,
+            "top": 308
+          },
+          {
+            "tag": "label",
+            "text": "组距（空白自动）",
+            "left": 412,
+            "right": 726,
+            "width": 314,
+            "top": 308
+          },
+          {
+            "tag": "h3",
+            "text": "坐标轴",
+            "left": 80,
+            "right": 726,
+            "width": 646,
+            "top": 348
+          },
+          {
+            "tag": "label",
+            "text": "横轴名称",
+            "left": 80,
+            "right": 394,
+            "width": 314,
+            "top": 383
+          },
+          {
+            "tag": "label",
+            "text": "横轴留白比例",
+            "left": 412,
+            "right": 726,
+            "width": 314,
+            "top": 383
+          },
+          {
+            "tag": "label",
+            "text": "横轴下限",
+            "left": 80,
+            "right": 394,
+            "width": 314,
+            "top": 419
+          },
+          {
+            "tag": "label",
+            "text": "横轴上限",
+            "left": 412,
+            "right": 726,
+            "width": 314,
+            "top": 419
+          },
+          {
+            "tag": "h3",
+            "text": "显示",
+            "left": 80,
+            "right": 726,
+            "width": 646,
+            "top": 459
+          },
+          {
+            "tag": "label",
+            "text": "图例",
+            "left": 80,
+            "right": 394,
+            "width": 314,
+            "top": 494
+          },
+          {
+            "tag": "label",
+            "text": "网格线",
+            "left": 412,
+            "right": 726,
+            "width": 314,
+            "top": 494
+          }
+        ]
+      }
+    },
+    "image": "docs\\review\\v2-ui-redesign\\ux-fix-640\\histogram-narrow.png"
+  }
+}

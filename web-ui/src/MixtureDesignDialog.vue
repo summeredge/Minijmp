@@ -87,9 +87,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!loading && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="mixture-design-title"
+          @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="submit" @input="preview = undefined" @change="preview = undefined">
-      <h2>创建混料设计</h2>
+      <h2 id="mixture-design-title">创建混料设计</h2>
       <fieldset :disabled="loading">
         <div class="paired-fields">
           <label>设计类型

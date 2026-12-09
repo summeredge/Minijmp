@@ -112,9 +112,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!loading && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="taguchi-design-title"
+          @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="submit" @input="clearPreview" @change="clearPreview">
-      <h2>创建田口设计</h2>
+      <h2 id="taguchi-design-title">创建田口设计</h2>
       <fieldset :disabled="loading" class="design-fields">
         <div class="paired-fields">
           <label>设计类型

@@ -62,9 +62,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-transform-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
-      <h2>{{ titles[action] }}</h2>
+      <h2 id="worksheet-transform-title">{{ titles[action] }}</h2>
       <template v-if="action === 'window'">
         <label>列<select v-model="source">
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>

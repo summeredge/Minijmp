@@ -104,9 +104,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="pca-explorer-title"
+          @cancel.prevent="dialog?.close()">
     <form @submit.prevent="submit">
-      <h2>PCA 样本探索</h2>
+      <h2 id="pca-explorer-title">PCA 样本探索</h2>
       <div class="paired-fields">
         <label>样本来源
           <select v-model="training"><option :value="true">建模样本</option><option :value="false">投影样本</option></select>

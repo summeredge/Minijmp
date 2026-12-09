@@ -88,9 +88,10 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel.prevent="!running && dialog?.close()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="improve-design-title"
+          @cancel.prevent="!running && dialog?.close()">
     <form @submit.prevent="submit(false)" @input="preview = undefined">
-      <h2>改善 D-optimal 设计</h2>
+      <h2 id="improve-design-title">改善 D-optimal 设计</h2>
       <fieldset :disabled="running">
         <label>父设计
           <select v-model="parent" @change="loadParent">

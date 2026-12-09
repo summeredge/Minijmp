@@ -95,9 +95,9 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="time-processing-title">
     <form @submit.prevent="write">
-      <h2>{{ mode === 'inspect' ? '时间戳与采样周期检查' : '时间序列预处理' }}</h2>
+      <h2 id="time-processing-title">{{ mode === 'inspect' ? '时间戳与采样周期检查' : '时间序列预处理' }}</h2>
       <label>时间来源
         <select v-model="timeColumn" :disabled="busy" @change="action(inspect)">
           <option :value="null">工作表索引</option>

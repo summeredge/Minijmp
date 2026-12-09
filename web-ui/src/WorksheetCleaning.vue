@@ -61,9 +61,10 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" @cancel="working && $event.preventDefault()">
+  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-cleaning-title"
+          @cancel="working && $event.preventDefault()">
     <form @submit.prevent="run(true)">
-      <h2>缺失值与异常值处理</h2>
+      <h2 id="worksheet-cleaning-title">缺失值与异常值处理</h2>
       <ul v-if="messages.length" class="quality-summary" aria-label="数据质量摘要">
         <li v-for="message in messages" :key="message">{{ message }}</li>
       </ul>
