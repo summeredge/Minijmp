@@ -193,3 +193,39 @@ def test_tk_rejects_gallery_project_before_edit_or_replace(gallery_workspace, mo
 
     assert not Worksheets.load_file(ExistingProject(), path)
     assert len(prompts) == 1 and 'MiniJMP Web' in prompts[0][1]
+
+
+def test_gallery_and_style_extensions(gallery_workspace, tmp_path):
+    workspace = gallery_workspace
+    workspace._add({'Binary': pd.DataFrame({'x': range(1, 11), 'z': [2, 1, 4, 5, 2, 3, 6, 2, 8, 2], 'b': [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]})})
+    result = workspace.analyze('Binary', 'regression_logistic', [2, 0, 1], parameters={},
+                               remember=True, chart_kinds=['observed', 'roc'])
+    assert [figure['kind'] for figure in result['figures']] == ['observed', 'roc']
+    before = workspace.result_figure(0, 'roc')
+    snapshot = workspace.update_result_figure_style(0, 'roc', {'line_width': 3, 'opacity': 0.5})
+    assert workspace.result_figure(0, 'roc') != before
+    assert snapshot['figures'][1]['style']['line_width'] == 3
+    with pytest.raises(ValueError):
+        workspace.update_result_figure_style(0, 'roc', {'unknown': 1})
+    with pytest.raises(ValueError):
+        workspace.update_result_figure_style(0, 'roc', {'line_width': 'wide'})
+    path = tmp_path / 'styled.dexpl'
+    workspace.save_project(path)
+    reloaded = Workspace()
+    reloaded.open_project(path)
+    saved = reloaded.result_snapshot(0)
+    assert saved['figures'][1]['style']['line_width'] == 3
+    assert saved['figure_editable'] is False
+
+    series = Workspace()
+    series._add({'时序': pd.DataFrame({'y': [1, 5, 3, 9, 8, 10],
+                                     'time': pd.date_range('2025-01-01', periods=6, freq='min', tz='Asia/Shanghai')})})
+    timed = series.analyze('时序', 'dated_time_series', [0, 1],
+                           parameters={'analysis': 'moving_average', 'window': 3, 'forecast_steps': 2, 'smoothing_interval': True},
+                           remember=True, chart_kinds=['series', 'forecast'])
+    assert [figure['kind'] for figure in timed['figures']] == ['series', 'forecast']
+    with pytest.raises(ValueError, match='所选时间序列图形不可用'):
+        series.analyze('时序', 'dated_time_series', [0, 1],
+                       parameters={'analysis': 'moving_average', 'window': 3, 'forecast_steps': 2},
+                       remember=True, chart_kinds=['series', 'acf'])
+    assert len(series.result_history()) == 1

@@ -32,27 +32,42 @@ onMounted(() => {
     ...trend.series.map((_, i) => ({ name: `y${i}`, type: 'float' })),
   ]
   const axisSpacing = 62
+  const chartStyle = trend.style ?? {}
   chart.setOption({
     animation: false,
     useUTC: true,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
     grid: { left: 68, right: 30 + axisSpacing * Math.max(0, trend.axes.length - 1),
-      top: (trend.legend ? 44 : 20) + (trend.title ? 28 : 0), bottom: 84 },
+      top: ((chartStyle.legend ?? trend.legend) ? 44 : 20) + ((chartStyle.title ?? trend.title) ? 28 : 0),
+      bottom: 84, show: chartStyle.grid ?? undefined },
     dataset: { dimensions, source: values },
-    title: { text: trend.title, left: 'center', textStyle: { fontSize: 14 } },
-    legend: { show: trend.legend, top: trend.title ? 32 : 6, type: 'scroll' },
+    title: { text: chartStyle.title ?? trend.title, left: 'center', textStyle: { fontSize: 14 } },
+    legend: { show: chartStyle.legend ?? trend.legend, top: trend.title ? 32 : 6, type: 'scroll' },
     tooltip: { trigger: 'axis', renderMode: 'richText' },
     dataZoom: [{ type: 'inside', filterMode: 'none' },
       { type: 'slider', filterMode: 'none', bottom: 8, height: 20 }],
-    xAxis: { type: trend.dated ? 'time' : 'value', scale: true, name: trend.xlabel,
-      nameLocation: 'middle', nameGap: 30, splitLine: { show: trend.grid } },
+    xAxis: { type: trend.dated ? 'time' : 'value', scale: true, name: chartStyle.xlabel ?? trend.xlabel,
+      min: chartStyle.x_min ?? undefined, max: chartStyle.x_max ?? undefined,
+      nameLocation: 'middle', nameGap: 30, splitLine: { show: chartStyle.grid ?? trend.grid } },
     yAxis: trend.axes.map((name, i) => ({ type: 'value', name, nameLocation: 'middle',
+      ...(i === 0 ? { min: chartStyle.y_min ?? undefined, max: chartStyle.y_max ?? undefined } : {}),
       nameGap: 40, offset: Math.max(0, i - 1) * axisSpacing, position: i === 0 ? 'left' : 'right',
-      scale: true, splitLine: { show: trend.grid && i === 0 } })),
-    series: trend.series.map(({ name, axis }, i) => ({
-      type: 'line', name, yAxisIndex: axis, showSymbol: false, connectNulls: false,
-      encode: { x: 'x', y: `y${i}` },
-    })),
+      scale: true, splitLine: { show: (chartStyle.grid ?? trend.grid) && i === 0 } })),
+    series: trend.series.map(({ name, axis }, i) => {
+      const per = chartStyle.series_styles?.[name] ?? {}
+      const lineStyle = per.line_style ?? chartStyle.line_style
+      const width = per.line_width ?? chartStyle.line_width
+      return {
+        type: 'line', name, yAxisIndex: axis, connectNulls: false,
+        showSymbol: Boolean(per.marker ?? chartStyle.marker),
+        symbol: per.marker ?? chartStyle.marker ?? 'circle',
+        symbolSize: per.marker_size ?? chartStyle.marker_size ?? 7,
+        lineStyle: { ...(lineStyle ? { type: lineStyle } : {}), ...(width ? { width } : {}),
+          ...(per.color ?? chartStyle.color ? { color: per.color ?? chartStyle.color } : {}),
+          ...(per.opacity ?? chartStyle.opacity ? { opacity: per.opacity ?? chartStyle.opacity } : {}) },
+        encode: { x: 'x', y: 'y' + i },
+      }
+    }),
   })
   if (trend.source_snapshot) {
     chart.on('click', event => {

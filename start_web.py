@@ -1084,6 +1084,18 @@ class Desktop:
             self._dirty = True
             return snapshot
 
+    def update_result_figure_style(self, index, figure_id, style):
+        with self._lock:
+            snapshot = self._workspace.update_result_figure_style(index, figure_id, style)
+            self._dirty = True
+            return snapshot
+
+    def update_chart_style(self, index, style):
+        with self._lock:
+            snapshot = self._workspace.update_chart_style(index, style)
+            self._dirty = True
+            return snapshot
+
     def cluster_plot_data(self, index):
         with self._lock:
             return self._workspace.cluster_plot_data(index)

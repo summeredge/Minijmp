@@ -13,13 +13,101 @@ from stat_table import StatTable
 MAX_CHART_BYTES = 64 * 1024**2
 MAX_REPORT_BYTES = 64 * 1024**2
 MAX_RESULT_FIGURE_BYTES = 16 * 1024**2
-MULTI_CHART_KINDS = {
-    'pca': ('scree', 'cumulative', 'score', 'loading', 'biplot', 't2', 'q'),
-    'regression_ols': ('observed', 'residual', 'sequence', 'coefficients', 'prediction', 'influence', 'qq'),
-    'regression_wls': ('observed', 'residual', 'sequence', 'coefficients', 'prediction', 'influence', 'qq'),
-}
-_RESULT_FIGURE_KINDS = frozenset(kind for choices in MULTI_CHART_KINDS.values() for kind in choices)
-_MAX_RESULT_FIGURES = max(map(len, MULTI_CHART_KINDS.values()))
+MULTI_CHART_METHODS = frozenset({
+    'pca', 'pca_projection',
+    'regression_ols', 'regression_wls', 'regression_logistic',
+    'regression_poisson', 'regression_nominal', 'regression_ordinal',
+    'regression_pls', 'regression_nonlinear', 'regression_fixed_effects',
+    'time_series', 'dated_time_series',
+})
+_RESULT_FIGURE_KINDS = frozenset({
+    'scree', 'cumulative', 'score', 'loading', 'biplot', 't2', 'q',
+    'observed', 'residual', 'sequence', 'coefficients', 'prediction',
+    'comparison', 'influence', 'qq', 'roc',
+    'probabilities', 'confusion', 'cv', 'scores', 'vip',
+    'series', 'acf', 'pacf', 'ccf', 'trend', 'decomposition',
+    'residual_qq', 'forecast', 'smoothing',
+})
+_MAX_RESULT_FIGURES = 10
+
+def validate_chart_style(style):
+    if style is None:
+        return None
+    if not isinstance(style, dict):
+        raise ValueError("无效的图形显示设置。")
+    allowed = {
+        'title': (str, 200), 'xlabel': (str, 200), 'ylabel': (str, 200),
+        'color': (str, 32), 'line_style': (str, 16), 'marker': (str, 16),
+        'legend': (bool, None), 'grid': (bool, None),
+    }
+    clean = {}
+    for key, value in style.items():
+        if key in ('line_width', 'marker_size', 'opacity'):
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError("无效的图形显示设置。")
+            limits = {'line_width': (0.5, 8.0), 'marker_size': (1.0, 30.0), 'opacity': (0.05, 1.0)}[key]
+            clean[key] = min(max(float(value), limits[0]), limits[1])
+        elif key in ('x_min', 'x_max', 'y_min', 'y_max'):
+            if value is None:
+                clean[key] = None
+            elif type(value) in (int, float) and math.isfinite(value):
+                clean[key] = float(value)
+            else:
+                raise ValueError("无效的图形显示设置。")
+        elif key in allowed:
+            kind, limit = allowed[key]
+            if type(value) is not kind or (limit is not None and len(value) > limit):
+                raise ValueError("无效的图形显示设置。")
+            clean[key] = value
+        elif key == 'series_styles':
+            if not isinstance(value, dict) or len(value) > 64:
+                raise ValueError("无效的图形显示设置。")
+            clean[key] = {str(name)[:100]: validate_chart_style(item) for name, item in value.items()}
+        else:
+            raise ValueError("无效的图形显示设置。")
+    return clean
+
+
+def apply_chart_style(figure, style):
+    if figure is None or not style:
+        return figure
+    series_styles = style.get('series_styles') or {}
+    for axes in figure.axes:
+        if 'xlabel' in style: axes.set_xlabel(style['xlabel'])
+        if 'ylabel' in style: axes.set_ylabel(style['ylabel'])
+        if 'x_min' in style or 'x_max' in style:
+            low, high = axes.get_xlim()
+            axes.set_xlim(style.get('x_min') if style.get('x_min') is not None else low,
+                          style.get('x_max') if style.get('x_max') is not None else high)
+        if 'y_min' in style or 'y_max' in style:
+            low, high = axes.get_ylim()
+            axes.set_ylim(style.get('y_min') if style.get('y_min') is not None else low,
+                          style.get('y_max') if style.get('y_max') is not None else high)
+        if 'grid' in style: axes.grid(bool(style['grid']))
+        for line in axes.get_lines():
+            merged = {**style, **series_styles.get(line.get_label(), {})}
+            if 'color' in merged: line.set_color(merged['color'])
+            if 'line_width' in merged: line.set_linewidth(merged['line_width'])
+            if 'line_style' in merged: line.set_linestyle(merged['line_style'])
+            if 'marker' in merged: line.set_marker(merged['marker'])
+            if 'marker_size' in merged: line.set_markersize(merged['marker_size'])
+            if 'opacity' in merged: line.set_alpha(merged['opacity'])
+        for collection in axes.collections:
+            merged = {**style, **series_styles.get(getattr(collection, 'get_label', lambda: '')(), {})}
+            if 'color' in merged:
+                try: collection.set_color(merged['color'])
+                except Exception: pass
+            if 'marker_size' in merged:
+                try: collection.set_sizes([merged['marker_size'] ** 2] * len(collection.get_offsets()))
+                except Exception: pass
+            if 'opacity' in merged: collection.set_alpha(merged['opacity'])
+        if 'legend' in style:
+            legend = axes.get_legend()
+            if legend is not None: legend.set_visible(bool(style['legend']))
+    if 'title' in style and figure.axes:
+        figure.axes[0].set_title(style['title'])
+    return figure
+
 
 
 def _cell(value):
@@ -108,6 +196,8 @@ def read_chart(chart):
         raise ValueError("无效的交互图形结果。")
     if any(key in data and not isinstance(data[key], str) for key in ("source", "source_snapshot")):
         raise ValueError("无效的交互图形来源。")
+    if "style" in data:
+        data["style"] = validate_chart_style(data["style"])
     if chart["kind"] == "scatter":
         if (not isinstance(data.get("x_label"), str) or not isinstance(data.get("y_label"), str)
                 or ("points" not in data and "groups" not in data)):
@@ -142,11 +232,14 @@ def _check_result_figures(figures, content_key):
         raise ValueError("工程附图数量无效。")
     used = set()
     for figure in figures:
-        if (not isinstance(figure, dict) or set(figure) != {"id", "kind", content_key}
+        if (not isinstance(figure, dict) or not {"id", "kind", content_key} <= set(figure)
+                or not set(figure) <= {"id", "kind", content_key, "style"}
                 or type(figure["id"]) is not str or type(figure["kind"]) is not str
                 or figure["id"] != figure["kind"] or figure["kind"] not in _RESULT_FIGURE_KINDS
                 or figure["id"] in used):
             raise ValueError("工程附图标识无效。")
+        if "style" in figure:
+            validate_chart_style(figure["style"])
         used.add(figure["id"])
 
 
@@ -166,6 +259,8 @@ def write_results(archive, records, *, prefix="results"):
             path = f"{prefix}/figure_{i:04d}.png"
             archive.writestr(path, record["png"])
             metadata["image"] = path
+        if isinstance(record.get("chart_style"), dict):
+            validate_chart_style(record["chart_style"])
         if "chart" in record:
             # Interactive chart payloads are large point arrays. Keep them as
             # their own archive members so the manifest stays inside the 16 MiB
@@ -188,7 +283,10 @@ def write_results(archive, records, *, prefix="results"):
                 png_image(payload, verify=True)
                 path = f"{prefix}/figure_{i:04d}_{slot:02d}.png"
                 archive.writestr(path, payload)
-                metadata["figures"].append(dict(id=figure["id"], kind=figure["kind"], image=path))
+                saved = dict(id=figure["id"], kind=figure["kind"], image=path)
+                if "style" in figure:
+                    saved["style"] = validate_chart_style(figure["style"])
+                metadata["figures"].append(saved)
         entries.append(metadata)
     return entries
 
@@ -239,6 +337,8 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results", vers
             read_snapshot(archive, entry, paths, f"results/figure_{i:04d}.png")
         else:
             entry.pop("image", None)
+        if "chart_style" in entry:
+            entry["chart_style"] = validate_chart_style(entry["chart_style"])
         if "figures" in entry:
             if version < 5:
                 raise ValueError("当前工程版本不支持附图。")

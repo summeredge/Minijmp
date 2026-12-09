@@ -172,28 +172,29 @@ function move(role: VariableRoleSpec, pos: number, dir: number) {
 
 <style scoped>
 .phase3-variable-picker { grid-column: 1/-1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-row-gap) var(--ui-col-gap); align-items: start; min-width: 0; }
-.variable-library, .variable-roles { display: grid; gap: 6px; min-width: 0; }
+.variable-library, .variable-roles { display: grid; gap: 4px; min-width: 0; }
 .library-heading, .library-actions, .role-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .library-heading span, .library-actions span, .role-heading span, .role-hint { color: var(--ui-text-muted); font-size: 12px; }
 .library-heading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .variable-library input, .variable-library select { width: 100%; }
-.variable-library select { height: 8em; max-width: 100%; }
+.variable-library select { height: 13.5em; max-width: 100%; }
 .library-actions { flex-wrap: wrap; }
 .library-actions button, .role-heading strong { overflow-wrap: anywhere; }
-.variable-role { min-width: 0; border-bottom: 1px solid var(--ui-border); padding-bottom: 4px; }
+.variable-role { min-width: 0; border-bottom: 1px solid var(--ui-border); padding-bottom: 2px; }
 .variable-role.droppable { outline: 1px dashed var(--ui-primary); outline-offset: -1px; }
-.role-heading { width: 100%; text-align: left; background: var(--ui-surface-alt); }
+.role-heading { width: 100%; min-height: 26px; padding: 3px 8px; text-align: left; background: var(--ui-surface-alt); }
 .role-heading span { flex: none; }
 .variable-role[data-active=true] .role-heading { border-color: var(--ui-primary); background: var(--ui-surface-selected); }
 .phase3-variable-picker.compact { grid-template-columns: minmax(0,1fr); }
-.compact .variable-library select { height: 6em; }
+.compact .variable-library select { height: 10em; }
 .compact .variable-role .static-heading { background: none; }
 .role-hint { display: block; margin-top: 2px; }
-.assigned-list { overflow: auto; max-height: 8.5em; list-style: none; margin: 3px 0 0; padding: 0 4px; }
-.assigned-list li { display: flex; align-items: center; gap: 4px; padding: 1px 0; min-width: 0; }
+.assigned-list { overflow: auto; max-height: 13.5em; list-style: none; margin: 2px 0 0; padding: 0 2px; line-height: 1.35; }
+.assigned-list li { display: flex; align-items: center; gap: 3px; padding: 0; min-width: 0; }
 .column-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .column-name.invalid { color: var(--ui-danger); }
-.assigned-list button { flex: none; padding: 2px 6px; }
+.assigned-list button { flex: none; min-height: 22px; padding: 1px 5px; }
+.library-actions button { min-height: 26px; padding: 2px 8px; }
 .picker-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 760px) { .phase3-variable-picker { grid-template-columns: minmax(0,1fr); } }
 </style>

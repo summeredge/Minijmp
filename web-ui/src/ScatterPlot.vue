@@ -31,28 +31,38 @@ onMounted(() => {
   const sourceRows = groups?.map(group => new Uint32Array(decode(group.rows)))
   const singlePoints = groups ? undefined : new Float64Array(decode(encoded ?? ''))
   const singleRows = !groups && props.data.source_rows ? new Uint32Array(decode(props.data.source_rows)) : undefined
+  const style = props.data.style ?? {}
   const series = groups
-    ? groups.map((group, index) => ({
+    ? groups.map((group, index) => {
+        const per = style.series_styles?.[group.label] ?? {}
+        return {
         type: 'scatter', name: group.label, dimensions: ['X', 'Y'], data: new Float64Array(decode(group.points)),
-        symbolSize: count >= 5000 ? 4 : 8, itemStyle: { opacity: 0.72 },
+        symbol: per.marker ?? style.marker ?? 'circle',
+        symbolSize: per.marker_size ?? style.marker_size ?? (count >= 5000 ? 4 : 8),
+        itemStyle: { ...(per.color ?? style.color ? { color: per.color ?? style.color } : {}),
+          opacity: per.opacity ?? style.opacity ?? 0.72 },
         ...(index === 0 ? markLine : {}),
-      }))
+        }
+      })
     : [{
         type: 'scatter', dimensions: ['X', 'Y'], data: singlePoints,
-        large: !props.selectable && count >= 5000, progressive: 25_000, symbolSize: count >= 5000 ? 3 : 7,
-        itemStyle: { color: '#087f74', opacity: 0.64 },
+        symbol: style.marker ?? 'circle',
+        large: !props.selectable && count >= 5000, progressive: 25_000,
+        symbolSize: style.marker_size ?? (count >= 5000 ? 3 : 7),
+        itemStyle: { color: style.color ?? '#087f74', opacity: style.opacity ?? 0.64 },
         ...markLine,
       }]
   chart.setOption({
     animation: false,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
     grid: { left: 72, right: 38, top: groups && props.data.show_legend !== false ? 52 : 24,
-      bottom: 90, show: Boolean(props.data.grid) },
-    ...(groups ? { legend: { type: 'scroll', top: 4, show: props.data.show_legend !== false } } : {}),
-    xAxis: { type: 'value', name: x_label, nameLocation: 'middle', nameGap: 29, scale: true,
-      min: props.data.x_min ?? undefined, max: props.data.x_max ?? undefined },
-    yAxis: { type: 'value', name: y_label, nameLocation: 'middle', nameGap: 51, scale: true,
-      min: props.data.y_min ?? undefined, max: props.data.y_max ?? undefined },
+      bottom: 90, show: style.grid ?? Boolean(props.data.grid) },
+    ...(style.title ? { title: { text: style.title, left: 'center' } } : {}),
+    ...(groups ? { legend: { type: 'scroll', top: 4, show: style.legend ?? props.data.show_legend !== false } } : {}),
+    xAxis: { type: 'value', name: style.xlabel ?? x_label, nameLocation: 'middle', nameGap: 29, scale: true,
+      min: style.x_min ?? props.data.x_min ?? undefined, max: style.x_max ?? props.data.x_max ?? undefined },
+    yAxis: { type: 'value', name: style.ylabel ?? y_label, nameLocation: 'middle', nameGap: 51, scale: true,
+      min: style.y_min ?? props.data.y_min ?? undefined, max: style.y_max ?? props.data.y_max ?? undefined },
     tooltip: { trigger: 'item', renderMode: 'richText' },
     ...(props.selectable ? { brush: { xAxisIndex: 0, yAxisIndex: 0, brushType: 'rect', transformable: false } } : {}),
     dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 20 }],

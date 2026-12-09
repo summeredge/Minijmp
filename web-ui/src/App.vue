@@ -36,6 +36,7 @@ import { installFieldMatrices } from './fieldGrid'
 import { analysisFormGroups } from './analysisFormLayout'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import ResultFigureGallery from './ResultFigureGallery.vue'
+import ChartOptionsDialog from './ChartOptionsDialog.vue'
 import { conflictsFor, type VariableRoleSpec } from './phase3VariableRoles'
 import { graphSection, type MenuDefinition, type MenuNode } from './menu'
 import { desktop, type Analysis, type ChartData, type Column, type DisplaySettings,
@@ -210,13 +211,16 @@ const tSampleSources = ref<('column' | 'summary')[]>(['column', 'column'])
 const pcaRetention = ref<'auto' | 'count'>('auto')
 type ChartBatchDraft = { enabled: boolean; kinds: string[] }
 const chartBatch = ref<ChartBatchDraft>({ enabled: false, kinds: [] })
-const multiPcaKinds = ['scree', 'cumulative', 'score', 'loading', 'biplot', 't2', 'q']
-const multiRegressionKinds = ['observed', 'residual', 'sequence', 'coefficients', 'prediction', 'influence', 'qq']
+const multiChartMethods = new Set([
+  'pca', 'pca_projection', 'regression_ols', 'regression_wls', 'regression_logistic',
+  'regression_poisson', 'regression_nominal', 'regression_ordinal', 'regression_pls',
+  'regression_nonlinear', 'regression_fixed_effects', 'time_series', 'dated_time_series',
+])
 const multiChartChoices = computed(() => {
   const spec = method.value
-  const allowed = spec?.id === 'pca' ? multiPcaKinds
-    : ['regression_ols', 'regression_wls'].includes(spec?.id ?? '') ? multiRegressionKinds : []
-  return (spec?.parameters.find(field => field.id === 'chart')?.choices ?? []).filter(kind => allowed.includes(kind))
+  if (!spec || !multiChartMethods.has(spec.id)) return []
+  return (spec.parameters.find(field => field.id === 'chart')?.choices ?? [])
+    .filter(kind => kind !== 'auto' && kind !== '无')
 })
 const multiChartActive = computed(() => !!multiChartChoices.value.length && chartBatch.value.enabled)
 const capabilityGrouping = ref<'size' | 'column'>('size')
@@ -335,6 +339,14 @@ const wideAnalyses = new Set([
   'process_capability', 'capability_compare_stage', 'capability_compare_time',
   'doe_two_level', 'doe_general_factorial', 'doe_continuous_rsm', 'doe_binary',
   'doe_continuous_rsm_optimization', 'doe_binary_optimization',
+  'one_way_anova', 'one_way_anova_columns', 'describe_multiple', 'multi_variance',
+  'correlation', 'correlation_matrix', 'cluster_observations', 'cluster_variables',
+  'factor_analysis', 'discriminant_analysis', 'correspondence',
+  'multiple_correspondence', 'time_series', 'dated_time_series', 'time_trend',
+  'gage_rr_crossed', 'gage_rr_nested', 'attribute_agreement', 'multi_vari',
+  'histogram_wide', 'box_wide', 'spc_xbar_wide', 'spc_r_wide', 'spc_s_wide',
+  'spc_xbar_r_wide', 'spc_xbar_s_wide', 'spc_median_wide', 'spc_t2',
+  'count_wide', 'line_wide', 'scatter_matrix',
 ])
 const analysisDialogClasses = computed(() => ({ 'analysis-dialog': wideAnalyses.has(method.value?.id ?? '') || spcAnalysis.value,
   'worksheet-tools': method.value?.id === 'doe_binary_optimization' || method.value?.id === 'doe_continuous_rsm_optimization' }))
@@ -350,8 +362,6 @@ function analysisGroupSummary(title: string) {
     return `已选 ${chartBatch.value.kinds.length} 张`
   if (method.value?.id === 'spc_i_mr' && title === '基线与控制限')
     return `跨度 ${state.span ?? '未设置'} · ±${state.k ?? '未设置'}σ`
-  if (method.value?.id === 'pca' && title === '图形')
-    return choiceLabels[String(state.chart)] ?? state.chart
   if (regressionModel.value && title === '预测数据') return state.prediction_dataset
   return ''
 }
@@ -831,10 +841,6 @@ const menus = computed<MenuDefinition[]>(() => {
           option('surface', '三维曲面图'),
           option('doe_mixture_plot'),
         ]),
-        ...graphSection('clear', [
-          command('清除图形', clearGraphs, !!busy.value || !results.value.some(item => item.has_graph)),
-          { ...command('PDF 报告', exportProjectGraphs, !!busy.value || !results.value.some(item => item.has_graph)), icon: 'report' },
-        ]),
       ],
     },
     {
@@ -916,6 +922,64 @@ const savedFigures = computed(() => report.value?.figures ?? [])
 const showSavedFigures = computed(() => figureView.value === 'saved' && savedFigures.value.length > 0)
 const figureLabels = { ...regressionCharts, ...pcaChartLabels }
 watch(resultIndex, () => { figureView.value = 'saved' }, { flush: 'sync' })
+const chartOptionsOpen = ref(false)
+const chartOptionsMode = ref<'matplotlib' | 'scatter' | 'trend'>('matplotlib')
+const chartOptionsFigureId = ref('__main__')
+const chartOptionsInitial = computed(() => {
+  if (chartOptionsFigureId.value !== '__main__')
+    return savedFigures.value.find(figure => figure.id === chartOptionsFigureId.value)?.style ?? null
+  if (scatter.value || trend.value) return (scatter.value ?? trend.value)?.style ?? report.value?.chart_style ?? null
+  return report.value?.chart_style ?? null
+})
+const chartSeriesNames = computed(() => {
+  if (scatter.value?.groups) return scatter.value.groups.map(group => group.label)
+  if (trend.value) return trend.value.series.map(series => series.name)
+  return []
+})
+const canEditFigure = computed(() => {
+  if (scatter.value || trend.value) return resultIndex.value !== undefined
+  return Boolean(report.value?.figure_editable && (resultImage.value || savedFigures.value.length))
+})
+function openChartOptions(figureId = '__main__') {
+  chartOptionsFigureId.value = figureId
+  chartOptionsMode.value = scatter.value ? 'scatter' : trend.value ? 'trend' : 'matplotlib'
+  chartOptionsOpen.value = true
+}
+function refreshSnapshot(snapshot: Awaited<ReturnType<typeof desktop>> extends never ? never : import('./bridge').Snapshot) {
+  const index = resultIndex.value
+  if (index === undefined) return
+  report.value = { ...snapshot, result_index: index }
+  if (snapshot.chart?.kind === 'scatter') {
+    scatter.value = snapshot.chart.data
+    scatterRevision.value++
+    trend.value = undefined
+    resultImage.value = ''
+  } else if (snapshot.chart?.kind === 'time_trend') {
+    scatter.value = undefined
+    trend.value = snapshot.chart.data
+    trendRevision.value++
+    resultImage.value = ''
+  } else {
+    scatter.value = undefined
+    trend.value = undefined
+    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
+  }
+}
+function applyChartStyle(style: import('./bridge').ChartStyle) {
+  const index = resultIndex.value
+  if (index === undefined) return
+  const figureId = chartOptionsFigureId.value
+  chartOptionsOpen.value = false
+  void action('正在更新图形…', async () => {
+    const api = await desktop()
+    const isInteractive = Boolean(scatter.value || trend.value)
+    const snapshot = isInteractive
+      ? await api.update_chart_style(index, style)
+      : await api.update_result_figure_style(index, figureId, style)
+    refreshSnapshot(snapshot)
+    results.value = await api.result_history()
+  })
+}
 const settings = ref<HTMLDialogElement>()
 const pi = ref<HTMLDialogElement>()
 const csv = ref<HTMLDialogElement>()
@@ -1103,7 +1167,7 @@ function permitsRealValues(column: Column) {
 }
 const pilotRoles = computed<VariableRoleSpec[]>(() => {
   if (analysisPilot.value === 'pca')
-    return [{ id: 'variables', label: '分析变量', multiple: true, required: true, orderMatters: true,
+    return [{ id: 'variables', label: '分析变量', multiple: true, required: true,
       eligible: permitsRealValues, hint: '可选择数值或能转换为数值的文本列。' }]
   if (analysisPilot.value === 'regression') {
     const roles: VariableRoleSpec[] = [
@@ -1167,6 +1231,105 @@ function updateCapabilityGrouping() {
     analysisColumns.value[1] = -1
   }
 }
+/* Generic Phase 3 roles for the remaining multi-column and fixed-role
+   analyses. The wire order stays analysisColumns (fixed roles) followed by
+   analysisMultiple (the multi tail), exactly as selectedAnalysisColumns
+   submits it. Order only matters where the backend treats position as
+   meaning (paired X/Y in time-series correlation); symmetric group sets
+   keep remove-only rows. */
+const orderedPairMethods = new Set(['time_series', 'dated_time_series'])
+const unorderedTailMethods = new Set([
+  'describe_multiple', 'one_way_anova_columns', 'anova_mean_comparison',
+  'multi_variance', 'kruskal_wallis_columns', 'mood_median_columns',
+  'chi_square_contingency_summary', 'correlation_matrix', 'histogram_wide',
+  'bar', 'area', 'dotplot', 'plot_ecdf', 'plot_individual', 'plot_interval',
+  'cluster_observations', 'cluster_variables', 'factor_analysis',
+  'multiple_correspondence', 'time_trend', 'spc_xbar_wide', 'spc_r_wide',
+  'spc_s_wide', 'spc_xbar_r_wide', 'spc_xbar_s_wide', 'spc_median_wide',
+  'spc_t2', 'box_wide', 'count_wide', 'line_wide', 'scatter_matrix',
+])
+const genericTailLabel = computed(() => method.value?.id === 'correspondence'
+  ? (frequencyCorrespondence.value ? '频数列' : '分类变量')
+  : method.value?.columns.at(-1) ?? '变量')
+function genericTailEligible(column: Column, index: number) {
+  const id = method.value?.id ?? ''
+  if (id === 'time_trend') return trendNumericColumns.value.includes(index)
+  if (id === 'doe_variability') return designResponses.value.includes(column.name)
+  return !(clustering.value || frequencyCorrespondence.value
+    || id === 'factor_analysis' || id === 'discriminant_analysis')
+    || realNumericColumn(column)
+}
+const genericRoles = computed<VariableRoleSpec[] | null>(() => {
+  const m = method.value
+  if (!m || analysisPilot.value) return null
+  if (['two_sample_t', 'discriminant_prediction', 'cause_effect'].includes(m.id)) return null
+  const id = m.id
+  if (fixedEffects.value) {
+    return [
+      { id: 'fixed_response', label: '响应 Y', required: true, eligible: permitsRealValues,
+        conflicts: ['fixed_factors', 'fixed_covariates'] },
+      { id: 'fixed_factors', label: '固定因子', multiple: true, conflicts: ['fixed_response', 'fixed_covariates'] },
+      { id: 'fixed_covariates', label: '连续协变量', multiple: true, orderMatters: true,
+        conflicts: ['fixed_response', 'fixed_factors'] },
+    ]
+  }
+  if (id === 'doe_variability') {
+    const single = parameters.value.mode === '独立运行单响应'
+    return [{ id: 'variables', label: '响应列', multiple: !single, required: true,
+      eligible: (_column, index) => designResponses.value.includes(columns.value[index]?.name ?? ''),
+      hint: single ? '请选择一个响应列。' : undefined }]
+  }
+  if (id === 'correspondence') {
+    return [{ id: 'variables', label: genericTailLabel.value, multiple: true, required: true,
+      eligible: (_column, index) => (frequencyCorrespondence.value
+        ? Number(parameters.value.row_label ?? -1) !== index : true),
+      hint: frequencyCorrespondence.value ? '第一列为行索引，其余为频数列。' : '选择两个分类变量。' }]
+  }
+  if (!m.multiple_columns) return null
+  const fixedIds = analysisRoles.value.map(entry => `fixed_${entry.index}`)
+  const roles: VariableRoleSpec[] = analysisRoles.value.map((entry, position) => ({
+    id: `fixed_${entry.index}`,
+    label: entry.role,
+    required: entry.index < (m.columns.length - (m.optional_columns ?? 0)),
+    eligible: binaryMethod.value || usesDesignResponse.value
+      ? (column: Column) => (!binaryMethod.value || binaryResponses.value.includes(column.name))
+        && (!usesDesignResponse.value || designResponses.value.includes(column.name))
+      : undefined,
+    conflicts: fixedIds.filter(other => other !== `fixed_${entry.index}` && orderedPairMethods.has(id)),
+  }))
+  const tail: VariableRoleSpec = {
+    id: 'variables',
+    label: genericTailLabel.value,
+    multiple: true,
+    required: true,
+    orderMatters: orderedPairMethods.has(id) && !unorderedTailMethods.has(id),
+    eligible: genericTailEligible,
+    conflicts: fixedIds,
+  }
+  return [...roles, tail]
+})
+const genericSelections = computed<Record<string, number[]>>(() => {
+  const values: Record<string, number[]> = { variables: analysisMultiple.value }
+  if (fixedEffects.value) {
+    values.fixed_response = roleColumn(analysisColumns.value[0])
+    values.fixed_factors = fixedFactorColumns.value
+    values.fixed_covariates = analysisMultiple.value
+    return values
+  }
+  for (const entry of analysisRoles.value)
+    values[`fixed_${entry.index}`] = roleColumn(analysisColumns.value[entry.index])
+  return values
+})
+function assignGenericVariables(role: string, indices: number[]) {
+  const first = indices[0] ?? -1
+  if (role === 'variables') { analysisMultiple.value = indices; return }
+  if (role === 'fixed_response') { analysisColumns.value[0] = first; return }
+  if (role === 'fixed_factors') { fixedFactorColumns.value = indices; return }
+  if (role === 'fixed_covariates') { analysisMultiple.value = indices; return }
+  const match = /^fixed_(\d+)$/.exec(role)
+  if (match) analysisColumns.value[Number(match[1])] = first
+}
+const useVariablePicker = computed(() => Boolean(analysisPilot.value || genericRoles.value))
 const advancedTimeSeries = computed(() => ['time_series', 'dated_time_series'].includes(method.value?.id ?? ''))
 const usesTimeSeriesPair = computed(() => ['correlation', 'all'].includes(String(parameters.value.analysis)))
 const timeSeriesLabels: Record<string, string> = { all: '全部分析', correlation: '相关分析',
@@ -1275,6 +1438,16 @@ const validColumns = computed(() => {
   if (analysisPilot.value) {
     const roles = pilotRoles.value
     const selections = pilotSelections.value
+    if (roles.some(role => {
+      const indices = selections[role.id] ?? []
+      const conflicts = conflictsFor(role, roles, selections)
+      return (role.required && !indices.length) || indices.some(i => !columns.value[i]
+        || conflicts.has(i) || (role.eligible && !role.eligible(columns.value[i], i)))
+    })) return false
+  }
+  if (genericRoles.value) {
+    const roles = genericRoles.value
+    const selections = genericSelections.value
     if (roles.some(role => {
       const indices = selections[role.id] ?? []
       const conflicts = conflictsFor(role, roles, selections)
@@ -2336,22 +2509,6 @@ function exportSheetReports() {
   })
 }
 
-function exportProjectGraphs() {
-  void action('正在导出工程图形…', async () => {
-    if (await (await desktop()).export_project_graphs()) notice.value = '工程图形已导出'
-  })
-}
-
-function clearGraphs() {
-  void action('正在清除已保存图形…', async () => {
-    results.value = await (await desktop()).clear_graphs()
-    resultIndex.value = undefined
-    report.value = scatter.value = trend.value = undefined
-    resultImage.value = ''
-    notice.value = '已清除工程图形快照，文本报告已保留'
-  })
-}
-
 function removeResult(index = resultIndex.value) {
   const target = results.value.find(item => item.index === index)
   if (index === undefined || !target || busy.value ||
@@ -3340,6 +3497,7 @@ onMounted(async () => {
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
             <button v-if="!showSavedFigures && (resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
                     @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
+            <button v-if="canEditFigure" :disabled="!!busy" @click="openChartOptions()">图形选项…</button>
             <button v-if="!showSavedFigures && (report?.chart || resultImage)" :disabled="!!busy" @click="exportReport(true)"
                     :title="scatter || trend
                       ? '导出当前缩放与图例状态；工程登记的标准快照不受影响'
@@ -3438,11 +3596,16 @@ onMounted(async () => {
           <button :disabled="!!busy" @click="rotateResult(0, -15)">降低视角</button>
         </div>
         <ResultFigureGallery v-if="showSavedFigures && resultIndex !== undefined" :key="resultIndex"
-                             :index="resultIndex" :figures="savedFigures" :labels="figureLabels" :busy="!!busy" />
+                             :index="resultIndex" :figures="savedFigures" :labels="figureLabels" :busy="!!busy"
+                             :editable="!!report?.figure_editable" @edit="openChartOptions" />
         <img v-else-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle"
           :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : canPick ? { cursor: 'crosshair' } : undefined"
           draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
           @lostpointercapture="rotationStart = undefined" @click="pickResult">
+        <ChartOptionsDialog :open="chartOptionsOpen" :title="'图形选项'"
+                            :mode="chartOptionsMode" :series-names="chartSeriesNames"
+                            :initial="chartOptionsInitial"
+                            @close="chartOptionsOpen = false" @apply="applyChartStyle" />
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && visibleBlocks[idx]?.text">{{ visibleBlocks[idx]?.text }}</p>
@@ -3569,10 +3732,13 @@ onMounted(async () => {
       <Phase3VariablePicker v-if="analysisPilot" :key="`${selected?.name ?? ''}:${method?.id}`"
         :columns="columns" :sheet-name="selected?.name" :roles="pilotRoles" :selections="pilotSelections"
         :disabled="!!busy" @assign="assignPilotVariables" />
-      <h3 v-if="!analysisPilot && (spcAnalysis || capabilityAnalysis || fixedEffects)" class="analysis-section">
+      <Phase3VariablePicker v-else-if="genericRoles" :key="`generic:${selected?.name ?? ''}:${method?.id}`"
+        :columns="columns" :sheet-name="selected?.name" :roles="genericRoles" :selections="genericSelections"
+        :disabled="!!busy" @assign="assignGenericVariables" />
+      <h3 v-if="!useVariablePicker && (spcAnalysis || capabilityAnalysis || fixedEffects)" class="analysis-section">
         {{ fixedEffects ? '数据角色' : '数据与子组' }}
       </h3>
-      <div v-if="!analysisPilot && analysisRoles.length" class="selection-roles">
+      <div v-if="!useVariablePicker && analysisRoles.length" class="selection-roles">
       <label v-for="entry in analysisRoles"
              v-show="!(phaseComparison && entry.role === '横轴标识列')"
              :key="entry.role" :class="{ 'role-span-2': roleSpans(entry.index) }">{{ entry.role }}
@@ -3655,35 +3821,22 @@ onMounted(async () => {
           </select>
         </label>
       </template>
-      <template v-else-if="fixedEffects">
-        <label>固定因子
-          <select v-model="fixedFactorColumns" multiple size="3">
-            <option v-for="(column, i) in columns" :key="i" :value="i"
-                    :disabled="analysisColumns[0] === i || analysisMultiple.includes(i)">{{ column.name }}</option>
-          </select>
-        </label>
-        <label>连续协变量
-          <select v-model="analysisMultiple" multiple size="3">
-            <option v-for="(column, i) in columns" :key="i" :value="i"
-                    :disabled="analysisColumns[0] === i || fixedFactorColumns.includes(i)">{{ column.name }}</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>交互项</legend>
-          <div v-for="(_, index) in fixedInteractions" :key="index">
-            <label>交互项 {{ index + 1 }}
-              <select v-model="fixedInteractions[index]" multiple size="4">
-                <option v-for="column in fixedPredictors" :key="column" :value="column">
-                  {{ columns[column].name }}
-                </option>
-              </select>
-            </label>
-            <button type="button" @click="fixedInteractions.splice(index, 1)">移除交互项</button>
-          </div>
-          <button type="button" :disabled="fixedPredictors.length < 2" @click="fixedInteractions.push([])">添加交互项</button>
-        </fieldset>
-      </template>
-      <label v-else-if="method?.id === 'doe_variability'">响应列
+      <fieldset v-if="fixedEffects" class="analysis-wide">
+        <legend>交互项</legend>
+        <p>从已选因子与协变量中组合交互项；没有需要时保持为空。</p>
+        <div v-for="(_, index) in fixedInteractions" :key="index">
+          <label>交互项 {{ index + 1 }}
+            <select v-model="fixedInteractions[index]" multiple size="4">
+              <option v-for="column in fixedPredictors" :key="column" :value="column">
+                {{ columns[column].name }}
+              </option>
+            </select>
+          </label>
+          <button type="button" @click="fixedInteractions.splice(index, 1)">移除交互项</button>
+        </div>
+        <button type="button" :disabled="fixedPredictors.length < 2" @click="fixedInteractions.push([])">添加交互项</button>
+      </fieldset>
+      <label v-else-if="method?.id === 'doe_variability' && !genericRoles">响应列
         <select v-if="parameters.mode === '独立运行单响应'" v-model="analysisMultiple[0]">
           <option :value="-1">请选择</option>
           <template v-for="(column, i) in columns" :key="i">
@@ -3696,7 +3849,7 @@ onMounted(async () => {
           </template>
         </select>
       </label>
-      <label v-else-if="!analysisPilot && method?.multiple_columns">{{ method.id === 'correspondence'
+      <label v-else-if="!useVariablePicker && method?.multiple_columns">{{ method.id === 'correspondence'
         ? (frequencyCorrespondence ? '频数列' : '分类变量') : method.columns.at(-1) }}
         <select v-model="analysisMultiple" multiple size="4">
           <template v-for="(column, i) in columns" :key="i">
@@ -3743,13 +3896,25 @@ onMounted(async () => {
                  :key="`${method?.id}:${section.title}`" class="analysis-parameter-group"
                  :data-analysis-section="section.title || undefined"
                  :open="section.collapsible && section.title === '预测数据' && !!parameters.prediction_dataset">
-        <summary v-if="section.collapsible" class="analysis-section">
-          {{ section.title }}<span v-if="analysisGroupSummary(section.title)" class="analysis-summary">
-            {{ analysisGroupSummary(section.title) }}
+        <summary v-if="section.collapsible" class="analysis-section-head">
+          <span class="analysis-section">
+            {{ section.title }}<span v-if="analysisGroupSummary(section.title)" class="analysis-summary">
+              {{ analysisGroupSummary(section.title) }}
+            </span>
           </span>
+          <label v-if="multiChartChoices.length && (section.title === '图形' || section.title === '诊断与图形')"
+                 class="checkbox analysis-section-toggle" @click.stop>
+            <input v-model="chartBatch.enabled" type="checkbox" data-multi-chart-toggle @click.stop>一次保存多张图
+          </label>
         </summary>
-        <h3 v-else-if="section.title" class="analysis-section">{{ section.title }}</h3>
-        <div class="analysis-grid">
+        <div v-else class="analysis-section-head">
+          <h3 v-if="section.title" class="analysis-section">{{ section.title }}</h3>
+          <label v-if="section.title && multiChartChoices.length && (section.title === '图形' || section.title === '诊断与图形')"
+                 class="checkbox analysis-section-toggle">
+            <input v-model="chartBatch.enabled" type="checkbox" data-multi-chart-toggle>一次保存多张图
+          </label>
+        </div>
+        <div :class="analysisPilot === 'pca' && section.title === '模型' ? 'analysis-grid-three' : 'analysis-grid'">
         <template v-if="analysisPilot === 'pca' && section.title === '模型'">
           <label>保留成分
             <select v-model="pcaRetention">
@@ -4003,21 +4168,20 @@ onMounted(async () => {
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
         <template v-else-if="field.id === 'chart' && multiChartChoices.length">
-          <label class="checkbox">
-            <input v-model="chartBatch.enabled" type="checkbox" data-multi-chart-toggle>一次保存多张图
-          </label>
           <label v-if="!multiChartActive">{{ field.label }}
             <select v-model="parameters.chart">
               <option v-for="chart in field.choices" :key="chart" :value="chart">{{ figureLabels[chart] ?? chart }}</option>
             </select>
           </label>
-          <fieldset v-else data-multi-chart-options>
+          <fieldset v-else class="analysis-wide" data-multi-chart-options>
             <legend>保存的图形</legend>
             <p class="analysis-summary">请选择至少两种。按勾选顺序保存，第一张也是当前图。</p>
-            <label v-for="chart in multiChartChoices" :key="chart" class="checkbox">
-              <input v-model="chartBatch.kinds" type="checkbox" :value="chart" :data-multi-kind="chart">
-              {{ figureLabels[chart] ?? chart }}
-            </label>
+            <div class="chart-kind-grid">
+              <label v-for="chart in multiChartChoices" :key="chart" class="checkbox">
+                <input v-model="chartBatch.kinds" type="checkbox" :value="chart" :data-multi-kind="chart">
+                {{ figureLabels[chart] ?? chart }}
+              </label>
+            </div>
           </fieldset>
         </template>
         <label v-else-if="field.type === 'select'" :class="parameterColumn(field.id)">{{ field.label }}

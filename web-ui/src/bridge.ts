@@ -40,12 +40,19 @@ type DoeResultControls = {
   options: OptimizationChartOptions; factors: DesignFactor[]; responses: string[]
 } | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
-export type SavedResultFigure = { id: string; kind: string }
+export type SavedResultFigure = { id: string; kind: string; style?: ChartStyle }
+export type ChartStyle = {
+  title?: string; xlabel?: string; ylabel?: string; color?: string
+  line_width?: number; line_style?: string; marker?: string; marker_size?: number
+  opacity?: number; legend?: boolean; grid?: boolean
+  x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
+  series_styles?: Record<string, ChartStyle>
+}
 type SavedResultFigures = { figures?: SavedResultFigure[] }
-export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = PredictionContext & { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -73,10 +80,10 @@ export type ChartGroup = { label: string; points: string; rows: string }
 export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[]
   x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
   x_ref?: number | null; y_ref?: number | null; grid?: boolean; show_legend?: boolean
-  source_rows?: string; source?: string; source_snapshot?: string }
+  source_rows?: string; source?: string; source_snapshot?: string; style?: ChartStyle }
 export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[]
-  source_rows: string; source?: string; source_snapshot?: string }
+  source_rows: string; source?: string; source_snapshot?: string; style?: ChartStyle }
 export type StoredChart = { kind: 'scatter'; data: ChartData } | { kind: 'time_trend'; data: TrendData }
 export type DisplaySettings = { column_widths: Record<string, number> }
 export type CalculationAction = 'unstack' | 'sample' | 'random' | 'probability' | 'split_column' | 'stack_columns' | 'promote_headers'
@@ -454,6 +461,8 @@ interface DesktopApi {
   update_pca_chart(index: number, options: PcaChartOptions): Promise<Snapshot>
   update_optimization_chart(index: number, options: OptimizationChartOptions): Promise<Snapshot>
   update_time_series_chart(index: number, chart: string): Promise<Snapshot>
+  update_result_figure_style(index: number, figureId: string, style: ChartStyle): Promise<Snapshot>
+  update_chart_style(index: number, style: ChartStyle): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
   export_result_table(index: number, block: number, format: ReportTableFormat): Promise<string | null>
   copy_result_table(index: number, block: number): Promise<void>

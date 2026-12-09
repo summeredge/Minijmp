@@ -7,7 +7,9 @@ const props = defineProps<{
   figures: SavedResultFigure[]
   labels: Record<string, string>
   busy?: boolean
+  editable?: boolean
 }>()
+const emit = defineEmits<{ edit: [figureId: string] }>()
 
 const current = ref('')
 const image = ref('')
@@ -65,6 +67,8 @@ async function exportFigure() {
               @click="current = figure.id">{{ labels[figure.kind] ?? figure.kind }}</button>
       <button v-if="active" type="button" data-export-saved-figure :disabled="busy || exporting || !image"
               @click="exportFigure">导出所选图形</button>
+      <button v-if="active && editable" type="button" data-edit-saved-figure :disabled="busy || exporting"
+              @click="emit('edit', active.id)">图形选项…</button>
     </div>
     <p v-if="loading" role="status" class="figure-message">正在读取已保存图形…</p>
     <p v-else-if="error" role="alert" class="error figure-message">

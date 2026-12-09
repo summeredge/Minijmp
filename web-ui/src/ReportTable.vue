@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { desktop, type Block, type ReportTableFormat } from './bridge'
 
 const props = defineProps<{ block: Extract<Block, { kind: 'table' }>; result?: number; index: number; busy: boolean; hideCaption?: boolean }>()
@@ -11,6 +11,31 @@ const length = props.block.display.length
 const rows = shallowRef(props.block.display)
 const loading = ref(false)
 const showActions = ref(false)
+const heading = ref<HTMLElement | null>(null)
+const toggle = ref<HTMLButtonElement | null>(null)
+
+function closeActions() {
+  showActions.value = false
+}
+function onOutside(event: PointerEvent) {
+  if (!showActions.value) return
+  const root = heading.value?.parentElement
+  if (root && !root.contains(event.target as Node)) closeActions()
+}
+function onKeydown(event: KeyboardEvent) {
+  if (!showActions.value || event.key !== 'Escape') return
+  event.preventDefault()
+  closeActions()
+  toggle.value?.focus()
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', onOutside)
+  document.addEventListener('keydown', onKeydown, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onOutside)
+  document.removeEventListener('keydown', onKeydown, true)
+})
 
 async function move(target: number) {
   if (props.result === undefined || loading.value) return
@@ -29,24 +54,24 @@ async function move(target: number) {
 
 <template>
   <div class="report-table">
-    <div class="table-heading">
+    <div ref="heading" class="table-heading">
       <strong v-if="!hideCaption">{{ block.title }}</strong>
-      <button v-if="result !== undefined" type="button" class="table-actions-toggle" :disabled="busy"
+      <div v-if="result !== undefined" class="table-actions-wrap">
+      <button ref="toggle" type="button" class="table-actions-toggle" :disabled="busy"
               :aria-expanded="showActions" :aria-controls="`table-actions-${result}-${index}`"
+              aria-haspopup="menu"
               :aria-label="`${block.title || '当前表'}：表格操作`" @click="showActions = !showActions">
         表格操作 {{ showActions ? '▴' : '▾' }}
       </button>
-    </div>
-    <div v-if="result !== undefined && showActions" :id="`table-actions-${result}-${index}`"
-         class="result-actions table-action-list" role="group" :aria-label="`${block.title}：仅操作此表`"
-         @keydown.esc.prevent="showActions = false; ($event.currentTarget as HTMLElement).previousElementSibling?.querySelector('button')?.focus()">
-      <button :disabled="busy" @click="showActions = false; emit('create', result, index)">另存为工作表</button>
-      <button :disabled="busy" @click="showActions = false; emit('copy', result, index)">复制到 Excel</button>
-      <span class="format-group">
-        <button :disabled="busy" @click="showActions = false; emit('export', result, index, 'csv')">导出 CSV</button>
-        <button :disabled="busy" @click="showActions = false; emit('export', result, index, 'xlsx')">导出 Excel</button>
-        <button :disabled="busy" @click="showActions = false; emit('export', result, index, 'png')">导出 PNG</button>
-      </span>
+      <div v-if="showActions" :id="`table-actions-${result}-${index}`"
+           class="table-action-menu" role="menu" :aria-label="`${block.title}：仅操作此表`">
+        <button type="button" role="menuitem" :disabled="busy" @click="closeActions(); emit('create', result, index)">另存为工作表</button>
+        <button type="button" role="menuitem" :disabled="busy" @click="closeActions(); emit('copy', result, index)">复制到 Excel</button>
+        <button type="button" role="menuitem" :disabled="busy" @click="closeActions(); emit('export', result, index, 'csv')">导出 CSV</button>
+        <button type="button" role="menuitem" :disabled="busy" @click="closeActions(); emit('export', result, index, 'xlsx')">导出 Excel</button>
+        <button type="button" role="menuitem" :disabled="busy" @click="closeActions(); emit('export', result, index, 'png')">导出 PNG</button>
+      </div>
+      </div>
     </div>
     <table :aria-label="block.title || '报告表格'">
       <thead><tr><th v-for="(label, i) in block.headers" :key="i">{{ label }}</th></tr></thead>
@@ -63,9 +88,12 @@ async function move(target: number) {
 </template>
 
 <style scoped>
-.table-heading, .table-action-list, .format-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.table-heading { margin-bottom: 4px; }
-.table-actions-toggle { margin-inline-start: auto; }
-.table-action-list { margin-bottom: 4px; }
-.format-group { border-inline-start: 1px solid var(--line); padding-inline-start: 6px; }
+.report-table { position: relative; width: fit-content; max-width: 100%; }
+.table-heading { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-bottom: 4px; }
+.table-heading strong { min-width: 0; }
+.table-actions-wrap { position: relative; flex: none; margin-inline-start: 8px; }
+.table-actions-toggle { min-height: 26px; padding: 2px 8px; white-space: nowrap; }
+.table-action-menu { position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 20; display: grid; min-width: 148px; padding: 4px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-panel); background: var(--ui-surface); box-shadow: var(--ui-shadow-floating); }
+.table-action-menu button { min-height: 28px; justify-content: flex-start; padding: 3px 8px; border: 0; background: transparent; text-align: left; white-space: nowrap; }
+.table-action-menu button:hover:not(:disabled) { background: var(--ui-surface-hover); }
 </style>

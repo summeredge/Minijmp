@@ -437,7 +437,8 @@ def run(output: Path, width: int, height: int, scenes: list[str],
     dataset = output / 'ui-sample.csv'
     rows = ['温度,压力,流量,浓度,批次,响应A']
     for index in range(1, 121):
-        rows.append(f'{20 + (index % 7)},{2 + (index % 5)},{index % 11},{1 + (index % 3)},A{index % 4},'
+        rows.append(f'{20 + (index % 7) + (index % 13)},{2 + (index % 5) + (index % 3)},{index % 11 + (index % 4)},'
+                    f'{1 + (index % 3) + (index % 7)},A{index % 4},'
                     f'{12 + index % 5}')
     dataset.write_text('\n'.join(rows) + '\n', encoding='utf-8')
     report = {}
@@ -475,8 +476,10 @@ def run(output: Path, width: int, height: int, scenes: list[str],
     frame[metadata['column_map']['responses']['响应']] = [12 + index % 5 for index in range(len(frame))]
     sample = DataFrame({column: values for column, values in zip(
         ['温度', '压力', '流量', '浓度', '批次', '响应A'],
-        [[20 + index % 7 for index in range(1, 121)], [2 + index % 5 for index in range(1, 121)],
-         [index % 11 for index in range(1, 121)], [1 + index % 3 for index in range(1, 121)],
+        [[20 + (index % 7) + (index % 13) for index in range(1, 121)],
+         [2 + (index % 5) + (index % 3) for index in range(1, 121)],
+         [(index % 11) + (index % 4) for index in range(1, 121)],
+         [1 + (index % 3) + (index % 7) for index in range(1, 121)],
          [f'A{index % 4}' for index in range(1, 121)], [12 + index % 5 for index in range(1, 121)]])})
     write_project_file(project, {'ui-sample': {'table': sample, 'meta': {}},
                                  'BBD设计': {'table': frame, 'meta': {'doe': metadata}}})
@@ -548,18 +551,58 @@ def run(output: Path, width: int, height: int, scenes: list[str],
                               "!!document.querySelector('dialog[open] [role=alert]')", limit=40)
                     if name in {'regression', 'capability', 'pca'}:
                         if name == 'regression':
-                            js("window.__uiSet('响应 Y', 0)")
+                            # Public picker: assign the first numeric column as
+                            # the response, then activate predictors and assign
+                            # the next two numeric columns.
+                            js("const pick = (role, values) => {"
+                               "  const root = document.querySelector('dialog[open] [data-phase3-picker]');"
+                               "  const headings = [...root.querySelectorAll('[data-picker-role]')];"
+                               "  headings.find(b => b.textContent.includes(role))?.click();"
+                               "  const list = root.querySelector('[data-picker-library]');"
+                               "  for (const option of list.options) option.selected = values.includes(option.textContent);"
+                               "  list.dispatchEvent(new Event('change', {bubbles: true}));"
+                               "  root.querySelector('[data-picker-assign]').click(); };"
+                               "pick('响应 Y', ['C1 · 温度 · int64']);"
+                               "pick('解释变量', ['C2 · 压力 · int64', 'C3 · 流量 · int64'])")
                         if name == 'pca':
                             # Keep three components so the score map and sample
                             # explorer are genuinely available for this scene.
-                            js("window.__uiSet('主成分数', 3)")
-                            js("const list = [...document.querySelectorAll('dialog[open] select[multiple]')][0]; "
-                               "for (const option of list.options) option.selected = option.textContent.trim() !== '批次'; "
-                               "list.dispatchEvent(new Event('change', {bubbles: true}))")
-                        if name == 'regression':
-                            js("const list = [...document.querySelectorAll('dialog[open] select[multiple]')][0]; "
-                               "list.options[0].selected = false; list.options[1].selected = list.options[2].selected = true; "
-                               "list.dispatchEvent(new Event('change', {bubbles: true}))")
+                            # Drive the public picker and the retention fields
+                            # through the same DOM paths a user hits, waiting
+                            # after each step until the rendered state really
+                            # The screenshot at the end of this scene is taken
+                            # after the run, when the dialog is reopened fresh;
+                            # so the values set here only need to let the run
+                            # itself succeed. Use the picker exactly like the
+                            # regression scene does, and set the retention
+                            # fields through their native setters + events,
+                            # waiting until the rendered DOM shows them.
+                            js("const f = [...document.querySelector('dialog[open]').querySelectorAll('label')].find(el => el.textContent.trim().startsWith('保留成分'));"
+                               "const s = f.querySelector('select'); s.focus();"
+                               "const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;"
+                               "setter.call(s, 'count');"
+                               "s.dispatchEvent(new Event('input', {bubbles: true}));"
+                               "s.dispatchEvent(new Event('change', {bubbles: true}))")
+                            until("document.querySelector('dialog[open]')?.textContent.includes('主成分数')", limit=10)
+                            until("!!document.querySelector('dialog[open] label input[type=number]')", limit=10)
+                            js("const input = document.querySelector('dialog[open] label input[type=number]');"
+                               "input.focus();"
+                               "const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;"
+                               "setter.call(input, '3');"
+                               "input.dispatchEvent(new Event('input', {bubbles: true}))")
+                            until("document.querySelector('dialog[open] label input[type=number]')?.valueAsNumber === 3", limit=10)
+                            sleep(.35)
+                            def assign_option(text):
+                                js(f"const list = document.querySelector('dialog[open] [data-picker-library]');"
+                                   f"const option = [...list.options].find(o => o.textContent.includes('{text}'));"
+                                   f"list.focus(); option.selected = true;"
+                                   f"list.dispatchEvent(new Event('change', {{bubbles: true}}))")
+                                sleep(.4)
+                                js("document.querySelector('dialog[open] [data-picker-assign]')?.click()")
+                                sleep(.6)
+                            assign_option('压力')
+                            assign_option('流量')
+                            until("document.querySelectorAll('dialog[open] [data-role-id] .assigned-list li').length >= 3", limit=10)
                         if name == 'capability':
                             js("window.__uiSet('规格下限 LSL', 18)")
                             js("window.__uiSet('规格上限 USL', 28)")

@@ -74,6 +74,19 @@ def wire_result(value):
     return wire_cell(value)
 
 
+def multi_chart_kinds(method):
+    spec = analysis_catalog().get(method)
+    if spec is None:
+        return ()
+    from project_results import MULTI_CHART_METHODS
+    if method not in MULTI_CHART_METHODS:
+        return ()
+    field = next((item for item in spec.get('parameters', []) if item.get('id') == 'chart'), None)
+    if field is None:
+        return ()
+    return tuple(kind for kind in field.get('choices', []) if kind not in ('无', 'auto'))
+
+
 def analysis_catalog():
     from web_advanced_spc import ANALYSES as advanced_spc
     from web_basic_plots import ANALYSES as plots
@@ -2310,14 +2323,12 @@ class Workspace:
                 chart_kinds=None):
         options = dict(parameters or {})
         if chart_kinds is not None:
-            from project_results import MULTI_CHART_KINDS
-
-            allowed = MULTI_CHART_KINDS.get(method, ())
+            allowed = multi_chart_kinds(method)
             if (not remember or not isinstance(chart_kinds, list)
                     or not 2 <= len(chart_kinds) <= len(allowed)
                     or any(type(kind) is not str or kind not in allowed for kind in chart_kinds)
                     or len(set(chart_kinds)) != len(chart_kinds)):
-                raise ValueError('请为 PCA、OLS 或 WLS 选择至少两种不同的可用图形。')
+                raise ValueError('请选择此分析可用的至少两种不同图形。')
             options['chart'] = chart_kinds[0]
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
@@ -2451,6 +2462,8 @@ class Workspace:
             if time_series:
                 self._time_series_result = record, method, result, source_snapshot
                 response['time_series_chart'] = self._time_series_controls(record)
+            response['figure_editable'] = self._figure_editable(record)
+            response['chart_style'] = record.get('chart_style')
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -2553,6 +2566,12 @@ class Workspace:
     def _render_result_figures(self, method, result, options, kinds, primary_png, cancel):
         from project_results import MAX_RESULT_FIGURE_BYTES, figure_png
 
+        if method in ('time_series', 'dated_time_series'):
+            from time_series_analysis_plots import available_charts
+            available = set(available_charts(result['tables']))
+            missing = [kind for kind in kinds if kind not in available]
+            if missing:
+                raise ValueError('所选时间序列图形不可用：' + '、'.join(missing) + '。')
         figures = []
         for i, kind in enumerate(kinds):
             if cancel is not None and cancel.is_set():
@@ -2573,7 +2592,13 @@ class Workspace:
 
     @staticmethod
     def _figure_choices(figures):
-        return [dict(id=figure['id'], kind=figure['kind']) for figure in figures]
+        choices = []
+        for figure in figures:
+            choice = dict(id=figure['id'], kind=figure['kind'])
+            if isinstance(figure.get('style'), dict):
+                choice['style'] = figure['style']
+            choices.append(choice)
+        return choices
 
     def _record_result(self, name, method, columns, blocks, *,
                        parameters, png=None, chart=None, figures=None, cancel=None):
@@ -2714,6 +2739,18 @@ class Workspace:
             raise ValueError('无效的工程结果。')
         return records[index]
 
+    def _figure_editable(self, record):
+        chart = record.get('chart')
+        if isinstance(chart, dict) and chart.get('kind') == 'scatter':
+            return True
+        if self._regression_fit is not None and self._regression_fit[0] is record:
+            return True
+        if self._pca_chart_controls(record) is not None:
+            return True
+        if self._time_series_result is not None and self._time_series_result[0] is record:
+            return True
+        return False
+
     def result_snapshot(self, index, report_limit=None):
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
@@ -2728,6 +2765,8 @@ class Workspace:
                     taguchi_followup=self._taguchi_followup(record),
                     time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
+                    chart_style=record.get('chart_style') if isinstance(record.get('chart'), dict) else None,
+                    figure_editable=self._figure_editable(record),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export=(self._mca_details is not None and self._mca_details[0] is record
                                 or 'mca_source_snapshot' in record['parameters'] and record['source'] is not None),
@@ -3156,6 +3195,102 @@ class Workspace:
             raise ValueError('无效的工程附图。')
         return figure['png']
 
+    def update_result_figure_style(self, index, figure_id, style):
+        from project_results import MAX_RESULT_FIGURE_BYTES, apply_chart_style, figure_png, validate_chart_style
+
+        record = self._result(index)
+        clean = validate_chart_style(style)
+        if figure_id == '__main__':
+            if 'png' not in record and 'chart' not in record and 'figures' not in record:
+                raise ValueError('无效的工程附图。')
+        else:
+            target = next((item for item in record.get('figures', ()) if item['id'] == figure_id), None)
+            if target is None:
+                raise ValueError('无效的工程附图。')
+        rendered = self._render_styled_figure(record, figure_id, clean)
+        if rendered is None:
+            return self.result_snapshot(index, report_limit=100)
+        png, slot = rendered
+        if len(png) > MAX_RESULT_FIGURE_BYTES:
+            raise ValueError('工程附图超过单图容量限制。')
+        if slot == '__main__' or (slot == 0 and not record.get('figures')):
+            record['png'] = png
+            record['chart_style'] = clean
+        else:
+            item = record['figures'][slot]
+            item['png'] = png
+            item['style'] = clean
+            if slot == 0:
+                record['png'] = png
+        return self.result_snapshot(index, report_limit=100)
+
+    def _render_styled_figure(self, record, figure_id, style):
+        from project_results import apply_chart_style, figure_png
+
+        figures = record.get('figures', [])
+        slot = '__main__' if figure_id == '__main__' else next((i for i, item in enumerate(figures) if item['id'] == figure_id), -1)
+        if slot < 0:
+            raise ValueError('无效的工程附图。')
+        kind = figures[slot]['kind'] if isinstance(slot, int) and figures else str(record.get('parameters', {}).get('chart', ''))
+        if not figures and figure_id != '__main__':
+            raise ValueError('无效的工程附图。')
+        chart = record.get('chart')
+        if isinstance(chart, dict) and chart.get('kind') == 'scatter':
+            data = chart.get('data', {})
+            merged = {**data, **(style or {})}
+            figure = self._scatter_figure_from_encoded(data, merged)
+            return figure_png(apply_chart_style(figure, merged)), slot
+        if self._regression_fit is not None and self._regression_fit[0] is record:
+            _, method, (_, prediction, _), _snapshot = self._regression_fit
+            model = self._regression_fit[2][0]
+            figure = self._analysis_figure(method, (model, prediction, kind), {**record['parameters'], 'chart': kind})
+            if figure is None:
+                raise ValueError('无法生成选中的图形。')
+            return figure_png(apply_chart_style(figure, style)), slot
+        if any(view[0] is record for view in self._pca_views.values()):
+            method, view = next((name, item) for name, item in self._pca_views.items() if item[0] is record)
+            _entry, result, _frame, options = view
+            figure = self._analysis_figure(method, result, {**record['parameters'], 'chart': kind, **{key: value for key, value in options.items() if key in ('pc_x', 'pc_y', 'confidence')}})
+            if figure is None:
+                raise ValueError('无法生成选中的图形。')
+            return figure_png(apply_chart_style(figure, style)), slot
+        if self._time_series_result is not None and self._time_series_result[0] is record:
+            _entry, method, result, _snapshot = self._time_series_result
+            from time_series_analysis_plots import available_charts
+            if kind not in available_charts(result['tables']):
+                raise ValueError('所选时间序列图形不可用。')
+            figure = self._analysis_figure(method, result, {'chart': kind})
+            if figure is None:
+                raise ValueError('无法生成选中的图形。')
+            return figure_png(apply_chart_style(figure, style)), slot
+        return None
+
+    def _scatter_figure_from_encoded(self, data, options):
+        from matplotlib import colormaps
+        from matplotlib.figure import Figure
+
+        figure = Figure()
+        axes = figure.subplots()
+        size = float(options.get('marker_size', 8)) ** 2
+        alpha = float(options.get('opacity', 0.72))
+        if data.get('groups') is None:
+            points = np.frombuffer(b64decode(data.get('points', '')), dtype='<f8').reshape(-1, 2) if data.get('points') else np.empty((0, 2))
+            axes.scatter(points[:, 0], points[:, 1], s=size, alpha=alpha, color=str(options.get('color', '#087f74')), label=None)
+        else:
+            colors = colormaps['tab10']
+            for group_index, group in enumerate(data['groups']):
+                points = np.frombuffer(b64decode(group['points']), dtype='<f8').reshape(-1, 2)
+                per = (options.get('series_styles') or {}).get(group['label'], {})
+                axes.scatter(points[:, 0], points[:, 1], s=float(per.get('marker_size', options.get('marker_size', 8))) ** 2,
+                             alpha=float(per.get('opacity', alpha)), color=str(per.get('color', options.get('color') or colors(group_index % 10))), label=group['label'])
+            if options.get('show_legend', options.get('legend', False)):
+                axes.legend()
+        axes.set(xlabel=str(options.get('xlabel', data.get('x_label', ''))), ylabel=str(options.get('ylabel', data.get('y_label', ''))))
+        axes.set(xlim=(options.get('x_min', data.get('x_min')), options.get('x_max', data.get('x_max'))),
+                 ylim=(options.get('y_min', data.get('y_min')), options.get('y_max', data.get('y_max'))))
+        axes.grid(bool(options.get('grid', data.get('grid', False))))
+        return figure
+
     def export_result_figure(self, index, figure_id, filename):
         if Path(filename).suffix.lower() != '.png':
             raise ValueError('请选择 PNG 输出文件。')
@@ -3543,6 +3678,23 @@ class Workspace:
         png = figure_png(figure) if figure is not None else None
         return self._record_result(name, 'time_trend', columns, blocks, parameters=options, png=png,
                                    chart=dict(kind='time_trend', data=chart))
+
+    def update_chart_style(self, index, style):
+        from project_results import figure_png, validate_chart_style
+
+        record = self._result(index)
+        chart = record.get('chart')
+        if not isinstance(chart, dict) or chart.get('kind') not in ('scatter', 'time_trend'):
+            raise ValueError('此结果不是可编辑的交互图形。')
+        clean = validate_chart_style(style)
+        chart['data']['style'] = clean
+        record['chart_style'] = clean
+        if chart.get('kind') == 'scatter':
+            data = chart.get('data', {})
+            merged = {**data, **(clean or {})}
+            record['png'] = figure_png(self._scatter_figure_from_encoded(data, merged))
+        return self.result_snapshot(index, report_limit=100)
+
 
     def plot_source_row(self, name, snapshot, row):
         from doe_predict import snapshot_id
