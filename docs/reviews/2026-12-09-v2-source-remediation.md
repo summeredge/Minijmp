@@ -1,0 +1,49 @@
+# MiniJMP V2.0 独立源码审查整改报告
+
+| 项目 | 记录 |
+| --- | --- |
+| 开发分支 | `next/web-ui` |
+| 审查基线 | `571403bf79a2b2d56cf60caed2fb67f8df0661fb` 及审查期间的相关未提交修改 |
+| 历史对照 | V1.5.0 `657271973bc08b61d34c3b006f3b68fd7b9afff0` |
+| 固定产品候选 | `707f5e4e72dd86575ae088ba658f9f7b793d7479` |
+| 当前结论 | 待人工确认。原始审查报告缺失，整体回归、候选包及独立复审正在收集证据。 |
+
+V1.5.0 用于核对功能迁移范围。统计验收采用独立公式、参考实现及目标文件明确给出的反例。目标文件有明确数值时按其输入复现，未取得原值时采用能独立触发相同缺陷的构造数据，并在对应行标明。
+
+## 逐项整改
+
+| 编号 | 原问题、影响与根因 | 修改与提交 | 独立参考、实测与剩余限制 |
+| --- | --- | --- | --- |
+| SRC-01 | 交互图写入没有容量检查，读取拒绝超过 64 MiB 的成员，造成成功保存的工程无法重开。 | `code/project_results.py` 统一图形 UTF-8 序列化字节上限，临时归档完成后才原子替换。R-A `6badb21`。 | `test_project_chart_member_capacity_boundary` 验证恰好上限及多一字节。用工作区生产编码生成 40 万行、16 曲线，超限拒存且原文件字节和重开结果一致。正常工程及 7 张各 10 万点散点的工程可重开。 |
+| SRC-02 | 小数及相邻浮点值校验后的 pandas 转换可能改值。 | `code/worksheet_core/csv_import.py` 将通过 Decimal 往返检查的解析结果直接用于列推断，标准与高级导入复用。R-A `6badb21`。 | `test_numeric_inference_preserves_validated_float_values` 比较固定小数、科学计数法、两个相邻 IEEE 754 值、长整数文本及缺失值。真实 WebView2 工程重开重复核对原值。 |
+| SRC-03 | 空行拼接扩宽整型为 float，丢失超过 2⁵³ 的整数，且无条件重置业务索引。 | `code/workspace_api.py` 按整数位宽使用 nullable dtype。默认无名连续 RangeIndex 重新编号，其他索引保留现有标识，新增与复制行的业务标识留空。R-A `6badb21`。 | `test_insert_rows_preserves_large_integers_and_business_index`、`test_workspace_row_and_empty_column_operations_are_atomic_and_undoable` 覆盖 int64/uint64、字符串和日期索引、默认索引、插删与撤销。真实应用重开验证 uint64 最大值及业务索引。 |
+| SRC-04 | 交叉 R&R 完整模型复用固定效应 F 表，错误地用重复性均方检验零件和操作者。 | `code/GRR.py` 用交互均方检验主效应，用重复性均方检验交互，池化报告按残差均方检验。R-B `5879f73`。 | 按 [交叉量具 R&R ANOVA 方法](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/measurement-system-analysis/how-to/gage-study/crossed-gage-r-r-study/methods-and-formulas/anova-table/) 计算 2×2×2 固定反例。零件、交互 SS 均为 8，F=1、p=.5。池化误差均方为 8.08/5。零交互均方时正分子得到 ∞、零分子结果不可估。Web 保存及 CSV 核对有限与无穷大 F。 |
+| SRC-05 | Student t、Weibull 等复用未经估参分布校准的经验式，AD 极大时可产生越界 p。 | `code/dist_fit.py` 保留分布专用校准，移除通用经验回退。使用 log-CDF 和 log-survival 计算 AD，报告明确标记 p 不可用。R-B `5879f73`。 | `test_bimodal_fit_retains_ad_without_uncalibrated_p` 使用各 1,600 个的两个区间独立求和，Weibull AD≈574.157，Student t≈567.908，p 为空。正态、对数正态、指数和 Gamma 既有专用校准回归通过。原报告中双峰输入未取得。[NIST AD 方法](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3e.htm) |
+| SRC-06 | 两对完全相关被当作 p=0，三对及以下强行生成 Fisher 区间。Web 和 Tk 的一对变量入口另有 n≥4 拦截。 | `code/utilities.py` 按有效配对计算，`code/web_regression.py` 与 `code/fit_dialog.py` 允许有效的小样本入口。R-B `5879f73`、补充 `afcd7f0`。 | n=2/3/4 正负完全相关、普通相关、常数列与缺失值测试通过。X=[1,2]、Y=[9,12] 的 r=1、双侧 p=1，n≤3 区间不可用。[SciPy Pearson 双侧精确分布](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html) |
+| SRC-07 | 公共分组按字典序改变 SPC 子组时序，S10 被放到 S1 之后。 | `code/control_chart.py`、`code/ctrlchart_dialog.py`、`code/web_control_charts.py` 的 SPC 专用路径按首次有效观测分组。同 ID 的非连续观测归同一子组。R-B `5879f73`。 | 使用 S1、S2、S3、S4、S5、S10，按输入排列均值 [1,3,4,5,6,2] 时无规则 3 报警，[1,2,3,4,5,6] 时有报警。跨行重复 ID 保留首次有效顺序。审查报告的完整原始输入未取得。 |
+| SRC-08 | WLS 初次和二次预测套用训练权重列，更新后原目标信息仍留在历史。 | `code/web_regression.py`、`code/workspace_api.py`、`start_web.py`、`web-ui/src/App.vue`、`bridge.ts` 将权重从实际目标表传入，并在预测及绘图成功后更新报告、图形和历史。训练来源单独保留。R-C `8692d20`。 | 单测及真实 WebView2 的 A→B→C 权重依次为 train_w/b_w/c_w，错误权重失败后 B 记录不变。C 不选权重提供点预测和均值区间，指定 c_w 后提供 PI。结果重开、TXT/CSV 导出含 C 和 c_w，PNG 保留预测标题。重开恢复快照，重新预测需要重新拟合。 |
+| SRC-09 | Web 报告只显示代表项系数，遗漏计算层的混杂关系与区间。 | `code/web_doe.py` 复用 `alias_groups` 与 `inference` 输出代表项、带符号完整别名和系数置信区间。R-C `8692d20`。 | C=AB 下 Y=8A 和 Y=8BC 给出 A 与 B*C 同组、系数均为 8。C=-AB 下系数 -8，证实符号。重复误差 ±.2 的区间由 `t(.975,4)×.1` 独立核对，工程和 CSV 保留组名。 |
+| SRC-10 | 显示分页与工程完整报告的持久化混用，报告内容填满 16 MiB manifest。 | `code/project_results.py`、`code/worksheet_io.py` 使用 v4 JSON 报告成员，保留显示、原值与格式，单成员限额在替换文件前检查。R-A `6badb21`。 | 两份超过 16 MiB 的报告可保存重开，manifest <4 KiB。另验证超限失败原件不变、原始值转数据、分页、TXT/CSV/XLSX/PNG 导出。新读取器支持 v1–v4，老读取器无 v4 支持。 |
+| SRC-11 | 缺失分组会产生空组。双因子饱和、秩亏和零误差时 Type III 推断可能产生误导输出。 | `code/one_way_ANOVA.py`、`code/two_way_anova.py`、`code/anova_dialog.py`、`code/web_hypothesis_analyses.py` 排除并报告无效行，先分辨可估计性和残差自由度，再将零误差分母区分为 ∞ 与不可估。R-B `5879f73`。 | 分组 [A,A,B,缺失] 与响应 [1,2,3,4] 得 F=3、排除一项。2×2 一格一观测拒绝饱和模型，缺格秩亏被拒绝，有重复且组内无变异的完整和加性模型分辨 ∞ 与 0/0。原报告中的退化输入未取得。 |
+| SRC-12 | 历史 σ 模式仍用样本 MR 均值画中心线，控制限却依据历史参数。 | `code/control_chart.py` 历史模式中心线为 d₂σ，报告单列实际 MR 均值，默认模式保留。R-B `5879f73`。 | 100/120 交替、跨度 2、σ=1 时样本 MR=20，CL≈1.128、LCL=0、UCL≈3.686。缩放 0.01 后 CL 同比缩放，报告、图线与计算对照通过。[移动极差控制图方法](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/control-charts/how-to/variables-charts-for-individuals/i-mr-chart/methods-and-formulas/methods-and-formulas-for-moving-range-chart/) |
+| SRC-13 | 动态 S/N 零误差门槛以 1.0 为绝对下限，响应单位缩小后正常误差可能被拒绝。 | `code/doe_taguchi_sn.py` 用响应均方建立相对容差并保留零误差异常。R-B `5879f73`。 | 信号 [1,2,3,4]、响应 [3,5,5,7] 独立得到斜率 1.2、MSE=.4。普通与调整 S/N 在原尺度和 10⁻⁶ 尺度一致。原报告固定输入未取得。 |
+| SRC-14 | 查找分页每次转字符串和匹配整个工作表。 | `code/workspace_api.py` 缓存同一工作表视图、查询与大小写条件对应的 uint32 行优先位置，返回时只读取当前页值。编辑、历史、筛选和工程切换使结果失效。R-D `f532c7a`。 | 100,000×4 数据得到 150,000 个匹配项，首扫 7 个块，用时 .139s；149 页总用时 2.356s，新增扫描为 0。核对完整位置和筛选、查询条件、编辑/撤销后的失效。耗时为本机观测。 |
+| SRC-15 | Hoeffding 矩阵按有效行数平方乘计算项数增长，超规模调用阻塞交互。 | `code/nonpara_cor.py`、`code/web_regression.py`、`code/fit_dialog.py` 共用容量预检，Web 在矩阵项之间复用分析取消。R-D `f532c7a`。 | 工作量上限 50,000,000 次行对估算、528 个上三角计算项（含对角）。10 行有效的普通矩阵反序 D=1；5,000×2 或 33 列超限在配对前拒绝；首对后取消无结果登记，工作区仍可读取。 |
+
+## 综合验收
+
+- `707f5e4` 生产 HTML SHA-256 为 `3370b79679fe9f2a1dc24a6fffb3f34343b96f1198793e1bb846f045dd92ec66`。WebView2 实际窗口内通过 WLS 对话框和结果工具栏，使用真实 Desktop Bridge 完成导入、编辑、DOE、绘图、保存、关闭、重开和导出。测试夹具只替换原生文件路径和舍弃确认。
+- 代表性工程包含 6 张工作表、3 条分析与图形结果。人为下调归档上限以验证应用层超限错误。失败前后工程 SHA-256 相同，原件随后关闭并重开。40 万行、16 曲线未替换原件另由生产编码测试覆盖。
+- Field Matrix 检查覆盖正常双列和 744×620 CSS 视口单列，新增权重控件使用现有网格。窄窗内容可滚动，操作按钮可达。
+- 本地候选在 `dist/MiniJMP-WebPreview-707f5e4-Release`。运行归档包含 1,322 个条目，通过 CRC 与候选一致性校验，实际 EXE 启动显示「MiniJMP · 工作区」。从 EXE 提取的内嵌页面为 1,080,110 字节，与综合验收页面逐字节一致。构建保留 V1.5.0 标识。
+- 定向用例包括普通/高级 CSV，Workspace 和工程存取，Tk/Web 统计入口，分析报告导出及软件构建。整体回归与复审结果待填。
+
+| 候选产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `MiniJMP-WebPreview-707f5e4-Windows-x64-portable.zip` | 117,795,978 | `AEB6F6C1F3B4CE2FD4BB83B6A5D01EBF569C6D97B702F11AAB7D3E8996A5AD11` |
+| `MiniJMP-WebPreview-707f5e4-Source.zip` | 22,177,608 | `9DA930C0FD82A73AC7FC09E3CBEEE1A4BD9B1A2AFAEAD6F890906C0B365723E3` |
+| `SBOM.cdx.json` | 618,330 | `EF6CB583DB28B2B57B957FF01B4AB808C54D3BB81BD4BBDED45A3E2586A947AE` |
+
+## 格式兼容
+
+新读取器继续读取 v1/v2/v3（包括内联报告、旧内联图形和已分离图形）。含独立报告的 v4 需要新读取器，既有旧读取器的版本白名单为 1–3。工程依然采用 JSON/Parquet ZIP 和原子替换。
