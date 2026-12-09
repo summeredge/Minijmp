@@ -191,8 +191,6 @@ def _correlation(frame, columns, options, emit, *, matrix=False):
     ]
     if ranks[-1][0] and len(data[0]) < 5:
         raise ValueError('Hoeffding D 至少需要五对观测。')
-    if not matrix and pearson and (len(data[0]) < 4 or any(len(set(values)) < 2 for values in data)):
-        raise ValueError('Pearson 推断至少需要四对数据，且 X 和 Y 均不能为常量。')
     for key in ('ellipse', 'red_ellipse'):
         settings[key] = settings[key] and pearson
     result = {}

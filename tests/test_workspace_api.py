@@ -524,6 +524,20 @@ def test_regression_workspace_accepts_selected_column_names_with_csv_punctuation
     assert result['statistics']['tables']['coefficients'] == wire_result(expected.tables['coefficients'])
 
 
+def test_web_pair_correlation_reports_two_valid_pairs_and_constant_column():
+    import pandas as pd
+
+    workspace = Workspace()
+    name, = workspace._add({'Pearson': pd.DataFrame({
+        'X': [1, 2, None], 'Y': [9, 12, 99], 'Constant': [1, 1, 1],
+    })})
+    result = workspace.analyze(name, 'correlation', [0, 1])['statistics']['Pearson']
+    assert (result['N'], result['r'], result['p']) == (2, 1, 1)
+    assert result['r_l'] is None and result['r_u'] is None
+    constant = workspace.analyze(name, 'correlation', [0, 2])['statistics']['Pearson']
+    assert constant['r'] is None and constant['p'] is None
+
+
 def test_workspace_plot_picks_training_row_and_rejects_changed_source(tmp_path):
     source = tmp_path / 'regression.csv'
     source.write_text('X,Y\n1,2\n2,5\n3,5\n4,9\n5,10\n', encoding='utf-8')
