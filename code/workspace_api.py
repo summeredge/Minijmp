@@ -2224,6 +2224,8 @@ class Workspace:
             spec = analysis_catalog()[method]
             pickable = spec.get('pickable', False)
             regression = any(field['id'] == 'prediction_dataset' for field in spec['parameters'])
+            if method == 'regression_wls' and options.get('prediction_dataset'):
+                options = {**options, 'prediction_weight': options.get('prediction_weight') or ''}
             figure = self._analysis_figure(method, result, options, on_pick=picked.append if pickable else None)
             plot = figure_png(figure) if figure is not None else None
             response['result_index'] = self._record_result(
@@ -2267,6 +2269,7 @@ class Workspace:
             if regression:
                 self._regression_fit = record, method, result, source_snapshot
                 response['regression'] = self._regression_controls(record)
+                response.update(self._prediction_context(record))
             if time_series:
                 self._time_series_result = record, method, result, source_snapshot
                 response['time_series_chart'] = self._time_series_controls(record)
@@ -2481,7 +2484,7 @@ class Workspace:
     def result_history(self):
         return [dict(index=index, title=record['title'], source=record['source_label'], sheet=record['source'],
                      time=record['time'], has_report=bool(record['blocks']),
-                     has_graph='png' in record or 'chart' in record)
+                     has_graph='png' in record or 'chart' in record, **self._prediction_context(record))
                 for index, record in enumerate(self._project['meta'].get('results', []))]
 
     def clear_graphs(self):
@@ -2503,6 +2506,7 @@ class Workspace:
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
         return dict(title=record['title'], source=record['source_label'], png=image, chart=record.get('chart'),
+                    **self._prediction_context(record),
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
@@ -2661,16 +2665,26 @@ class Workspace:
         self._pca_views[method] = record, result, frame, options.copy()
         return self.result_snapshot(index, report_limit=100)
 
+    @staticmethod
+    def _prediction_context(record):
+        parameters = record.get('parameters', {})
+        sheet = parameters.get('prediction_dataset')
+        if sheet and any('预测工作表' in block.get('headers', ()) for block in record.get('blocks', ())):
+            return dict(prediction_sheet=sheet, prediction_weight=parameters.get('prediction_weight') or None)
+        return {}
+
     def _regression_controls(self, record):
         if self._regression_fit is None or self._regression_fit[0] is not record:
             return None
-        _, method, (_, _, chart), _ = self._regression_fit
+        _, method, (model, _, chart), _ = self._regression_fit
         field = next(field for field in analysis_catalog()[method]['parameters'] if field['id'] == 'chart')
-        return dict(chart=chart, charts=field['choices'])
+        return dict(chart=chart, charts=field['choices'], weighted=model.model == 'WLS',
+                    **self._prediction_context(record))
 
-    def update_regression_result(self, index, chart, prediction_sheet=None):
+    def update_regression_result(self, index, chart, prediction_sheet=None, prediction_weight=None):
         from project_results import figure_png, report_block
-        from regression_report import TABLE_TITLES, report_table
+        from regression_report import TABLE_TITLES
+        from web_regression import prediction_report
 
         record = self._result(index)
         controls = self._regression_controls(record)
@@ -2680,22 +2694,22 @@ class Workspace:
             raise ValueError('请选择此模型可用的诊断图。')
         _, method, (model, prediction, _), source_snapshot = self._regression_fit
         blocks = record['blocks']
+        parameters = {**record['parameters'], 'chart': chart}
         if prediction_sheet is not None:
-            parameters = record['parameters']
             alpha = float(parameters.get('alpha', '.05'))
-            weight = parameters.get('weight') if model.model == 'WLS' else None
             frame = self._frame(prediction_sheet)
-            if weight and weight not in frame.columns:
-                weight = weight.strip()
+            weight = prediction_weight or None
             prediction = model.predict(frame, alpha=alpha, weight=weight)
             blocks = [block for block in blocks if block.get('title') != TABLE_TITLES['prediction']]
-            blocks.append(report_block(report_table('prediction', prediction), '\n'))
+            blocks.append(report_block(prediction_report(prediction, prediction_sheet, weight,
+                                                         controls['weighted']), '\n'))
+            parameters.update(prediction_dataset=prediction_sheet, prediction_weight=weight or '')
         data = model, prediction, chart
         picked = []
-        figure = self._analysis_figure(method, data, {}, on_pick=picked.append)
+        figure = self._analysis_figure(method, data, parameters, on_pick=picked.append)
         png = figure_png(figure) if figure is not None else None
         record['blocks'] = blocks
-        record['parameters']['chart'] = chart
+        record['parameters'] = parameters
         if png is None:
             record.pop('png', None)
         else:
@@ -3129,6 +3143,7 @@ class Workspace:
                     parameters['cancel_event'] = cancel
                 if 'prediction_dataset' in parameters:
                     destination = parameters['prediction_dataset']
+                    parameters['prediction_sheet'] = destination
                     parameters['prediction_dataset'] = self._frame(destination) if destination else None
                     parameters['cancel'] = cancel
                 if method in ('cluster_observations', 'kmeans', 'factor_analysis') and name in self._views:

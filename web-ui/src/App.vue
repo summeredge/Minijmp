@@ -822,8 +822,34 @@ const resultSource = ref('')
 const results = ref<ResultItem[]>([])
 const resultIndex = ref<number>()
 const regressionPredictionSheet = ref('')
+const regressionPredictionWeight = ref('')
 const regressionPredictionRevision = ref(0)
-watch(resultIndex, () => { regressionPredictionSheet.value = '' })
+watch(resultIndex, () => {
+  regressionPredictionSheet.value = report.value?.prediction_sheet ?? ''
+  regressionPredictionWeight.value = report.value?.prediction_weight ?? ''
+})
+
+function predictionColumns(target: () => string) {
+  const available = shallowRef<Column[]>([])
+  watch(target, async (name, _, onCleanup) => {
+    available.value = []
+    if (!name) return
+    let current = true
+    onCleanup(() => { current = false })
+    try {
+      const fields = await (await desktop()).schema(name)
+      if (current) available.value = fields
+    } catch (reason) {
+      if (current) error.value = (reason as Error).message ?? String(reason)
+    }
+  })
+  return available
+}
+
+const resultPredictionColumns = predictionColumns(() =>
+  report.value?.regression?.weighted ? regressionPredictionSheet.value : '')
+const fitPredictionColumns = predictionColumns(() =>
+  method.value?.id === 'regression_wls' ? String(parameters.value.prediction_dataset ?? '') : '')
 const regressionCharts: Record<string, string> = {
   observed: '实测与预测', residual: '残差与拟合值', qq: '残差 QQ', sequence: '残差序列',
   influence: '影响点诊断', coefficients: '系数置信区间', comparison: '模型比较',
@@ -1890,9 +1916,6 @@ function runAnalysis() {
       parameters.value.order = JSON.stringify({ indices: regressionLevelOrder.value })
     }
   }
-  if (choice.id === 'regression_wls' && parameters.value.prediction_dataset) {
-    parameters.value.prediction_weight = parameters.value.weight
-  }
   if (fixedEffects.value) {
     parameters.value.fixed_roles = JSON.stringify({
       factors: fixedFactorColumns.value.map(index => fixedPredictors.value.indexOf(index)),
@@ -2181,7 +2204,8 @@ function updateRegressionResult(chart: string, predictionSheet: string | null = 
   if (index === undefined) return
   void action(predictionSheet ? '正在预测…' : '正在绘制诊断图…', async () => {
     const api = await desktop()
-    const snapshot = await api.update_regression_result(index, chart, predictionSheet)
+    const weight = predictionSheet ? regressionPredictionWeight.value || null : null
+    const snapshot = await api.update_regression_result(index, chart, predictionSheet, weight)
     report.value = { ...snapshot, result_index: index }
     if (predictionSheet) regressionPredictionRevision.value++
     resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
@@ -3049,7 +3073,7 @@ onMounted(async () => {
                 :aria-current="resultIndex === item.index ? 'true' : undefined"
                 :title="`${item.source} · ${item.time}`" :disabled="!!busy" @click="showResult(item.index)">
           <span class="result-name">{{ item.title }}</span>
-          <span class="result-source">{{ item.source }}</span>
+          <span class="result-source">{{ item.source }}<template v-if="item.prediction_sheet"> · 预测 {{ item.prediction_sheet }}</template></span>
         </button>
       </template>
     </aside>
@@ -3080,7 +3104,7 @@ onMounted(async () => {
                 :number-precision="numberPrecision" :thousands-separator="thousandsSeparator" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
-          <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}</p></div>
+          <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}<template v-if="report?.prediction_sheet"> · 预测 {{ report.prediction_sheet }}</template></p></div>
           <div class="result-actions" v-if="resultIndex !== undefined || scatter || trend">
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
@@ -3112,9 +3136,15 @@ onMounted(async () => {
             </select>
           </label>
           <label>预测工作表
-            <select v-model="regressionPredictionSheet" :disabled="!!busy">
+            <select v-model="regressionPredictionSheet" :disabled="!!busy" @change="regressionPredictionWeight = ''">
               <option value="">请选择</option>
               <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
+            </select>
+          </label>
+          <label v-if="report.regression.weighted && regressionPredictionSheet">预测权重列
+            <select v-model="regressionPredictionWeight" :disabled="!!busy">
+              <option value="">仅点预测与均值区间</option>
+              <option v-for="column in resultPredictionColumns" :key="column.name" :value="column.name">{{ column.name }}</option>
             </select>
           </label>
           <button :disabled="!!busy || !regressionPredictionSheet"
@@ -3579,12 +3609,19 @@ onMounted(async () => {
           </label>
         </fieldset>
         <label v-else-if="field.id === 'prediction_dataset'">{{ field.label }}
-          <select v-model="parameters[field.id]">
+          <select v-model="parameters[field.id]" @change="method?.id === 'regression_wls' && (parameters.prediction_weight = null)">
             <option :value="null">不预测</option>
             <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
           </select>
         </label>
-        <template v-else-if="method?.id === 'regression_wls' && field.id === 'prediction_weight'"></template>
+        <template v-else-if="method?.id === 'regression_wls' && field.id === 'prediction_weight'">
+          <label v-if="parameters.prediction_dataset">预测权重列
+            <select v-model="parameters[field.id]">
+              <option :value="null">仅点预测与均值区间</option>
+              <option v-for="column in fitPredictionColumns" :key="column.name" :value="column.name">{{ column.name }}</option>
+            </select>
+          </label>
+        </template>
         <label v-else-if="method?.id === 'regression_wls' && field.id === 'weight'">{{ field.label }}
           <select v-model="parameters[field.id]" required>
             <option :value="null" disabled>请选择</option>

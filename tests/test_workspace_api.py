@@ -585,6 +585,66 @@ def test_fitted_regression_can_change_chart_and_predict_after_source_edit(tmp_pa
     assert reopened['regression'] is None
 
 
+def test_wls_reprediction_uses_current_target_weights_and_persists_context(tmp_path, monkeypatch):
+    import pandas as pd
+    import project_results
+    from advanced_regression import fit_regression
+
+    train = pd.DataFrame({'X': [1, 2, 3, 4, 5, 6], 'Y': [2, 5, 4, 9, 9, 14], 'train_w': [1, 2, 1, 3, 2, 1]})
+    b = pd.DataFrame({'X': [2, 4], 'b_w': [2, 3]})
+    c = pd.DataFrame({'X': [3, 7], 'c_w': [4, 8]})
+    workspace = Workspace()
+    workspace._add({'A': train, 'B': b, 'C': c})
+    rendered = []
+    figure_png = project_results.figure_png
+
+    def capture(figure, **options):
+        rendered.append(figure.axes[0].get_title())
+        return figure_png(figure, **options)
+
+    monkeypatch.setattr(project_results, 'figure_png', capture)
+    result = workspace.analyze('A', 'regression_wls', [1, 0], remember=True,
+                               parameters={'weight': 'train_w', 'prediction_dataset': 'B',
+                                           'prediction_weight': 'b_w', 'chart': 'prediction'})
+    index = result['result_index']
+    assert (result['prediction_sheet'], result['prediction_weight']) == ('B', 'b_w')
+    assert rendered[-1].endswith(' · B')
+    before = workspace.result_snapshot(index)
+    with pytest.raises(ValueError):
+        workspace.update_regression_result(index, 'prediction', 'C', 'b_w')
+    assert workspace.result_snapshot(index) == before
+    assert workspace.result_history()[index]['prediction_sheet'] == 'B'
+
+    model = fit_regression(train, 'Y', ['X'], model='WLS', weight='train_w')
+    for weight in (None, 'c_w'):
+        result = workspace.update_regression_result(index, 'prediction', 'C', weight)
+        assert (result['prediction_sheet'], result['prediction_weight']) == ('C', weight)
+        assert workspace.result_history()[index]['sheet'] == 'A'
+        assert workspace.result_history()[index]['prediction_sheet'] == 'C'
+        block_index = next(i for i, block in enumerate(result['report']) if block.get('title') == '新数据预测')
+        block = result['report'][block_index]
+        expected = model.predict(c, weight=weight)
+        for row, (_, reference) in zip(block['rows'], expected.iterrows()):
+            actual = dict(zip(block['headers'], row))
+            assert actual['预测工作表'] == 'C' and actual['预测权重列'] == weight
+            assert actual['预测值'] == pytest.approx(reference['predicted'])
+            assert actual['均值置信下限'] == pytest.approx(reference['mean_ci_lower'])
+            assert actual['观测预测下限'] == (None if weight is None else pytest.approx(reference['pi_lower']))
+        assert rendered[-1].endswith(' · C')
+
+    path = tmp_path / 'wls.dexpl'
+    workspace.save_project(path)
+    workspace.open_project(path)
+    reopened = workspace.result_snapshot(index)
+    assert (reopened['source'], reopened['prediction_sheet'], reopened['prediction_weight']) == ('A', 'C', 'c_w')
+    assert reopened['png'] == result['png'] and reopened['report'] == result['report']
+    exported = tmp_path / 'wls.csv'
+    workspace.export_result_table(index, block_index, exported)
+    exported = pd.read_csv(exported)
+    assert exported['预测工作表'].tolist() == ['C', 'C']
+    assert exported['预测权重列'].tolist() == ['c_w', 'c_w']
+
+
 @pytest.mark.parametrize(('split', 'chart'), [('stage', 'I-MR'), ('time', 'Xbar-R'), ('stage', 'Xbar-S')])
 def test_phase_control_chart_workspace_reuses_analysis(tmp_path, split, chart):
     import pandas as pd
@@ -949,6 +1009,52 @@ def test_workspace_two_level_design_keeps_lineage_and_matches_core(tmp_path, gen
     })
     assert cube['statistics']['cube']['points'] == wire_result(cube_plot_points(expected, list('ABC'), {'D': 1}, True))
     assert cube['png'].startswith('iVBORw0KGgo')
+
+
+@pytest.mark.parametrize('generator, response_term, noisy', [
+    ('C=AB', 'A', False), ('C=AB', 'BC', False), ('C=-AB', 'BC', True),
+])
+def test_fractional_doe_web_report_preserves_signed_alias_and_intervals(tmp_path, generator, response_term, noisy):
+    from itertools import product
+    import pandas as pd
+
+    workspace = Workspace()
+    factors = [dict(factor_id=label, name=label, low=-1, high=1) for label in 'ABC']
+    name = workspace.create_two_level_design(factors, ['Y'], seed=31, replicates=2, generators=[generator])
+    labels = [column['name'] for column in workspace.schema(name)]
+    response = labels.index('响应_Y')
+    counts = {}
+    for i, row in enumerate(workspace.page(name)):
+        a, b, c = [row[labels.index('设定_' + factor)] for factor in 'ABC']
+        counts[a, b] = counts.get((a, b), 0) + 1
+        noise = (-.2 if counts[a, b] == 1 else .2) if noisy else 0
+        workspace.edit_cell(name, i, response, str(8 * (a if response_term == 'A' else b * c) + noise))
+    assert set(counts) == set(product([-1, 1], repeat=2))
+    result = workspace.analyze(name, 'doe_two_level', [response], remember=True)
+    index = result['result_index']
+    block = next(i for i, item in enumerate(result['report']) if item.get('title') == '系数与别名组效应')
+    table = result['report'][block]
+    row = next(item for item in table['rows'] if item[0] == 'A')
+    signed = row[1].split(' = ')
+    assert [term.lstrip('-') for term in signed] == ['A', 'B*C']
+    negative = '-' in generator
+    assert (signed[0].startswith('-') != signed[1].startswith('-')) is negative
+    assert row[2] == pytest.approx(-8 if negative else 8)
+    aliases = next(item for item in result['report'] if item.get('title') == '别名与代表项')
+    assert len(aliases['rows']) == 4
+    assert ['A', row[1], '已纳入当前模型'] in aliases['rows']
+    if noisy:
+        assert row[-2] < row[2] < row[-1]
+        from scipy.stats import t
+        margin = t.ppf(.975, 4) * .2 / 2
+        assert row[-2:] == pytest.approx([row[2] - margin, row[2] + margin])
+    path = tmp_path / 'fraction.dexpl'
+    workspace.save_project(path)
+    workspace.open_project(path)
+    assert workspace.result_snapshot(index)['report'][block] == table
+    output = tmp_path / 'aliases.csv'
+    workspace.export_result_table(index, block, output)
+    assert pd.read_csv(output).set_index('代表项').loc['A', '完整别名组'] == row[1]
 
 
 @pytest.mark.parametrize('ss_type', ['I', 'III'])

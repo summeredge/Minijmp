@@ -1001,9 +1001,9 @@ class Desktop:
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
 
-    def update_regression_result(self, index, chart, prediction_sheet=None):
+    def update_regression_result(self, index, chart, prediction_sheet=None, prediction_weight=None):
         with self._lock:
-            snapshot = self._workspace.update_regression_result(index, chart, prediction_sheet)
+            snapshot = self._workspace.update_regression_result(index, chart, prediction_sheet, prediction_weight)
             self._dirty = True
             return snapshot
 

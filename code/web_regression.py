@@ -22,6 +22,7 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
 
     options = dict(parameters)
     prediction_frame = options.pop('prediction_dataset')
+    prediction_sheet = options.pop('prediction_sheet', None)
     prediction_weight = options.pop('prediction_weight', None) or None
     chart = options.pop('chart')
     diagnostics = options.pop('diagnostics', True)
@@ -99,8 +100,16 @@ def _run(frame, columns, parameters, emit, *, model, fixed_effects=False):
         if not table.empty and (diagnostics or key not in ('diagnostics', 'vif', 'observations', 'gof')):
             emit(report_table(key, table))
     if prediction is not None:
-        emit(report_table('prediction', prediction))
+        emit(prediction_report(prediction, prediction_sheet, prediction_weight, model == 'WLS'))
     return result, prediction, chart
+
+
+def prediction_report(prediction, sheet, weight, weighted):
+    from regression_report import report_table
+
+    if weighted and sheet is not None:
+        prediction = prediction.assign(预测工作表=sheet, 预测权重列=weight)
+    return report_table('prediction', prediction)
 
 
 def _statistics(data):
@@ -109,7 +118,7 @@ def _statistics(data):
                 tables=result.tables if prediction is None else {**result.tables, 'prediction': prediction})
 
 
-def _plot(data, _, *, on_pick=None):
+def _plot(data, parameters, *, on_pick=None):
     from matplotlib.figure import Figure
     from regression_plots import regression_plot
 
@@ -118,6 +127,11 @@ def _plot(data, _, *, on_pick=None):
         return None
     figure = Figure(figsize=(10, 6), layout='constrained')
     regression_plot(result, chart, figure, prediction=prediction, on_pick=on_pick)
+    if result.model == 'WLS' and chart == 'prediction' and prediction is not None:
+        sheet = parameters.get('prediction_dataset')
+        if sheet:
+            axis = figure.axes[0]
+            axis.set_title(f'{axis.get_title()} · {sheet}')
     return figure
 
 

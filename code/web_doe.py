@@ -68,11 +68,26 @@ def analyze(frame, metadata, column, options, emit):
     emit(result['assumption'])
     emit(StatTable(title='诊断', headers=['项目', '值', '说明'],
                    values=[[row['item'], row['value'], row['note']] for row in contract(result, family)['rows']]))
-    emit(StatTable(title='系数与效应', headers=['项', '系数', '效应', 'SE', 't', 'p'],
-                   values=[[name, result['coefficients'][i], result['effects'][i],
-                            *[result['inference'][key][i] if result['inference'] else None
-                              for key in ('se', 't', 'p')]]
-                           for i, name in enumerate(result['names'])]))
+    inference = result['inference']
+    if family == 'two_level_fractional':
+        groups = result['alias_groups']
+        aliases = {group['representative']: group['label'] for group in groups if group['representative']}
+        emit(StatTable(title='系数与别名组效应',
+                       headers=['代表项', '完整别名组', '系数', '别名组效应', 'SE', 't', 'p', 'CI低', 'CI高'],
+                       values=[[name, aliases.get(name, name), result['coefficients'][i], result['effects'][i],
+                                *[inference[key][i] if inference else None
+                                  for key in ('se', 't', 'p', 'ci_low', 'ci_high')]]
+                               for i, name in enumerate(result['names'])]))
+        emit(StatTable(title='别名与代表项', headers=['当前代表项', '别名组', '状态'],
+                       values=[[group['representative'] or '', group['label'],
+                                '截距' if group['representative'] == '截距' else
+                                '已纳入当前模型' if group['representative'] else '未纳入当前模型']
+                               for group in groups]))
+    else:
+        emit(StatTable(title='系数与效应', headers=['项', '系数', '效应', 'SE', 't', 'p'],
+                       values=[[name, result['coefficients'][i], result['effects'][i],
+                                *[inference[key][i] if inference else None for key in ('se', 't', 'p')]]
+                               for i, name in enumerate(result['names'])]))
     type_iii = result.get('ss_type') == 'III'
     emit(StatTable(title='方差分析（Type III）' if type_iii else '方差分析',
                    headers=['来源', '平方和', '自由度', '均方', 'F', 'p'] + (['可估计性'] if type_iii else []),
