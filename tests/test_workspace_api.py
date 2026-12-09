@@ -628,6 +628,32 @@ def test_ols_reprediction_keeps_prediction_source_across_results(tmp_path):
     assert pd.read_csv(exported)['预测工作表'].tolist() == ['C', 'C']
 
 
+def test_prediction_source_follows_target_sheet_rename_and_removal(tmp_path):
+    import pandas as pd
+
+    workspace = Workspace()
+    workspace._add({'A': pd.DataFrame({'X': [1, 2, 3, 4, 5, 6], 'Y': [2, 5, 4, 9, 9, 14]}),
+                    'B': pd.DataFrame({'X': [2, 4]}), 'C': pd.DataFrame({'X': [3, 7]})})
+    index = workspace.analyze('A', 'regression_ols', [1, 0], remember=True,
+                              parameters={'prediction_dataset': 'C', 'chart': 'prediction'})['result_index']
+    workspace.rename_dataset('C', 'Target')
+    snapshot = workspace.result_snapshot(index)
+    assert snapshot['prediction_sheet'] == 'Target'
+    # The stored report keeps the text produced at prediction time; the result
+    # metadata, history and re-prediction follow the renamed sheet.
+    block = next(block for block in snapshot['report'] if block.get('title') == '新数据预测')
+    assert [row[-1] for row in block['rows']] == ['C', 'C']
+    updated = workspace.update_regression_result(index, 'prediction', 'Target')
+    block = next(block for block in updated['report'] if block.get('title') == '新数据预测')
+    assert [row[-1] for row in block['rows']] == ['Target', 'Target']
+    path = tmp_path / 'renamed.dexpl'
+    workspace.save_project(path)
+    workspace.remove_dataset('Target')
+    assert 'prediction_sheet' not in workspace.result_snapshot(index)
+    assert workspace.result_snapshot(index)['source'] == 'A'
+    workspace.save_project(tmp_path / 'removed.dexpl')
+
+
 def test_wls_reprediction_uses_current_target_weights_and_persists_context(tmp_path, monkeypatch):
     import pandas as pd
     import project_results

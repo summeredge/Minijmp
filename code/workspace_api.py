@@ -1453,6 +1453,9 @@ class Workspace:
                 chart = record.get('chart')
                 if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
                     chart['data'].pop('source', None)
+            if record.get('prediction_sheet') == name:
+                record.pop('prediction_sheet', None)
+                record.get('parameters', {}).pop('prediction_dataset', None)
         del self._project[name]
         self._find_cache = None
         if self._pca_source and self._pca_source[0] == name:
@@ -1478,6 +1481,9 @@ class Workspace:
                 chart = record.get('chart')
                 if isinstance(chart, dict) and isinstance(chart.get('data'), dict):
                     chart['data']['source'] = new_name
+            if record.get('prediction_sheet') == name:
+                record['prediction_sheet'] = new_name
+                record.get('parameters', {})['prediction_dataset'] = new_name
         for state in (self._views, self._undo, self._redo):
             if name in state:
                 state[new_name] = state.pop(name)
