@@ -56,6 +56,18 @@
     "scrollLeft": 0
   },
   "cancelEdit": "2",
+  "panelRestore": {
+    "cells": [
+      {
+        "row": 3,
+        "column": 1,
+        "text": "2"
+      }
+    ],
+    "active": "grid-scroller",
+    "scrollTop": 140,
+    "scrollLeft": 0
+  },
   "formatted": "1,234.57",
   "menuRight": "编辑",
   "menuDown": "撤销Ctrl+Z",
@@ -69,20 +81,20 @@
     "title": "One · 暂无统计结果"
   },
   "scatterA": {
-    "hash": 19908216,
-    "length": 27614,
+    "hash": 3249070544,
+    "length": 31614,
     "title": "散点图",
     "source": "One"
   },
   "scatterB": {
-    "hash": 3087442586,
-    "length": 31242,
+    "hash": 653475632,
+    "length": 46166,
     "title": "散点图",
     "source": "Two"
   },
   "scatterA2": {
-    "hash": 19908216,
-    "length": 27614,
+    "hash": 3249070544,
+    "length": 31614,
     "title": "散点图",
     "source": "One"
   },
@@ -123,7 +135,7 @@
       "code",
       "serial"
     ],
-    "first": "001234567890",
+    "first": "",
     "second": "00099"
   },
   "tokens": {

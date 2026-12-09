@@ -607,7 +607,7 @@
       "width": 680,
       "height": 474,
       "viewport": [
-        806,
+        761,
         686
       ],
       "dialogScrolls": false,
@@ -644,7 +644,7 @@
           "labels": [
             {
               "text": "数据列 温度压力流量浓度批次",
-              "left": 80,
+              "left": 58,
               "top": 171,
               "width": 646
             }
@@ -655,120 +655,120 @@
         {
           "tag": "label",
           "text": "数据列 温度压力流量浓度批次响应",
-          "left": 80,
-          "right": 726,
+          "left": 58,
+          "right": 704,
           "width": 646,
           "top": 171
         },
         {
           "tag": "h3",
           "text": "频数与拟合",
-          "left": 80,
-          "right": 726,
+          "left": 58,
+          "right": 704,
           "width": 646,
           "top": 207
         },
         {
           "tag": "label",
           "text": "频数尺度 频数频率比例百分比密度",
-          "left": 80,
-          "right": 394,
+          "left": 58,
+          "right": 372,
           "width": 314,
           "top": 233
         },
         {
           "tag": "label",
           "text": "拟合分布 无NormalStud",
-          "left": 412,
-          "right": 726,
+          "left": 390,
+          "right": 704,
           "width": 314,
           "top": 233
         },
         {
           "tag": "h3",
           "text": "分箱",
-          "left": 80,
-          "right": 726,
+          "left": 58,
+          "right": 704,
           "width": 646,
           "top": 273
         },
         {
           "tag": "label",
           "text": "组数（空白自动）",
-          "left": 80,
-          "right": 394,
+          "left": 58,
+          "right": 372,
           "width": 314,
           "top": 308
         },
         {
           "tag": "label",
           "text": "组距（空白自动）",
-          "left": 412,
-          "right": 726,
+          "left": 390,
+          "right": 704,
           "width": 314,
           "top": 308
         },
         {
           "tag": "h3",
           "text": "坐标轴",
-          "left": 80,
-          "right": 726,
+          "left": 58,
+          "right": 704,
           "width": 646,
           "top": 348
         },
         {
           "tag": "label",
           "text": "横轴名称",
-          "left": 80,
-          "right": 394,
+          "left": 58,
+          "right": 372,
           "width": 314,
           "top": 383
         },
         {
           "tag": "label",
           "text": "横轴留白比例",
-          "left": 412,
-          "right": 726,
+          "left": 390,
+          "right": 704,
           "width": 314,
           "top": 383
         },
         {
           "tag": "label",
           "text": "横轴下限",
-          "left": 80,
-          "right": 394,
+          "left": 58,
+          "right": 372,
           "width": 314,
           "top": 419
         },
         {
           "tag": "label",
           "text": "横轴上限",
-          "left": 412,
-          "right": 726,
+          "left": 390,
+          "right": 704,
           "width": 314,
           "top": 419
         },
         {
           "tag": "h3",
           "text": "显示",
-          "left": 80,
-          "right": 726,
+          "left": 58,
+          "right": 704,
           "width": 646,
           "top": 459
         },
         {
           "tag": "label",
           "text": "图例",
-          "left": 80,
-          "right": 394,
+          "left": 58,
+          "right": 372,
           "width": 314,
           "top": 494
         },
         {
           "tag": "label",
           "text": "网格线",
-          "left": 412,
-          "right": 726,
+          "left": 390,
+          "right": 704,
           "width": 314,
           "top": 494
         }
@@ -779,7 +779,7 @@
         "width": 680,
         "height": 474,
         "viewport": [
-          806,
+          761,
           686
         ],
         "dialogScrolls": false,
@@ -816,7 +816,7 @@
             "labels": [
               {
                 "text": "数据列 温度压力流量浓度批次",
-                "left": 80,
+                "left": 58,
                 "top": 171,
                 "width": 646
               }
@@ -827,120 +827,120 @@
           {
             "tag": "label",
             "text": "数据列 温度压力流量浓度批次响应",
-            "left": 80,
-            "right": 726,
+            "left": 58,
+            "right": 704,
             "width": 646,
             "top": 171
           },
           {
             "tag": "h3",
             "text": "频数与拟合",
-            "left": 80,
-            "right": 726,
+            "left": 58,
+            "right": 704,
             "width": 646,
             "top": 207
           },
           {
             "tag": "label",
             "text": "频数尺度 频数频率比例百分比密度",
-            "left": 80,
-            "right": 394,
+            "left": 58,
+            "right": 372,
             "width": 314,
             "top": 233
           },
           {
             "tag": "label",
             "text": "拟合分布 无NormalStud",
-            "left": 412,
-            "right": 726,
+            "left": 390,
+            "right": 704,
             "width": 314,
             "top": 233
           },
           {
             "tag": "h3",
             "text": "分箱",
-            "left": 80,
-            "right": 726,
+            "left": 58,
+            "right": 704,
             "width": 646,
             "top": 273
           },
           {
             "tag": "label",
             "text": "组数（空白自动）",
-            "left": 80,
-            "right": 394,
+            "left": 58,
+            "right": 372,
             "width": 314,
             "top": 308
           },
           {
             "tag": "label",
             "text": "组距（空白自动）",
-            "left": 412,
-            "right": 726,
+            "left": 390,
+            "right": 704,
             "width": 314,
             "top": 308
           },
           {
             "tag": "h3",
             "text": "坐标轴",
-            "left": 80,
-            "right": 726,
+            "left": 58,
+            "right": 704,
             "width": 646,
             "top": 348
           },
           {
             "tag": "label",
             "text": "横轴名称",
-            "left": 80,
-            "right": 394,
+            "left": 58,
+            "right": 372,
             "width": 314,
             "top": 383
           },
           {
             "tag": "label",
             "text": "横轴留白比例",
-            "left": 412,
-            "right": 726,
+            "left": 390,
+            "right": 704,
             "width": 314,
             "top": 383
           },
           {
             "tag": "label",
             "text": "横轴下限",
-            "left": 80,
-            "right": 394,
+            "left": 58,
+            "right": 372,
             "width": 314,
             "top": 419
           },
           {
             "tag": "label",
             "text": "横轴上限",
-            "left": 412,
-            "right": 726,
+            "left": 390,
+            "right": 704,
             "width": 314,
             "top": 419
           },
           {
             "tag": "h3",
             "text": "显示",
-            "left": 80,
-            "right": 726,
+            "left": 58,
+            "right": 704,
             "width": 646,
             "top": 459
           },
           {
             "tag": "label",
             "text": "图例",
-            "left": 80,
-            "right": 394,
+            "left": 58,
+            "right": 372,
             "width": 314,
             "top": 494
           },
           {
             "tag": "label",
             "text": "网格线",
-            "left": 412,
-            "right": 726,
+            "left": 390,
+            "right": 704,
             "width": 314,
             "top": 494
           }

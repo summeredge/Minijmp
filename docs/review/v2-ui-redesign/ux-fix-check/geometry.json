@@ -471,7 +471,7 @@
       "open": true,
       "title": "连续响应面优化",
       "width": 1000,
-      "height": 411,
+      "height": 519,
       "viewport": [
         1252,
         732
@@ -487,7 +487,6 @@
       "controls": 15,
       "fieldControls": 14,
       "controlWidths": [
-        122,
         368
       ],
       "fieldLabel": "96",
@@ -517,7 +516,7 @@
           "left": 143,
           "right": 617,
           "width": 474,
-          "top": 233
+          "top": 179
         },
         {
           "tag": "div",
@@ -525,7 +524,7 @@
           "left": 635,
           "right": 1109,
           "width": 474,
-          "top": 233
+          "top": 179
         },
         {
           "tag": "label",
@@ -533,7 +532,7 @@
           "left": 143,
           "right": 617,
           "width": 474,
-          "top": 450
+          "top": 504
         },
         {
           "tag": "label",
@@ -541,7 +540,7 @@
           "left": 635,
           "right": 1109,
           "width": 474,
-          "top": 450
+          "top": 504
         },
         {
           "tag": "label",
@@ -549,7 +548,7 @@
           "left": 143,
           "right": 617,
           "width": 474,
-          "top": 486
+          "top": 540
         }
       ]
     },
