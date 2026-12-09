@@ -3,6 +3,8 @@ import { computed, reactive, ref } from 'vue'
 import { desktop, type Column, type Dataset, type DuplicateRows, type NewSheet, type ReshapeAction, type ReshapeOptions } from './bridge'
 
 import WorksheetPairGrid from './WorksheetPairGrid.vue'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet]; duplicates: [output: DuplicateRows] }>()
@@ -30,6 +32,10 @@ const working = ref(false)
 const error = ref('')
 const totals = computed(() => mode.value === 'aggregate' || mode.value === 'crosstab')
 const scalarRow = computed(() => mode.value === 'pivot' || mode.value === 'melt')
+function assignList(key: 'rows' | 'columns' | 'values', _role: string, indices: number[]) { options[key] = indices }
+function role(label: string, opts: Partial<VariableRoleSpec> = {}): VariableRoleSpec {
+  return { id: 'columns', label, multiple: true, required: true, ...opts }
+}
 
 function show(action: ReshapeAction | 'duplicates') {
   mode.value = action
@@ -77,11 +83,10 @@ defineExpose({ show })
     <form @submit.prevent="apply">
       <h2 id="worksheet-reshape-title">{{ titles[mode] }}</h2>
       <template v-if="mode === 'duplicates'">
-        <label>比较列（留空使用全部列）
-          <select v-model="options.columns" multiple size="5">
-            <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-          </select>
-        </label>
+        <Phase3VariablePicker compact :columns="columns" :sheet-name="active.name"
+                              :roles="[role('比较列', { required: false, hint: '留空使用全部列。' })]"
+                              :selections="{ columns: options.columns }" :disabled="working"
+                              @assign="(r, ids) => assignList('columns', r, ids)" />
         <label>保留
           <select v-model="keepDuplicate">
             <option value="first">首次出现的行</option><option value="last">末次出现的行</option>
@@ -96,23 +101,20 @@ defineExpose({ show })
       </label>
       <label v-if="mode === 'aggregate'" class="checkbox"><input v-model="options.mapped" type="checkbox">逐列指定函数</label>
       <div class="paired-fields" :class="{ 'single-column': isMapped }">
-        <label v-if="totals">{{ mode === 'aggregate' ? '分组列' : '行分组列' }}
-          <select v-model="options.rows" multiple required size="5">
-            <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-          </select>
-        </label>
-        <label v-if="mode === 'counts' || mode === 'crosstab' || mode === 'pivot'">
-          {{ mode === 'counts' ? '计数列' : mode === 'pivot' ? '透视列' : '列分组列' }}
-          <select v-model="options.columns" multiple required size="5">
-            <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-          </select>
-        </label>
-        <label v-if="(mode === 'aggregate' && !isMapped) || scalarRow">{{ mode === 'aggregate' ? '汇总列' : '值列（留空使用其余列）' }}
-          <select v-model="options.values" multiple :required="mode === 'aggregate'" size="5">
-            <option v-for="(col, i) in columns" :key="i" :value="i"
-              :disabled="scalarRow && i === firstColumn">{{ col.name }}</option>
-          </select>
-        </label>
+        <Phase3VariablePicker v-if="totals" compact :columns="columns" :sheet-name="active.name"
+                              :roles="[{ ...role(mode === 'aggregate' ? '分组列' : '行分组列'), id: 'rows' }]"
+                              :selections="{ rows: options.rows }" :disabled="working"
+                              @assign="(r, ids) => assignList('rows', r, ids)" />
+        <Phase3VariablePicker v-if="mode === 'counts' || mode === 'crosstab' || mode === 'pivot'" compact
+                              :columns="columns" :sheet-name="active.name"
+                              :roles="[role(mode === 'counts' ? '计数列' : mode === 'pivot' ? '透视列' : '列分组列')]"
+                              :selections="{ columns: options.columns }" :disabled="working"
+                              @assign="(r, ids) => assignList('columns', r, ids)" />
+        <Phase3VariablePicker v-if="(mode === 'aggregate' && !isMapped) || scalarRow" compact
+                              :columns="columns" :sheet-name="active.name"
+                              :roles="[{ ...role(mode === 'aggregate' ? '汇总列' : '值列', { required: mode === 'aggregate', hint: scalarRow ? '留空使用其余列。' : undefined, eligible: scalarRow ? (_c: Column, i: number) => i !== firstColumn : undefined }), id: 'values' }]"
+                              :selections="{ values: options.values }" :disabled="working"
+                              @assign="(r, ids) => assignList('values', r, ids)" />
       </div>
       <label v-if="mode === 'crosstab'">数值列
         <select v-model="scalarValue">

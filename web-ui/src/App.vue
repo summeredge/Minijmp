@@ -1179,6 +1179,8 @@ const pilotRoles = computed<VariableRoleSpec[]>(() => {
     ]
     if (method.value?.id === 'regression_wls') roles.push({ id: 'weight', label: '逆方差权重列', required: true,
       eligible: permitsRealValues, hint: '使用正的逆方差权重。' })
+    if ('categorical' in parameters.value) roles.push({ id: 'categorical', label: '分类因子', multiple: true,
+      orderMatters: true })
     if (method.value?.id === 'regression_pls') roles.push({ id: 'responses', label: '其他响应列',
       multiple: true, orderMatters: true, conflicts: ['response', 'predictors'], eligible: permitsRealValues })
     return roles
@@ -1206,7 +1208,7 @@ function roleColumn(index: number | undefined) {
 }
 const pilotSelections = computed<Record<string, number[]>>(() => ({
   variables: analysisMultiple.value, response: roleColumn(analysisColumns.value[0]),
-  predictors: analysisMultiple.value, responses: regressionResponses.value,
+  predictors: analysisMultiple.value, categorical: regressionCategorical.value, responses: regressionResponses.value,
   weight: roleColumn(columns.value.findIndex(column => column.name === parameters.value.weight)),
   measurement: roleColumn(analysisColumns.value[0]), axis: roleColumn(analysisColumns.value[1]),
   phase: roleColumn(phaseSettings.value.column), subgroup: roleColumn(analysisColumns.value[1]),
@@ -1216,6 +1218,7 @@ const pilotSelections = computed<Record<string, number[]>>(() => ({
 function assignPilotVariables(role: string, indices: number[]) {
   const first = indices[0] ?? -1
   if (role === 'variables' || role === 'predictors') analysisMultiple.value = indices
+  else if (role === 'categorical') regressionCategorical.value = indices
   else if (role === 'responses') regressionResponses.value = indices
   else if (role === 'weight') parameters.value.weight = columns.value[first]?.name ?? null
   else if (role === 'phase') phaseSettings.value.column = first
@@ -3956,6 +3959,7 @@ onMounted(async () => {
             <input v-model="trendAxisTitles[axis]">
           </label>
         </template>
+        <template v-else-if="regressionModel && (field.id === 'categorical' || (method?.id === 'regression_pls' && field.id === 'responses'))"></template>
         <div v-else-if="(method?.id === 'doe_binary_prediction' || method?.id === 'doe_continuous_rsm_prediction'
                    || method?.id === 'doe_taguchi_prediction' || method?.id === 'doe_mixture_prediction' || method?.id === 'doe_mixture_optimization'
                    || method?.id === 'doe_mixture_plot') && field.id === 'settings'" class="paired-fields">
@@ -4088,17 +4092,6 @@ onMounted(async () => {
             <option v-for="column in selectedAnalysisColumns" :key="column" :value="column">
               {{ columns[column]?.name }}
             </option>
-          </select>
-        </label>
-        <label v-else-if="regressionModel && field.id === 'categorical'">分类因子
-          <select v-model="regressionCategorical" multiple size="3">
-            <option v-for="index in analysisMultiple" :key="index" :value="index">{{ columns[index].name }}</option>
-          </select>
-        </label>
-        <label v-else-if="method?.id === 'regression_pls' && field.id === 'responses'">其他响应列
-          <select v-model="regressionResponses" multiple size="4">
-            <option v-for="(column, index) in columns" :key="index" :value="index"
-                    :disabled="selectedAnalysisColumns.includes(index)">{{ column.name }}</option>
           </select>
         </label>
         <label v-else-if="method?.id === 'regression_nominal' && field.id === 'reference'">参考类别

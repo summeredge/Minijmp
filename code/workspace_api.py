@@ -2741,7 +2741,7 @@ class Workspace:
 
     def _figure_editable(self, record):
         chart = record.get('chart')
-        if isinstance(chart, dict) and chart.get('kind') == 'scatter':
+        if isinstance(chart, dict) and chart.get('kind') in ('scatter', 'time_trend'):
             return True
         if self._regression_fit is not None and self._regression_fit[0] is record:
             return True
@@ -2765,7 +2765,7 @@ class Workspace:
                     taguchi_followup=self._taguchi_followup(record),
                     time_series_chart=self._time_series_controls(record),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
-                    chart_style=record.get('chart_style') if isinstance(record.get('chart'), dict) else None,
+                    chart_style=((record.get('chart') or {}).get('data', {}).get('style') if isinstance(record.get('chart'), dict) else None) or record.get('chart_style'),
                     figure_editable=self._figure_editable(record),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
                     mca_export=(self._mca_details is not None and self._mca_details[0] is record
@@ -3216,12 +3216,18 @@ class Workspace:
         if slot == '__main__' or (slot == 0 and not record.get('figures')):
             record['png'] = png
             record['chart_style'] = clean
+            if record.get('figures'):
+                first = record['figures'][0]
+                if first.get('kind') == str(record.get('parameters', {}).get('chart', '')):
+                    first['png'] = png
+                    first['style'] = clean
         else:
             item = record['figures'][slot]
             item['png'] = png
             item['style'] = clean
             if slot == 0:
                 record['png'] = png
+                record['chart_style'] = clean
         return self.result_snapshot(index, report_limit=100)
 
     def _render_styled_figure(self, record, figure_id, style):
@@ -3229,17 +3235,18 @@ class Workspace:
 
         figures = record.get('figures', [])
         slot = '__main__' if figure_id == '__main__' else next((i for i, item in enumerate(figures) if item['id'] == figure_id), -1)
-        if slot < 0:
+        if isinstance(slot, int) and slot < 0:
             raise ValueError('无效的工程附图。')
         kind = figures[slot]['kind'] if isinstance(slot, int) and figures else str(record.get('parameters', {}).get('chart', ''))
-        if not figures and figure_id != '__main__':
-            raise ValueError('无效的工程附图。')
         chart = record.get('chart')
         if isinstance(chart, dict) and chart.get('kind') == 'scatter':
             data = chart.get('data', {})
             merged = {**data, **(style or {})}
             figure = self._scatter_figure_from_encoded(data, merged)
             return figure_png(apply_chart_style(figure, merged)), slot
+        if isinstance(chart, dict) and chart.get('kind') == 'time_trend':
+            data = chart.get('data', {})
+            return figure_png(self._trend_figure_from_encoded(data, style)), slot
         if self._regression_fit is not None and self._regression_fit[0] is record:
             _, method, (_, prediction, _), _snapshot = self._regression_fit
             model = self._regression_fit[2][0]
@@ -3264,6 +3271,81 @@ class Workspace:
                 raise ValueError('无法生成选中的图形。')
             return figure_png(apply_chart_style(figure, style)), slot
         return None
+
+    def _trend_figure_from_encoded(self, data, style):
+        from base64 import b64decode
+
+        import numpy as np
+        import pandas as pd
+        from matplotlib import colormaps
+        from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
+        from matplotlib.figure import Figure
+
+        from project_results import apply_chart_style
+
+        try:
+            matrix = np.frombuffer(b64decode(data.get('data', ''), validate=True), dtype='<f8')
+            series = data.get('series') or []
+            axes_labels = data.get('axes') or []
+            count = data.get('count')
+            if type(count) is not int or count < 0 or len(series) == 0 or len(axes_labels) == 0:
+                raise ValueError('无效的时间序列图结果。')
+            width = len(series) + 1
+            if matrix.size != count * width:
+                raise ValueError('无效的时间序列图结果。')
+            points = matrix.reshape(count, width)
+            axis_indexes = []
+            for item in series:
+                axis = item.get('axis') if isinstance(item, dict) else None
+                if not isinstance(item, dict) or not isinstance(item.get('name'), str) or type(axis) is not int or not 0 <= axis < len(axes_labels):
+                    raise ValueError('无效的时间序列图结果。')
+                axis_indexes.append(axis)
+            if sorted(set(axis_indexes)) != list(range(len(axes_labels))):
+                raise ValueError('无效的时间序列图结果。')
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError('无效的时间序列图结果。') from exc
+
+        figure = Figure(figsize=(10, 6), layout='constrained')
+        figure.set_layout_engine('constrained')
+        main = figure.add_subplot(111)
+        axes = [main]
+        for position in range(1, len(axes_labels)):
+            ax = main.twinx()
+            ax.spines['right'].set_position(('outward', (position - 1) * 70))
+            axes.append(ax)
+        if len(axes_labels) > 1:
+            figure.set_size_inches(max(10, 10 + 1.15 * (len(axes_labels) - 1)), 6)
+
+        dated = bool(data.get('dated'))
+        raw_x = points[:, 0]
+        if dated:
+            if not np.isfinite(raw_x).all():
+                raise ValueError('无效的时间序列图结果。')
+            x = pd.to_datetime(raw_x, unit='ms', utc=True).tz_convert(None)
+        else:
+            x = raw_x
+        colors = colormaps['turbo'](np.linspace(.08, .92, max(2, len(series))))
+        colors[:, :3] *= .7
+        lines = []
+        for index, (item, color) in enumerate(zip(series, colors)):
+            line, = axes[item['axis']].plot(x, points[:, index + 1], label=item['name'], color=color)
+            lines.append(line)
+        main.set_title(str(data.get('title') or ''))
+        main.set_xlabel(str(data.get('xlabel') or '样本序号'))
+        main.grid(bool(data.get('grid', True)))
+        if dated:
+            locator = AutoDateLocator()
+            main.xaxis.set_major_locator(locator)
+            main.xaxis.set_major_formatter(ConciseDateFormatter(locator))
+        if data.get('legend', True):
+            main.legend(handles=lines)
+        for label, ax in zip(axes_labels, axes):
+            ax.set_ylabel(str(label))
+            from chart_style import style_axes
+            style_axes(ax)
+        return apply_chart_style(figure, style or {})
 
     def _scatter_figure_from_encoded(self, data, options):
         from matplotlib import colormaps
@@ -3687,12 +3769,19 @@ class Workspace:
         if not isinstance(chart, dict) or chart.get('kind') not in ('scatter', 'time_trend'):
             raise ValueError('此结果不是可编辑的交互图形。')
         clean = validate_chart_style(style)
+        rendered = None
+        data = chart.get('data', {})
+        if chart.get('kind') == 'scatter':
+            merged = {**data, **(clean or {})}
+            rendered = figure_png(self._scatter_figure_from_encoded(data, merged))
+        elif chart.get('kind') == 'time_trend':
+            rendered = figure_png(self._trend_figure_from_encoded(data, clean))
+        if rendered is not None and len(rendered) > 16 * 1024**2:
+            raise ValueError('工程附图超过单图容量限制。')
         chart['data']['style'] = clean
         record['chart_style'] = clean
-        if chart.get('kind') == 'scatter':
-            data = chart.get('data', {})
-            merged = {**data, **(clean or {})}
-            record['png'] = figure_png(self._scatter_figure_from_encoded(data, merged))
+        if rendered is not None:
+            record['png'] = rendered
         return self.result_snapshot(index, report_limit=100)
 
 

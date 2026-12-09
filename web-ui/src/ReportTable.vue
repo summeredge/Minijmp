@@ -88,10 +88,15 @@ async function move(target: number) {
 </template>
 
 <style scoped>
+/* The heading row spans the table itself, so the actions button sits at
+   the table's right edge for short and long tables alike. The table is
+   inline-block so the heading width above it tracks the rendered table
+   width instead of the whole result area. */
 .report-table { position: relative; width: fit-content; max-width: 100%; }
-.table-heading { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-bottom: 4px; }
-.table-heading strong { min-width: 0; }
-.table-actions-wrap { position: relative; flex: none; margin-inline-start: 8px; }
+.report-table :deep(table) { display: block; width: max-content; max-width: 100%; }
+.table-heading { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 4px; }
+.table-heading strong { min-width: 0; flex: 1 1 auto; }
+.table-actions-wrap { position: relative; flex: none; margin-inline-start: auto; }
 .table-actions-toggle { min-height: 26px; padding: 2px 8px; white-space: nowrap; }
 .table-action-menu { position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 20; display: grid; min-width: 148px; padding: 4px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-panel); background: var(--ui-surface); box-shadow: var(--ui-shadow-floating); }
 .table-action-menu button { min-height: 28px; justify-content: flex-start; padding: 3px 8px; border: 0; background: transparent; text-align: left; white-space: nowrap; }

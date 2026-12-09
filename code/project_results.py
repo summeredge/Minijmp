@@ -41,6 +41,7 @@ def validate_chart_style(style):
         'legend': (bool, None), 'grid': (bool, None),
     }
     clean = {}
+    _SERIES_AXIS_KEYS = ('x_min', 'x_max', 'y_min', 'y_max')
     for key, value in style.items():
         if key in ('line_width', 'marker_size', 'opacity'):
             if type(value) not in (int, float) or not math.isfinite(value):
@@ -62,7 +63,18 @@ def validate_chart_style(style):
         elif key == 'series_styles':
             if not isinstance(value, dict) or len(value) > 64:
                 raise ValueError("无效的图形显示设置。")
-            clean[key] = {str(name)[:100]: validate_chart_style(item) for name, item in value.items()}
+            series_clean = {}
+            for series_name, item in value.items():
+                validated = validate_chart_style(item)
+                if validated is None:
+                    continue
+                # Axis bounds are Figure-level settings in this contract.
+                # Rejecting them here prevents the dialog from implying a
+                # per-series range that neither renderer can apply.
+                if any(axis_key in validated for axis_key in _SERIES_AXIS_KEYS):
+                    raise ValueError("无效的图形显示设置。")
+                series_clean[str(series_name)[:100]] = validated
+            clean[key] = series_clean
         else:
             raise ValueError("无效的图形显示设置。")
     return clean
@@ -72,14 +84,14 @@ def apply_chart_style(figure, style):
     if figure is None or not style:
         return figure
     series_styles = style.get('series_styles') or {}
-    for axes in figure.axes:
+    for axes_index, axes in enumerate(figure.axes):
         if 'xlabel' in style: axes.set_xlabel(style['xlabel'])
-        if 'ylabel' in style: axes.set_ylabel(style['ylabel'])
+        if 'ylabel' in style and axes_index == 0: axes.set_ylabel(style['ylabel'])
         if 'x_min' in style or 'x_max' in style:
             low, high = axes.get_xlim()
             axes.set_xlim(style.get('x_min') if style.get('x_min') is not None else low,
                           style.get('x_max') if style.get('x_max') is not None else high)
-        if 'y_min' in style or 'y_max' in style:
+        if axes_index == 0 and ('y_min' in style or 'y_max' in style):
             low, high = axes.get_ylim()
             axes.set_ylim(style.get('y_min') if style.get('y_min') is not None else low,
                           style.get('y_max') if style.get('y_max') is not None else high)

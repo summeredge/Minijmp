@@ -215,6 +215,8 @@ def test_gallery_and_style_extensions(gallery_workspace, tmp_path):
     reloaded.open_project(path)
     saved = reloaded.result_snapshot(0)
     assert saved['figures'][1]['style']['line_width'] == 3
+    # Reopened Matplotlib galleries have no cached fit or saved plot data,
+    # so they remain readable/exportable PNGs without a false edit entry.
     assert saved['figure_editable'] is False
 
     series = Workspace()
@@ -229,3 +231,72 @@ def test_gallery_and_style_extensions(gallery_workspace, tmp_path):
                        parameters={'analysis': 'moving_average', 'window': 3, 'forecast_steps': 2},
                        remember=True, chart_kinds=['series', 'acf'])
     assert len(series.result_history()) == 1
+
+
+def test_main_figure_style_synced_with_first_gallery_figure(gallery_workspace, tmp_path):
+    workspace = gallery_workspace
+    result = workspace.analyze('Training', 'regression_ols', [2, 0, 1], parameters={},
+                               remember=True, chart_kinds=['observed', 'qq'])
+    main_before = b64decode(result['png'])
+    snapshot = workspace.update_result_figure_style(0, '__main__', {'line_width': 2})
+    assert b64decode(snapshot['png']) != main_before
+    assert snapshot['chart_style']['line_width'] == 2
+    assert snapshot['figures'][0]['style']['line_width'] == 2
+    assert workspace.result_figure(0, 'observed') == b64decode(snapshot['png'])
+
+    path = tmp_path / 'main-style.dexpl'
+    workspace.save_project(path)
+    reloaded = Workspace()
+    reloaded.open_project(path)
+    saved = reloaded.result_snapshot(0)
+    assert saved['chart_style']['line_width'] == 2
+    assert saved['figures'][0]['style']['line_width'] == 2
+    assert saved['figure_editable'] is False
+
+
+def test_time_trend_style_rebuilds_standard_png_without_reanalysis(tmp_path):
+    workspace = Workspace()
+    workspace._add({'Series': pd.DataFrame({
+        'Time': pd.date_range('2026-01-01', periods=12, freq='h', tz='Asia/Shanghai'),
+        'A': [1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.],
+        'B': [50., 60., 55., 70., 65., 80., 75., 90., 85., 100., 95., 110.],
+    })})
+    trend = workspace.create_time_trend_result(
+        'Series', [1, 2], {'time_column': 'Time', 'mode': '双 Y 轴', 'assignments': '{"B": 2}'})
+    before = workspace.result_snapshot(trend)
+    assert before['figure_editable'] is True
+    assert before['chart']['data']['series'] == [{'name': 'A', 'axis': 0}, {'name': 'B', 'axis': 1}]
+
+    styled = workspace.update_chart_style(trend, {
+        'title': '趋势样式', 'ylabel': '不应覆盖双轴', 'y_min': 0, 'y_max': 15,
+        'series_styles': {'A': {'color': '#d32f2f', 'line_width': 2.5}},
+    })
+    assert styled['chart_style']['title'] == '趋势样式'
+    assert styled['chart_style']['series_styles']['A']['color'] == '#d32f2f'
+    assert styled['png'] != before['png']
+    with Image.open(BytesIO(b64decode(styled['png']))) as image:
+        image.verify()
+
+    with pytest.raises(ValueError, match='无效的图形显示设置'):
+        workspace.update_chart_style(trend, {'series_styles': {'A': {'y_min': 0}}})
+
+    path = tmp_path / 'trend.dexpl'
+    workspace.save_project(path)
+    reloaded = Workspace()
+    reloaded.open_project(path)
+    saved = reloaded.result_snapshot(trend)
+    assert saved['png'] == styled['png']
+    assert saved['chart_style']['series_styles']['A']['line_width'] == 2.5
+    assert saved['figure_editable'] is True
+
+    restyled = reloaded.update_chart_style(trend, {'grid': False})
+    assert restyled['png'] != saved['png']
+    assert restyled['chart_style']['grid'] is False
+    assert len(reloaded.result_history()) == 1
+
+
+def test_matplotlib_style_rejects_series_axis_bounds():
+    with pytest.raises(ValueError, match='无效的图形显示设置'):
+        project_results.validate_chart_style({'series_styles': {'A': {'x_min': 0}}})
+    cleaned = project_results.validate_chart_style({'y_min': 0, 'y_max': 10})
+    assert cleaned == {'y_min': 0.0, 'y_max': 10.0}

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { desktop, type Column, type Dataset, type NewSheet, type TransformAction, type TransformOptions } from './bridge'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 type Selection = { row: number; column: number; height: number; width: number }
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
@@ -25,6 +27,8 @@ const options = reactive<TransformOptions>({
   inplace: false, window: 2, window_type: '', operation: 'rolling window',
 })
 const choices = computed(() => action.value === 'cells' ? functions : action.value === 'row' ? rowFunctions : windowFunctions)
+const inputRoles: VariableRoleSpec[] = [{ id: 'columns', label: '输入列', multiple: true, required: true }]
+function assignColumns(_role: string, indices: number[]) { options.columns = indices }
 
 function show(mode: TransformAction, gridSelection?: Selection) {
   action.value = mode
@@ -75,9 +79,9 @@ defineExpose({ show })
           <option value="shift">移位一行</option>
         </select></label>
       </template>
-      <label v-if="action === 'row'">输入列<select v-model="options.columns" multiple required>
-        <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-      </select></label>
+      <Phase3VariablePicker v-if="action === 'row'" compact :columns="columns" :sheet-name="active.name"
+                            :roles="inputRoles" :selections="{ columns: options.columns }"
+                            :disabled="working" @assign="assignColumns" />
       <label v-if="action !== 'window' || options.operation !== 'shift'">函数<select v-model="fn">
         <option v-for="name in choices" :key="name">{{ name }}</option>
       </select></label>

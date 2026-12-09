@@ -20,11 +20,16 @@ const notice = ref('')
 const retry = ref(0)
 const active = computed(() => props.figures.find(figure => figure.id === current.value))
 
-watch([() => props.index, () => props.figures], ([_, figures]) => {
-  current.value = figures[0]?.id ?? ''
+watch([() => props.index, () => props.figures], ([index, figures], previous) => {
+  // A style edit returns a fresh figures array for the same result; keep
+  // the user's selection in that case instead of jumping back to the first
+  // figure. Only a new result (or a vanished figure) resets the selection.
+  if (!previous || previous[0] !== index || !figures.some(figure => figure.id === current.value))
+    current.value = figures[0]?.id ?? ''
 }, { immediate: true })
 
-watch([() => props.index, current, retry], async ([index, id], _, onCleanup) => {
+const activeStyle = computed(() => active.value?.style ? JSON.stringify(active.value.style) : '')
+watch([() => props.index, current, retry, activeStyle], async ([index, id], _, onCleanup) => {
   image.value = error.value = notice.value = ''
   loading.value = !!id
   if (!id) return

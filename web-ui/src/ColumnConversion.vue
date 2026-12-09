@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { desktop, type Column, type ConversionAction, type ConversionOptions, type Dataset, type NewSheet } from './bridge'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [result: NewSheet] }>()
@@ -24,6 +26,9 @@ const defaults = (mode: string): ConversionOptions => ({
   date_format: 'infer', component: 'day', force: false,
 })
 const options = reactive(defaults('float'))
+const numericRoles: VariableRoleSpec[] = [{ id: 'columns', label: '转换列', multiple: true, required: true }]
+const partsRoles: VariableRoleSpec[] = [{ id: 'columns', label: '部件列', multiple: true, required: true, hint: '列名使用 year、month、day 等。' }]
+function assignNumeric(_role: string, indices: number[]) { numericColumns.value = indices }
 
 function show(kind: ConversionAction, selection?: { column: number; width: number }) {
   action.value = kind
@@ -69,11 +74,8 @@ defineExpose({ show })
     <form @submit.prevent="apply">
       <h2 id="column-conversion-title">{{ titles[action] }}</h2>
       <template v-if="action === 'numeric'">
-        <label>转换列（已选 {{ numericColumns.length }} 列）
-          <select v-model="numericColumns" multiple size="5" required>
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
-          </select>
-        </label>
+        <Phase3VariablePicker compact :columns="columns" :sheet-name="active.name" :roles="numericRoles"
+                              :selections="{ columns: numericColumns }" :disabled="working" @assign="assignNumeric" />
         <label>转换类型
           <select v-model="options.mode"><option value="float">浮点数</option><option value="int">整数</option></select>
         </label>
@@ -115,11 +117,9 @@ defineExpose({ show })
             </template>
           </select>
         </label>
-        <label v-if="action === 'datetime' && options.mode === 'parts'">部件列（列名使用 year、month、day 等）
-          <select v-model="numericColumns" multiple size="5" required>
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
-          </select>
-        </label>
+        <Phase3VariablePicker v-if="action === 'datetime' && options.mode === 'parts'" compact :columns="columns"
+                              :sheet-name="active.name" :roles="partsRoles" :selections="{ columns: numericColumns }"
+                              :disabled="working" @assign="assignNumeric" />
         <label v-else>来源列
           <select v-model="source">
             <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>

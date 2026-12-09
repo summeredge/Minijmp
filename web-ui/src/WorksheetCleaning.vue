@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import { desktop, type Column, type Dataset, type NewSheet, type SheetCleaning } from './bridge'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [result: NewSheet] }>()
@@ -16,6 +18,8 @@ const defaults = (): SheetCleaning => ({
   how: 'all', subset: [], drop_duplicate_rows: false, drop_duplicate_columns: false, decimals: 0,
 })
 const options = reactive(defaults())
+const subsetRoles: VariableRoleSpec[] = [{ id: 'subset', label: '检查列', multiple: true, hint: '留空使用全部列。' }]
+function assignSubset(_role: string, indices: number[]) { options.subset = indices }
 watch([options, scalarKind, scalarNumber], () => { preview.value = undefined }, { deep: true })
 
 async function show() {
@@ -97,11 +101,9 @@ defineExpose({ show })
         <label v-if="options.drop_columns || options.drop_rows">删除条件
           <select v-model="options.how"><option value="all">全部缺失</option><option value="any">任一缺失</option></select>
         </label>
-        <label v-if="options.drop_rows">检查列（留空使用全部列）
-          <select v-model="options.subset" multiple size="4">
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
-          </select>
-        </label>
+        <Phase3VariablePicker v-if="options.drop_rows" compact :columns="columns" :sheet-name="active.name"
+                              :roles="subsetRoles" :selections="{ subset: options.subset }"
+                              :disabled="working || active.filtered" @assign="assignSubset" />
       </fieldset>
       <fieldset :disabled="working || active.filtered">
         <legend>去重</legend>

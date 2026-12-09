@@ -2,6 +2,8 @@
 import { ref, reactive, computed } from 'vue'
 import { desktop, type CalculationAction, type CalculationOptions, type Column,
   type Dataset, type HeaderPreview, type NewSheet } from './bridge'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
@@ -34,6 +36,8 @@ const defaults = (): CalculationOptions => ({
   pattern: '', replacement: '', prefix: '', case: 'keep',
 })
 const options = reactive(defaults())
+const selectionRoles: VariableRoleSpec[] = [{ id: 'columns', label: '所选列', multiple: true, required: true, orderMatters: true }]
+function assignColumns(_role: string, indices: number[]) { options.columns = indices }
 
 async function show(mode: CalculationAction) {
   action.value = mode
@@ -111,9 +115,9 @@ defineExpose({ show })
         </select>
       </label>
       <template v-if="usesSelection">
-        <label>{{ action === 'sample' ? '抽样列' : action === 'sort_selected' ? '参与排序的列' : '堆叠列' }}<select v-model="options.columns" multiple required>
-          <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-        </select></label>
+        <Phase3VariablePicker compact :columns="columns" :sheet-name="active.name"
+                              :roles="[{ ...selectionRoles[0], label: action === 'sample' ? '抽样列' : action === 'sort_selected' ? '参与排序的列' : '堆叠列', orderMatters: action !== 'stack_columns' }]"
+                              :selections="{ columns: options.columns }" :disabled="working" @assign="assignColumns" />
         <label v-if="action === 'sample'" class="checkbox"><input v-model="options.replace" type="checkbox">有放回</label>
       </template>
       <template v-if="sortsColumns">

@@ -29,16 +29,58 @@ const active = computed<ChartStyle & Record<string, unknown>>(() => selectedSeri
 const seriesOptions = computed(() => props.seriesNames ?? [])
 const isScatter = computed(() => props.mode === 'scatter')
 const isTrend = computed(() => props.mode === 'trend')
+// Matplotlib lines/collections accept marker names like 'o', 's', 'D', '^',
+// '+'; ECharts accepts 'circle', 'rect', 'diamond', 'triangle', 'pin', 'arrow'.
+// Map the dialog's Chinese labels to the token each renderer expects.
+const markerValues = computed(() => isScatter.value || isTrend.value
+  ? { circle: '圆形', rect: '方形', diamond: '菱形', triangle: '三角形', pin: '定位针', arrow: '箭头', none: '无标记' }
+  : { o: '圆形', s: '方形', D: '菱形', '^': '三角形', '+': '十字', 'none': '无特殊标记' })
+const markerModel = computed({
+  get: () => active.value.marker ?? '',
+  set: (value: string) => {
+    active.value.marker = value || undefined
+  },
+})
+// A native color input shows black when the model value is empty, so only
+// copy a color into the applied style after the user has touched it. A
+// stored color still round-trips through the draft.
+const colorTouched = reactive<Record<string, boolean>>({})
+watch(() => props.open, open => {
+  if (!open) return
+  for (const key of Object.keys(colorTouched)) delete colorTouched[key]
+  if (draft.color) colorTouched['__main__'] = true
+  for (const [name, value] of Object.entries(local)) if (value.color) colorTouched[name] = true
+}, { immediate: true })
+function markColorTouched() {
+  colorTouched[selectedSeries.value || '__main__'] = true
+}
 function apply() {
   const out: ChartStyle = { ...draft }
+  // Unchecked boxes emit false only when the user actually toggled them via
+  // the draft's initial value; a stored false must round-trip, and an
+  // untouched undefined must stay absent rather than becoming a forced off.
+  for (const key of ['legend', 'grid'] as const) {
+    if (out[key] === undefined) delete out[key]
+  }
+  if (!colorTouched['__main__']) delete out.color
   const series: Record<string, ChartStyle> = {}
   for (const [name, value] of Object.entries(local)) {
-    const clean = Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined && item !== '' && item !== null)) as ChartStyle
+    const clean = Object.fromEntries(Object.entries(value).filter(([key, item]) =>
+      item !== undefined && item !== '' && item !== null && !(key === 'color' && !colorTouched[name]))) as ChartStyle
     if (Object.keys(clean).length) series[name] = clean
   }
   if (Object.keys(series).length) out.series_styles = series
   for (const key of ['title', 'xlabel', 'ylabel', 'color', 'line_style', 'marker'] as const) {
     if (out[key] === '') delete out[key]
+  }
+  if (isScatter.value) {
+    delete out.line_style; delete out.line_width
+    for (const value of Object.values(out.series_styles ?? {})) { delete value.line_style; delete value.line_width }
+  }
+  if (isTrend.value) {
+    // Trend series carry their own axis names; a single ylabel override
+    // would be ambiguous, so keep only the shared axes bounds.
+    delete out.ylabel
   }
   emit('apply', out)
 }
@@ -58,7 +100,7 @@ function apply() {
       <label>横轴名 <input v-model="draft.xlabel" type="text" placeholder="保持原横轴名"></label>
       <label v-if="!isTrend">纵轴名 <input v-model="draft.ylabel" type="text" placeholder="保持原纵轴名"></label>
       <div class="analysis-grid chart-options-grid">
-        <label>颜色 <input v-model="active.color" type="color"></label>
+        <label>颜色 <input v-model="active.color" type="color" @input="markColorTouched"></label>
         <label v-if="!isScatter">线宽 <input v-model.number="active.line_width" type="number" min="0.5" max="8" step="0.5"></label>
         <label v-if="!isScatter">线型
           <select v-model="active.line_style">
@@ -67,18 +109,19 @@ function apply() {
           </select>
         </label>
         <label>标记形状
-          <select v-model="active.marker">
-            <option value="">保持原标记</option><option value="circle">圆形</option>
-            <option value="square">方形</option><option value="diamond">菱形</option>
-            <option value="triangle">三角形</option><option value="cross">十字</option>
+          <select v-model="markerModel">
+            <option value="">保持原标记</option>
+            <option v-for="(label, value) in markerValues" :key="value" :value="value">{{ label }}</option>
           </select>
         </label>
-        <label>标记大小 <input v-model.number="active.marker_size" type="number" min="1" max="30" step="1"></label>
+        <label v-if="props.mode !== 'matplotlib'">标记大小 <input v-model.number="active.marker_size" type="number" min="1" max="30" step="1"></label>
         <label>透明度 <input v-model.number="active.opacity" type="number" min="0.05" max="1" step="0.05"></label>
-        <label>x 下限 <input v-model.number="active.x_min" type="number" step="any" placeholder="自动"></label>
-        <label>x 上限 <input v-model.number="active.x_max" type="number" step="any" placeholder="自动"></label>
-        <label v-if="!isTrend">y 下限 <input v-model.number="active.y_min" type="number" step="any" placeholder="自动"></label>
-        <label v-if="!isTrend">y 上限 <input v-model.number="active.y_max" type="number" step="any" placeholder="自动"></label>
+        <template v-if="!selectedSeries">
+          <label>x 下限 <input v-model.number="draft.x_min" type="number" step="any" placeholder="自动"></label>
+          <label>x 上限 <input v-model.number="draft.x_max" type="number" step="any" placeholder="自动"></label>
+          <label>y 下限 <input v-model.number="draft.y_min" type="number" step="any" placeholder="自动"></label>
+          <label>y 上限 <input v-model.number="draft.y_max" type="number" step="any" placeholder="自动"></label>
+        </template>
         <label class="checkbox"><input v-model="draft.legend" type="checkbox">显示图例</label>
         <label class="checkbox"><input v-model="draft.grid" type="checkbox">显示网格</label>
       </div>

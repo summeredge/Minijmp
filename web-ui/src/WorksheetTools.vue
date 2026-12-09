@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { desktop, type Column, type CombineOptions, type Dataset, type NewSheet, type SubsetCondition } from './bridge'
 
 import WorksheetPairGrid from './WorksheetPairGrid.vue'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import type { VariableRoleSpec } from './phase3VariableRoles'
 
 type Tool = 'subset' | 'split' | 'merge' | 'combine'
 const props = defineProps<{ datasets: Dataset[]; active: Dataset; columns: Column[] }>()
@@ -32,6 +34,10 @@ const defaults = (): CombineOptions => ({
   ignore_index: false, verify_integrity: false, replace_left: false,
 })
 const combine = ref(defaults())
+const outputRoles = (label: string, required: boolean): VariableRoleSpec[] =>
+  [{ id: 'columns', label, multiple: true, required }]
+function assignSelected(_role: string, indices: number[]) { selected.value = indices }
+function assignOther(_role: string, indices: number[]) { otherSelected.value = indices }
 const error = ref('')
 const working = ref(false)
 
@@ -186,14 +192,12 @@ defineExpose({ show })
         <label class="checkbox"><input v-model="exclude" type="checkbox">排除匹配行</label>
       </template>
       <div v-if="mode !== 'combine'" class="paired-fields">
-        <label>{{ mode === 'split' ? '分类列' : mode === 'merge' ? '左表输出列' : '输出列' }}
-          <select v-model="selected" multiple :required="mode !== 'merge'">
-            <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
-          </select>
-        </label>
-        <label v-if="mode === 'merge'">右表输出列<select v-model="otherSelected" multiple>
-          <option v-for="(col, i) in otherColumns" :key="i" :value="i">{{ col.name }}</option>
-        </select></label>
+        <Phase3VariablePicker compact :columns="columns" :sheet-name="active.name"
+                              :roles="outputRoles(mode === 'split' ? '分类列' : mode === 'merge' ? '左表输出列' : '输出列', mode !== 'merge')"
+                              :selections="{ columns: selected }" :disabled="working" @assign="assignSelected" />
+        <Phase3VariablePicker v-if="mode === 'merge'" compact :columns="otherColumns" :sheet-name="otherName"
+                              :roles="outputRoles('右表输出列', false)" :selections="{ columns: otherSelected }"
+                              :disabled="working || !otherColumns.length" @assign="assignOther" />
       </div>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <div class="dialog-actions">
