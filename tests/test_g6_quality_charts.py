@@ -61,6 +61,21 @@ def test_web_spc_axis_labels_follow_subgroups():
     assert [row[3] for row in detail['rows']] == [2, 6.5, 12]
 
 
+def test_web_spc_axis_labels_follow_fixed_subgroup_windows():
+    from workspace_api import Workspace
+
+    workspace = Workspace()
+    name, = workspace._add({'SPC': pd.DataFrame({
+        'X': [1, 2, 3, 4, 5, 6, 7, 8],
+        'Date': ['D1', 'D1', None, 'D2', 'D10', 'D10', None, ''],
+    })})
+    result = workspace.analyze(name, 'spc_xbar_r_fixed', [0, 1], parameters={'size': 2})
+    detail = next(table for table in result['statistics']['tables']
+                  if table['title'] == 'Xbar 图（子组均值）')
+    assert [row[1] for row in detail['rows']] == ['D1', 'D2', 'D10', 4]
+    assert [row[3] for row in detail['rows']] == [1.5, 3.5, 5.5, 7.5]
+
+
 def test_historical_sigma_mr_chart_center_and_report():
     sample = [100., 120.] * 3
     report = []

@@ -76,7 +76,7 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
     from control_chart import plot_median_chart, spc_subgroups, x_plot
     from matplotlib.figure import Figure
     from stat_table import StatTable
-    from utilities import filter_voids, is_number
+    from utilities import filter_voids, is_number, is_void
 
     p = parameters
     individual = chart in ('I', 'MR', 'I-MR')
@@ -99,19 +99,22 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
             size = p['size']
             if size < 2 or int(size) != size:
                 raise ValueError('固定子组大小须为至少 2 的整数。')
+            size = int(size)
             values = series[0].tolist()
-            groups = [values[i:i + int(size)] for i in range(0, len(values), int(size))]
-            keys = range(1, len(groups) + 1)
+            starts = range(0, len(values), size)
+            groups = [values[i:i + size] for i in starts]
+            keys = list(range(1, len(groups) + 1))
+            if len(series) == 2:
+                custom = series[1].tolist()
+                keys = [next((label for label in custom[i:i + size]
+                              if not pd.isna(label) and not is_void(label)), key)
+                        for i, key in zip(starts, keys)]
         elif len(series) >= 2:
             groups, keys = spc_subgroups(*series)
         else:
             raise ValueError('请选择子组标识列或输入固定子组大小。')
         if wide and label_series is not None:
             keys = label_series.tolist()
-        elif layout == 'fixed' and len(series) == 2:
-            keys = list(range(1, len(groups) + 1))
-            custom, = filter_voids([series[-1].tolist()])
-            keys[:len(custom)] = custom[:len(keys)]
         data, labels = [], []
         for group, key in zip(groups, keys):
             values = pd.Series(group).to_numpy(dtype=float, na_value=np.nan)
