@@ -3421,7 +3421,10 @@ class Workspace:
                     points[:, 0], points[:, 1], s=float(per.get('marker_size', options.get('marker_size', 8))) ** 2,
                     alpha=float(per.get('opacity', alpha)), color=group_color, label=group['label'])
                 apply_collection_marker(collection, group_marker)
-            if options.get('show_legend', options.get('legend', data.get('show_legend', False))):
+            # An explicit dialog choice must win over the payload's original
+            # show_legend, otherwise turning the legend off has no effect.
+            if (options.get('legend', options.get('show_legend', data.get('show_legend', False)))
+                    and axes.get_legend_handles_labels()[0]):
                 axes.legend()
         if options.get('title'):
             axes.set_title(str(options['title']))

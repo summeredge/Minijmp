@@ -365,6 +365,15 @@ def test_scatter_figure_applies_title_marker_and_axis_names(tmp_path):
     styled_vertices = square.axes[0].collections[0].get_paths()[0].vertices
     assert not np.array_equal(styled_vertices, square_vertices)
 
+    # The dialog's legend toggle must beat the payload's original setting,
+    # including when the user turns an existing legend off.
+    legend_data = workspace.result_snapshot(
+        workspace.create_scatter_result('Scatter', 0, 1, 2, {'show_legend': True}))['chart']['data']
+    with_legend = workspace._scatter_figure_from_encoded(legend_data, {'legend': True})
+    without_legend = workspace._scatter_figure_from_encoded(legend_data, {'legend': False})
+    assert with_legend.axes[0].get_legend() is not None
+    assert without_legend.axes[0].get_legend() is None
+
 
 def test_chart_style_refresh_updates_layout_copy_but_not_other_results(gallery_workspace):
     scatter = gallery_workspace.create_scatter_result('Training', 0, 1, None, {})
