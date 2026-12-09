@@ -1,6 +1,25 @@
 # MiniJMP V2.0 Web 候选验收
 
 
+## 2026-12-10 Phase 3 收尾候选（4cfe5e6）
+
+- 构建基线：next/web-ui@4cfe5e6（Close Phase 3 interaction fixes）。构建时工作区干净，未合并 main、未推送、未打正式标签。
+- 本轮关闭：修复主图与第一张附图样式同步、非交互主图样式回读、多图编辑后选中保持与当前图刷新、散点/Matplotlib 标记枚举和颜色未触摸误写入、按系列轴范围无效配置；工作表普通列多选统一接入公共变量选择器，报告表操作按钮贴齐实际表格右边缘。
+- UI-15 实际范围：散点和时间趋势从已保存交互数据修改样式并同步标准 PNG，重开工程后仍可编辑；回归、PCA、PCA 投影和时间序列图集在当前会话缓存存在时可编辑。直方图、箱线图、SPC、过程能力、通用绘图器及其他仅保存 PNG 的 Matplotlib 图没有可安全重建的纯绘图描述，不显示编辑入口，仍正常读取、显示和导出；不重跑统计、不依赖当前工作表、不新增结果记录。
+- 验证：前端生产构建 705 modules；定向测试 tests/test_web_result_gallery.py、tests/test_workspace_api.py、tests/test_web_project.py 共 274 passed。真实 WebView2 的 26 个代表场景几何检查通过；专注证据显示趋势选项无共享纵轴名且有纵轴范围、第二张 QQ 图取消后仍保持选中、短表与最宽长表按钮右边缘误差均为 0px，菜单五项完整。
+- 候选内容：运行包与源码包各 1,322 项，CRC ok，加密文件 0；SBOM 384 组件；构建脚本的公开候选一致性校验与候选 EXE 启动冒烟通过。内嵌前端与 web-ui/dist/index.html 均为 1,165,733 字节、SHA-256 B2C60CF2126A92D0351F2FCABF348A027CB075A957F122EC3FC2F7E6EED31732，逐字节一致。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| MiniJMP-WebPreview-4cfe5e6-Windows-x64-portable.zip | 117,858,175 | 6386DF10926CC31E11C9E493841C30174DB2D01A9725BD450C340CFD97B3B82A |
+| MiniJMP-WebPreview-4cfe5e6-Source.zip | 22,286,912 | E819CC090C1F0B300663EFF78DD49D8C7488B21A2ECFFABE39111C6432B2CDE3 |
+| SBOM.cdx.json | 618,330 | D488F9A573D692DC1AEFDB9C98C7C69A827A45865DA8354E250DDF73BE224489 |
+
+- 交付目录：dist/MiniJMP-WebPreview-4cfe5e6-Release；可运行目录 dist/MiniJMP-WebPreview-4cfe5e6。
+- 剩余现场项：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证。当前分支为 next/web-ui，等待人工验收；未经确认不合并 main、不创建正式标签、不发布。
+
+验收记录更新于 2026-12-10。Phase 3 收尾候选为 WebPreview-4cfe5e6；此前 WebPreview-7aed60a 与 WebPreview-3ae643f 等候选保留为历史记录。
+
 ## 2026-12-09 Phase 3 全局交互候选（3ae643f）
 
 - **构建基线**：next/web-ui@3ae643f（Complete MiniJMP V2 Phase 3 global interactions）。构建时工作区干净，未合并 main、未推送、未打正式标签。
@@ -15,7 +34,7 @@
 | SBOM.cdx.json | 618,330 | 779BD8A83312BD962466183FE24C0FC720744900A363CE80D73FAF395CD344F8 |
 
 - 交付目录：dist/MiniJMP-WebPreview-3ae643f-Release；可运行目录 dist/MiniJMP-WebPreview-3ae643f。
-- **剩余现场项**：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证；趋势图布局/PDF 的标准 PNG 不随交互样式同步（直接导出走当前视图），已在验收清单中明确。
+- **剩余现场项**：真实 PI Server、企业 Defender/DLP、普通用户部署、系统剪贴板与原生窗口按钮仍未验证；该历史候选的趋势图布局/PDF 标准 PNG 不同步问题已由后续 4cfe5e6 收尾候选关闭。
 
 验收记录更新于 2026-12-09。分支为 `next/web-ui`，当前最终本地候选为 `WebPreview-7aed60a`，源码提交为 `7aed60aa73dd3934a763fdf83de3e07c5849d57b`；包内产品版本沿用候选构建的 V1.5.0 / 1.5.0.0 标识。此前的 `WebPreview-1f3698c`、`WebPreview-1ce0681`、`WebPreview-5ac4878` 等候选保留为历史记录，不再作为最终验收基线。
 
