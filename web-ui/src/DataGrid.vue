@@ -227,8 +227,16 @@ function editorKey(event: KeyboardEvent) {
     event.preventDefault()
     void commitCellEdit('down')
   } else if (event.key === 'Tab') {
-    event.preventDefault()
-    void commitCellEdit(event.shiftKey ? 'left' : 'right')
+    const state = editing.value
+    const canMove = state && (event.shiftKey
+      ? state.row > 0 || state.column > 0
+      : state.row + 1 < props.dataset.rows || state.column + 1 < props.columns.length)
+    if (canMove) {
+      event.preventDefault()
+      void commitCellEdit(event.shiftKey ? 'left' : 'right')
+    } else {
+      void commitCellEdit()
+    }
   } else if (event.key === 'Escape') {
     event.preventDefault()
     cancelCellEdit()
@@ -426,6 +434,11 @@ function handleKey(event: KeyboardEvent) {
     return
   }
   if (key === 'tab') {
+    const current = activeCell()
+    const canMove = event.shiftKey
+      ? current.row > 0 || current.column > 0
+      : current.row + 1 < props.dataset.rows || current.column + 1 < props.columns.length
+    if (!canMove) return
     event.preventDefault()
     void moveByTab(event.shiftKey)
     return
