@@ -1067,6 +1067,19 @@ class Workspace:
         self._project[target]['meta'] = deepcopy(record['meta'])
         return target
 
+    def preview_promoted_headers(self, name):
+        """Preview the same typed labels as promotion, without writing to the sheet."""
+        from worksheet_columns import promote_first_row
+
+        frame = self._editable_record(name)['table'].iloc[:1]
+        proposed = promote_first_row(frame).columns
+        return {'total': len(proposed), 'columns': [
+            {'current': str(frame.columns[i]),
+             'value': None if pd.isna(frame.iat[0, i]) else str(frame.iat[0, i]),
+             'proposed': str(label)}
+            for i, label in enumerate(proposed[:12])
+        ]}
+
     def calculate_worksheet(self, name, action, *, columns=(), distribution='normal',
                             parameters=('0', '1'), count=10, seed=None, replace=False,
                             operation='density', constant=0.0, output_column='概率分布结果',
@@ -1168,7 +1181,7 @@ class Workspace:
     def convert_worksheet_columns(self, name, action, columns, *, mode, currency=True,
                                   remove_text=True, fill_empty=False, output_name='', prefix='', bins='', labels='',
                                   separator=',', start=0, end=1, pattern='', replacement='', inplace=None,
-                                  date_format='infer', component='day', force=False):
+                                  date_format='infer', component='day', force=False, reject_invalid_numeric=False):
         from worksheet_columns import categorical_columns, datetime_columns, numeric_column, text_columns
 
         record = self._editable_record(name)
@@ -1178,11 +1191,25 @@ class Workspace:
         if not frame.columns.is_unique or len(set(columns)) != len(columns):
             raise ValueError('列名须唯一，请选择不同的列。')
         if action == 'numeric':
+            if reject_invalid_numeric and not columns:
+                raise ValueError('请选择要转换的列。')
             updated = frame.copy(deep=False)
+            failures = []
             for column in columns or range(frame.shape[1]):
-                values = numeric_column(frame.iloc[:, column], mode, currency=currency,
+                source = frame.iloc[:, column]
+                values = numeric_column(source, mode, currency=currency,
                                         remove_text=remove_text, fill_empty=fill_empty)
+                if reject_invalid_numeric:
+                    # Compare before/after using the converter's actual parsing rules.
+                    lost = source.notna() & values.isna()
+                    if lost.any():
+                        lost &= source.astype('string').str.strip().ne('').fillna(False)
+                        if lost.any():
+                            first = int(lost.to_numpy(dtype=bool).argmax())
+                            failures.append(f'{source.name}：{int(lost.sum())} 个（首个在第 {first + 1} 行）')
                 updated.isetitem(column, values)
+            if failures:
+                raise ValueError('未修改任何列。以下非空值无法转换为数值：' + '；'.join(failures) + '。请检查原数据或调整选项。')
         elif action == 'categorical' and len(columns) == 1:
             updated = categorical_columns(frame, columns[0], mode, name=output_name,
                                           prefix=prefix, bins=bins, labels=labels)
@@ -2279,14 +2306,24 @@ class Workspace:
         return [repr(value) for value in response_levels(self._series(name, column))]
 
     def analyze(self, name, method, columns, *, target=0.0, alpha=0.05, parameters=None,
-                remember=False, include_statistics=True, report_limit=None, cancel=None, fit_index=None):
+                remember=False, include_statistics=True, report_limit=None, cancel=None, fit_index=None,
+                chart_kinds=None):
         options = dict(parameters or {})
+        if chart_kinds is not None:
+            from project_results import MULTI_CHART_KINDS
+
+            allowed = MULTI_CHART_KINDS.get(method, ())
+            if (not remember or not isinstance(chart_kinds, list)
+                    or not 2 <= len(chart_kinds) <= len(allowed)
+                    or any(type(kind) is not str or kind not in allowed for kind in chart_kinds)
+                    or len(set(chart_kinds)) != len(chart_kinds)):
+                raise ValueError('请为 PCA、OLS 或 WLS 选择至少两种不同的可用图形。')
+            options['chart'] = chart_kinds[0]
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
         result, blocks = self._analyze(name, method, columns, options, cancel=cancel, fit_index=fit_index)
-        # The commit point is here: after the computation returns, the result is
-        # final. A cancellation observed before it aborts without registering
-        # anything; one observed later is a completed analysis.
+        # Legacy analyses commit after computation. The gallery keeps checking
+        # cancellation until every image and the result record have been staged.
         if cancel is not None and cancel.is_set():
             raise InterruptedError('分析已取消。')
         response = dict(report=[report_data(block, report_limit) for block in blocks])
@@ -2357,8 +2394,18 @@ class Workspace:
                 options = {**options, 'prediction_weight': options.get('prediction_weight') or ''}
             figure = self._analysis_figure(method, result, options, on_pick=picked.append if pickable else None)
             plot = figure_png(figure) if figure is not None else None
+            figures = None
+            if chart_kinds is not None:
+                figures = self._render_result_figures(method, result, options, chart_kinds, plot, cancel)
+                from doe_predict import snapshot_id
+
+                source_snapshot = snapshot_id(self._frame(name), {})
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError('分析已取消。')
+                response['figures'] = self._figure_choices(figures)
             response['result_index'] = self._record_result(
-                name, method, columns, blocks, parameters=options, png=plot)
+                name, method, columns, blocks, parameters=options, png=plot, figures=figures,
+                cancel=cancel if figures is not None else None)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
             axes = [axis for axis in figure.axes if axis.name == '3d'] if figure is not None else []
             self._rotatable_plot = None
@@ -2390,7 +2437,7 @@ class Workspace:
                 self._rotatable_plot = record, figure, axes
                 response['rotatable'] = True
             time_series = method in ('time_series', 'dated_time_series')
-            if regression or time_series or (plot and pickable):
+            if chart_kinds is None and (regression or time_series or (plot and pickable)):
                 from doe_predict import snapshot_id
 
                 source_snapshot = snapshot_id(self._frame(name), {})
@@ -2407,7 +2454,7 @@ class Workspace:
         if method == 'pca':
             from doe_predict import snapshot_id
 
-            self._pca_source = (name, snapshot_id(self._frame(name), {}))
+            self._pca_source = (name, snapshot_id(self._frame(name), {}) if chart_kinds is None else source_snapshot)
             self._pca_model = result
         if method == 'discriminant_analysis':
             record = self._result(response['result_index']) if remember else None
@@ -2503,14 +2550,39 @@ class Workspace:
         with atomic_output(filename) as temporary:
             figure.savefig(temporary, bbox_inches='tight')
 
-    def _record_result(self, name, method, columns, blocks, *, parameters, png=None, chart=None):
+    def _render_result_figures(self, method, result, options, kinds, primary_png, cancel):
+        from project_results import MAX_RESULT_FIGURE_BYTES, figure_png
+
+        figures = []
+        for i, kind in enumerate(kinds):
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError('分析已取消。')
+            if i == 0:
+                png = primary_png
+            else:
+                # Regression's adapter reads the requested kind from its model/prediction tuple.
+                fitted = (*result[:2], kind) if method.startswith('regression_') else result
+                figure = self._analysis_figure(method, fitted, {**options, 'chart': kind})
+                png = figure_png(figure) if figure is not None else None
+            if png is None:
+                raise ValueError(f'无法生成选中的图形：{kind}。')
+            if len(png) > MAX_RESULT_FIGURE_BYTES:
+                raise ValueError('工程附图超过单图容量限制。')
+            figures.append(dict(id=kind, kind=kind, png=png))
+        return figures
+
+    @staticmethod
+    def _figure_choices(figures):
+        return [dict(id=figure['id'], kind=figure['kind']) for figure in figures]
+
+    def _record_result(self, name, method, columns, blocks, *,
+                       parameters, png=None, chart=None, figures=None, cancel=None):
         from project_results import report_block
 
         if method in ('scatter', 'plot_builder'):
             title = {'scatter': '散点图', 'plot_builder': '通用绘图器'}[method]
         else:
             title = analysis_catalog()[method]['label']
-        history = self._project['meta'].setdefault('results', [])
         record = dict(source=name, source_label=name, title=title,
                       columns=[str(self._series(name, col).name) for col in columns],
                       parameters={key: str(value) for key, value in parameters.items()},
@@ -2520,6 +2592,12 @@ class Workspace:
             record['png'] = png
         if chart is not None:
             record['chart'] = chart
+        if figures is not None:
+            record['figures'] = figures
+        # No project state has changed while creating the galleries or report.
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError('分析已取消。')
+        history = self._project['meta'].setdefault('results', [])
         history.append(record)
         return len(history) - 1
 
@@ -2585,10 +2663,11 @@ class Workspace:
             if type(source) is not int:
                 raise ValueError('请选择工程图形。')
             record = self._result(source)
-            if 'png' not in record:
+            png = self._primary_result_png(record)
+            if png is None:
                 raise ValueError('该结果没有图形快照。')
             cells[target] = dict(name=record.get('saved_name') or record['title'],
-                                 source=record['source_label'], analysis=record['title'], png=record['png'])
+                                 source=record['source_label'], analysis=record['title'], png=png)
         elif action == 'move':
             if source not in cells:
                 raise ValueError('请选择有图形的来源位置。')
@@ -2615,7 +2694,8 @@ class Workspace:
     def result_history(self):
         return [dict(index=index, title=record['title'], source=record['source_label'], sheet=record['source'],
                      time=record['time'], has_report=bool(record['blocks']),
-                     has_graph='png' in record or 'chart' in record, **self._prediction_context(record))
+                     has_graph=any(key in record for key in ('png', 'chart', 'figures')),
+                     **self._prediction_context(record))
                 for index, record in enumerate(self._project['meta'].get('results', []))]
 
     def clear_graphs(self):
@@ -2623,6 +2703,7 @@ class Workspace:
         for record in records:
             record.pop('png', None)
             record.pop('chart', None)
+            record.pop('figures', None)
             record.pop('saved_name', None)
         self._project['meta']['results'] = [record for record in records if record['blocks']]
         return self.result_history()
@@ -2636,8 +2717,9 @@ class Workspace:
     def result_snapshot(self, index, report_limit=None):
         record = self._result(index)
         image = b64encode(record['png']).decode('ascii') if 'png' in record else None
+        figures = {'figures': self._figure_choices(record['figures'])} if 'figures' in record else {}
         return dict(title=record['title'], source=record['source_label'], png=image, chart=record.get('chart'),
-                    **self._prediction_context(record),
+                    **figures, **self._prediction_context(record),
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
@@ -3060,13 +3142,35 @@ class Workspace:
         table, _ = restore_block(self._result_table(index, block_index))
         return clipboard_tsv(table)
 
+    @staticmethod
+    def _primary_result_png(record):
+        if 'png' in record:
+            return record['png']
+        if 'figures' in record:
+            return record['figures'][0]['png']
+        return None
+
+    def result_figure(self, index, figure_id):
+        figure = next((item for item in self._result(index).get('figures', ()) if item['id'] == figure_id), None)
+        if figure is None:
+            raise ValueError('无效的工程附图。')
+        return figure['png']
+
+    def export_result_figure(self, index, figure_id, filename):
+        if Path(filename).suffix.lower() != '.png':
+            raise ValueError('请选择 PNG 输出文件。')
+        png = self.result_figure(index, figure_id)
+        with atomic_output(filename) as temporary:
+            Path(temporary).write_bytes(png)
+
     def export_result(self, index, filename):
         from project_results import restore_block
 
         record = self._result(index)
+        png = self._primary_result_png(record)
         with atomic_output(filename) as temporary:
-            if Path(filename).suffix.lower() == '.png' and 'png' in record:
-                Path(temporary).write_bytes(record['png'])
+            if Path(filename).suffix.lower() == '.png' and png is not None:
+                Path(temporary).write_bytes(png)
             elif Path(filename).suffix.lower() == '.txt' and record['blocks']:
                 blocks = (restore_block(block) for block in record['blocks'])
                 Path(temporary).write_text(''.join(str(block) + end for block, end in blocks), encoding='utf-8')
@@ -3116,7 +3220,8 @@ class Workspace:
         from matplotlib.backends.backend_pdf import PdfPages
         from project_results import snapshot_figure
 
-        graphs = [record['png'] for record in self._project['meta'].get('results', []) if 'png' in record]
+        graphs = [png for record in self._project['meta'].get('results', [])
+                  if (png := self._primary_result_png(record)) is not None]
         if not graphs:
             raise ValueError('工程没有可导出的图形快照。')
         if Path(filename).suffix.lower() != '.pdf':

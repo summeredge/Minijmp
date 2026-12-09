@@ -133,44 +133,47 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="layout-dialog" aria-labelledby="layout-dialog-title"
+  <dialog ref="dialog" class="layout-dialog" :class="{ 'layout-new': !view }" aria-labelledby="layout-dialog-title"
           @cancel="working && $event.preventDefault()">
     <h2 id="layout-dialog-title">多图布局</h2>
     <div v-if="settings && options" class="layout-body">
-      <section>
+      <section class="layout-controls">
         <label>布局<select :value="active" :disabled="working"
           @change="execute(() => select(($event.target as HTMLSelectElement).value))">
           <option value="">新建布局</option>
           <option v-for="name in options.names" :key="name">{{ name }}</option>
         </select></label>
         <form @submit.prevent="configure">
-          <label>布局名称<input v-model.trim="settings.name" required></label>
-          <label>页面标题<input v-model="settings.title"></label>
-          <div class="paired-fields">
+          <fieldset class="paired-fields"><legend>布局信息</legend>
+            <label>布局名称<input v-model.trim="settings.name" required></label>
+            <label>页面标题<input v-model="settings.title"></label>
+          </fieldset>
+          <fieldset class="paired-fields"><legend>页面设置</legend>
             <label>页面规格<select @change="applyPreset($event, 'page')">
               <option value="">选择规格</option>
               <option v-for="(_, name) in options.page_sizes" :key="name" :value="name">{{ name }}</option>
             </select></label>
+            <label>背景颜色<input v-model.trim="settings.background" required></label>
+            <label>宽度（mm）<input v-model.number="settings.width" type="number" min="1" step="any" required></label>
+            <label>高度（mm）<input v-model.number="settings.height" type="number" min="1" step="any" required></label>
+          </fieldset>
+          <fieldset class="paired-fields"><legend>网格设置</legend>
             <label>网格规格<select @change="applyPreset($event, 'grid')">
               <option value="">选择规格</option>
               <option v-for="([rows, columns], index) in options.grid_sizes" :key="index" :value="index">
                 {{ rows }} × {{ columns }}
               </option>
             </select></label>
-          </div>
-          <div class="paired-fields">
-            <label>宽度（mm）<input v-model.number="settings.width" type="number" min="1" step="any" required></label>
-            <label>高度（mm）<input v-model.number="settings.height" type="number" min="1" step="any" required></label>
+            <label>页边距（mm）<input v-model.number="settings.margin" type="number" min="0" step="any" required></label>
             <label>行数<input v-model.number="settings.rows" type="number" min="1" required></label>
             <label>列数<input v-model.number="settings.columns" type="number" min="1" required></label>
-            <label>页边距（mm）<input v-model.number="settings.margin" type="number" min="0" step="any" required></label>
             <label>水平间距（mm）<input v-model.number="settings.gap_x" type="number" min="0" step="any" required></label>
             <label>垂直间距（mm）<input v-model.number="settings.gap_y" type="number" min="0" step="any" required></label>
-            <label>背景颜色<input v-model.trim="settings.background" required></label>
-          </div>
+          </fieldset>
           <label class="checkbox"><input v-model="settings.numbered" type="checkbox">添加图序号</label>
           <button :disabled="working">{{ active ? '应用页面设置' : '创建布局' }}</button>
         </form>
+        <p v-if="!view" class="layout-note">创建布局后，可将工程图形放入各位置并预览整页。</p>
         <template v-if="view">
           <label>编辑位置<select v-model.number="cell">
             <option v-for="position in positions" :key="position" :value="position - 1">{{ label(position - 1) }}</option>
@@ -218,12 +221,19 @@ defineExpose({ show })
 
 <style scoped>
 .layout-dialog { width: min(1050px, 95vw); }
-.layout-body { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; }
+.layout-dialog.layout-new { width: min(760px, 94vw); }
+.layout-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--ui-col-gap); }
+.layout-new .layout-body { grid-template-columns: minmax(0, 1fr); }
+.layout-note { margin: 0; color: var(--ui-text-muted); }
+.layout-body > section { container-type: inline-size; }
+@container (max-width: 34rem) {
+  .layout-body section .paired-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .layout-body section { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .layout-page { position: relative; justify-self: center; width: fit-content; max-width: 100%; outline: 1px solid #c7d3d0; }
 .layout-page img { display: block; max-width: 100%; max-height: 54vh; }
 .layout-slot { position: absolute; border: 1px dashed #9aadaa; background: transparent; color: #476360; padding: 0; }
 .layout-slot[aria-pressed="true"] { border: 2px solid #087f74; }
 .layout-slot[draggable="true"] { cursor: grab; }
-@media (max-width: 720px) { .layout-body { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .layout-body { grid-template-columns: 1fr; } }
 </style>

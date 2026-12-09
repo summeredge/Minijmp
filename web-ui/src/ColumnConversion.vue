@@ -28,7 +28,8 @@ const options = reactive(defaults('float'))
 function show(kind: ConversionAction, selection?: { column: number; width: number }) {
   action.value = kind
   source.value = selection?.column ?? 0
-  numericColumns.value = selection ? Array.from({ length: selection.width }, (_, index) => source.value + index) : []
+  numericColumns.value = selection ? Array.from({ length: selection.width }, (_, index) => source.value + index)
+    : kind === 'numeric' ? props.columns.map((_, index) => index) : []
   secondSource.value = source.value === 0 ? 1 : 0
   const modes = { numeric: 'float', categorical: 'category', string: 'strip', datetime: 'parse' }
   Object.assign(options, defaults(modes[kind]), { inplace: kind === 'string' })
@@ -46,7 +47,11 @@ async function apply() {
     } else if (action.value === 'string' && options.mode === 'concat') {
       ids.push(secondSource.value)
     }
-    const result = await (await desktop()).convert_worksheet_columns(props.active.name, action.value, ids, { ...options, inplace: options.mode !== 'parts' && options.inplace })
+    if (action.value === 'numeric' && !ids.length) throw new Error('请选择要转换的列。')
+    const result = await (await desktop()).convert_worksheet_columns(props.active.name, action.value, ids, {
+      ...options, ...(action.value === 'numeric' ? { reject_invalid_numeric: true } : {}),
+      inplace: options.mode !== 'parts' && options.inplace,
+    })
     dialog.value?.close()
     emit('created', result)
   } catch (reason) {
@@ -64,8 +69,8 @@ defineExpose({ show })
     <form @submit.prevent="apply">
       <h2 id="column-conversion-title">{{ titles[action] }}</h2>
       <template v-if="action === 'numeric'">
-        <label>转换列（留空使用全部列）
-          <select v-model="numericColumns" multiple size="5">
+        <label>转换列（已选 {{ numericColumns.length }} 列）
+          <select v-model="numericColumns" multiple size="5" required>
             <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
           </select>
         </label>
@@ -75,6 +80,7 @@ defineExpose({ show })
         <label class="checkbox"><input v-model="options.currency" type="checkbox">处理货币格式</label>
         <label class="checkbox"><input v-model="options.remove_text" type="checkbox">移除非数值文本</label>
         <label class="checkbox"><input v-model="options.fill_empty" type="checkbox">空值填零</label>
+        <p class="conversion-note">仅转换所选列。如有非空值无法转换，本次不修改任何列。</p>
       </template>
       <template v-else-if="action === 'categorical'">
         <label>来源列

@@ -408,7 +408,7 @@ def wait_labels(js, until) -> None:
 
 
 SCENES = [
-    ('histogram', '单列直方图', [('图形', None), ('分布图', None), ('直方图与分布拟合', 'dialog')]),
+    ('histogram', '单列直方图', [('图形', None), ('直方图与分布拟合', 'dialog')]),
     ('plot-builder', '通用绘图器', [('图形', None), ('通用绘图器', 'dialog')]),
     ('regression', '完整回归', [('统计', None), ('回归分析', None), ('完整回归分析', 'dialog')]),
     ('pca', 'PCA', [('统计', None), ('多变量分析', None), ('主成分分析', 'dialog')]),
@@ -717,8 +717,6 @@ def run(output: Path, width: int, height: int, scenes: list[str],
                 until('window.__uiReady()')
                 js("window.__ui.openTop('图形')")
                 until("!!document.querySelector('.top-menu')")
-                js("window.__ui.openGroup('分布图')")
-                sleep(.05)
                 js("window.__ui.run('直方图与分布拟合')")
                 until("!!document.querySelector('dialog[open]')", limit=40)
                 wait_labels(js, until)

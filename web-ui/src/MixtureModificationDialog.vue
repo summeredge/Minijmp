@@ -139,28 +139,28 @@ defineExpose({ open })
           @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="run(true)" @input="preview = undefined" @change="preview = undefined">
       <h2 id="mixture-modification-title">混料最优设计</h2>
-      <fieldset :disabled="loading">
-        <div class="paired-fields">
-          <label>操作
-            <select v-model="operation">
-              <option value="select">选点</option><option value="evaluate">评价</option>
-              <option value="augment">增补</option><option value="improve">改善</option>
-            </select>
-          </label>
-          <label>候选工作表
-            <select v-model="candidate"><option v-for="name in sources" :key="name">{{ name }}</option></select>
-          </label>
-          <label v-if="needsParent">父设计
-            <select v-model="parent" required><option v-for="name in parentChoices" :key="name">{{ name }}</option></select>
-          </label>
-          <label v-if="!improving">准则
-            <select v-model="criterion"><option value="d_optimal">D-optimal</option><option value="distance">Distance-based</option></select>
-          </label>
-          <label v-if="operation === 'select' || operation === 'augment'">运行数 <input v-model.number="count" required type="number" min="1" max="10000"></label>
-          <label v-if="operation === 'augment'">批次 <input v-model="batch" required></label>
-          <label>模型阶次 <input v-model.number="degree" required type="number" min="1" max="3"></label>
-          <label>模型项（分号分隔） <input v-model="terms"></label>
-        </div>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>操作与数据源</legend>
+        <label>操作
+          <select v-model="operation">
+            <option value="select">选点</option><option value="evaluate">评价</option>
+            <option value="augment">增补</option><option value="improve">改善</option>
+          </select>
+        </label>
+        <label>候选工作表
+          <select v-model="candidate"><option v-for="name in sources" :key="name">{{ name }}</option></select>
+        </label>
+        <label v-if="needsParent">父设计
+          <select v-model="parent" required><option v-for="name in parentChoices" :key="name">{{ name }}</option></select>
+        </label>
+      </fieldset>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>模型与准则</legend>
+        <label>模型阶次 <input v-model.number="degree" required type="number" min="1" max="3"></label>
+        <label>模型项（分号分隔） <input v-model="terms"></label>
+        <label v-if="!improving">准则
+          <select v-model="criterion"><option value="d_optimal">D-optimal</option><option value="distance">Distance-based</option></select>
+        </label>
         <label v-if="!improving && criterion === 'd_optimal' && operation !== 'evaluate'" class="checkbox">
           <input v-model="repeats" type="checkbox">允许重复点
         </label>
@@ -169,31 +169,37 @@ defineExpose({ open })
             <option v-for="variable in variables" :key="variable">{{ variable }}</option>
           </select>
         </label>
-        <template v-if="improving">
-          <div class="paired-fields">
-            <label>可替换父运行
-              <select v-model="replaceable" multiple size="5" required>
-                <option v-for="run in parentRuns" :key="run.id" :value="run.id" :disabled="run.protected">
-                  {{ run.id }}{{ run.protected ? '（已保护）' : '' }}
-                  {{ Object.entries(run.responses).map(([name, value]) => `${name}=${value}`).join('；') }}
-                </option>
-              </select>
-            </label>
-            <label>候选运行
-              <select v-model="selectedCandidates" multiple size="5" required>
-                <option v-for="run in candidateRuns" :key="run.id" :value="run.id">{{ run.id }}</option>
-              </select>
-            </label>
-            <div>
-              <button type="button" :disabled="!candidateRuns.length"
-                      @click="selectedCandidates = candidateRuns.map(run => run.id); preview = undefined">全选候选</button>
-              <button type="button" :disabled="!selectedCandidates.length"
-                      @click="selectedCandidates = []; preview = undefined">清空候选</button>
-            </div>
-            <label>随机种子 <input v-model.number="seed" required type="number"></label>
-            <label>评价预算 <input v-model.number="budget" required type="number" min="1" max="200000"></label>
+      </fieldset>
+      <fieldset v-if="operation === 'select' || operation === 'augment'" :disabled="loading" class="paired-fields">
+        <legend>运行设置</legend>
+        <label>运行数 <input v-model.number="count" required type="number" min="1" max="10000"></label>
+        <label v-if="operation === 'augment'">批次 <input v-model="batch" required></label>
+      </fieldset>
+      <fieldset v-if="improving" :disabled="loading" class="paired-fields improve-runs">
+        <legend>待替换运行与候选</legend>
+        <div class="run-selection">
+          <label>可替换父运行
+            <select v-model="replaceable" multiple size="5" required>
+              <option v-for="run in parentRuns" :key="run.id" :value="run.id" :disabled="run.protected">
+                {{ run.id }}{{ run.protected ? '（已保护）' : '' }}
+                {{ Object.entries(run.responses).map(([name, value]) => `${name}=${value}`).join('；') }}
+              </option>
+            </select>
+          </label>
+          <label>候选运行
+            <select v-model="selectedCandidates" multiple size="5" required>
+              <option v-for="run in candidateRuns" :key="run.id" :value="run.id">{{ run.id }}</option>
+            </select>
+          </label>
+          <div class="candidate-actions">
+            <button type="button" :disabled="!candidateRuns.length"
+                    @click="selectedCandidates = candidateRuns.map(run => run.id); preview = undefined">全选候选</button>
+            <button type="button" :disabled="!selectedCandidates.length"
+                    @click="selectedCandidates = []; preview = undefined">清空候选</button>
           </div>
-        </template>
+        </div>
+        <label>随机种子 <input v-model.number="seed" required type="number"></label>
+        <label>评价预算 <input v-model.number="budget" required type="number" min="1" max="200000"></label>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="preview">
@@ -219,6 +225,13 @@ defineExpose({ open })
 </template>
 
 <style scoped>
+.run-selection { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-row-gap) var(--ui-col-gap); }
+.run-selection label { grid-template-columns: minmax(0, 1fr); }
+.candidate-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--ui-row-gap); }
+@media (max-width: 760px) {
+  .run-selection { grid-template-columns: minmax(0, 1fr); }
+  .candidate-actions { grid-column: 1; }
+}
 .preview-grid, .summary { max-height: 12rem; overflow: auto; }
 .summary { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 3px 12px; }
 .summary dd { margin: 0; overflow-wrap: anywhere; }

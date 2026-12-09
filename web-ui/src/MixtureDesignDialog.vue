@@ -91,20 +91,22 @@ defineExpose({ open })
           @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="submit" @input="preview = undefined" @change="preview = undefined">
       <h2 id="mixture-design-title">创建混料设计</h2>
-      <fieldset :disabled="loading">
-        <div class="paired-fields">
-          <label>设计类型
-            <select v-model="type">
-              <option value="simplex_lattice">Simplex Lattice</option>
-              <option value="simplex_centroid">Simplex Centroid</option>
-              <option value="extreme_vertices">Extreme Vertices</option>
-            </select>
-          </label>
-          <label>组分数 <input v-model.number="count" type="number" min="2" max="12" required></label>
-          <label v-if="type === 'simplex_lattice'">阶数 <input v-model.number="degree" type="number" min="1" max="10" required></label>
-          <label>过程变量数 <input v-model.number="processCount" type="number" min="0" max="3" required></label>
-        </div>
-        <table>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>设计与组分</legend>
+        <label>设计类型
+          <select v-model="type">
+            <option value="simplex_lattice">Simplex Lattice</option>
+            <option value="simplex_centroid">Simplex Centroid</option>
+            <option value="extreme_vertices">Extreme Vertices</option>
+          </select>
+        </label>
+        <label v-if="type === 'simplex_lattice'">阶数 <input v-model.number="degree" type="number" min="1" max="10" required></label>
+        <label>组分数 <input v-model.number="count" type="number" min="2" max="12" required></label>
+        <label>过程变量数 <input v-model.number="processCount" type="number" min="0" max="3" required></label>
+      </fieldset>
+      <fieldset :disabled="loading" class="component-bounds">
+        <legend>组分与比例约束</legend>
+        <div class="component-scroll"><table>
           <thead><tr><th>组分</th><th>名称</th><th>比例下界</th><th>比例上界</th></tr></thead>
           <tbody><tr v-for="component in components.slice(0, count)" :key="component.component_id">
             <th scope="row">{{ component.component_id }}</th>
@@ -112,30 +114,31 @@ defineExpose({ open })
             <td><input v-model.number="component.lower" :aria-label="component.component_id + ' 下界'" type="number" min="0" max="1" step="any" required></td>
             <td><input v-model.number="component.upper" :aria-label="component.component_id + ' 上界'" type="number" min="0" max="1" step="any" required></td>
           </tr></tbody>
-        </table>
-        <fieldset v-for="variable in process.slice(0, processCount)" :key="variable.variable_id" class="paired-fields">
-          <legend>过程变量 {{ variable.variable_id }}</legend>
-          <label>名称 <input v-model="variable.name" required></label>
-          <label>低水平 <input v-model.number="variable.low" type="number" step="any" required></label>
-          <label>高水平 <input v-model.number="variable.high" type="number" step="any" required></label>
-          <label>单位 <input v-model="variable.unit"></label>
-        </fieldset>
-        <label class="checkbox"><input v-model="amountEnabled" type="checkbox">总量变量</label>
-        <fieldset v-if="amountEnabled" class="paired-fields">
-          <legend>总量变量 T</legend>
-          <label>名称 <input v-model="amount.name" required></label>
-          <label>低水平 <input v-model.number="amount.low" type="number" step="any" required></label>
-          <label>高水平 <input v-model.number="amount.high" type="number" step="any" required></label>
-          <label>设计设定 <input v-model.number="amount.fixed" type="number" step="any" required></label>
-          <label>单位 <input v-model="amount.unit"></label>
-          <label>实际总量水平（逗号分隔） <input v-model="amountLevels"></label>
-        </fieldset>
+        </table></div>
         <label>线性约束 <input v-model="constraints" placeholder="A+B&lt;=0.8"></label>
-        <div class="paired-fields">
-          <label>响应名称（逗号分隔） <input v-model="responses" required></label>
-          <label>随机种子 <input v-model.number="seed" type="number" required></label>
-          <label>重复数 <input v-model.number="replicates" type="number" min="1" required></label>
-        </div>
+      </fieldset>
+      <fieldset :disabled="loading" v-for="variable in process.slice(0, processCount)" :key="variable.variable_id" class="paired-fields">
+        <legend>过程变量 {{ variable.variable_id }}</legend>
+        <label>名称 <input v-model="variable.name" required></label>
+        <label>单位 <input v-model="variable.unit"></label>
+        <label>低水平 <input v-model.number="variable.low" type="number" step="any" required></label>
+        <label>高水平 <input v-model.number="variable.high" type="number" step="any" required></label>
+      </fieldset>
+      <label class="checkbox"><input v-model="amountEnabled" type="checkbox" :disabled="loading">总量变量</label>
+      <fieldset :disabled="loading" v-if="amountEnabled" class="paired-fields">
+        <legend>总量变量 T</legend>
+        <label>名称 <input v-model="amount.name" required></label>
+        <label>单位 <input v-model="amount.unit"></label>
+        <label>低水平 <input v-model.number="amount.low" type="number" step="any" required></label>
+        <label>高水平 <input v-model.number="amount.high" type="number" step="any" required></label>
+        <label>设计设定 <input v-model.number="amount.fixed" type="number" step="any" required></label>
+        <label>实际总量水平（逗号分隔） <input v-model="amountLevels"></label>
+      </fieldset>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>响应与运行</legend>
+        <label class="response-name">响应名称（逗号分隔） <input v-model="responses" required></label>
+        <label>随机种子 <input v-model.number="seed" type="number" required></label>
+        <label>重复数 <input v-model.number="replicates" type="number" min="1" required></label>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="preview">
@@ -159,5 +162,10 @@ defineExpose({ open })
 
 <style scoped>
 .preview-grid { max-height: 15rem; overflow: auto; }
-td input { width: 100%; min-width: 4rem; }
+.component-bounds { grid-template-columns: minmax(0, 1fr); }
+.component-scroll { overflow-x: auto; }
+.component-scroll table { width: 100%; min-width: 22rem; table-layout: fixed; border-collapse: collapse; }
+.component-scroll thead th:first-child { width: 12%; }
+.component-scroll :is(th, td) { padding: 3px 4px; text-align: left; }
+.response-name { grid-column: 1 / -1; }
 </style>

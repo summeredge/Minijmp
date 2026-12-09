@@ -425,6 +425,8 @@ class Worksheets:
             suffix = Path(filename).suffix.lower()
             if suffix == '.dexpl':
                 data = read_project_file(filename)
+                if any('figures' in record for record in data.get('meta', {}).get('results', ())):
+                    raise ValueError('此工程包含多图结果，请在 MiniJMP Web 工作区打开。')
             elif suffix in ('.pickle', '.pkl'):
                 raise ValueError(_LEGACY_TABLE)
             else:

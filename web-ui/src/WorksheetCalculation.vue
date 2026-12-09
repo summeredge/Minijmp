@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue'
 import { desktop, type CalculationAction, type CalculationOptions, type Column,
-  type Dataset, type NewSheet } from './bridge'
+  type Dataset, type HeaderPreview, type NewSheet } from './bridge'
 
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet] }>()
@@ -22,6 +22,7 @@ const sortsColumns = computed(() => action.value === 'sort_all' || action.value 
 const keyPositions = [0, 1, 2]
 const error = ref('')
 const working = ref(false)
+const preview = ref<HeaderPreview>()
 const seed = ref('')
 const source = ref(-1)
 const group = ref(1)
@@ -34,7 +35,7 @@ const defaults = (): CalculationOptions => ({
 })
 const options = reactive(defaults())
 
-function show(mode: CalculationAction) {
+async function show(mode: CalculationAction) {
   action.value = mode
   Object.assign(options, defaults())
   if (mode === 'sort_selected') options.keys[0] = -1
@@ -42,7 +43,18 @@ function show(mode: CalculationAction) {
   source.value = usesPair.value ? 0 : -1
   group.value = 1
   error.value = ''
+  preview.value = undefined
   dialog.value?.showModal()
+  if (mode === 'promote_headers') {
+    working.value = true
+    try {
+      preview.value = await (await desktop()).preview_promoted_headers(props.active.name)
+    } catch (reason) {
+      error.value = (reason as Error).message
+    } finally {
+      working.value = false
+    }
+  }
 }
 
 async function apply() {
@@ -67,10 +79,26 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="worksheet-tools" aria-labelledby="worksheet-calculation-title"
+  <dialog ref="dialog" class="worksheet-tools" :class="{ 'header-confirm': action === 'promote_headers' }" aria-labelledby="worksheet-calculation-title"
           @cancel="working && $event.preventDefault()">
     <form @submit.prevent="apply">
       <h2 id="worksheet-calculation-title">{{ titles[action] }}</h2>
+      <template v-if="action === 'promote_headers'">
+        <p>将工作表「{{ active.name }}」的首行用作列名。<strong>首行仍保留为数据。</strong></p>
+        <template v-if="preview">
+          <div class="header-preview-scroll">
+            <table aria-label="列名变更预览">
+              <thead><tr><th>当前列名</th><th>首行值</th><th>新列名</th></tr></thead>
+              <tbody><tr v-for="(column, i) in preview.columns" :key="i">
+                <td>{{ column.current }}</td><td>{{ column.value === null || column.value.trim() === '' ? '（空白）' : column.value }}</td>
+                <td>{{ column.proposed }}</td>
+              </tr></tbody>
+            </table>
+          </div>
+          <p v-if="preview.total > preview.columns.length">预览前 {{ preview.columns.length }} 列，确认后对全部 {{ preview.total }} 列生效。</p>
+        </template>
+        <p v-else-if="working" role="status">正在读取首行…</p>
+      </template>
       <label v-if="usesPair || action === 'probability'">{{ usesPair ? '数据列' : '输入' }}
         <select v-model="source">
           <option v-if="action === 'probability'" :value="-1">常数</option>
@@ -141,8 +169,18 @@ defineExpose({ show })
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" :disabled="working" @click="dialog?.close()">取消</button>
-        <button class="primary" type="submit" :disabled="working">{{ working ? '计算中…' : '确定' }}</button>
+        <button class="primary" type="submit" :disabled="working || (action === 'promote_headers' && !preview)">{{ action === 'promote_headers' ? '更新列名' : working ? '计算中…' : '确定' }}</button>
       </div>
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.header-confirm { width: min(580px, 94vw); }
+.header-confirm p { margin: 0; }
+.header-preview-scroll { max-height: 35vh; overflow: auto; }
+.header-confirm table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.header-confirm td, .header-confirm th { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 3px 6px; border-bottom: 1px solid var(--ui-border); }
+.header-confirm th { position: sticky; top: 0; background: var(--paper); }
+</style>

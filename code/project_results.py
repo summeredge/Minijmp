@@ -12,6 +12,14 @@ from stat_table import StatTable
 
 MAX_CHART_BYTES = 64 * 1024**2
 MAX_REPORT_BYTES = 64 * 1024**2
+MAX_RESULT_FIGURE_BYTES = 16 * 1024**2
+MULTI_CHART_KINDS = {
+    'pca': ('scree', 'cumulative', 'score', 'loading', 'biplot', 't2', 'q'),
+    'regression_ols': ('observed', 'residual', 'sequence', 'coefficients', 'prediction', 'influence', 'qq'),
+    'regression_wls': ('observed', 'residual', 'sequence', 'coefficients', 'prediction', 'influence', 'qq'),
+}
+_RESULT_FIGURE_KINDS = frozenset(kind for choices in MULTI_CHART_KINDS.values() for kind in choices)
+_MAX_RESULT_FIGURES = max(map(len, MULTI_CHART_KINDS.values()))
 
 
 def _cell(value):
@@ -129,10 +137,23 @@ def read_chart(chart):
     return chart
 
 
+def _check_result_figures(figures, content_key):
+    if not isinstance(figures, list) or not 2 <= len(figures) <= _MAX_RESULT_FIGURES:
+        raise ValueError("工程附图数量无效。")
+    used = set()
+    for figure in figures:
+        if (not isinstance(figure, dict) or set(figure) != {"id", "kind", content_key}
+                or type(figure["id"]) is not str or type(figure["kind"]) is not str
+                or figure["id"] != figure["kind"] or figure["kind"] not in _RESULT_FIGURE_KINDS
+                or figure["id"] in used):
+            raise ValueError("工程附图标识无效。")
+        used.add(figure["id"])
+
+
 def write_results(archive, records, *, prefix="results"):
     entries = []
     for i, record in enumerate(records, 1):
-        metadata = {key: value for key, value in record.items() if key not in ("png", "chart")}
+        metadata = {key: value for key, value in record.items() if key not in ("png", "chart", "figures")}
         if metadata.get("blocks"):
             path = f"{prefix}/report_{i:04d}.json"
             content = json.dumps(metadata["blocks"], ensure_ascii=False,
@@ -156,6 +177,18 @@ def write_results(archive, records, *, prefix="results"):
                 raise ValueError("交互图形超过工程单图容量限制。")
             archive.writestr(path, content)
             metadata["chart"] = {"file": path}
+        if "figures" in record:
+            figures = record["figures"]
+            _check_result_figures(figures, "png")
+            metadata["figures"] = []
+            for slot, figure in enumerate(figures, 1):
+                payload = figure["png"]
+                if not isinstance(payload, bytes) or len(payload) > MAX_RESULT_FIGURE_BYTES:
+                    raise ValueError("工程附图超过单图容量限制。")
+                png_image(payload, verify=True)
+                path = f"{prefix}/figure_{i:04d}_{slot:02d}.png"
+                archive.writestr(path, payload)
+                metadata["figures"].append(dict(id=figure["id"], kind=figure["kind"], image=path))
         entries.append(metadata)
     return entries
 
@@ -206,6 +239,16 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results", vers
             read_snapshot(archive, entry, paths, f"results/figure_{i:04d}.png")
         else:
             entry.pop("image", None)
+        if "figures" in entry:
+            if version < 5:
+                raise ValueError("当前工程版本不支持附图。")
+            figures = entry["figures"]
+            _check_result_figures(figures, "image")
+            for slot, figure in enumerate(figures, 1):
+                path = f"{prefix}/figure_{i:04d}_{slot:02d}.png"
+                if figure["image"] != path or path in paths or archive.getinfo(path).file_size > MAX_RESULT_FIGURE_BYTES:
+                    raise ValueError("无效的工程附图路径或容量。")
+                read_snapshot(archive, figure, paths, path)
         if "chart" in entry:
             chart = entry["chart"]
             if isinstance(chart, dict) and set(chart) == {"file"}:

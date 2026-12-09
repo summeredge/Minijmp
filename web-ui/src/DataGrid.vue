@@ -14,6 +14,7 @@ const emit = defineEmits<{
   resize: [column: number, width: number]
   rowAction: [operation: 'insert-rows' | 'duplicate-selected-rows' | 'delete-rows' | 'append-rows' | 'append-column']
   columnAction: [operation: 'filter' | 'formula' | 'rename-column', column: number]
+  convertNumeric: [selection: { column: number; width: number }]
   sort: [ascending: boolean]
   indexAction: [operation: IndexOperation, value?: boolean | string]
   plot: []
@@ -627,6 +628,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
           <button :disabled="dataset.filtered" @click="emit('columnAction', 'rename-column', context.column); closeContext()">重命名列</button>
           <button :disabled="dataset.filtered" @click="emit('rowAction', 'append-column'); closeContext()">添加列</button>
           <button :disabled="dataset.filtered" @click="emit('columnAction', 'formula', context.column); closeContext()">编辑列公式</button>
+          <button :disabled="dataset.filtered || !dataset.rows" @click="emit('convertNumeric', selection ?? { column: context.column, width: 1 }); closeContext()">转换为数值…</button>
           <button :disabled="dataset.filtered" @click="openColors('align')">设置对齐方式</button>
           <button :disabled="dataset.filtered" @click="contextRange('up')">删除所选列</button>
         </template>

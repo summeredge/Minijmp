@@ -1,13 +1,14 @@
 export type CellMatchPage = { total: number; matches: { row: number; column: number; value: Cell }[] }
 export type CellSearch = { query: string; caseSensitive: boolean }
 export type DuplicateRows = { name: string | null; count: number; removed: boolean; datasets: Dataset[] }
+export type HeaderPreview = { total: number; columns: { current: string; value: string | null; proposed: string }[] }
 export type SheetCleaning = {
   method: '' | 'fill scalar' | 'interpolate' | 'ffill' | 'bfill'; symbol: string | number;
   limit: number; drop_columns: boolean; drop_rows: boolean; how: 'all' | 'any'; subset: number[];
   drop_duplicate_rows: boolean; drop_duplicate_columns: boolean; decimals: number
 }
 export type ConversionAction = 'numeric' | 'categorical' | 'string' | 'datetime'
-export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean;
+export type ConversionOptions = { mode: string; currency: boolean; remove_text: boolean; fill_empty: boolean; reject_invalid_numeric?: boolean;
   output_name: string; prefix: string; bins: string; labels: string; separator: string; start: number; end: number;
   pattern: string; replacement: string; inplace: boolean; date_format: string; component: string; force: boolean }
 export type GridOperation = 'copy' | 'paste' | 'paste-exact' | 'clear' | 'cut' | 'header' | 'up' | 'fill'
@@ -39,10 +40,12 @@ type DoeResultControls = {
   options: OptimizationChartOptions; factors: DesignFactor[]; responses: string[]
 } | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
-export type Analysis = DoeResultControls & PredictionContext & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type SavedResultFigure = { id: string; kind: string }
+type SavedResultFigures = { figures?: SavedResultFigure[] }
+export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = PredictionContext & { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = DoeResultControls & PredictionContext & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
+export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -247,6 +250,8 @@ interface DesktopApi {
   window_minimize(): Promise<boolean>
   window_toggle_maximize(): Promise<boolean>
   window_maximized(): Promise<boolean>
+  navigator_width?(): Promise<number | null>
+  set_navigator_width?(width: number): Promise<boolean>
   window_start_drag(): Promise<boolean>
   discriminant_model_info(): Promise<{ columns: string[]; method: string }>
   pca_model_available(): Promise<boolean>
@@ -390,6 +395,7 @@ interface DesktopApi {
   transform_worksheet(name: string, action: TransformAction, method: string, options: TransformOptions): Promise<NewSheet>
   find_duplicate_rows(name: string, columns: number[], keep: 'first' | 'last', remove: boolean): Promise<DuplicateRows>
   reshape_dataset(name: string, action: ReshapeAction, options: ReshapeOptions): Promise<NewSheet>
+  preview_promoted_headers(name: string): Promise<HeaderPreview>
   calculate_worksheet(name: string, action: CalculationAction, options: CalculationOptions): Promise<NewSheet>
   split_sheet(name: string, columns: number[]): Promise<NewSheet>
   combine_datasets(left: string, right: string, options: CombineOptions): Promise<NewSheet>
@@ -408,6 +414,8 @@ interface DesktopApi {
   analysis_options(): Promise<AnalysisOption[]>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,
           fitIndex?: number): Promise<Analysis | null>
+  analyze_with_charts(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,
+                     chartKinds: string[]): Promise<Analysis | null>
   rotate_result(index: number, azimuthDelta: number, elevationDelta: number): Promise<string>
   pick_result(index: number, x: number, y: number): Promise<{ name: string; rows: number[] } | null>
   cancel_analysis(): Promise<boolean>
@@ -440,6 +448,8 @@ interface DesktopApi {
   cluster_plot_data(index: number): Promise<ChartData>
   cluster_plot_locate(index: number, row: number): Promise<{ name: string; row: number }>
   result_snapshot(index: number): Promise<Snapshot>
+  result_figure(index: number, figureId: string): Promise<string>
+  export_result_figure(index: number, figureId: string): Promise<boolean>
   update_regression_result(index: number, chart: string, predictionSheet: string | null, predictionWeight: string | null): Promise<Snapshot>
   update_pca_chart(index: number, options: PcaChartOptions): Promise<Snapshot>
   update_optimization_chart(index: number, options: OptimizationChartOptions): Promise<Snapshot>

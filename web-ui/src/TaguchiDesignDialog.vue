@@ -116,53 +116,58 @@ defineExpose({ open })
           @cancel.prevent="!loading && dialog?.close()">
     <form @submit.prevent="submit" @input="clearPreview" @change="clearPreview">
       <h2 id="taguchi-design-title">创建田口设计</h2>
-      <fieldset :disabled="loading" class="design-fields">
-        <div class="paired-fields">
-          <label>设计类型
-            <select v-model="kind"><option value="static">静态</option><option value="dynamic">动态</option></select>
-          </label>
-          <label>控制正交表
-            <select v-model="arrayId">
-              <option v-for="array in arrays" :key="array.id" :value="array.id">{{ array.id }}</option>
-            </select>
-          </label>
-          <label>噪声正交表
-            <select v-model="noiseId">
-              <option value="">无</option>
-              <option v-for="array in arrays" :key="array.id" :value="array.id">{{ array.id }}</option>
-            </select>
-          </label>
-          <label>因子数
-            <select v-model="count">
-              <option v-for="index in Math.max(0, (control?.columns.length ?? 1) - 1)" :key="index" :value="index + 1">{{ index + 1 }}</option>
-            </select>
-          </label>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>设计设置</legend>
+        <label>设计类型
+          <select v-model="kind"><option value="static">静态</option><option value="dynamic">动态</option></select>
+        </label>
+        <label>控制正交表
+          <select v-model="arrayId">
+            <option v-for="array in arrays" :key="array.id" :value="array.id">{{ array.id }}</option>
+          </select>
+        </label>
+        <label>因子数
+          <select v-model="count">
+            <option v-for="index in Math.max(0, (control?.columns.length ?? 1) - 1)" :key="index" :value="index + 1">{{ index + 1 }}</option>
+          </select>
+        </label>
+        <label>噪声正交表
+          <select v-model="noiseId">
+            <option value="">无</option>
+            <option v-for="array in arrays" :key="array.id" :value="array.id">{{ array.id }}</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset :disabled="loading" class="factor-section">
+        <legend>因子与水平</legend>
+        <div class="factor-scroll">
+          <table class="factor-table">
+            <thead><tr><th>因子</th><th>名称</th><th>角色</th><th>官方列号</th><th>水平类型</th><th>水平（分号分隔）</th></tr></thead>
+            <tbody><tr v-for="factor in visible" :key="factor.factor_id">
+              <th scope="row">{{ factor.factor_id }}</th>
+              <td><input v-model="factor.name" :aria-label="factor.factor_id + ' 名称'" required></td>
+              <td><select v-model="factor.role" :aria-label="factor.factor_id + ' 角色'" :disabled="factor.role === 'signal'" @change="alignColumns">
+                <option value="control">控制</option><option value="noise" :disabled="!noise">噪声</option>
+                <option v-if="factor.role === 'signal'" value="signal">信号</option>
+              </select></td>
+              <td><select v-if="factor.role !== 'signal'" v-model="factor.column" :aria-label="factor.factor_id + ' 官方列号'" required>
+                <option v-for="entry in columnsFor(factor)" :key="entry.number" :value="entry.number">
+                  {{ entry.number }}（{{ entry.levels }} 水平）
+                </option>
+              </select><span v-else>不适用</span></td>
+              <td><select v-model="factor.level_type" :aria-label="factor.factor_id + ' 水平类型'">
+                <option value="text">文字</option><option value="numeric">数值</option>
+              </select></td>
+              <td><input v-model="factor.levelsText" :aria-label="factor.factor_id + ' 水平（分号分隔）'" required></td>
+            </tr></tbody>
+          </table>
         </div>
-        <div v-for="factor in visible" :key="factor.factor_id" class="paired-fields">
-          <label>{{ factor.factor_id }} 名称 <input v-model="factor.name" required></label>
-          <label>角色
-            <select v-model="factor.role" :disabled="factor.role === 'signal'" @change="alignColumns">
-              <option value="control">控制</option><option value="noise" :disabled="!noise">噪声</option>
-              <option v-if="factor.role === 'signal'" value="signal">信号</option>
-            </select>
-          </label>
-          <label v-if="factor.role !== 'signal'">官方列号
-            <select v-model="factor.column" required>
-              <option v-for="entry in columnsFor(factor)" :key="entry.number" :value="entry.number">
-                {{ entry.number }}（{{ entry.levels }} 水平）
-              </option>
-            </select>
-          </label>
-          <label>水平类型
-            <select v-model="factor.level_type"><option value="text">文字</option><option value="numeric">数值</option></select>
-          </label>
-          <label>水平（分号分隔） <input v-model="factor.levelsText" required></label>
-        </div>
-        <label>响应名称（逗号分隔） <input v-model="responses" required></label>
-        <div class="paired-fields">
-          <label>随机种子 <input v-model.number="seed" type="number" required></label>
-          <label>完整重复数 <input v-model.number="replicates" type="number" min="1" required></label>
-        </div>
+      </fieldset>
+      <fieldset :disabled="loading" class="paired-fields">
+        <legend>响应与运行</legend>
+        <label class="response-name">响应名称（逗号分隔） <input v-model="responses" required></label>
+        <label>完整重复数 <input v-model.number="replicates" type="number" min="1" required></label>
+        <label>随机种子 <input v-model.number="seed" type="number" required></label>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <div v-if="preview" class="report-table">
@@ -183,3 +188,15 @@ defineExpose({ open })
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.factor-section { display: block; }
+.factor-scroll { max-width: 100%; overflow-x: auto; }
+.factor-table { width: 100%; min-width: 36rem; table-layout: fixed; border-collapse: collapse; }
+.factor-table th { text-align: left; white-space: nowrap; }
+.factor-table :is(th, td) { padding: 3px 4px; }
+.factor-table thead th:first-child { width: 7%; }
+.factor-table thead th:nth-child(4) { width: 21%; }
+.factor-table thead th:last-child { width: 25%; }
+.response-name { grid-column: 1 / -1; }
+</style>

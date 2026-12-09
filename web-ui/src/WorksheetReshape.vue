@@ -2,6 +2,8 @@
 import { computed, reactive, ref } from 'vue'
 import { desktop, type Column, type Dataset, type DuplicateRows, type NewSheet, type ReshapeAction, type ReshapeOptions } from './bridge'
 
+import WorksheetPairGrid from './WorksheetPairGrid.vue'
+
 const props = defineProps<{ active: Dataset; columns: Column[] }>()
 const emit = defineEmits<{ created: [output: NewSheet]; duplicates: [output: DuplicateRows] }>()
 const titles = { counts: '取值计数', aggregate: '分组聚合', crosstab: '交叉表', pivot: '透视表', melt: '逆透视表', duplicates: '查找重复项' }
@@ -16,6 +18,11 @@ const defaults = (): ReshapeOptions => ({
   rows: [], columns: [], values: [], functions: [], mapped: false, group_index: false, margins: false, variable: 'var',
 })
 const options = reactive(defaults())
+let nextRowId = 0
+const newMapping = () => ({ id: ++nextRowId, column: -1, fn: 'mean' })
+const mappings = ref([newMapping()])
+const isMapped = computed(() => mode.value === 'aggregate' && options.mapped)
+const incompleteMapping = computed(() => isMapped.value && mappings.value.some(row => row.column < 0))
 const firstColumn = ref(0)
 const scalarValue = ref(-1)
 const pivotFunction = ref('mean')
@@ -27,6 +34,7 @@ const scalarRow = computed(() => mode.value === 'pivot' || mode.value === 'melt'
 function show(action: ReshapeAction | 'duplicates') {
   mode.value = action
   Object.assign(options, defaults())
+  mappings.value = [newMapping()]
   firstColumn.value = 0
   scalarValue.value = -1
   pivotFunction.value = 'mean'
@@ -37,6 +45,7 @@ function show(action: ReshapeAction | 'duplicates') {
 }
 
 async function apply() {
+  if (incompleteMapping.value) return
   working.value = true
   error.value = ''
   try {
@@ -48,8 +57,8 @@ async function apply() {
       return
     }
     const payload = { ...options, rows: scalarRow.value ? [firstColumn.value] : options.rows,
-      values: mode.value === 'crosstab' ? (scalarValue.value < 0 ? [] : [scalarValue.value]) : options.values,
-      functions: mode.value === 'pivot' ? [pivotFunction.value] : options.functions }
+      values: isMapped.value ? mappings.value.map(row => row.column) : mode.value === 'crosstab' ? (scalarValue.value < 0 ? [] : [scalarValue.value]) : options.values,
+      functions: isMapped.value ? mappings.value.map(row => row.fn) : mode.value === 'pivot' ? [pivotFunction.value] : options.functions }
     const result = await (await desktop()).reshape_dataset(props.active.name, mode.value, payload)
     dialog.value?.close()
     emit('created', result)
@@ -85,7 +94,8 @@ defineExpose({ show })
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select>
       </label>
-      <div class="paired-fields">
+      <label v-if="mode === 'aggregate'" class="checkbox"><input v-model="options.mapped" type="checkbox">逐列指定函数</label>
+      <div class="paired-fields" :class="{ 'single-column': isMapped }">
         <label v-if="totals">{{ mode === 'aggregate' ? '分组列' : '行分组列' }}
           <select v-model="options.rows" multiple required size="5">
             <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
@@ -97,7 +107,7 @@ defineExpose({ show })
             <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
           </select>
         </label>
-        <label v-if="mode === 'aggregate' || scalarRow">{{ mode === 'aggregate' ? '汇总列' : '值列（留空使用其余列）' }}
+        <label v-if="(mode === 'aggregate' && !isMapped) || scalarRow">{{ mode === 'aggregate' ? '汇总列' : '值列（留空使用其余列）' }}
           <select v-model="options.values" multiple :required="mode === 'aggregate'" size="5">
             <option v-for="(col, i) in columns" :key="i" :value="i"
               :disabled="scalarRow && i === firstColumn">{{ col.name }}</option>
@@ -110,7 +120,7 @@ defineExpose({ show })
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select>
       </label>
-      <label v-if="mode === 'aggregate' || (mode === 'crosstab' && scalarValue >= 0)">汇总函数
+      <label v-if="(mode === 'aggregate' && !isMapped) || (mode === 'crosstab' && scalarValue >= 0)">汇总函数
         <select v-model="options.functions" multiple size="5" required>
           <option v-for="(label, id) in functions" :key="id" :value="id">{{ label }}</option>
         </select>
@@ -121,7 +131,21 @@ defineExpose({ show })
         </select>
       </label>
       <template v-if="mode === 'aggregate'">
-        <label class="checkbox"><input v-model="options.mapped" type="checkbox">按所列顺序逐一配对函数</label>
+        <WorksheetPairGrid v-if="isMapped" title="列与函数映射" left-label="汇总列" right-label="汇总函数" :has-rows="true">
+          <div v-for="(row, n) in mappings" :key="row.id" class="worksheet-pair-row aggregate-map-row">
+            <select v-model="row.column" :aria-label="`第 ${n + 1} 行汇总列`">
+              <option :value="-1" disabled>选择汇总列</option>
+              <option v-for="(col, i) in columns" :key="i" :value="i"
+                :disabled="mappings.some(other => other !== row && other.column === i)">{{ col.name }}</option>
+            </select>
+            <select v-model="row.fn" :aria-label="`第 ${n + 1} 行汇总函数`">
+              <option v-for="(label, id) in functions" :key="id" :value="id">{{ label }}</option>
+            </select>
+            <button type="button" :aria-label="`移除第 ${n + 1} 行映射`" :disabled="mappings.length === 1"
+              @click="mappings.splice(n, 1)">移除</button>
+          </div>
+          <button type="button" :disabled="mappings.length >= columns.length" @click="mappings.push(newMapping())">添加映射</button>
+        </WorksheetPairGrid>
         <label class="checkbox"><input v-model="options.group_index" type="checkbox">将分组列作为索引计算</label>
       </template>
       <label v-if="mode === 'crosstab'" class="checkbox"><input v-model="options.margins" type="checkbox">添加行列合计</label>
@@ -129,8 +153,12 @@ defineExpose({ show })
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" :disabled="working" @click="dialog?.close()">取消</button>
-        <button class="primary" type="submit" :disabled="working">{{ working ? '计算中…' : '确定' }}</button>
+        <button class="primary" type="submit" :disabled="working || incompleteMapping">{{ working ? '计算中…' : '确定' }}</button>
       </div>
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.single-column { grid-template-columns: minmax(0, 1fr); }
+</style>

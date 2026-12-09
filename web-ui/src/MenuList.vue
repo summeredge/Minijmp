@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { MenuNode } from './menu'
+import { menuIconPaths, type MenuNode } from './menu'
 
 const props = defineProps<{
   items: MenuNode[]
@@ -129,6 +129,11 @@ watch(openIndex, async index => {
               :aria-expanded="entry.item.children?.length ? isOpen(entry.index) : undefined"
               @mouseenter="hover(entry.index)" @click.stop="select(entry.index)"
               @keydown="itemKey($event, entry.index)">
+        <svg v-if="entry.item.icon" class="menu-symbol" viewBox="0 0 16 16"
+             fill="none" stroke="currentColor" stroke-width="1.25"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path :d="menuIconPaths[entry.item.icon]" />
+        </svg>
         <span class="menu-label">{{ entry.item.label }}</span>
         <span v-if="entry.item.shortcut" class="menu-shortcut">{{ entry.item.shortcut }}</span>
         <span v-if="entry.item.children?.length" class="menu-arrow" aria-hidden="true">›</span>
@@ -143,3 +148,8 @@ watch(openIndex, async index => {
     </div>
   </template>
 </template>
+
+<style scoped>
+.menu-symbol { width: 14px; height: 14px; flex: none; }
+.menu-command:has(.menu-symbol) { gap: 7px; }
+</style>

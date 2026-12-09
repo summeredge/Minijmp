@@ -1,6 +1,7 @@
 """MiniJMP 离线 WebView2 桌面入口。"""
 import ctypes
 import logging
+import os
 import sys
 from pathlib import Path
 from threading import Event, Lock
@@ -10,6 +11,12 @@ sys.path.insert(0, str(ROOT / 'code'))
 
 
 from application_log import application_log_path, configure_error_log
+
+
+def _navigator_width_path():
+    local = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local')
+    return local / 'MiniJMP' / 'navigator-width.txt'
+
 
 class Desktop:
     def __init__(self, webview):
@@ -42,6 +49,30 @@ class Desktop:
 
     def window_maximized(self):
         return self._maximized
+
+    def navigator_width(self):
+        try:
+            with _navigator_width_path().open('r', encoding='ascii') as preference:
+                raw = preference.read(4)
+            if len(raw) == 3 and raw.isdigit() and 124 <= int(raw) <= 480:
+                return int(raw)
+        except (OSError, UnicodeError):
+            pass  # Preferences are optional; never block startup.
+        return None
+
+    def set_navigator_width(self, width):
+        from worksheet_core.table_export import atomic_output
+
+        if type(width) is not int or not 124 <= width <= 480:
+            return False
+        try:
+            path = _navigator_width_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with atomic_output(path) as temporary:
+                Path(temporary).write_text(str(width), encoding='ascii')
+            return True
+        except OSError:
+            return False
 
     def window_start_drag(self):
         from System import Action
@@ -741,6 +772,10 @@ class Desktop:
             with self._lock:
                 return self._workspace.export_time_processing(name, column, filename, rule, aggregation, filters)
 
+    def preview_promoted_headers(self, name):
+        with self._lock:
+            return self._workspace.preview_promoted_headers(name)
+
     def calculate_worksheet(self, name, action, options):
         with self._lock:
             target = self._workspace.calculate_worksheet(name, action, **options)
@@ -866,6 +901,14 @@ class Desktop:
         return options
 
     def analyze(self, name, method, columns, parameters, fit_index=None):
+        return self._run_analysis(name, method, columns, parameters, fit_index=fit_index)
+
+    def analyze_with_charts(self, name, method, columns, parameters, chart_kinds):
+        if not isinstance(chart_kinds, list):
+            raise ValueError('请选择多种图形。')
+        return self._run_analysis(name, method, columns, parameters, chart_kinds=chart_kinds)
+
+    def _run_analysis(self, name, method, columns, parameters, *, fit_index=None, chart_kinds=None):
         from web_advanced_spc import ANALYSES as advanced_spc_methods
 
         with self._lock:
@@ -878,9 +921,10 @@ class Desktop:
             cancel = Event() if cancelable else None
             self._analysis_cancel = cancel
             try:
+                gallery = {} if chart_kinds is None else {'chart_kinds': chart_kinds}
                 result = self._workspace.analyze(name, method, columns, parameters=parameters, cancel=cancel,
                                                  remember=True, include_statistics=False, report_limit=100,
-                                                 fit_index=fit_index)
+                                                 fit_index=fit_index, **gallery)
                 # Workspace raises InterruptedError only before it commits the
                 # result. Once it returns, the result is registered and a later
                 # cancellation click must not turn success into cancellation.
@@ -1000,6 +1044,21 @@ class Desktop:
     def result_snapshot(self, index):
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
+
+    def result_figure(self, index, figure_id):
+        from base64 import b64encode
+
+        with self._lock:
+            return b64encode(self._workspace.result_figure(index, figure_id)).decode('ascii')
+
+    def export_result_figure(self, index, figure_id):
+        with self._lock:
+            self._workspace.result_figure(index, figure_id)
+            path = self._file('PNG 图形 (*.png)', save_as=f'{figure_id}.png')
+            if not path:
+                return False
+            self._workspace.export_result_figure(index, figure_id, path)
+            return True
 
     def update_regression_result(self, index, chart, prediction_sheet=None, prediction_weight=None):
         with self._lock:

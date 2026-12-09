@@ -47,6 +47,7 @@ const screening = computed(() => family.value === 'pb' || family.value === 'dsd'
 const responseNames = computed(() => responses.value.split(/[,，]/).map(text => text.trim()))
 const selectedFactors = computed(() => factors.value.slice(0, factorCount.value))
 const rsm = computed(() => family.value === 'central_composite' || family.value === 'box_behnken')
+const bbd = computed(() => family.value === 'box_behnken')
 const rsmCenters = ref<number | ''>('')
 const rsmBlocks = ref<number | null>(null)
 const ccdType = ref<RsmDesignOptions['ccd_type']>('CCF')
@@ -231,7 +232,56 @@ defineExpose({ open: (preset?: string) => {
           </select>
         </label>
       </div>
-      <div v-for="(factor, index) in factors.slice(0, factorCount)" :key="factor.factor_id" class="paired-fields factor-row">
+      <template v-if="bbd">
+        <section class="bbd-group" aria-labelledby="bbd-factor-title">
+          <h3 id="bbd-factor-title">因子与水平</h3>
+          <div class="bbd-table-scroll" tabindex="0" aria-label="因子表，可横向滚动">
+            <table class="bbd-factors">
+              <thead><tr><th scope="col">因子</th><th scope="col">名称</th><th scope="col">类型</th>
+                <th scope="col">低水平 / 水平类型</th><th scope="col">高水平 / 分类水平</th><th scope="col">单位</th></tr></thead>
+              <tbody><tr v-for="factor in selectedFactors" :key="factor.factor_id">
+                <th scope="row">{{ factor.factor_id }}</th>
+                <td><input v-model="factor.name" :aria-label="factor.factor_id + ' 名称'" required></td>
+                <td><select v-model="factor.categorical" :aria-label="factor.factor_id + ' 因子类型'">
+                  <option :value="false">连续</option><option :value="true">分类</option>
+                </select></td>
+                <template v-if="factor.categorical">
+                  <td><select v-model="factor.level_type" :aria-label="factor.factor_id + ' 水平类型'">
+                    <option value="text">文字</option><option value="numeric">数值</option>
+                  </select></td>
+                  <td><input v-model="factor.levels" :aria-label="factor.factor_id + ' 分类水平（分号分隔）'" placeholder="用分号分隔" required></td>
+                </template>
+                <template v-else>
+                  <td><input v-model.number="factor.low" :aria-label="factor.factor_id + ' 低水平'" type="number" step="any" required></td>
+                  <td><input v-model.number="factor.high" :aria-label="factor.factor_id + ' 高水平'" type="number" step="any" required></td>
+                </template>
+                <td><input v-model="factor.unit" :aria-label="factor.factor_id + ' 单位'"></td>
+              </tr></tbody>
+            </table>
+          </div>
+          <small v-if="selectedFactors.some(factor => factor.categorical)" class="bbd-preview-hint">分类水平用分号分隔，连续因子填写低、高水平。</small>
+        </section>
+        <section class="bbd-group" aria-labelledby="bbd-response-title">
+          <h3 id="bbd-response-title">响应与运行</h3>
+          <label>响应名称<input v-model="responses" placeholder="多个响应用逗号分隔" required></label>
+          <div class="paired-fields">
+            <label>重复数<input v-model.number="replicates" type="number" min="1" required></label>
+            <label>中心点数<input v-model.number="rsmCenters" type="number" min="0" placeholder="自动"></label>
+            <label v-if="rsmBlockChoices.length">区组数<select v-model="rsmBlocks"><option :value="null">自动</option>
+              <option v-for="count in rsmBlockChoices" :key="count" :value="count">{{ count }}</option>
+            </select></label>
+          </div>
+        </section>
+        <details class="bbd-group bbd-options">
+          <summary>复现与输出选项</summary>
+          <div class="paired-fields"><label>随机种子<input v-model.number="seed" type="number" required></label>
+            <label class="checkbox"><input v-model="measured" type="checkbox">添加实测水平列</label></div>
+        </details>
+        <h3 class="bbd-preview-title">设计预览</h3>
+        <p v-if="!preview && !previewError" class="bbd-preview-hint" role="status">{{ previewBusy ? '正在生成预览…' : '点击「预览」检查当前设置的运行数、点型和运行表。' }}</p>
+      </template>
+      <template v-else>
+      <div v-for="(factor, index) in selectedFactors" :key="factor.factor_id" class="paired-fields factor-row">
         <label>{{ screening ? `F${index + 1}` : factor.factor_id }} 名称 <input v-model="factor.name" required></label>
         <label v-if="screening || rsm || family === 'split_plot'">因子类型
           <select v-model="factor.categorical"><option :value="false">连续</option><option :value="true">分类</option></select>
@@ -293,6 +343,7 @@ defineExpose({ open: (preset?: string) => {
         </label>
       </div>
       <label v-if="rsm" class="checkbox"><input v-model="measured" type="checkbox"> 添加实测水平列</label>
+      </template>
       <p v-if="previewError" role="alert">{{ previewError }}</p>
       <div v-if="preview" class="report-table">
         <p>运行数 {{ preview.rows }}{{ preview.alpha === null ? '' : ` · α = ${preview.alpha.toPrecision(8)}` }}{{ preview.blocks ? ` · 区组数 ${preview.blocks}` : '' }}</p>
@@ -340,4 +391,19 @@ defineExpose({ open: (preset?: string) => {
 .design-dialog { width: min(960px, 94vw); }
 .factor-row { padding-top: 8px; border-top: 1px solid var(--ui-border); }
 .factor-row:first-of-type { border-top: 0; padding-top: 0; }
+.bbd-group { min-width: 0; display: grid; gap: var(--ui-row-gap); }
+.bbd-group h3, .bbd-preview-title { margin: 4px 0 0; font-size: 13px; }
+.bbd-table-scroll { overflow: auto; }
+.bbd-factors { width: 100%; min-width: 575px; table-layout: fixed; border-collapse: collapse; }
+.bbd-factors th, .bbd-factors td { text-align: start; padding: 3px 5px; border-bottom: 1px solid var(--ui-border); }
+.bbd-factors th { font-weight: 600; }
+.bbd-factors th:first-child { width: 7%; }
+.bbd-factors th:nth-child(2) { width: 23%; }
+.bbd-factors th:nth-child(3), .bbd-factors th:last-child { width: 14%; }
+.bbd-factors input, .bbd-factors select { min-width: 0; }
+.bbd-options { display: block; }
+.bbd-options summary { display: list-item; list-style: revert; width: fit-content; cursor: pointer; font-weight: 600; }
+.bbd-options summary::-webkit-details-marker { display: revert; }
+.bbd-options[open] .paired-fields { margin-top: var(--ui-row-gap); }
+.bbd-preview-hint { margin: 0; color: var(--ui-text-muted); }
 </style>

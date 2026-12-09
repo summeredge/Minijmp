@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { desktop, type Column } from './bridge'
+import Phase3VariablePicker from './Phase3VariablePicker.vue'
 
 const props = defineProps<{ columns: Column[] }>()
 const emit = defineEmits<{ saved: [index: number] }>()
@@ -10,6 +11,9 @@ const rows = ref<[number, number] | null>(null)
 const kind = ref('line')
 const x = ref(-1)
 const ys = ref<number[]>([])
+// Separate from the ordinary multi-series selection: sheet order is not axis order.
+const xyzY = ref(-1)
+const xyzZ = ref(-1)
 const group = ref(-1)
 const group2 = ref(-1)
 const options = ref({ title: '', xlabel: '', ylabel: '', bins: 20, legend: true, grid: false,
@@ -37,11 +41,71 @@ const kinds = {
   '3d_scatter': '三维散点图', '3d_bar': '三维柱形图', scatter_matrix: '散点矩阵', radviz: '径向可视化', venn: '维恩图',
 }
 const groupMeanKinds = ['line', 'bar', 'barh']
+const xyzKinds = ['contour', 'imshow', 'surface', 'wireframe', '3d_scatter', '3d_bar']
+const needsXYZ = computed(() => xyzKinds.includes(kind.value))
+const plotYs = computed(() => needsXYZ.value ? [xyzY.value, xyzZ.value] : ys.value)
+const hasAxes = computed(() => !['pie', 'venn'].includes(kind.value))
+const needsX = computed(() => needsXYZ.value || ['scatter', 'hexbin'].includes(kind.value))
+const usesX = computed(() => needsX.value || ['line', 'area', 'bar', 'barh', 'pie'].includes(kind.value))
+const usesGroup = computed(() => kind.value !== 'scatter_matrix')
+const assigned = computed(() => ({
+  x: usesX.value ? [x.value] : [],
+  series: plotYs.value,
+  group: usesGroup.value ? [group.value] : [],
+  group2: usesGroup.value && group.value >= 0 && kind.value !== 'radviz' ? [group2.value] : [],
+}))
+function takenElsewhere(index: number, role: keyof typeof assigned.value) {
+  return Object.entries(assigned.value).some(([key, values]) => key !== role && values.includes(index))
+}
+const canFacetSeries = computed(() => !needsXYZ.value && !['scatter_matrix', 'radviz', 'venn'].includes(kind.value))
+const groupedFacetsOnly = computed(() => group.value >= 0 && (needsXYZ.value ||
+  ['heatmap', 'hexbin', 'box', 'violin', 'dot', 'pie', 'venn'].includes(kind.value)))
+const panelMode = computed({
+  get() {
+    if (['radviz', 'scatter_matrix'].includes(kind.value)) return 'none'
+    if (groupedFacetsOnly.value) return 'group'
+    if ((options.value.panels === 'group' && group.value < 0) ||
+        (options.value.panels === 'series' && !canFacetSeries.value)) return 'none'
+    return options.value.panels
+  },
+  set(mode: string) { options.value.panels = mode },
+})
+const seriesLabel = computed(() => kind.value === 'venn' ? '集合列' : kind.value === 'radviz' ? '特征列'
+  : kind.value === 'pie' ? '扇区大小（Y）' : 'Y 列')
+const roleHint = computed(() => {
+  if (needsXYZ.value) return '分别指定 X、Y、Z 三个不同的数值列。坐标轴按指定角色绘制，不受工作表列序影响。'
+  switch (kind.value) {
+    case 'pie': return '每张饼图选择一个非负数值列作为扇区大小。可用 X 列提供扇区名称。'
+    case 'hexbin': return '每张图选择一个数值 X 列和一个数值 Y 列。'
+    case 'scatter': return '选择数值 X 列，再选择一个或多个不同的数值 Y 列。'
+    case 'venn': return '选择两列或三列集合作为比较对象，每列的非空值构成一个集合。'
+    case 'radviz': return '选择至少两个数值列作为特征，并选择一个不同的分类列。'
+    case 'scatter_matrix': return '选择 2–12 个数值列，两两比较散点关系。'
+    case 'hist': case 'kde': return '选择一个或多个数值列，比较各列的分布。'
+    default: return usesX.value ? '先选择一个或多个数值 Y 列。未指定 X 列时，使用行索引。'
+      : '选择一个或多个数值列作为绘图数据。'
+  }
+})
+const rolePrompt = computed(() => {
+  if (!props.columns.length) return '当前工作表没有数据列。请先在工作表中添加或导入数据。'
+  if (!plotYs.value.length || (needsX.value && x.value < 0)
+      || (needsXYZ.value && (plotYs.value.some(i => i < 0) || new Set([x.value, ...plotYs.value]).size !== 3))
+      || (kind.value === 'venn' && ![2, 3].includes(ys.value.length))
+      || (kind.value === 'scatter_matrix' && (ys.value.length < 2 || ys.value.length > 12))
+      || (kind.value === 'radviz' && (group.value < 0 || ys.value.length < 2))
+      || (['pie', 'hexbin'].includes(kind.value) && panelMode.value !== 'series' && ys.value.length !== 1))
+    return roleHint.value
+  const used = Object.values(assigned.value).flat().filter(i => i >= 0)
+  if (new Set(used).size !== used.length) return '同一列不能同时用作坐标、绘图数据或分组。请移除重复的分配。'
+  return ''
+})
+
 
 function open(name: string, selection?: { row: number; height: number; column: number; width: number }) {
   source.value = name
   rows.value = selection ? [selection.row, selection.height] : null
   x.value = group.value = group2.value = -1
+  xyzY.value = xyzZ.value = -1
   options.value.panels = 'none'
   ys.value = selection
     ? Array.from({ length: selection.width }, (_, index) => selection.column + index)
@@ -58,14 +122,15 @@ function cancelPreview() {
 
 function schedulePreview() {
   cancelPreview()
-  if (!dialog.value?.open || !ys.value.length) return
+  if (!dialog.value?.open) return
   png.value = error.value = ''
+  if (rolePrompt.value) return
   refresh = setTimeout(() => {
     if (!busy.value && dialog.value?.open && dialog.value.querySelector('form')?.checkValidity()) void render(false)
   }, 220)
 }
 
-watch([kind, x, ys, group, group2, options, axisOptions], schedulePreview, { deep: true })
+watch([kind, x, plotYs, group, group2, options, axisOptions], schedulePreview, { deep: true })
 onUnmounted(cancelPreview)
 
 async function render(save: boolean) {
@@ -74,10 +139,11 @@ async function render(save: boolean) {
   busy.value = true
   saving.value = save
   error.value = ''
-  const roles = { x: x.value < 0 ? null : x.value, group: group.value < 0 ? null : group.value, ys: [...ys.value] }
-  const secondGroup = group.value >= 0 && group2.value >= 0 && kind.value !== 'radviz' ? group2.value : null
-  const settings = { ...options.value, group2: secondGroup,
-    group_mean: options.value.group_mean && group.value >= 0 && options.value.panels !== 'group'
+  const roles = { x: !usesX.value || x.value < 0 ? null : x.value,
+    group: !usesGroup.value || group.value < 0 ? null : group.value, ys: [...plotYs.value] }
+  const secondGroup = roles.group !== null && group2.value >= 0 && kind.value !== 'radviz' ? group2.value : null
+  const settings = { ...options.value, panels: panelMode.value, group2: secondGroup,
+    group_mean: options.value.group_mean && roles.group !== null && panelMode.value !== 'group'
       && groupMeanKinds.includes(kind.value),
     ...Object.fromEntries(
     Object.entries(axisOptions.value).map(([key, value]) => [
@@ -116,63 +182,34 @@ defineExpose({ open })
 <template>
   <dialog ref="dialog" class="plot-workbench" aria-labelledby="plot-builder-title"
           @cancel="saving && $event.preventDefault()" @close="cancelPreview">
-    <form @submit.prevent="!busy && render(true)">
+    <form @submit.prevent="!busy && !rolePrompt && render(true)">
       <h2 id="plot-builder-title">通用绘图器</h2>
-      <div class="plot-body" :disabled="saving">
+      <div class="plot-body" :inert="saving">
         <aside class="plot-panel" aria-label="图形参数">
           <h3>数据角色</h3>
           <label>图形类型<select v-model="kind">
             <option v-for="(label, value) in kinds" :key="value" :value="value">{{ label }}</option>
           </select></label>
-          <label>X 列<select v-model="x">
-            <option :value="-1">使用行索引／无</option>
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
+          <p id="plot-role-hint" class="role-hint">{{ roleHint }}</p>
+          <label v-if="usesX">{{ kind === 'pie' ? '扇区名称（X）' : 'X 列' }}<select v-model="x">
+            <option :value="-1">{{ needsX ? '请选择数值 X 列' : '使用行索引' }}</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="takenElsewhere(index, 'x')">{{ column.name }}</option>
           </select></label>
-          <label>Y 列<select v-model="ys" multiple size="4" required>
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
-          </select></label>
-          <label>分组列<select v-model="group">
-            <option :value="-1">无</option>
-            <option v-for="(column, index) in columns" :key="index" :value="index">{{ column.name }}</option>
-          </select></label>
-          <label v-if="group >= 0 && kind !== 'radviz'">第二分组列<select v-model="group2">
-            <option :value="-1">无</option>
-            <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="index === group">{{ column.name }}</option>
-          </select></label>
-
-          <h3>分组与子图</h3>
-          <label>子图方式<select v-model="options.panels">
-            <option value="none">单图</option>
-            <option value="group" :disabled="group < 0">按组分面</option>
-            <option value="series">按 Y 列分面</option>
-          </select></label>
-          <label v-if="options.panels !== 'none'">每行子图数<input v-model.number="options.panel_columns" type="number" min="1" max="6" required></label>
-          <div v-if="options.panels !== 'none' || (group >= 0 && groupMeanKinds.includes(kind))" class="plot-checks">
-            <label v-if="options.panels !== 'none'"><input v-model="options.sharex" type="checkbox"> 共享 X 轴</label>
-            <label v-if="options.panels !== 'none'"><input v-model="options.sharey" type="checkbox"> 共享 Y 轴</label>
-            <label v-if="group >= 0 && options.panels !== 'group' && groupMeanKinds.includes(kind)">
-              <input v-model="options.group_mean" type="checkbox"> 显示各组均值</label>
-          </div>
-
-          <h3>标题与外观</h3>
-          <label>标题<input v-model="options.title"></label>
-          <label>X 轴标签<input v-model="options.xlabel"></label>
-          <label>Y 轴标签<input v-model="options.ylabel"></label>
-          <label>不透明度<input v-model.number="options.alpha" type="number" min="0.05" max="1" step="0.05" required></label>
-          <label>配色<select v-model="options.colormap">
-            <option value="">默认</option>
-            <option value="viridis">Viridis</option><option value="plasma">Plasma</option>
-            <option value="coolwarm">Coolwarm</option><option value="Spectral">Spectral</option>
-          </select></label>
-          <div class="plot-checks">
-            <label><input v-model="options.legend" type="checkbox"> 显示图例</label>
-            <label><input v-model="options.grid" type="checkbox"> 显示网格</label>
-            <label v-if="['bar', 'barh', 'area', 'hist'].includes(kind)"><input v-model="options.stacked" type="checkbox"> 堆叠</label>
-            <label><input v-model="options.showxlabels" type="checkbox"> 显示 X 轴刻度标签</label>
-            <label><input v-model="options.showylabels" type="checkbox"> 显示 Y 轴刻度标签</label>
-          </div>
-
-          <h3>图形类型选项</h3>
+          <template v-if="needsXYZ">
+            <label>Y 列<select v-model="xyzY" aria-describedby="plot-role-hint">
+              <option :value="-1">请选择数值 Y 列</option>
+              <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="index === xyzZ || takenElsewhere(index, 'series')">{{ column.name }}</option>
+            </select></label>
+            <label>Z 列<select v-model="xyzZ" aria-describedby="plot-role-hint">
+              <option :value="-1">请选择数值 Z 列</option>
+              <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="index === xyzY || takenElsewhere(index, 'series')">{{ column.name }}</option>
+            </select></label>
+          </template>
+          <Phase3VariablePicker v-else compact :columns="columns" :sheet-name="source"
+            :roles="[{ id: 'series', label: seriesLabel, multiple: true, orderMatters: true, required: true,
+              eligible: (_, i) => !takenElsewhere(i, 'series') }]"
+            :selections="{ series: ys }" @assign="(_, indices) => ys = indices" />
+          <h3 v-if="['line', 'scatter', 'bar', 'barh', 'area', 'hist', 'kde', 'hexbin'].includes(kind)">图形类型选项</h3>
           <label v-if="kind === 'hist' || kind === 'hexbin'">分箱数<input v-model.number="options.bins" type="number" min="1" max="200" required></label>
           <label v-if="kind === 'line' || kind === 'kde'">线宽<input v-model.number="options.linewidth" type="number" min="0.1" max="20" step="0.1" required></label>
           <label v-if="kind === 'line' || kind === 'kde'">线型<select v-model="options.linestyle">
@@ -185,9 +222,39 @@ defineExpose({ open })
             <option v-for="symbol in ['o', 's', '^', '+', 'x', '.']" :key="symbol">{{ symbol }}</option>
           </select></label>
 
-          <h3 v-if="kind !== 'pie' && kind !== 'venn'">坐标轴</h3>
-          <template v-if="kind !== 'pie' && kind !== 'venn'">
+          <div v-if="['bar', 'barh', 'area', 'hist'].includes(kind)" class="plot-checks">
+            <label><input v-model="options.stacked" type="checkbox"> 堆叠</label>
+          </div>
+          <h3 v-if="usesGroup">分组与子图</h3>
+          <label v-if="usesGroup">{{ kind === 'radviz' ? '分类列' : '分组列' }}<select v-model="group">
+            <option :value="-1">无</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="takenElsewhere(index, 'group')">{{ column.name }}</option>
+          </select></label>
+          <label v-if="usesGroup && group >= 0 && kind !== 'radviz'">第二分组列<select v-model="group2">
+            <option :value="-1">无</option>
+            <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="takenElsewhere(index, 'group2')">{{ column.name }}</option>
+          </select></label>
+
+          <label v-if="usesGroup && kind !== 'radviz'">子图方式<select v-model="panelMode" :disabled="groupedFacetsOnly">
+            <option value="none">单图</option>
+            <option value="group" :disabled="group < 0">按组分面</option>
+            <option value="series" :disabled="!canFacetSeries">按 Y 列分面</option>
+          </select></label>
+          <p v-if="groupedFacetsOnly" class="role-hint">此图形按分组分别绘制，每组一个子图。</p>
+          <label v-if="panelMode !== 'none'">每行子图数<input v-model.number="options.panel_columns" type="number" min="1" max="6" required></label>
+          <div v-if="panelMode !== 'none' || (group >= 0 && groupMeanKinds.includes(kind))" class="plot-checks">
+            <label v-if="panelMode !== 'none'"><input v-model="options.sharex" type="checkbox"> 共享 X 轴</label>
+            <label v-if="panelMode !== 'none'"><input v-model="options.sharey" type="checkbox"> 共享 Y 轴</label>
+            <label v-if="group >= 0 && panelMode !== 'group' && groupMeanKinds.includes(kind)">
+              <input v-model="options.group_mean" type="checkbox"> 显示各组均值</label>
+          </div>
+
+          <details v-if="hasAxes" class="plot-fold"><summary>坐标轴</summary>
+          <label>X 轴标签<input v-model="options.xlabel"></label>
+          <label>Y 轴标签<input v-model="options.ylabel"></label>
             <div class="plot-checks">
+            <label><input v-model="options.showxlabels" type="checkbox"> 显示 X 轴刻度标签</label>
+            <label><input v-model="options.showylabels" type="checkbox"> 显示 Y 轴刻度标签</label>
               <label><input v-model="options.logx" type="checkbox"> X 轴采用对数刻度</label>
               <label><input v-model="options.logy" type="checkbox"> Y 轴采用对数刻度</label>
             </div>
@@ -199,20 +266,34 @@ defineExpose({ open })
             </div>
             <label>刻度字号<input v-model.number="options.fontsize" type="number" min="6" max="30" required></label>
             <label>刻度旋转角度<input v-model.number="options.rotate" type="number" min="-90" max="90" required></label>
-          </template>
+          </details>
+          <details class="plot-fold"><summary>外观</summary>
+          <label>标题<input v-model="options.title"></label>
+          <label>不透明度<input v-model.number="options.alpha" type="number" min="0.05" max="1" step="0.05" required></label>
+          <label>配色<select v-model="options.colormap">
+            <option value="">默认</option>
+            <option value="viridis">Viridis</option><option value="plasma">Plasma</option>
+            <option value="coolwarm">Coolwarm</option><option value="Spectral">Spectral</option>
+          </select></label>
+          <div class="plot-checks">
+            <label><input v-model="options.legend" type="checkbox"> 显示图例</label>
+            <label><input v-model="options.grid" type="checkbox"> 显示网格</label>
+          </div>
+
+          </details>
         </aside>
         <section class="plot-stage" aria-label="图形预览">
           <p v-if="error" role="alert" class="error">{{ error }}</p>
           <p v-else-if="busy" class="plot-status" role="status">正在更新预览</p>
-          <p v-else-if="!png" class="plot-status">选择数据列后自动生成预览</p>
+          <p v-else-if="!png" class="plot-status">{{ rolePrompt || roleHint }}</p>
           <img v-if="png" class="plot-preview" :src="`data:image/png;base64,${png}`" alt="预览图">
         </section>
       </div>
       <footer class="dialog-actions">
         <span class="plot-hint">{{ source }}{{ rows ? ` · 第 ${rows[0] + 1}–${rows[0] + rows[1]} 行` : '' }}</span>
         <button type="button" :disabled="saving" @click="dialog?.close()">取消</button>
-        <button type="button" :disabled="busy || !ys.length" @click="render(false)">预览</button>
-        <button class="primary" :disabled="busy || !ys.length">确认图形</button>
+        <button type="button" :disabled="busy || !!rolePrompt" @click="render(false)">预览</button>
+        <button class="primary" :disabled="busy || !!rolePrompt">确认图形</button>
       </footer>
     </form>
   </dialog>
@@ -229,6 +310,10 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; 
 .plot-panel h3 { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--ui-text-muted); }
 .plot-panel h3:not(:first-child) { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--ui-border); }
 .plot-panel label { grid-template-columns: var(--ui-field-label) minmax(0, 1fr); }
+.plot-fold { border-top: 1px solid var(--ui-border); padding-top: 6px; }
+.plot-fold summary { display: list-item; list-style: revert; cursor: pointer; font-weight: 600; }
+.plot-fold summary::-webkit-details-marker { display: revert; }
+.plot-fold[open] > :not(summary) { margin-top: 6px; }
 .plot-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; }
 .plot-checks label { display: flex; align-items: center; gap: 7px; min-height: 26px; }
 .plot-axis-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -237,7 +322,7 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; 
 .plot-stage { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden;
   background: var(--paper); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-panel); padding: 10px; }
 .plot-preview { display: block; width: 100%; height: 100%; object-fit: contain; margin: auto; }
-.plot-status { color: var(--ui-text-muted); }
+.role-hint, .plot-status { margin: 0; color: var(--ui-text-muted); }
 .plot-hint { margin-right: auto; align-self: center; color: var(--ui-text-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The shared sticky footer uses negative side margins for full-bleed; inside a
