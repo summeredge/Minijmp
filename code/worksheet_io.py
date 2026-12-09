@@ -253,11 +253,12 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
     table = pa.Table.from_batches(batches, schema=pq.read_schema(source))
     table = table.replace_schema_metadata({b'pandas': json.dumps(pandas_metadata).encode('utf-8')})
     frame = table.to_pandas()
-    declared_types = {column['field_name']: column['numpy_type'] for column in column_metadata
-                      if isinstance(column.get('field_name'), str)}
+    declarations = {column['field_name']: column for column in column_metadata
+                    if isinstance(column.get('field_name'), str)}
     index_fields = pandas_metadata.get('index_columns', [])
     if len(index_fields) == 1 and isinstance(field := index_fields[0], str):
-        index_dtype = declared_types.get(field, '')
+        declaration = declarations.get(field, {})
+        index_dtype = declaration.get('numpy_type', '')
         if re.fullmatch(r'U?Int(?:8|16|32|64)|boolean', index_dtype):
             # Arrow's default Pandas index conversion can round nullable integers through float.
             dtype = pd.api.types.pandas_dtype(index_dtype)
@@ -265,18 +266,21 @@ def _read_frame(content, columns, attrs, pandas_metadata, object_nulls, *, versi
             if values.type != pa.from_numpy_dtype(dtype.numpy_dtype):
                 raise ValueError('工作表索引的 Parquet 类型与声明不一致')
             extension = values.to_pandas(types_mapper=lambda _: dtype)
-            frame.index = pd.Index(extension, name=frame.index.name)
+            frame.index = pd.Index(extension)
         elif isinstance(frame.index, pd.DatetimeIndex):
             declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', index_dtype)
             if declared and declared[1] != frame.index.unit:
                 frame.index = frame.index.as_unit(declared[1], round_ok=False)
+        if 'name' in declaration:
+            frame.index = frame.index.rename(declaration['name'])
     if index_frequency is not None:
         if not isinstance(frame.index, pd.DatetimeIndex):
             raise ValueError('频率仅适用于工作表的日期索引')
         frame.index = pd.DatetimeIndex(frame.index, freq=index_frequency)
     for position, (name, dtype) in enumerate(zip(frame.columns, frame.dtypes)):
         if isinstance(dtype, pd.DatetimeTZDtype):
-            declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]', declared_types.get(name, ''))
+            declared = re.fullmatch(r'datetime64\[(s|ms|us|ns)\]',
+                                    declarations.get(name, {}).get('numpy_type', ''))
             unit = declared[1] if declared else dtype.unit
             if unit != dtype.unit:
                 frame.isetitem(position, frame.iloc[:, position].dt.as_unit(unit, round_ok=False))
