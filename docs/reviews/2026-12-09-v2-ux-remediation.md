@@ -22,7 +22,7 @@ UX-01～UX-14 均已按任务范围处理。UX-01～UX-04 关闭；UX-05～UX-11
 | UX-10 | “查看统计结果”只切换面板，仍显示上一工作表遗留结果；全局结果列表只有同名标题 | `App.vue` 新增按当前工作表解析结果；无结果时清空旧结果并显示空状态；全局结果列表在名称旁显示来源工作表，保留跨表导航 | 真实 WebView2：One 无结果时菜单显示“One · 暂无统计结果”，不打开其他表结果；结果列表保留来源 | 已关闭 |
 | UX-11 | 菜单无方向键/子菜单焦点进退，Esc 仅关闭不归还焦点；对话框无标题关联；浅色控件边界、深色主按钮文字和焦点环不符合 DESIGN.md | `AppMenu.vue`/`MenuList.vue` 增加左右/上下、Home/End、子菜单左右进退、Esc 归还焦点；所有主要对话框补 `aria-labelledby`；`style.css` 控件边界 `#616161`、深色主按钮深色文字、双层焦点环 Token | 真实 WebView2：菜单右移到“编辑”，下移到首个命令，右进“导入 CSV”子菜单，Esc 回到触发器；浅色控件边界 `rgb(97,97,97)`，深色主按钮 `rgb(11,31,28)` / `rgb(69,184,168)`；焦点环 2px 外环 | 已关闭 |
 | UX-12 | 高级导入 UI 只有固定编码、四个分隔符和前四行表头，未暴露后端已有自定义参数 | `App.vue` 增加自定义编码、自定义单字符分隔符、自定义表头行号，预览与导入统一构造有效参数 | 真实 WebView2：UTF-16、`|` 分隔、第 2 行表头、数字按文本导入为两列两行，`001234567890` 与 `00099` 原样保留；后端定向测试覆盖有限/全量 | 已按范围完成 |
-| UX-13 | 切换工作表或结果页导致 `DataGrid` 卸载，选区与滚动丢失；网页没有旧版全局数值精度/千分位设置 | `App.vue` 按工作表保存/恢复 `anchor/endpoint/selectionKind/scroll`；首选项增加小数显示位数与千分位并持久化；`DataGrid.vue` 仅格式化显示值，不改原始值、统计与导出 | 真实 WebView2：One 第 4 行第 2 列、scrollTop=140，切 Two 再回 One 后完全恢复；1234.5678 显示 `1,234.57` | 已关闭 |
+| UX-13 | 切换工作表或结果页导致 `DataGrid` 卸载，选区与滚动丢失；网页没有旧版全局数值精度/千分位设置 | `App.vue` 按工作表保存/恢复 `anchor/endpoint/selectionKind/scroll`；面板离开数据页前主动保存当前视图；首选项增加小数显示位数与千分位并持久化；`DataGrid.vue` 仅格式化显示值，不改原始值、统计与导出 | 真实 WebView2：One 第 4 行第 2 列、scrollTop=140，切 Two 再回 One 后完全恢复；经“查看统计结果”进入结果页再返回数据页同样恢复（`panelRestore`）；1234.5678 显示 `1,234.57` | 已关闭 |
 | UX-14 | “导出图形”同时指当前 ECharts 画布与工程标准 PNG，用户无法区分 | `App.vue` 交互结果按钮改为“导出当前视图”，提示明确当前缩放/图例状态，工程标准快照仍供 PDF 与多图布局 | 真实 WebView2 散点结果按钮文本为“导出当前视图”，title 说明标准快照不受影响 | 已按范围完成 |
 
 ## 仍需现场验收或用户决策
@@ -39,6 +39,6 @@ UX-01～UX-14 均已按任务范围处理。UX-01～UX-04 关闭；UX-05～UX-11
 - `docs/review/v2-ui-redesign/ux-fix-775/`：CSS 视口 761×686（断点上）。
 - `docs/review/v2-ui-redesign/ux-fix-761/`：窗口 747×686（断点下）。
 - `docs/review/v2-ui-redesign/ux-fix-css640/`：CSS 视口 640×360，直方图、CSV、DOE 优化、通用绘图器。
-- `docs/review/v2-ui-redesign/ux-behavior/behavior.json`：键盘、视图恢复、显示精度、菜单焦点、散点 A→B→A、角色显隐、失败草稿、高级 CSV、导出标签与 Token 实测。
+- `docs/review/v2-ui-redesign/ux-behavior/behavior.json`：键盘、工作表切换与结果页返回的视图恢复、显示精度、菜单焦点、散点 A→B→A、角色显隐、失败草稿、高级 CSV、导出标签与 Token 实测。
 - `tests/test_web_project.py`、`tests/test_workspace_api.py`、`tests/test_pi_reader.py`：工程归档、取消、CSV、PI 与能力定向测试。
 - 候选 `WebPreview-1775eab` 由干净提交构建；包内 HTML 与上述源码 WebView2 验证所用 `web-ui/dist/index.html` 字节一致（`6D202825…F490D`）。实际 EXE 已通过启动、十项菜单、新增工作表、方向键/行内编辑 Tab 提交、菜单焦点归还与无结果空状态检查。

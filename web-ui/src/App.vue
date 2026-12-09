@@ -79,8 +79,8 @@ type GridViewState = { anchor?: { row: number; column: number }; endpoint?: { ro
   selectionKind: 'cell' | 'row' | 'column'; scrollTop: number; scrollLeft: number }
 const sheetViews = new Map<string, GridViewState>()
 
-function saveGridView(name = selected.value?.name) {
-  if (!name || panel.value !== 'data') return
+function saveGridView(name = selected.value?.name, beforePanelChange = false) {
+  if (!name || (!beforePanelChange && panel.value !== 'data')) return
   const state = dataGrid.value?.viewState()
   if (state) sheetViews.set(name, state)
 }
@@ -94,7 +94,7 @@ async function restoreGridView(name = selected.value?.name) {
 
 watch(panel, async (next, previous) => {
   if (next === previous) return
-  if (next === 'result' && previous === 'data') saveGridView()
+  if (next === 'result' && previous === 'data') saveGridView(undefined, true)
   if (next === 'data' && previous === 'result') await restoreGridView()
 })
 const plotBuilder = ref<InstanceType<typeof PlotBuilder>>()
