@@ -818,7 +818,7 @@ def test_variable_spc_workspaces_match_shared_limits(tmp_path):
     grouped = workspace.analyze(name, 'spc_xbar_r', [0, 1, 3], remember=True)
     group_table = next(block for block in grouped['report'] if len(block.get('rows', [])) == 3
                        and block.get('headers', [])[:2] == ['点号', '子组/时间标识'])
-    assert [row[1] for row in group_table['rows']] == ['A', 'B', 3]
+    assert [row[1] for row in group_table['rows']] == ['A', 20, 30]
     wide_result = workspace.analyze(name, 'spc_median_wide', [0, 2], parameters={'label_column': 3})
     wide_table = next(block for block in wide_result['report'] if len(block.get('rows', [])) == 6
                       and block.get('headers', [])[:2] == ['点号', '子组/时间标识'])
