@@ -59,7 +59,7 @@ def test_x_mr_keeps_complete_data_structure_without_debug_parameters(mr, ranges,
     deviation = rbar/d2 if sigma is None else sigma
     expected = {'Y1': data, 'Y2': ranges, 'bar1': 2.75,
         'ucl1': 2.75+3*deviation, 'lcl1': 2.75-3*deviation,
-        'bar2': rbar, 'ucl2': d2*deviation+3*deviation*d3,
+        'bar2': rbar if sigma is None else d2*sigma, 'ucl2': d2*deviation+3*deviation*d3,
         'lcl2': max(0, d2*deviation-3*deviation*d3), 'n': 2,
         'X': [0, 1, 2, 3], 'ylabel1': 'Individual Values',
         'ylabel2': f'Moving Range (n={mr})'}

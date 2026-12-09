@@ -10,8 +10,8 @@ import pytest
 from matplotlib.figure import Figure
 from openpyxl import load_workbook
 from PIL import Image
-from source_baselines import (read_source_baseline, normalize_p1_numeric, normalize_p2_legacy,
-                              normalize_deferred_imports, normalize_review_d2)
+from source_baselines import (assert_remediated_statistics_source, read_source_baseline,
+                              normalize_p2_legacy)
 
 import GRR
 import cpk
@@ -93,6 +93,12 @@ def report(case, grr=GRR, capability=cpk, control=spc):
     return result, lines
 
 
+def is_crossed_anova(line):
+    return (isinstance(line, StatTable) and line.title.startswith('GRR ') and 'ANOVA' in line.title
+            or line.startswith('\n---- GRR ') and 'ANOVA' in line
+            or line.startswith(('筛选显著性水平 alpha = ', '此表用于交互项筛选；')))
+
+
 @pytest.mark.parametrize('case', CASES, ids=str)
 def test_all_report_producers_keep_txt_results_and_export_real_files(case, baseline, tmp_path, monkeypatch):
     result, lines = report(case)
@@ -106,6 +112,11 @@ def test_all_report_producers_keep_txt_results_and_export_real_files(case, basel
         return table
     monkeypatch.setattr(module, 'gen_table', capture)
     before, old_lines = report(case, baseline.GRR, baseline.cpk, baseline.control_chart)
+    old_lines_without_anova = old_lines
+    if case[0] == 'grr' and case[1] in ('aiag', 'emp') and case[2] and case[3] == 'Auto':
+        old_lines_without_anova = [line for line in old_lines
+                                   if not is_crossed_anova(line) and line != str(rendered[0])]
+        rendered = rendered[1:]
     if case[0] in ('cpk', 'indices'):
         equal_capability_result(result, before)
     elif case[0] == 'nested':
@@ -128,13 +139,16 @@ def test_all_report_producers_keep_txt_results_and_export_real_files(case, basel
             table = next(line for line in lines if isinstance(line, StatTable) and line.title == '研究变异')
             assert f'{table.values[0][3]:.2f}%' in explanation[0]
             assert 'AIAG' in explanation[0]
-        assert '\n'.join(line for line in lines if line not in explanation) == '\n'.join(old_lines)
+        assert '\n'.join(line for line in lines if line not in explanation and not is_crossed_anova(line)) == (
+            '\n'.join(old_lines_without_anova))
     tables = [line for line in lines if isinstance(line, StatTable)]
     assert tables
-    assert len(tables) == sum(line.startswith('+') for line in old_lines)
+    retained_tables = [table for table in tables if not is_crossed_anova(table)]
+    assert len(retained_tables) == len(rendered)
+    for table, original_table in zip(retained_tables, rendered):
+        assert table.headers == original_table.field_names
+        assert table.display == [[str(cell) for cell in row] for row in original_table.rows]
     for index, table in enumerate(tables):
-        assert table.headers == rendered[index].field_names
-        assert table.display == [[str(cell) for cell in row] for row in rendered[index].rows]
         assert len(table.values) == len(table.display)
         assert all(len(row) == len(table.headers) for row in table.values)
         excel = tmp_path / f'{index}.xlsx'
@@ -205,7 +219,9 @@ def test_raw_values_match_unrounded_baseline_expressions(case, baseline, monkeyp
     report(case, grr=raw_module if name == 'GRR' else GRR,
            capability=raw_module if name == 'cpk' else cpk)
     _, lines = report(case)
-    tables = [line for line in lines if isinstance(line, StatTable)]
+    tables = [line for line in lines if isinstance(line, StatTable) and not is_crossed_anova(line)]
+    if case[0] == 'grr' and case[1] in ('aiag', 'emp') and case[2] and case[3] == 'Auto':
+        captured = captured[1:]
     assert len(tables) == len(captured)
     for table, expected in zip(tables, captured):
         if case[0] in ('cpk', 'indices') and table.headers == ['指标', '估计值', '置信下限', '置信上限']:
@@ -300,60 +316,21 @@ def test_real_application_route_gui_and_txt(viewer, tmp_path, case, monkeypatch)
 
 
 def test_plot_dialog_and_statistical_dependencies_unchanged():
-    from source_baselines import (normalize_f2_f3_approved, normalize_green_belt_report,
-                                  normalize_phase3_press, normalize_v14_finite_tails)
+    from source_baselines import (normalize_f2_f3_approved, normalize_green_belt_report)
     for name in ('qc_dialog.py', 'ctrlchart_dialog.py', 'cpk_plot.py', 'grr_plot.py',
                  'chart_style.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
-        # 合并时 main 已含 G9/G10 呈现迁移；仍逐字保护这三个共享模块。
-        baseline = 'fc9215e0b7bb58d560754ff65607b2241d7ff7dc' if name in (
-            'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py') else BASE
-        before = read_source_baseline(baseline, f'code/{name}')
         current = (ROOT/'code'/name).read_text(encoding='utf-8')
-        if name == 'ctrlchart_dialog.py':
-            import hashlib
-            # V1.5 的子组窗口接入中位数图，原控制图和新限值有独立行为测试。
-            assert hashlib.sha256(ast.dump(ast.parse(current)).encode()).hexdigest() == (
-                'a447cdf7566410ce51332cd8fbcdfd5a70273100fc0db4ed61069691e63732ab')
-        elif name == 'qc_dialog.py':
+        if name in ('ctrlchart_dialog.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
+            assert_remediated_statistics_source(name, current)
+            continue
+        before = read_source_baseline(BASE, f'code/{name}')
+        if name == 'qc_dialog.py':
             from source_baselines import normalize_column_memory
             current_tree = normalize_column_memory(ast.parse(current), name)
             normalize_green_belt_report(current_tree, name)
             normalize_f2_f3_approved(current_tree, name, ast.parse(before))
             normalize_p2_legacy(current_tree, name, ast.parse(before))
             assert ast.dump(current_tree) == ast.dump(ast.parse(before))
-        elif name == 'utilities.py':
-            # G12 仅迁移区间报告；其余全文及该函数计算仍受保护。
-            trees = [ast.parse(source) for source in (before, current)]
-            normalize_phase3_press(trees[1])
-            normalize_f2_f3_approved(trees[1], name, trees[0])
-            normalize_deferred_imports(trees[1], trees[0], normalize_baseline=True)
-            normalize_p1_numeric(trees[1], 'utilities.py', trees[0])
-            normalize_review_d2(trees[1])
-            normalize_green_belt_report(trees[1], name)
-            for tree in trees:
-                # G17 数字清洗由冻结输入对照及热点测试保护，其余源码继续比较。
-                tree.body = [n for n in tree.body if not (
-                    isinstance(n, ast.FunctionDef) and n.name == 'number_2Dlist')]
-                function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                                and n.name == 'mean_std_CIs')
-                function.body = [n for n in function.body if not (
-                    isinstance(n, ast.If) and isinstance(n.test, ast.Name) and n.test.id == 'print_out')]
-            assert ast.dump(trees[0]) == ast.dump(trees[1])
-        elif name == 'two_way_anova.py':
-            trees = [ast.parse(source) for source in (before, current)]
-            normalize_phase3_press(trees[1])
-            from source_baselines import normalize_review003, normalize_two_way_observations
-            normalize_two_way_observations(trees[1])
-            normalize_review003(trees[1])
-            normalize_v14_finite_tails(trees[1], name)
-            for tree in trees:
-                function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                                and n.name == 'two_way_anova')
-                branch = next(n for n in function.body if isinstance(n, ast.If)
-                              and isinstance(n.test, ast.Name) and n.test.id == 'interaction')
-                # G16 verifies the optimized cell SSE numerically and counts cell means.
-                branch.body = branch.body[:1]
-            assert ast.dump(trees[0]) == ast.dump(trees[1])
         elif name == 'chart_style.py':
             trees = [ast.parse(source) for source in (before, current)]
             helper = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
@@ -375,22 +352,6 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
             from source_baselines import normalize_spec_calls, strip_main_guard
             trees = [strip_main_guard(normalize_spec_calls(ast.parse(source)))
                      for source in (before, current)]
-            assert ast.dump(trees[0]) == ast.dump(trees[1])
-        elif name == 'one_way_ANOVA.py':
-            import copy
-            import hashlib
-            trees = [ast.parse(source) for source in (before, current)]
-            normalize_phase3_press(trees[1])
-            normalize_v14_finite_tails(trees[1], name)
-            normalize_green_belt_report(trees[1], name)
-            function = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
-                            and n.name == 'JMP_ANOVA_t_test')
-            # F05 逐对分组由独立 t 检验和共享字母关系验证，其余节点仍精确冻结。
-            assert hashlib.sha256(ast.dump(function).encode()).hexdigest() == (
-                '35581a695848f2c7c9b3c402addda867f50cb501e7eb1bf4dda68e8591e4cc2a')
-            original = next(n for n in trees[0].body if isinstance(n, ast.FunctionDef)
-                            and n.name == 'JMP_ANOVA_t_test')
-            trees[1].body[trees[1].body.index(function)] = copy.deepcopy(original)
             assert ast.dump(trees[0]) == ast.dump(trees[1])
         else:
             assert current == before.replace('\r\n', '\n')

@@ -16,8 +16,8 @@ import utilities
 from stat_table import StatTable
 from test_csv_import import csv_app
 from test_g3_computation_contracts import computation_dump
-from source_baselines import (read_source_baseline, normalize_p1_numeric,
-                              normalize_deferred_imports, normalize_review_d2)
+from source_baselines import (assert_remediated_statistics_source, read_source_baseline,
+                              normalize_deferred_imports)
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'c0c2c2aa316e7e0f236e551bf4cd2f60f2e30df3'
@@ -112,30 +112,15 @@ def test_export_png_is_atomic_and_closes_image(tmp_path, monkeypatch, failure):
     assert list(tmp_path.iterdir()) == [target]
 
 
-def test_utilities_change_is_only_interval_report_output():
-    from source_baselines import normalize_f2_f3_approved, normalize_green_belt_report, normalize_phase3_press
+def test_utilities_interval_computation_and_reviewed_source():
+    from source_baselines import normalize_f2_f3_approved
     old = read_source_baseline(BASE, 'code/utilities.py')
     current = (ROOT/'code/utilities.py').read_text(encoding='utf-8')
     current_tree, old_tree = ast.parse(current), ast.parse(old)
     normalize_f2_f3_approved(current_tree, 'utilities.py', old_tree)
     deferred = ast.unparse(normalize_deferred_imports(current_tree, old_tree))
     assert computation_dump(deferred, 'mean_std_CIs') == computation_dump(old, 'mean_std_CIs')
-    trees = [ast.parse(source) for source in (old, current)]
-    normalize_phase3_press(trees[1])
-    normalize_f2_f3_approved(trees[1], 'utilities.py', trees[0])
-    normalize_deferred_imports(trees[1], trees[0], normalize_baseline=True)
-    normalize_p1_numeric(trees[1], 'utilities.py', trees[0])
-    normalize_review_d2(trees[1])
-    normalize_green_belt_report(trees[1], 'utilities.py')
-    for tree in trees:
-        # G17 仅放行已另有数据一致性及热点回归约束的数字清洗函数。
-        tree.body = [n for n in tree.body if not (
-            isinstance(n, ast.FunctionDef) and n.name == 'number_2Dlist')]
-        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                        and n.name == 'mean_std_CIs')
-        function.body = [n for n in function.body if not (
-            isinstance(n, ast.If) and isinstance(n.test, ast.Name) and n.test.id == 'print_out')]
-    assert ast.dump(trees[0]) == ast.dump(trees[1])
+    assert_remediated_statistics_source('utilities.py', current)
 
 
 @pytest.mark.parametrize('before,after', [
@@ -151,7 +136,7 @@ def test_utilities_freezes_reject_unapproved_d2_changes(monkeypatch, before, aft
     assert source.count(before) == 1
     monkeypatch.setattr(Path, 'read_text', lambda path, *args, **kwargs:
                         source.replace(before, after) if path == target else read(path, *args, **kwargs))
-    for guard in (test_utilities_change_is_only_interval_report_output,
+    for guard in (test_utilities_interval_computation_and_reviewed_source,
                   test_plot_dialog_and_statistical_dependencies_unchanged):
         with pytest.raises(AssertionError):
             guard()

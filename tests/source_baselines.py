@@ -8,6 +8,17 @@ import json
 ROOT = Path(__file__).resolve().parent / 'fixtures' / 'source_baselines'
 
 
+def assert_remediated_statistics_source(name, source):
+    """冻结本轮核准的统计源码，另以独立反例验证预期行为变化。"""
+    expected = {
+        'utilities.py': '9883bb6e5ea23403da622dbde1d1507bf1e7d5d0ab1638a0132bea5bccf5da79',
+        'ctrlchart_dialog.py': 'bbe0153956e7f98b5920c2922fcf437602a68242e3c8cc1c4b2cc6c8d269a470',
+        'two_way_anova.py': 'd4700bfb7b444046c51f117a7573b65aecad9cbd639299e60d9425c3d1e2fb2b',
+        'one_way_ANOVA.py': 'a01ba2ce25d507d35803a4844be3bde75cf89caea0636eb46a32a1c6cdb6b3da',
+    }
+    assert hashlib.sha256(ast.dump(ast.parse(source)).encode()).hexdigest() == expected[name]
+
+
 def read_source_baseline(revision, path):
     return (ROOT / revision / f'{path}.txt').read_text(encoding='utf-8')
 

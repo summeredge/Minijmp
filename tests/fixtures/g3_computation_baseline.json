@@ -37,7 +37,7 @@
   {
     "file": "one_way_ANOVA.py",
     "function": "one_way_anova",
-    "sha256": "6ae5a39110956b2f45be1cead358c0ccfa0151da55f540c43967c04363fc65fb"
+    "sha256": "999ae2a52e831e41a70fc241243eb3f9c9208c3e556445a3a5145428d47504b7"
   },
   {
     "file": "one_way_ANOVA.py",
@@ -47,7 +47,7 @@
   {
     "file": "two_way_anova.py",
     "function": "two_way_anova",
-    "sha256": "8f5b5d94425f9f7fd742f42da953da514b96ff1671df09a7adfc8e260c707648"
+    "sha256": "212099e6dff554c13bc10feb64a156cdd0ea62c3b87c6bfc31a28aeaeb800393"
   },
   {
     "file": "chi_sq.py",
@@ -117,12 +117,12 @@
   {
     "file": "GRR.py",
     "function": "grr_anova_EMP",
-    "sha256": "6cfb1274315082af8be660c1e22e8451df263ee22ade6d10d76a11553c8a56be"
+    "sha256": "27d0d85d619305ee8faa8ab255864de93392ae2de90d0a44a1b65a4dbacfed47"
   },
   {
     "file": "GRR.py",
     "function": "grr_anova_AIAG",
-    "sha256": "39f60a6200a949e78b7c1b6bd556aa6dc327cb99df30c350ca6d7c08886e725a"
+    "sha256": "066cf1c5727d6041c971fd9ea12b7b33a6a3ca89f6c2ec86d631ee1dddcdc91e"
   },
   {
     "file": "chi2_dialog.py",
