@@ -43,7 +43,8 @@ import { desktop, type Analysis, type ChartData, type Column, type DisplaySettin
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TrendData, type FormulaInfo,
-  type PiConfigInfo, type ReportTableFormat, type IndexOperation } from './bridge'
+  type DesktopApi, type PiConfigInfo, type ReportTableFormat, type IndexOperation
+} from './bridge'
 
 const datasets = ref<Dataset[]>([])
 const selected = ref<Dataset>()
@@ -3211,28 +3212,35 @@ function openPi() {
 
 function choosePiConfig() {
   void action('正在选择 PI 配置…', async () => {
-    const path = await (await desktop()).choose_pi_config()
+    const api = await desktop()
+    const path = await api.choose_pi_config()
     if (path !== null) {
-      const previous = configPath.value.trim()
-      configPath.value = path
-      piConfigInfo.value = await (await desktop()).pi_config_info(path)
-      configPath.value = piConfigInfo.value.config_path
-      piServer.value = piConfigInfo.value.server
-      piUser.value = piConfigInfo.value.user
-      piPassword.value = ''
-      if (piConfigInfo.value.config_path !== previous) {
-        foundTags.value = []
-        checkedTags.value = []
-      }
-      tagStatus.value = piConfigInfo.value.exists
-        ? '已加载 PI 配置。'
-        : '无法读取 PI 配置文件：' + piConfigInfo.value.config_path
+      await loadPiConfig(api, path)
     }
   })
 }
 
+async function loadPiConfig(api: DesktopApi, path: string) {
+  configPath.value = path
+  const info = await api.set_pi_config(path)
+  piConfigInfo.value = info
+  configPath.value = info.config_path
+  piServer.value = info.server
+  piUser.value = info.user
+  piPassword.value = ''
+  foundTags.value = []
+  checkedTags.value = []
+  tagStatus.value = info.exists
+    ? '已加载 PI 配置。'
+    : '无法读取 PI 配置文件：' + info.config_path
+}
+
 function savePiConnection() {
   void action('正在保存 PI 配置…', async () => {
+    if (!configPath.value.trim()) {
+      tagStatus.value = '请先选择 PI 配置文件。'
+      return
+    }
     const previousServer = piConfigInfo.value?.server
     const previousPath = piConfigInfo.value?.config_path
     piConfigInfo.value = await (await desktop()).save_pi_connection(
@@ -3249,22 +3257,13 @@ function savePiConnection() {
   })
 }
 
-async function applyPiConfig(savePath = false) {
+async function applyPiConfig() {
   const path = configPath.value.trim()
   if (!path) {
     tagStatus.value = '请先选择 PI 配置文件。'
     return
   }
-  const api = await desktop()
-  const info = savePath ? await api.set_pi_config(path) : await api.pi_config_info(path)
-  piConfigInfo.value = info
-  configPath.value = info.config_path
-  piServer.value = info.server
-  piUser.value = info.user
-  piPassword.value = ''
-  checkedTags.value = []
-  foundTags.value = []
-  tagStatus.value = info.exists ? '已加载 PI 配置。' : '无法读取 PI 配置文件：' + info.config_path
+  await loadPiConfig(await desktop(), path)
 }
 
 function normalizePiTags(values: string[]) {
@@ -4386,7 +4385,7 @@ onMounted(async () => {
       </div>
       <h3 class="analysis-section">PI 连接</h3>
       <label class="wide">PIReader 配置<span class="field-inline">
-        <input v-model="configPath" @change="applyPiConfig(true)" placeholder="PIReader config.txt">
+        <input v-model="configPath" @change="applyPiConfig" placeholder="PIReader config.txt">
         <button type="button" :disabled="!!busy" @click="choosePiConfig">选择…</button>
       </span></label>
       <div class="paired-fields">
@@ -4407,7 +4406,7 @@ onMounted(async () => {
       <h2 id="pi-dialog-title">导入 PI 数据</h2>
       <div class="pi-config-row">
         <label>config.txt<input v-model="configPath" :disabled="!!busy || piBusy"
-          @change="applyPiConfig(true)" placeholder="PIReader config.txt"></label>
+          @change="applyPiConfig" placeholder="PIReader config.txt"></label>
         <button type="button" :disabled="!!busy || piBusy" @click="choosePiConfig">浏览…</button>
       </div>
       <div class="pi-connection">

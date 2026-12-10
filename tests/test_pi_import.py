@@ -1,6 +1,7 @@
 from test_menu_localization import pulldown
 
 import json
+import os
 import subprocess
 import threading
 import time
@@ -12,26 +13,20 @@ from pandas.testing import assert_frame_equal
 
 import pi_reader
 import pi_import
-import pi_settings
 from pi_import import PIImportDialog, query_size
 from test_csv_import import csv_app
 from utilities import number_list
 
-_real_load_pi_paths = pi_import.load_pi_paths
-_real_save_pi_paths = pi_import.save_pi_paths
-
 
 @pytest.fixture(autouse=True)
-def isolated_pi_settings(monkeypatch, tmp_path):
-    """Keep GUI tests independent of the actual Windows user registry."""
-    stored = {}
+def default_pi_config(monkeypatch, tmp_path):
+    """Use a temporary default config for the dialog tests."""
     default = tmp_path / 'default-pi-config.txt'
     default.write_text('Server=pi.example\n', encoding='utf-8')
     monkeypatch.setenv('PI_CONFIG', str(default))
-    monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: dict(stored))
-    monkeypatch.setattr(pi_import, 'save_pi_paths', lambda paths: stored.update(paths))
+    monkeypatch.setattr(pi_reader, '_session_config_path', None)
     monkeypatch.setattr(pi_import.messagebox, 'askokcancel', lambda *args, **kwargs: True)
-    return stored
+    return default
 
 
 @pytest.mark.parametrize('action', ['search', 'query'])
@@ -51,55 +46,77 @@ def test_search_and_query_run_without_executable_confirmation(
         window.cancel()
 
 
-def test_paths_browse_autosaves_and_reopens(tk_root, tmp_path, monkeypatch, isolated_pi_settings):
+def test_browsed_path_is_reused_for_the_whole_session(
+        tk_root, tmp_path, monkeypatch, default_pi_config):
     config = tmp_path / 'config.txt'
-    config.write_text('[test]', encoding='utf-8')
+    config.write_text('Server=other.example\n', encoding='utf-8')
     monkeypatch.setattr(pi_import.filedialog, 'askopenfilename', lambda **kw: config.as_posix())
     window = PIImportDialog(tk_root)
     try:
         window.browse(window.config, '*.txt')
         assert window.config.get() == pi_import.normalize_pi_path(config.as_posix())
-        assert isolated_pi_settings == {
-            'config_path': window.config.get()}
-        assert '自动保存' in window.status_view.get()
+        assert window.connection_fields['server'].get() == 'other.example'
+        # Search continues on the last readable file, never a missing path.
+        assert pi_reader.resolve_config_path() == config.resolve()
     finally:
         window.cancel()
 
     reopened = PIImportDialog(tk_root)
     try:
         assert reopened.config.get() == pi_import.normalize_pi_path(config)
-        assert reopened.paths() == dict(config_path=pi_import.normalize_pi_path(config))
+        assert reopened.connection_fields['server'].get() == 'other.example'
     finally:
         reopened.cancel()
 
 
-def test_manual_paths_autosave_and_skip_missing_files(
-        tk_root, tmp_path, isolated_pi_settings):
+def test_new_process_returns_to_default_config(
+        tk_root, tmp_path, monkeypatch, default_pi_config):
+    chosen = tmp_path / 'chosen.txt'
+    chosen.write_text('Server=chosen.example\n', encoding='utf-8')
+    pi_reader.select_config_path(chosen)
+    window = PIImportDialog(tk_root)
+    try:
+        assert window.config.get() == pi_import.normalize_pi_path(chosen)
+    finally:
+        window.cancel()
+    # A restart is a new process: nothing on disk brings the choice back.
+    pi_reader.select_config_path(None)
+    restarted = PIImportDialog(tk_root)
+    try:
+        assert restarted.config.get() == pi_import.normalize_pi_path(default_pi_config)
+    finally:
+        restarted.cancel()
+
+
+def test_manual_paths_apply_to_session_and_missing_files_are_reported(
+        tk_root, tmp_path, monkeypatch, default_pi_config):
     config = tmp_path / 'config.txt'
-    config.write_text('config', encoding='utf-8')
+    config.write_text('Server=manual.example\n', encoding='utf-8')
     window = PIImportDialog(tk_root)
     try:
         window.config.set(config.as_posix())
-        pump(tk_root, lambda: isolated_pi_settings.get('config_path') ==
-             pi_import.normalize_pi_path(config))
-        assert set(window.paths()) == {'config_path'}
+        assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(config)}
+        assert pi_import.normalize_pi_path(window.config.get()) == pi_import.normalize_pi_path(config)
         missing = tmp_path / 'missing.exe'
         window.config.set(str(missing))
-        window.save_current_paths()
-        assert isolated_pi_settings == {'config_path': pi_import.normalize_pi_path(config)}
+        window.query_paths()
+        assert '无法读取 PI 配置文件' in window.status.get() or '无法读取 PI 配置文件' in window.status_view.get()
+        assert window._connection_path == pi_import.normalize_pi_path(config)
+        # An unreadable choice cannot be used, so the last loaded file stays.
+        assert pi_reader.resolve_config_path() == config.resolve()
         assert window.paths()['config_path'] == pi_import.normalize_pi_path(missing)
     finally:
         window.cancel()
 
 
-@pytest.mark.skipif(pi_import.os.name != 'nt', reason='Windows path normalization')
+@pytest.mark.skipif(os.name != 'nt', reason='Windows path normalization')
 @pytest.mark.parametrize('path', ['D:/xx/PIReader.exe', 'D:/xx\\PIReader.exe'])
 def test_windows_pi_paths_use_native_separators(path):
     assert pi_import.normalize_pi_path(path) == r'D:\xx\PIReader.exe'
 
 
-def test_default_config_path_ignores_legacy_registry_and_env_executables(
-        tk_root, tmp_path, monkeypatch, isolated_pi_settings):
+def test_default_config_path_is_fixed_and_ignores_env_executables(
+        tk_root, tmp_path, monkeypatch):
     project = tmp_path / 'project'
     code_dir = project / 'code'
     code_dir.mkdir(parents=True)
@@ -107,9 +124,8 @@ def test_default_config_path_ignores_legacy_registry_and_env_executables(
     config.parent.mkdir()
     config.touch()
     (project / 'config.txt').write_text('legacy root config', encoding='utf-8')
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(pi_reader, 'application_root', lambda: project)
-    isolated_pi_settings['executable_path'] = str(tmp_path / 'rogue.exe')
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('PI_READER_EXE', str(tmp_path / 'env-rogue.exe'))
     monkeypatch.delenv('PI_CONFIG', raising=False)
     window = PIImportDialog(tk_root)
@@ -120,10 +136,10 @@ def test_default_config_path_ignores_legacy_registry_and_env_executables(
         window.cancel()
 
 
-def test_manual_entry_return_and_focus_out_save_immediately(
-        tk_root, tmp_path, isolated_pi_settings):
+def test_manual_entry_return_and_focus_out_switch_session_config(
+        tk_root, tmp_path):
     config = tmp_path / 'config.txt'
-    config.touch()
+    config.write_text('Server=typed.example\n', encoding='utf-8')
     root_was_withdrawn = tk_root.state() == 'withdrawn'
     if root_was_withdrawn:
         tk_root.deiconify()
@@ -137,113 +153,42 @@ def test_manual_entry_return_and_focus_out_save_immediately(
         window.config.set(config.as_posix())
         config_entry.event_generate('<FocusOut>', when='now')
         tk_root.update()
-        assert isolated_pi_settings['config_path'] == pi_import.normalize_pi_path(config)
+        assert pi_reader.resolve_config_path() == config.resolve()
     finally:
         window.cancel()
         if root_was_withdrawn:
             tk_root.withdraw()
 
 
-@pytest.mark.skipif(pi_import.os.name != 'nt', reason='Windows current-user registry')
-def test_registry_pi_paths_round_trip_in_isolated_hkcu_key(monkeypatch):
-    import uuid
-    import winreg
-
-    assert pi_settings._PI_SETTINGS_KEY == r'Software\MiniJMP\PIImport'
-    key_name = rf'Software\MiniJMP-PIImportTest-{uuid.uuid4().hex}'
-    monkeypatch.setattr(pi_settings, '_PI_SETTINGS_KEY', key_name)
-    try:
-        _real_save_pi_paths({
-            'executable_path': 'legacy value must be ignored',
-            'config_path': r'D:\xx\config.txt',
-            'password': 'must not be stored',
-        })
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_name) as key:
-            names = {winreg.EnumValue(key, index)[0]
-                     for index in range(winreg.QueryInfoKey(key)[1])}
-        assert names == {'config_path'}
-        assert _real_load_pi_paths() == {
-            'config_path': r'D:\xx\config.txt',
-        }
-    finally:
-        try:
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_name)
-        except FileNotFoundError:
-            pass
-
-
-def test_json_pi_paths_round_trip_in_isolated_file(tmp_path, monkeypatch):
-    settings_file = tmp_path / 'pi-import-paths.json'
-    monkeypatch.setattr(pi_settings, '_pi_settings_file', lambda: settings_file)
-    with monkeypatch.context() as isolated:
-        isolated.setattr(pi_import.os, 'name', 'posix')
-        _real_save_pi_paths({'executable_path': 'legacy', 'config_path': 'config.txt'})
-        assert _real_load_pi_paths() == {
-            'config_path': pi_import.normalize_pi_path('config.txt'),
-        }
-
-
-def test_settings_read_failure_is_visible_and_does_not_block_dialog(
-        tk_root, monkeypatch, isolated_pi_settings):
-    monkeypatch.setattr(pi_import, 'load_pi_paths', Mock(side_effect=PermissionError('registry denied')))
-    window = PIImportDialog(tk_root)
-    try:
-        assert '路径设置读取失败' in window.status_view.get()
-        paths = window.paths()
-        assert set(paths) == {'config_path'}
-    finally:
-        window.cancel()
-
-
-def test_save_failure_does_not_block_query_with_manual_paths(
-        tk_root, tmp_path, monkeypatch, isolated_pi_settings):
+def test_query_uses_manual_path_without_any_settings_write(tk_root, tmp_path, monkeypatch):
     config = tmp_path / 'config.txt'
-    config.touch()
-    monkeypatch.setattr(pi_import, 'save_pi_paths', Mock(side_effect=PermissionError('registry denied')))
+    config.write_text('Server=manual.example\n', encoding='utf-8')
+    # Both the Windows registry key and the JSON fallback must stay untouched.
+    json_settings = tmp_path / '.config' / 'MiniJMP' / 'pi_import_paths.json'
     read = Mock(return_value=pd.DataFrame(
         {'A': [1]}, index=pd.to_datetime(['2026-01-01'])))
     monkeypatch.setattr(pi_reader, 'read_pi_data', read)
     window = PIImportDialog(tk_root)
-    statuses = []
-    set_status = window.set_status
-
-    def record_status(message):
-        statuses.append(message)
-        set_status(message)
-
-    monkeypatch.setattr(window, 'set_status', record_status)
     try:
         window.config.set(config.as_posix())
         window.tags.insert('1.0', 'A')
         window.query()
         pump(tk_root, lambda: not window.winfo_exists())
-        assert any('路径自动保存失败' in message for message in statuses)
         assert read.call_args.kwargs == {
             'config_path': pi_import.normalize_pi_path(config),
         }
         assert window.df is not None
+        assert not json_settings.exists()
     finally:
         if window.winfo_exists():
             window.cancel()
 
-
-def test_destroy_cancels_pending_path_autosave(
-        tk_root, tmp_path, isolated_pi_settings):
-    config = tmp_path / 'config.txt'
-    config.touch()
-    window = PIImportDialog(tk_root)
-    errors = []
-    window.report_callback_exception = lambda *error: errors.append(error)
-    window.config.set(config.as_posix())
-    assert window._save_after is not None
-    window.destroy()
-    assert window._save_after is None
-    window.config.set('changed after destruction')
-    assert window._save_after is None
-    deadline = time.monotonic() + .75
-    pump(tk_root, lambda: time.monotonic() >= deadline)
-    assert isolated_pi_settings == {}
-    assert errors == []
+    # Closing the dialog keeps the session choice but never persists it.
+    reopened = PIImportDialog(tk_root)
+    try:
+        assert reopened.config.get() == pi_import.normalize_pi_path(config)
+    finally:
+        reopened.cancel()
 
 
 def pump(root, condition):
@@ -456,7 +401,8 @@ def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path,
     staged = tmp_path / 'config.tmp'
     staged.write_bytes('# Server=ignored\nSERVER=pi.example\nUser=operator\nPassword=secret\nInterval=1m\nBlockDays=2\n'.replace('\n', newline).encode('utf-8-sig'))
     staged.replace(config)
-    monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: {'config_path': str(config)})
+    monkeypatch.delenv('PI_CONFIG', raising=False)
+    pi_reader.select_config_path(config)
     window = PIImportDialog(tk_root)
     try:
         fields = window.connection_fields
@@ -468,7 +414,6 @@ def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path,
         fields['password'].set('new=secret')
         window.results.insert('', 'end', values=('☐', 'OLD'))
         window.tags.insert('1.0', 'KEEP')
-        window.save_current_paths()
         save = next(widget for widget in window.children['!frame'].winfo_children()
                     if widget.winfo_class() == 'TButton' and widget.cget('text') == '保存配置')
         save.invoke()
@@ -478,6 +423,9 @@ def test_connection_fields_write_selected_config(tk_root, monkeypatch, tmp_path,
         assert not window.results.get_children()
         assert window.tags.get('1.0', 'end-1c') == 'KEEP'
         assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(config)}
+        from pi_config import read_connection
+        assert read_connection(pi_reader.resolve_config_path()) == {
+            'server': 'new.example', 'user': 'new-operator', 'password': 'new=secret'}
     finally:
         window.destroy()
 
@@ -502,10 +450,9 @@ def test_unsaved_connection_blocks_both_query_routes(tk_root, monkeypatch, field
 
 
 def test_unreadable_config_can_be_retried_and_clears_only_search_results(
-        tk_root, tmp_path, monkeypatch, isolated_pi_settings):
+        tk_root, tmp_path, monkeypatch):
     window = PIImportDialog(tk_root)
     try:
-        window.save_current_paths()
         original = window.config.get()
         candidate = tmp_path / 'second.txt'
         candidate.write_bytes(b'\xff')
@@ -518,7 +465,7 @@ def test_unreadable_config_can_be_retried_and_clears_only_search_results(
         assert '无法读取 PI 配置文件' in window.status.get()
         assert str(candidate) in window.status.get()
         assert window._connection_path == original
-        assert isolated_pi_settings['config_path'] == original
+        assert pi_import.normalize_pi_path(window.config.get()) == pi_import.normalize_pi_path(candidate)
         assert window.results.get_children()
         run.assert_not_called()
 
@@ -527,7 +474,7 @@ def test_unreadable_config_can_be_retried_and_clears_only_search_results(
         run.assert_called_once()
         assert window.connection_fields['server'].get() == 'pi.second'
         assert window._connection_path == str(candidate)
-        assert isolated_pi_settings['config_path'] == str(candidate)
+        assert pi_reader.resolve_config_path() == candidate.resolve()
         assert not window.results.get_children()
         assert window.tags.get('1.0', 'end-1c') == 'KEEP'
     finally:
@@ -777,17 +724,28 @@ def test_pi_failure_hides_password_and_allows_retry(
         window.cancel()
 
 
-@pytest.mark.parametrize('saved', [False, True])
-def test_config_environment_and_saved_path_precedence(tk_root, tmp_path, monkeypatch, isolated_pi_settings, saved):
+@pytest.mark.parametrize('selected', [False, True])
+def test_config_environment_and_session_path_precedence(
+        tk_root, tmp_path, monkeypatch, selected):
     environment = tmp_path / 'environment.txt'
-    environment.touch()
-    remembered = tmp_path / 'remembered.txt'
-    remembered.touch()
+    environment.write_text('Server=environment\n', encoding='utf-8')
+    chosen = tmp_path / 'chosen.txt'
+    chosen.write_text('Server=chosen\n', encoding='utf-8')
     monkeypatch.setenv('PI_CONFIG', str(environment))
-    if saved:
-        isolated_pi_settings['config_path'] = str(remembered)
+    if selected:
+        pi_reader.select_config_path(chosen)
     window = PIImportDialog(tk_root)
     try:
-        assert window.config.get() == pi_import.normalize_pi_path(remembered if saved else environment)
+        assert window.config.get() == pi_import.normalize_pi_path(
+            chosen if selected else environment)
+        if selected:
+            # A save edits the selected file, leaving the environment file alone.
+            window.connection_fields['user'].set('saved-user')
+            window.write_config()
+            from pi_config import read_connection
+            assert read_connection(chosen) == {'server': 'chosen', 'user': 'saved-user',
+                                               'password': ''}
+            assert read_connection(environment) == {'server': 'environment', 'user': '',
+                                                    'password': ''}
     finally:
         window.cancel()

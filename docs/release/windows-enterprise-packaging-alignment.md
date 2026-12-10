@@ -91,7 +91,7 @@
 2. TsdEncrypt 环境下启动与输出文件完整性。
 3. 离线帮助能否打开。
 4. 普通用户权限下启动。
-5. HKCU 中 PI 路径保存与重启恢复。
+5. 重启后 PI 配置恢复为默认 `PIReader\config.txt`，且 HKCU 未新增 PI 路径值。
 6. 另一台授权办公电脑能否打开 .dexpl。
 7. 目标机 PI SDK/PIPC 运行时是否存在。
 8. PI Server 是否可访问、能否正常导入数据。

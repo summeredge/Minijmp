@@ -311,7 +311,7 @@ def test_pi_import_topic_is_unique_searchable_and_available_offline(monkeypatch)
     item, = [item for item in index if item['id'] == topic['id']]
     for text in ['PIReader/PIReader.exe', 'config.txt', 'PI SDK', '插值历史数据', '取消',
                  'Timestamp', 'MiniJMP.exe 所在目录', '新建并选中 PI 数据工作表',
-                 '原工作表及其他工作表保留', '保存有效配置路径']:
+                 '原工作表及其他工作表保留', '只在本程序运行期间有效']:
         assert text in item['text']
     assert '替换当前工作表' not in item['text']
     opened = []

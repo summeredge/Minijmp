@@ -1,5 +1,4 @@
 """Modal PI import: workers perform I/O; only the Tk thread touches widgets."""
-import os
 import queue
 import re
 import subprocess
@@ -12,8 +11,7 @@ from tkinter.scrolledtext import ScrolledText
 import pandas as pd
 
 import pi_reader
-from pi_config import read_connection, write_connection
-from pi_settings import load_pi_paths, normalize_pi_path, save_pi_paths
+from pi_config import normalize_pi_path, read_connection, write_connection
 
 
 def query_size(tags, start, end, interval):
@@ -55,18 +53,7 @@ class PIImportDialog(tk.Toplevel):
         body.columnconfigure(1, weight=1)
         body.rowconfigure(5, weight=1)
         body.rowconfigure(7, weight=2)
-        root = pi_reader.application_root()
-        default_config = root / 'PIReader' / 'config.txt'
-        try:
-            self._saved_paths = load_pi_paths()
-            self._settings_error = None
-        except OSError as exc:
-            self._saved_paths = {}
-            self._settings_error = f'PI 路径设置读取失败：{exc}'
-        self._save_after = None
-        self.config = tk.StringVar(value=normalize_pi_path(
-            self._saved_paths.get('config_path') or os.environ.get('PI_CONFIG')
-            or str(default_config)))
+        self.config = tk.StringVar(value=normalize_pi_path(pi_reader.resolve_config_path()))
         self.start = tk.StringVar(value='*-1d')
         self.end = tk.StringVar(value='*')
         self.interval = tk.StringVar(value='5m')
@@ -74,8 +61,8 @@ class PIImportDialog(tk.Toplevel):
         ttk.Label(body, text='config.txt').grid(row=0, column=0, sticky='w', padx=(0, 8))
         entry = ttk.Entry(body, textvariable=self.config, width=55)
         entry.grid(row=0, column=1, sticky='ew')
-        entry.bind('<FocusOut>', lambda event: self.save_current_paths())
-        entry.bind('<Return>', lambda event: self.save_current_paths())
+        entry.bind('<FocusOut>', lambda event: self.refresh_connection())
+        entry.bind('<Return>', lambda event: self.refresh_connection())
         browse = ttk.Button(body, text='浏览…', command=lambda: self.browse(self.config, '*.txt'))
         browse.grid(row=0, column=2, sticky='ew', padx=(8, 0))
         self._config_controls = [entry, browse]
@@ -148,10 +135,6 @@ class PIImportDialog(tk.Toplevel):
         self.minsize(self.winfo_reqwidth(), self.winfo_reqheight())
         self.grab_set()
         search_entry.focus_set()
-        self._path_traces = [(self.config, self.config.trace_add('write', self.schedule_save))]
-        self.bind('<Destroy>', self._cancel_pending_save, add='+')
-        if self._settings_error:
-            self.set_status(' '.join(filter(None, (self._settings_error, self.status.get()))))
 
     def set_status(self, message):
         self.status.set(' '.join(message.splitlines()))
@@ -173,6 +156,8 @@ class PIImportDialog(tk.Toplevel):
             return False
         self._connection_path = candidate
         self._connection_values = fields
+        # The displayed, readable path is the one search and reading use.
+        pi_reader.select_config_path(candidate)
         for key, field in self.connection_fields.items():
             field.set(fields[key])
         self.results.delete(*self.results.get_children())
@@ -199,60 +184,22 @@ class PIImportDialog(tk.Toplevel):
                 field.set(fields[key])
             self.set_status('PI 配置已保存。')
 
-    def schedule_save(self, *_):
-        """Debounce manual edits; browsing and leaving a field save immediately."""
-        if self._save_after is not None:
-            self.after_cancel(self._save_after)
-        self._save_after = self.after(650, self.save_current_paths)
-
-    def _cancel_pending_save(self, event):
-        if event.widget is self:
-            if self._save_after is not None:
-                self.after_cancel(self._save_after)
-                self._save_after = None
-            for variable, trace in self._path_traces:
-                variable.trace_remove('write', trace)
-            self._path_traces.clear()
-
-    def save_current_paths(self):
-        if self._save_after is not None:
-            self.after_cancel(self._save_after)
-            self._save_after = None
-        if self.busy:
-            return
-        candidate = normalize_pi_path(self.config.get())
-        loaded = self.refresh_connection()
-        if self.config.get() != candidate:
-            self.config.set(candidate)
-        # Store independently selected valid files, not incomplete typing or guesses.
-        updates = {'config_path': candidate} if loaded and Path(candidate).is_file() else {}
-        # Normalization may have scheduled another callback through StringVar traces.
-        if self._save_after is not None:
-            self.after_cancel(self._save_after)
-            self._save_after = None
-        next_values = {**self._saved_paths, **updates}
-        if next_values != self._saved_paths:
-            try:
-                save_pi_paths(next_values)
-            except OSError as exc:
-                self.set_status(f'PI 路径自动保存失败：{exc}')
-            else:
-                self._saved_paths = next_values
-                self.set_status('PI 路径已自动保存。')
-
     def browse(self, variable, pattern):
         if self.busy:
             return
         filename = filedialog.askopenfilename(parent=self, filetypes=[('PI 文件', pattern), ('所有文件', '*.*')])
         if filename:
             variable.set(normalize_pi_path(filename))
-            self.save_current_paths()
+            self.refresh_connection()
 
     def paths(self):
-        self.save_current_paths()
         return dict(config_path=normalize_pi_path(self.config.get()))
 
     def query_paths(self):
+        candidate = normalize_pi_path(self.config.get())
+        if candidate != self._connection_path:
+            if not self.refresh_connection():
+                return None
         if self._connection_path is not None and any(
                 field.get() != self._connection_values[key]
                 for key, field in self.connection_fields.items()):
@@ -360,7 +307,6 @@ class PIImportDialog(tk.Toplevel):
             self.cancel()
 
     def cancel(self):
-        self.save_current_paths()
         if self.pending is not None:
             self.after_cancel(self.pending)
             self.pending = None

@@ -256,7 +256,7 @@ export type QueryCondition = [number, string, string, string, 'AND' | 'OR' | 'NO
 export type QueryResult = { count: number; first?: number | null; row_mask?: string; datasets: Dataset[] }
 export type SubsetCondition = [number, string, string, string]
 
-interface DesktopApi {
+export interface DesktopApi {
   datasets(): Promise<Dataset[]>
   exit_app(): Promise<boolean>
   navigator_width?(): Promise<number | null>
@@ -474,7 +474,7 @@ interface DesktopApi {
   export_result(index: number, image: boolean): Promise<boolean>
   export_chart_image(encoded: string): Promise<boolean>
   pi_config(): Promise<string>
-  pi_config_info(configPath?: string): Promise<PiConfigInfo>
+  pi_config_info(): Promise<PiConfigInfo>
   save_pi_connection(server: string, user: string, password: string, configPath?: string): Promise<PiConfigInfo>
   set_pi_config(configPath: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>

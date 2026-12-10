@@ -1188,18 +1188,17 @@ class Desktop:
             return self._workspace.export_project_graphs(path)
 
     def pi_config(self):
+        from pi_config import normalize_pi_path
         from pi_reader import resolve_config_path
-        from pi_settings import normalize_pi_path
 
         return normalize_pi_path(resolve_config_path())
 
-    def pi_config_info(self, config_path=None):
-        from pi_config import read_connection
+    def pi_config_info(self):
+        from pi_config import normalize_pi_path, read_connection
         from pi_reader import resolve_config_path
-        from pi_settings import normalize_pi_path
 
         with self._lock:
-            path = normalize_pi_path(resolve_config_path(config_path))
+            path = normalize_pi_path(resolve_config_path())
             try:
                 fields = read_connection(path)
                 exists = bool(fields['server'])
@@ -1210,9 +1209,8 @@ class Desktop:
                         user=fields['user'], password_set=bool(fields['password']))
 
     def save_pi_connection(self, server, user, password=None, config_path=None):
-        from pi_config import read_connection, write_connection
-        from pi_reader import resolve_config_path
-        from pi_settings import normalize_pi_path, save_pi_paths
+        from pi_config import normalize_pi_path, read_connection, write_connection
+        from pi_reader import resolve_config_path, select_config_path
 
         with self._lock:
             path = normalize_pi_path(resolve_config_path(config_path))
@@ -1223,58 +1221,54 @@ class Desktop:
                 pass
             fields = dict(server=server, user=user,
                           password=previous['password'] if not password else password)
-            write_connection(path, fields)
-            save_pi_paths({'config_path': path})
-            return dict(config_path=path, exists=True, server=server, user=user,
-                        password_set=bool(fields['password']))
+            written = write_connection(path, fields)
+            # Save edits the file the dialog showed and keeps using it.
+            select_config_path(path)
+            return dict(config_path=path, exists=True, server=written['server'],
+                        user=written['user'], password_set=bool(written['password']))
 
     def set_pi_config(self, config_path):
-        from pi_config import read_connection
-        from pi_settings import normalize_pi_path, save_pi_paths
+        from pi_config import normalize_pi_path, read_connection
+        from pi_reader import select_config_path
 
         with self._lock:
             path = normalize_pi_path(config_path)
             if not path:
                 raise ValueError('请选择 PI 配置文件。')
+            # The displayed file is the session file even while it is unreadable;
+            # saving and a corrected retry then act on the same path.
+            select_config_path(path)
             try:
                 fields = read_connection(path)
                 exists = bool(fields['server'])
             except (OSError, UnicodeError, ValueError):
                 fields = dict.fromkeys(('server', 'user', 'password'), '')
                 exists = False
-            if exists:
-                save_pi_paths({'config_path': path})
             return dict(config_path=path, exists=exists, server=fields['server'],
                         user=fields['user'], password_set=bool(fields['password']))
 
     def choose_pi_config(self):
-        from pi_config import read_connection
-        from pi_settings import save_pi_paths
-
         with self._lock:
-            path = self._file('PIReader 配置 (*.txt)')
-            if path:
-                try:
-                    fields = read_connection(path)
-                except (OSError, UnicodeError, ValueError):
-                    return path
-                if not fields['server']:
-                    return path
-                save_pi_paths({'config_path': path})
-            return path
+            return self._file('PIReader 配置 (*.txt)')
 
     def import_pi(self, tags, start, end, interval):
+        from pi_reader import resolve_config_path
+
         with self._lock:
-            self._workspace.import_pi(tags, start, end, interval)
+            self._workspace.import_pi(tags, start, end, interval,
+                                      config_path=str(resolve_config_path()))
             self._dirty = True
             return self._workspace.list_datasets()
 
     def read_pi(self, request_id, tags, start, end, interval):
+        from pi_reader import resolve_config_path
+
         with self._lock:
             self._pi_import_id = request_id
             self._pending_pi_frame = None
         try:
-            frame = self._workspace.read_pi(tags, start, end, interval)
+            frame = self._workspace.read_pi(tags, start, end, interval,
+                                            config_path=str(resolve_config_path()))
         except Exception:
             with self._lock:
                 if self._pi_import_id == request_id:
@@ -1305,8 +1299,11 @@ class Desktop:
             return True
 
     def search_pi(self, mask):
+        from pi_reader import resolve_config_path
+
         with self._lock:
-            return self._workspace.search_pi(mask)
+            return self._workspace.search_pi(
+                mask, config_path=str(resolve_config_path()))
 
 
 def main():

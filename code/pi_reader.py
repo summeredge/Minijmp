@@ -20,6 +20,10 @@ MAX_TAGS = 20
 INTERVAL_OPTIONS = ("1m", "5m", "10m", "30m", "1h")
 PI_READER_TIMEOUT_SECONDS = 300
 
+# A config picked in either UI lives only in this process. Nothing about the
+# choice is written to the registry or to a settings file.
+_session_config_path = None
+
 
 class PIReaderError(RuntimeError):
     """A sanitized adapter error that can be shown directly to the user."""
@@ -221,33 +225,37 @@ def _config_path(configured=None) -> Path:
     path = resolve_config_path(configured)
     if not path.is_file():
         raise PIReaderFileError(
-            f"找不到 PI 配置文件：{path}。请将 {_CONFIG_ENV} 指向现有的 config.txt。"
+            f"找不到 PI 配置文件：{path}。请恢复默认 PIReader/config.txt，"
+            f"或用 {_CONFIG_ENV} 指向现有的 config.txt。"
         )
     return path
 
 
 def resolve_config_path(configured=None) -> Path:
-    """Resolve the same PI config path for display, search and reading.
+    """Resolve the PI config path for this process.
 
-    An explicit argument (or PI_CONFIG) is authoritative. Otherwise a saved
-    valid path wins over the packaged default; a stale saved path is skipped.
+    An explicit argument wins, then the file picked in this process, then
+    PI_CONFIG. Without any of these the fixed default is PIReader/config.txt
+    beside the application.
     """
     if configured:
         return Path(configured).expanduser().resolve()
+    if _session_config_path:
+        return Path(_session_config_path).expanduser().resolve()
     environment = os.environ.get(_CONFIG_ENV)
     if environment:
         return Path(environment).expanduser().resolve()
-    candidates = []
-    try:
-        from pi_settings import load_pi_paths
+    return (application_root() / "PIReader" / "config.txt").resolve()
 
-        saved = load_pi_paths().get("config_path")
-    except (ImportError, OSError, ValueError):
-        saved = None
-    if saved:
-        candidates.append(Path(saved).expanduser().resolve())
-    candidates.append((application_root() / "PIReader" / "config.txt").resolve())
-    return next((path for path in candidates if path.is_file()), candidates[0])
+
+def select_config_path(configured) -> None:
+    """Use a config file for the rest of this process, or reset with None.
+
+    The path lives in memory only; no registry or user settings file is written.
+    """
+    global _session_config_path
+    value = str(configured or "").strip().strip('"')
+    _session_config_path = value or None
 
 
 def _executable_path() -> Path:

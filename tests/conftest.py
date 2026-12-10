@@ -20,6 +20,13 @@ def isolated_column_preferences(monkeypatch):
                         lambda key, values: history.update({key: values}))
 
 
+@pytest.fixture(autouse=True)
+def isolated_pi_session(monkeypatch):
+    # A PI config picked in one test must not leak into the next test.
+    import pi_reader
+    monkeypatch.setattr(pi_reader, '_session_config_path', None)
+
+
 @pytest.fixture(scope='session')
 def tk_root():
     # Tk widgets share one root interpreter, as they do in the application.

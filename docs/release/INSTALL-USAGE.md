@@ -25,7 +25,7 @@
 - 应用偏好 `app.json`（当前 MiniJMP 不保留最近文件路径）：`%USERPROFILE%\.dataexplore\app.json`。
 - 冻结版表格默认配置 `default.conf`：`%LOCALAPPDATA%\MiniJMP\user_config\default.conf`。这是表格组件配置，不是 `app.json` 的位置。
 - 错误日志：`%LOCALAPPDATA%\MiniJMP\log\error.log`。
-- PIReader 与 PI 配置文件的路径偏好：`HKCU\Software\MiniJMP\PIImport`；只保存路径，不保存凭据。
+- PI 连接配置：默认 `PIReader/config.txt`；另行选择的配置文件只对本次运行有效，路径不写入注册表或其他用户设置文件。
 - 工程、导入文件和导出文件位于用户选择的位置。请按组织要求限制文件权限并备份。
 
 ## 常用操作

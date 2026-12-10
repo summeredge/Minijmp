@@ -16,7 +16,7 @@ GitHub 托管 Windows Runner 重新构建 MiniJMP 主程序，直接复用 `pack
 
 只有 PIReader 自身功能变更时才重新编译、现场验证，并更新固定 EXE 和清单中的版本与 SHA256。MiniJMP 升级无需修改 PIReader 的 `AssemblyInfo.cs`。清单可选记录 `source_commit`、`source_sha256` 和 `field_validation`，按实际掌握的信息填写。公开分发权确认后，将固定 EXE 与清单一并纳入发布 Tag。目标电脑使用 PI 数据功能时须合法安装兼容的 PI SDK/PIPC。
 
-公开运行目录为 `MiniJMP.exe`、`_internal/`、`PIReader/PIReader.exe`、`PIReader/config.txt`、`PIReader/tags.txt`。三个禁入文件为 `OSIsoft.PISDK.dll`、`OSIsoft.PISDKCommon.dll`、`OSIsoft.PITimeServer.dll`。默认配置始终为程序根目录下的 `PIReader/config.txt`，不选择根目录或当前工作目录的 config.txt；手动输入、已保存路径和 `PI_CONFIG` 沿用现有优先级。模板仅在新构建目录中生成，不覆盖安装目录的用户配置。
+公开运行目录为 `MiniJMP.exe`、`_internal/`、`PIReader/PIReader.exe`、`PIReader/config.txt`、`PIReader/tags.txt`。三个禁入文件为 `OSIsoft.PISDK.dll`、`OSIsoft.PISDKCommon.dll`、`OSIsoft.PITimeServer.dll`。默认配置始终为程序根目录下的 `PIReader/config.txt`，不选择根目录或当前工作目录的 config.txt；手动选择的其他配置仅在本次运行期间生效，重启后回到默认文件，路径不写入注册表或用户设置文件；`PI_CONFIG` 可预置当前运行的配置路径。模板仅在新构建目录中生成，不覆盖安装目录的用户配置。
 
 公开版与企业内部版的区别：
 

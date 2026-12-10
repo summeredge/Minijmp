@@ -72,7 +72,7 @@ V2.0 Web 桌面迁移在独立分支 `next/web-ui` 开发。开发运行使用 `
 
 ## PI 历史数据导入（可选）
 
-使用 **文件 → 导入 PI 数据**。程序固定从应用根目录的 `PIReader/PIReader.exe` 查询数据；导入窗口只选择 `config.txt`，Windows 会记住有效配置路径。成功查询会新建并选中 PI 数据工作表，原工作表保留。公开 Windows 包提供固定 reader 和空白配置模板；企业内部构建从源码编译 PIReader，并随包提供三个指定 SDK DLL。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。公开 Git、源码 ZIP 和公开 Windows 包均排除三个专有 SDK DLL。
+使用 **文件 → 导入 PI 数据**。程序固定从应用根目录的 `PIReader/PIReader.exe` 查询数据；默认使用应用根目录的 `PIReader/config.txt`，另行选择的配置文件仅当前运行期间有效。成功查询会新建并选中 PI 数据工作表，原工作表保留。公开 Windows 包提供固定 reader 和空白配置模板；企业内部构建从源码编译 PIReader，并随包提供三个指定 SDK DLL。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。公开 Git、源码 ZIP 和公开 Windows 包均排除三个专有 SDK DLL。
 
 详细操作、约束与错误处理见 [PI 数据导入文档](docs/PI-data-import.md)。普通统计功能不依赖 PI SDK。
 

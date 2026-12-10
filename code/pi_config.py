@@ -1,11 +1,18 @@
 """Read and atomically update PIReader connection fields without Tk."""
+import ntpath
 import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-from pi_settings import normalize_pi_path
+
+def normalize_pi_path(value):
+    """Normalize a manually selected PI config path for the current session."""
+    value = str(value or '').strip().strip('"')
+    if not value:
+        return ''
+    return ntpath.normpath(value) if os.name == 'nt' else os.path.normpath(value)
 
 
 CONNECTION_FIELDS = ('server', 'user', 'password')

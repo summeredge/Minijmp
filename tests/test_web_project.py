@@ -372,22 +372,140 @@ def test_native_close_refuses_while_a_worker_holds_workspace_lock():
         assert desktop._closing() is False
 
 
-def test_web_pi_connection_masks_password_and_preserves_it_when_blank(tmp_path, monkeypatch):
+def _pi_default_root(tmp_path, monkeypatch):
+    import pi_reader
+
+    root = tmp_path / 'app'
+    config = root / 'PIReader' / 'config.txt'
+    config.parent.mkdir(parents=True)
+    monkeypatch.setattr(pi_reader, 'application_root', lambda: root)
+    monkeypatch.delenv('PI_CONFIG', raising=False)
+    monkeypatch.setattr(pi_reader, '_session_config_path', None)
+    return config
+
+
+def test_web_pi_default_config_saves_connection_and_preserves_blank_password(
+        tmp_path, monkeypatch):
     from pi_config import read_connection
 
-    config = tmp_path / 'config.txt'
+    config = _pi_default_root(tmp_path, monkeypatch)
     config.write_text('Server=pi.example\nUser=operator\nPassword=secret\n', encoding='utf-8')
-    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {'config_path': str(config)})
-    monkeypatch.setattr('pi_settings.save_pi_paths', lambda values: None)
     desktop = Desktop(None)
 
     info = desktop.pi_config_info()
     assert info == {'config_path': str(config), 'exists': True, 'server': 'pi.example',
                     'user': 'operator', 'password_set': True}
     saved = desktop.save_pi_connection('new.example', 'next-user', '')
-    assert saved['password_set'] is True
+    assert saved == {'config_path': str(config), 'exists': True, 'server': 'new.example',
+                     'user': 'next-user', 'password_set': True}
     assert read_connection(config) == {'server': 'new.example', 'user': 'next-user',
                                        'password': 'secret'}
+
+    desktop.save_pi_connection('final.example', 'final-user', 'new-password')
+    assert read_connection(config) == {'server': 'final.example', 'user': 'final-user',
+                                       'password': 'new-password'}
+
+
+def test_web_pi_selected_config_is_used_for_info_save_search_read_and_import(
+        tmp_path, monkeypatch):
+    from pi_config import read_connection
+    import pi_reader
+
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=default.example\n', encoding='utf-8')
+    chosen = tmp_path / 'other.txt'
+    chosen.write_text('Server=chosen.example\nUser=operator\nPassword=secret\n',
+                      encoding='utf-8')
+    desktop = Desktop(None)
+    desktop._file = lambda *_args, **_options: str(chosen)
+    assert Path(desktop.choose_pi_config()) == chosen
+    assert desktop.set_pi_config(str(chosen))['config_path'] == str(chosen)
+    assert desktop.pi_config_info()['config_path'] == str(chosen)
+
+    seen = []
+
+    def search_pi_tags(mask, *, config_path=None):
+        seen.append(('search', mask, config_path))
+        return {'tags': ['TAG.A'], 'count': 1, 'truncated': False, 'message': ''}
+
+    def read_pi_data(tags, start, end, interval, *, config_path=None):
+        seen.append(('read', tuple(tags), config_path))
+        return pd.DataFrame({'TAG.A': [1.0]})
+
+    monkeypatch.setattr('pi_reader.search_pi_tags', search_pi_tags)
+    monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
+    desktop.search_pi('TAG*')
+    assert desktop.read_pi('session-1', ['TAG.A'], '*-1h', '*', '5m')
+    desktop.commit_pi('session-1')
+    assert seen == [('search', 'TAG*', str(chosen)),
+                    ('read', ('TAG.A',), str(chosen))]
+
+    saved = desktop.save_pi_connection('saved.example', 'next-user', '')
+    assert saved['config_path'] == str(chosen)
+    assert read_connection(chosen) == {'server': 'saved.example', 'user': 'next-user',
+                                       'password': 'secret'}
+    assert read_connection(config) == {'server': 'default.example', 'user': '',
+                                       'password': ''}
+
+    # A different file is selected explicitly before it is saved.
+    third = tmp_path / 'third.txt'
+    third.write_text('Server=third.example\nPassword=old\n', encoding='utf-8')
+    assert desktop.set_pi_config(str(third))['exists'] is True
+    saved = desktop.save_pi_connection('third.example', 'operator', '')
+    assert saved == {'config_path': str(third), 'exists': True, 'server': 'third.example',
+                     'user': 'operator', 'password_set': True}
+    assert read_connection(third)['password'] == 'old'
+    desktop.read_pi('session-2', ['TAG.A'], '*-1h', '*', '5m')
+    assert seen[-1] == ('read', ('TAG.A',), str(third))
+
+    # Saving always edits the active file, not one remembered elsewhere.
+    saved = desktop.save_pi_connection('again.example', 'operator', 'pw')
+    assert saved['config_path'] == str(third)
+    assert pi_reader.resolve_config_path() == third.resolve()
+
+    first = tmp_path / 'first.txt'
+    first.write_text('Server=first.example\n', encoding='utf-8')
+    desktop.set_pi_config(str(first))
+    desktop.save_pi_connection('final.example', 'final-user', '')
+    assert read_connection(first)['server'] == 'final.example'
+    assert read_connection(third)['server'] == 'again.example'
+
+
+def test_web_pi_restart_returns_to_default_config(tmp_path, monkeypatch):
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=default.example\n', encoding='utf-8')
+    chosen = tmp_path / 'other.txt'
+    chosen.write_text('Server=chosen.example\n', encoding='utf-8')
+    desktop = Desktop(None)
+    assert desktop.set_pi_config(str(chosen))['config_path'] == str(chosen)
+
+    import pi_reader
+    pi_reader.select_config_path(None)
+    restarted = Desktop(None)
+    assert restarted.pi_config_info()['config_path'] == str(config)
+
+
+def test_pi_path_choice_is_not_persisted_anywhere():
+    root = Path(__file__).resolve().parents[1]
+    for path in [root / 'code' / name for name in (
+            'pi_config.py', 'pi_import.py', 'pi_reader.py')] + [root / 'start_web.py']:
+        source = path.read_text(encoding='utf-8')
+        for banned in ('winreg', 'HKCU', 'Software\\MiniJMP', 'pi_import_paths'):
+            assert banned not in source, f'{path.name} still mentions {banned}'
+
+
+def test_pi_config_writes_only_the_active_file_and_preserves_unedited_password(tmp_path):
+    from pi_config import read_connection, write_connection
+
+    config = tmp_path / 'config.txt'
+    config.write_text('Server=old\nUser=old-user\nPassword=old-secret\nInterval=1m\n',
+                      encoding='utf-8')
+    current = read_connection(config)
+    write_connection(config, dict(server='new', user='new-user',
+                                  password=current['password']))
+    assert read_connection(config) == {'server': 'new', 'user': 'new-user',
+                                       'password': 'old-secret'}
+    assert config.read_text(encoding='utf-8').endswith('Interval=1m\n')
 
 
 def test_web_pi_import_commits_only_after_confirmation(monkeypatch):
@@ -399,7 +517,6 @@ def test_web_pi_import_commits_only_after_confirmation(monkeypatch):
         return expected.copy()
 
     monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
-    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
     desktop = Desktop(None)
 
     assert desktop.read_pi('session-1', ['TAG.A'], '*-1h', '*', '5m')
@@ -410,7 +527,10 @@ def test_web_pi_import_commits_only_after_confirmation(monkeypatch):
     assert datasets == [dict(name='PI 数据', rows=2, columns=1, filtered=False)]
     assert desktop._workspace.page('PI 数据', 0, 2) == [[1.0], [2.0]]
     assert desktop._dirty is True
-    assert calls == [(['TAG.A'], '*-1h', '*', '5m', None)]
+    from pi_reader import resolve_config_path
+    assert calls == [(['TAG.A'], '*-1h', '*', '5m', str(resolve_config_path()))]
+    assert desktop.import_pi(['TAG.A'], '*-1h', '*', '5m')
+    assert calls[-1] == (['TAG.A'], '*-1h', '*', '5m', str(resolve_config_path()))
 
 
 def test_web_pi_import_cancel_discards_late_workspace_result(monkeypatch):
@@ -424,7 +544,6 @@ def test_web_pi_import_cancel_discards_late_workspace_result(monkeypatch):
         return expected.copy()
 
     monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
-    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
     desktop = Desktop(None)
 
     try:
@@ -446,7 +565,6 @@ def test_web_pi_import_cancel_discards_late_workspace_result(monkeypatch):
 
 def test_web_pi_import_cancel_discards_staged_frame(monkeypatch):
     monkeypatch.setattr('pi_reader.read_pi_data', lambda *_args, **_kwargs: pd.DataFrame({'TAG.A': [1.0]}))
-    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
     desktop = Desktop(None)
 
     assert desktop.read_pi('session-3', ['TAG.A'], '*-1h', '*', '5m')
@@ -466,7 +584,6 @@ def test_workspace_pi_import_keeps_sync_commit_semantics(monkeypatch):
         return expected.copy()
 
     monkeypatch.setattr('pi_reader.read_pi_data', read_pi_data)
-    monkeypatch.setattr('pi_settings.load_pi_paths', lambda: {})
     workspace = Workspace()
 
     assert workspace.import_pi(['TAG.A'], '*-1h', '*', '5m') == ['PI 数据']
@@ -608,23 +725,35 @@ def test_project_rejects_400k_row_16_series_trend_without_replacing_file(tmp_pat
     assert read_project_file(path)['Sheet']['table']['x'].tolist() == [123]
 
 
-def test_invalid_pi_config_choice_does_not_replace_saved_path(tmp_path, monkeypatch):
-    import pi_settings
+def test_pi_config_choice_keeps_display_and_actions_on_one_path(tmp_path, monkeypatch):
+    import pi_reader
 
-    desktop = Desktop(None)
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=default.example\n', encoding='utf-8')
     invalid = tmp_path / 'invalid.txt'
     invalid.write_text('not a PI connection file\n', encoding='utf-8')
-    saved = []
-    monkeypatch.setattr(pi_settings, 'save_pi_paths', lambda values: saved.append(values))
+    # An unreadable path may still be chosen; saving then creates its config.
+    desktop = Desktop(None)
     desktop._file = lambda *_args, **_options: str(invalid)
     assert Path(desktop.choose_pi_config()) == invalid
-    assert saved == []
+    info = desktop.set_pi_config(str(invalid))
+    assert info['exists'] is False
+    assert info['config_path'] == str(invalid)
+    # The dialog shows what it chose, and that is what saving/retrying uses.
+    assert pi_reader.resolve_config_path() == invalid.resolve()
+    saved = desktop.save_pi_connection('recovered.example', 'operator', '')
+    assert saved == {'config_path': str(invalid), 'exists': True,
+                     'server': 'recovered.example', 'user': 'operator',
+                     'password_set': False}
+    assert desktop.pi_config_info()['config_path'] == str(invalid)
 
     valid = tmp_path / 'valid.txt'
     valid.write_text('Server=pi.example\nUser=operator\nPassword=\n', encoding='utf-8')
     desktop._file = lambda *_args, **_options: str(valid)
     assert Path(desktop.choose_pi_config()) == valid
-    assert saved == [{'config_path': str(valid)}]
+    assert desktop.set_pi_config(str(valid))['exists'] is True
+    assert pi_reader.resolve_config_path() == valid.resolve()
+    assert desktop.pi_config_info()['config_path'] == str(valid)
 
 
 def test_cancelled_capability_analysis_before_commit_publishes_nothing():

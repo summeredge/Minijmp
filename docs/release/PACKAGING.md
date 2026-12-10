@@ -327,6 +327,6 @@ docs\release\pyinstaller-build-<version>.txt   构建日志
 1. Defender 是否拦截 `MiniJMP.exe` 与 `PIReader.exe`。
 2. TsdEncrypt 环境下能否启动、离线帮助能否正常打开。
 3. CSV/Excel 导入导出、`.dexpl` 保存后在**另一台授权机**能否打开。
-4. 普通用户权限下启动、PI 路径的 HKCU 保存与重启恢复。
+4. 普通用户权限下启动；确认重启后 PI 配置恢复为默认 `PIReader\config.txt`，且未写入 `HKCU\Software\MiniJMP\PIImport`。
 5. PI 导入功能：包内 `PIReader\` 已就位，但还需要目标机装有 PIPC/PI SDK 运行时、
    且能连到 `config.txt` 中的 PI 服务器——本机无内网连接，无法预先验证这一步。

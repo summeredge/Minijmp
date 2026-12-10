@@ -486,10 +486,7 @@ def test_pireader_paths_resolve_beside_frozen_exe(monkeypatch, tmp_path, tk_root
     (install / 'PIReader' / 'PIReader.exe').write_bytes(b'MZ')
     (install / 'PIReader' / 'config.txt').write_text('Server=1\n', encoding='utf-8')
 
-    stored = {}
-    monkeypatch.setattr(pi_import, 'load_pi_paths', lambda: dict(stored))
-    monkeypatch.setattr(pi_import, 'save_pi_paths', lambda paths: stored.update(paths))
-    stored['executable_path'] = str(tmp_path / 'legacy-rogue.exe')
+    monkeypatch.setattr(pi_reader, '_session_config_path', None)
     monkeypatch.setenv('PI_READER_EXE', str(tmp_path / 'env-rogue.exe'))
     monkeypatch.delenv('PI_CONFIG', raising=False)
     monkeypatch.setattr(pi_import, '__file__', str(internal / 'pi_import.py'))
