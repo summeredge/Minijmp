@@ -55,7 +55,7 @@ onMounted(() => {
   chart.setOption({
     animation: false,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
-    grid: { left: 72, right: 38, top: groups && props.data.show_legend !== false ? 52 : 24,
+    grid: { left: 72, right: 38, top: groups && (style.legend ?? props.data.show_legend !== false) ? 52 : 24,
       bottom: 90, show: style.grid ?? Boolean(props.data.grid) },
     ...(style.title ? { title: { text: style.title, left: 'center' } } : {}),
     ...(groups ? { legend: { type: 'scroll', top: 4, show: style.legend ?? props.data.show_legend !== false } } : {}),

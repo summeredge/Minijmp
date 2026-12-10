@@ -29,7 +29,7 @@ def capture(window, path: Path) -> None:
     path.write_bytes(b64decode(content['data']))
 
 
-def run(output: Path) -> dict:
+def run(output: Path, frontend: Path | None = None) -> dict:
     import webview
     import start_web
     from workspace_api import Workspace
@@ -78,6 +78,7 @@ def run(output: Path) -> dict:
     start_web.Desktop._file = choose_file
     start_web.Desktop._can_discard = lambda self: True
     report = {}
+    failures = []
 
     def start(**kwargs):
         window, = webview.windows
@@ -90,6 +91,13 @@ def run(output: Path) -> dict:
                     return
                 sleep(.03)
             raise AssertionError(f'{expression}: {js("document.querySelector(%s)?.innerText" % json.dumps("footer"))}')
+
+        def regression_images():
+            js("window.__reviewImages = null; Promise.all([window.pywebview.api.result_snapshot(2),"
+               "window.pywebview.api.result_figure(2,'observed'), window.pywebview.api.result_figure(2,'qq')])"
+               ".then(([main,first,second])=>window.__reviewImages={main:main.png,kind:main.regression?.chart,first,second})")
+            until('!!window.__reviewImages')
+            return js('window.__reviewImages')
 
         def verify():
             try:
@@ -116,6 +124,35 @@ def run(output: Path) -> dict:
                 js("[...document.querySelectorAll('.result-heading button')].find(b => b.textContent.includes('图形选项'))?.click()")
                 until("!!document.querySelector('dialog[open].chart-options-dialog')")
                 sleep(.35)
+                report['chart_modal_target'] = js("""(() => {
+                  const d = document.querySelector('dialog[open].chart-options-dialog');
+                  const other = [...document.querySelectorAll('aside .sheet')]
+                    .find(b => b.querySelector('.result-name')?.textContent.includes('散点图'));
+                  const r = other.getBoundingClientRect();
+                  const hit = document.elementFromPoint(r.left + 8, r.top + r.height / 2);
+                  return {modal: d.matches(':modal'), otherResultHit: other.contains(hit)};
+                })()""")
+                assert report['chart_modal_target'] == {'modal': True, 'otherResultHit': False}
+                report['chart_dialog_drag'] = js("""(() => {
+                  const d = document.querySelector('dialog[open].chart-options-dialog');
+                  const title = d.querySelector('h2');
+                  const r = title.getBoundingClientRect();
+                  const x = Math.round(r.left + Math.min(80, r.width / 2));
+                  const y = Math.round(r.top + r.height / 2);
+                  const event = (type, clientX, clientY) => new PointerEvent(type,
+                    {bubbles:true, pointerId:77, isPrimary:true, button:0, clientX, clientY});
+                  title.dispatchEvent(event('pointerdown', x, y));
+                  document.dispatchEvent(event('pointermove', innerWidth - 1, innerHeight - 1));
+                  document.dispatchEvent(event('pointerup', innerWidth - 1, innerHeight - 1));
+                  const box = d.getBoundingClientRect();
+                  const tl = title.getBoundingClientRect();
+                  const action = d.querySelector('button[type=submit]').getBoundingClientRect();
+                  return {moved:d.hasAttribute('data-dialog-moved') || Math.abs(tl.left-r.left)>1 || Math.abs(tl.top-r.top)>1,
+                    boxFits:box.top >= -1 && box.left >= -1 && box.bottom <= innerHeight+1 && box.right <= innerWidth+1,
+                    actionVisible:action.bottom <= innerHeight+1 && action.right <= innerWidth+1,
+                    top:box.top, bottom:box.bottom, height:innerHeight};
+                })()""")
+                assert all(report['chart_dialog_drag'][k] for k in ('moved', 'boxFits', 'actionVisible')), report['chart_dialog_drag']
                 report['trend_options'] = js("""(() => {
                   const d = document.querySelector('dialog[open].chart-options-dialog');
                   const labels = [...d.querySelectorAll('label')].map(el => el.textContent.trim().replace(/\s+/g, ' '));
@@ -180,6 +217,10 @@ def run(output: Path) -> dict:
                 until("!!document.querySelector('.scatter canvas')")
                 js("[...document.querySelectorAll('.result-heading button')].find(b => b.textContent.includes('图形选项'))?.click()")
                 until("!!document.querySelector('dialog[open].chart-options-dialog')")
+                report['scatter_initial_flags'] = js("""Object.fromEntries(
+                  [...document.querySelectorAll('dialog[open].chart-options-dialog label.checkbox')]
+                  .map(label => [label.textContent.trim(), label.querySelector('input').checked]))""")
+                assert report['scatter_initial_flags']['显示图例'] and report['scatter_initial_flags']['显示网格']
                 js("const d = document.querySelector('dialog[open].chart-options-dialog');"
                    "const fields = [...d.querySelectorAll('label')];"
                    "const set = (name, value) => { const f = fields.find(el => el.textContent.trim().startsWith(name));"
@@ -267,6 +308,60 @@ def run(output: Path) -> dict:
                 until("!document.querySelector('dialog[open].chart-options-dialog')")
                 report['gallery_selection_after_cancel'] = js(
                     "document.querySelector('[data-saved-figure][aria-pressed=true]')?.dataset.figureId")
+                assert report['gallery_selection_after_cancel'] == 'qq'
+
+                # Editing the first archived figure must not replace a different live chart.
+                js("document.querySelector('[data-figure-view=live]').click()")
+                js("const selector = [...document.querySelectorAll('select')].find(e => "
+                   "e.closest('label')?.textContent.trim().startsWith('诊断图') && e.querySelector('option[value=sequence]'));"
+                   "selector.value='sequence'; selector.dispatchEvent(new Event('change', {bubbles:true}));")
+                until("[...document.querySelectorAll('select')].some(e => e.value === 'sequence' && !e.disabled)")
+                before = regression_images()
+                assert before['kind'] == 'sequence' and before['main'] != before['first']
+                js("document.querySelector('[data-figure-view=saved]').click()")
+                js("document.querySelector('[data-figure-id=observed]').click()")
+                until("document.querySelector('[data-saved-figure][aria-pressed=true]')?.dataset.figureId === 'observed'")
+                js("document.querySelector('[data-edit-saved-figure]').click()")
+                until("!!document.querySelector('dialog[open].chart-options-dialog')")
+                js("const d = document.querySelector('dialog[open].chart-options-dialog');"
+                   "const title = d.querySelector('label input[type=text]'); title.value='仅编辑归档观测图';"
+                   "title.dispatchEvent(new Event('input',{bubbles:true})); d.querySelector('button[type=submit]').click();")
+                until("!document.querySelector('dialog[open].chart-options-dialog')")
+                until("document.querySelector('footer [role=status]')?.innerText === '就绪'")
+                after = regression_images()
+                report['archive_edit_isolated'] = {
+                    'live_unchanged': before['main'] == after['main'] and after['kind'] == 'sequence',
+                    'archived_target_updated': before['first'] != after['first'],
+                    'archived_sibling_unchanged': before['second'] == after['second'],
+                    'selected': js("document.querySelector('[data-saved-figure][aria-pressed=true]')?.dataset.figureId"),
+                }
+                assert report['archive_edit_isolated'] == {
+                    'live_unchanged': True, 'archived_target_updated': True, 'archived_sibling_unchanged': True,
+                    'selected': 'observed',
+                }, report['archive_edit_isolated']
+
+                archive_png = output / 'gallery-observed-export.png'
+                original_chooser = start_web.Desktop._file
+                try:
+                    start_web.Desktop._file = lambda *args, **kwargs: str(archive_png)
+                    until("!!document.querySelector('[data-export-saved-figure]:not(:disabled)')")
+                    js("document.querySelector('[data-export-saved-figure]').click()")
+                    deadline = perf_counter() + 15
+                    while perf_counter() < deadline and not archive_png.exists():
+                        sleep(.05)
+                finally:
+                    start_web.Desktop._file = original_chooser
+                report['archive_export_matches'] = archive_png.read_bytes() == b64decode(after['first'])
+                assert report['archive_export_matches']
+
+                js("[...document.querySelectorAll('.menu-trigger')].find(el => el.textContent.trim() === '文件')?.click()")
+                until("!!document.querySelector('.top-menu')")
+                js("[...document.querySelectorAll('.menu-row .menu-command')].find(el => el.textContent.trim() === '保存')?.click()")
+                until("document.querySelector('footer [role=status]')?.innerText.includes('工程已保存')", limit=25)
+                restored = Workspace()
+                restored.open_project(project)
+                report['archive_reopen_matches'] = restored.result_figure(2, 'observed') == archive_png.read_bytes()
+                assert report['archive_reopen_matches']
 
                 # Report tables: open the first table menu and record whether
                 # its button is aligned with the rendered table edge.
@@ -306,21 +401,35 @@ def run(output: Path) -> dict:
                     capture(window, output / 'report-long-table-menu.png')
                     js("document.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))")
                     sleep(.2)
+            except Exception as error:
+                failures.append(error)
             finally:
                 window.destroy()
 
         real_start(verify, **kwargs)
 
     webview.start = start
-    start_web.main()
+    if frontend is None:
+        start_web.main()
+    else:
+        from unittest.mock import patch
+
+        built_path = ROOT / 'web-ui' / 'dist' / 'index.html'
+        read_text = Path.read_text
+        with patch.object(Path, 'read_text', lambda path, *args, **kwargs: read_text(
+                frontend if path == built_path else path, *args, **kwargs)):
+            start_web.main()
+    if failures:
+        raise failures[0]
     return report
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--frontend', type=Path, help='Use an already-built index.html outside the checkout.')
     args = parser.parse_args()
-    result = run(args.output)
+    result = run(args.output, args.frontend)
     (args.output / 'closeout.json').write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps(result, ensure_ascii=False, indent=2))

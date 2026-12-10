@@ -20,11 +20,13 @@ MULTI_CHART_METHODS = frozenset({
     'regression_pls', 'regression_nonlinear', 'regression_fixed_effects',
     'time_series', 'dated_time_series',
 })
-_RESULT_FIGURE_KINDS = frozenset({
+_V5_FIGURE_KINDS = frozenset({
     'scree', 'cumulative', 'score', 'loading', 'biplot', 't2', 'q',
     'observed', 'residual', 'sequence', 'coefficients', 'prediction',
-    'comparison', 'influence', 'qq', 'roc',
-    'probabilities', 'confusion', 'cv', 'scores', 'vip',
+    'influence', 'qq',
+})
+_RESULT_FIGURE_KINDS = _V5_FIGURE_KINDS | frozenset({
+    'comparison', 'roc', 'probabilities', 'confusion', 'cv', 'scores', 'loadings', 'vip',
     'series', 'acf', 'pacf', 'ccf', 'trend', 'decomposition',
     'residual_qq', 'forecast', 'smoothing',
 })
@@ -291,10 +293,29 @@ def _check_result_figures(figures, content_key):
         used.add(figure["id"])
 
 
-def write_results(archive, records, *, prefix="results"):
+def valid_result_id(value):
+    return (type(value) is str and len(value) == 32
+            and all(char in '0123456789abcdef' for char in value))
+
+
+def valid_layout_figure_id(value):
+    return valid_result_id(value) or (type(value) is str and value in _RESULT_FIGURE_KINDS)
+
+
+def needs_v6_figures(figures):
+    """The original v5 reader had a smaller whitelist and no figure styles."""
+    return len(figures) > 7 or any('style' in figure or figure['kind'] not in _V5_FIGURE_KINDS
+                                  for figure in figures)
+
+
+def write_results(archive, records, *, prefix="results", linked_result_ids=None):
     entries = []
     for i, record in enumerate(records, 1):
-        metadata = {key: value for key, value in record.items() if key not in ("png", "chart", "figures")}
+        metadata = {key: value for key, value in record.items()
+                    if key not in ("png", "chart", "figures", "_live_figure_id")}
+        if linked_result_ids is not None and metadata.get('result_id') not in linked_result_ids:
+            metadata.pop('result_id', None)
+            metadata.pop('live_snapshot_id', None)
         if metadata.get("blocks"):
             path = f"{prefix}/report_{i:04d}.json"
             content = json.dumps(metadata["blocks"], ensure_ascii=False,
@@ -351,9 +372,17 @@ def read_snapshot(archive, entry, paths, expected):
 def read_results(archive, entries, paths, sheet_names, *, prefix="results", version=1):
     if not isinstance(entries, list):
         raise ValueError("无效的工程结果列表。")
+    result_ids = set()
     for i, entry in enumerate(entries, 1):
         if not isinstance(entry, dict):
             raise ValueError("无效的工程结果。")
+        if 'result_id' in entry:
+            identity = entry['result_id']
+            if version < 6 or not valid_result_id(identity) or identity in result_ids:
+                raise ValueError('无效或重复的工程结果标识。')
+            result_ids.add(identity)
+        if 'live_snapshot_id' in entry and ('result_id' not in entry or not valid_result_id(entry['live_snapshot_id'])):
+            raise ValueError('无效的当前图形标识。')
         blocks = entry.get("blocks")
         if version >= 4 and isinstance(blocks, dict) and set(blocks) == {"file"}:
             path = blocks["file"]

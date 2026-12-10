@@ -212,6 +212,8 @@ def test_gallery_and_style_extensions(gallery_workspace, tmp_path):
         workspace.update_result_figure_style(0, 'roc', {'line_width': 'wide'})
     path = tmp_path / 'styled.dexpl'
     workspace.save_project(path)
+    with ZipFile(path) as archive:
+        assert json.loads(archive.read('manifest.json'))['version'] == 6
     reloaded = Workspace()
     reloaded.open_project(path)
     saved = reloaded.result_snapshot(0)
@@ -394,6 +396,154 @@ def test_chart_style_refresh_updates_layout_copy_but_not_other_results(gallery_w
     # PDF export reads the refreshed primary image, not the stale copy.
     assert gallery_workspace._primary_result_png(gallery_workspace._result(scatter)) == updated
     assert len(gallery_workspace.result_history()) == 2
+
+
+def test_options_bind_result_and_exact_live_snapshot(gallery_workspace):
+    workspace = gallery_workspace
+    first = workspace.create_scatter_result('Training', 0, 1, None, {})
+    second = workspace.create_scatter_result('Training', 0, 1, 3, {'show_legend': True, 'grid': True})
+    expected = workspace.result_snapshot(first)['result_id']
+    desktop = Desktop(None)
+    desktop._workspace = workspace
+    controls = desktop.chart_style_controls(first, '__main__', expected)
+    assert controls['initial'] == {'legend': False, 'grid': False}
+    grouped = desktop.chart_style_controls(second, '__main__', workspace.result_snapshot(second)['result_id'])
+    assert grouped['initial'] == {'legend': True, 'grid': True}
+    workspace.remove_result(first)
+    with pytest.raises(ValueError, match='所属结果已变化'):
+        desktop.update_result_figure_style(first, '__main__', {'title': 'wrong'}, expected, controls['figure_token'])
+    assert workspace.result_snapshot(first)['chart_style'] is None
+
+    fit = workspace.analyze('Training', 'regression_ols', [2, 0, 1], remember=True)
+    index, result_id = fit['result_index'], fit['result_id']
+    assert fit['regression']['chart'] == 'observed' and fit['pickable']
+    defaults = desktop.chart_style_controls(index, '__main__', result_id)
+    valid = desktop.update_result_figure_style(index, '__main__', {'title': '默认图可编辑'},
+                                                result_id, defaults['figure_token'])
+    assert valid['png'] != fit['png'] and valid['pickable'] is False
+    with pytest.raises(ValueError, match='没有可定位'):
+        workspace.pick_result(index, .5, .5)
+    workspace.update_regression_result(index, 'sequence')
+    with pytest.raises(ValueError, match='当前图形已更改'):
+        desktop.update_result_figure_style(index, '__main__', {'title': '过期'},
+                                            result_id, defaults['figure_token'])
+    assert workspace.result_snapshot(index)['chart_style'] is None
+
+
+def test_identical_graph_links_survive_round_trip_without_cross_update(gallery_workspace, tmp_path):
+    workspace = gallery_workspace
+    a = workspace.create_scatter_result('Training', 0, 1, None, {})
+    b = workspace.create_scatter_result('Training', 0, 1, None, {})
+    before = b64decode(workspace.result_snapshot(a)['png'])
+    assert before == b64decode(workspace.result_snapshot(b)['png'])
+    workspace.configure_layout(None, {'name': 'Layout'})
+    cells = workspace._layout('Layout')['cells']
+    for position, index in enumerate((a, b, a)):
+        workspace.edit_layout_cell('Layout', 'add', position, index)
+    # A truly independent historical copy has identical public metadata and
+    # bytes, but no identity. Its original source cannot safely be inferred.
+    cells[3] = {key: value for key, value in cells[0].items() if key not in ('result_id', 'figure_id')}
+    path = tmp_path / 'links.dexpl'
+    workspace.save_project(path)
+    with ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['version'] == 6
+        assert len(manifest['layouts'][0]['graphs']) == 3
+    reopened = Workspace()
+    reopened.open_project(path)
+    cells = reopened._layout('Layout')['cells']
+    assert cells[0]['result_id'] != cells[1]['result_id']
+    updated = b64decode(reopened.update_chart_style(a, {'title': '只改当前图'})['png'])
+    assert updated != before
+    assert [cells[position]['png'] for position in range(4)] == [updated, before, updated, before]
+    reopened.remove_result(a)
+    assert cells[0]['png'] == updated and 'result_id' not in cells[0]
+    reopened.save_project(path)
+    Workspace().open_project(path)
+
+
+def test_gallery_uses_original_prediction_after_live_view_switch(gallery_workspace, monkeypatch):
+    workspace = gallery_workspace
+    workspace._add({'Other prediction': pd.DataFrame({'x': [18, 26], 'z': [3, 7]})})
+    result = workspace.analyze('Training', 'regression_ols', [2, 0, 1],
+                               parameters={'prediction_dataset': 'Prediction'},
+                               remember=True, chart_kinds=['prediction', 'qq'])
+    index = result['result_index']
+    workspace.configure_layout(None, {'name': 'Layout'})
+    workspace.edit_layout_cell('Layout', 'add', 0, index)
+    arch_before = workspace.result_figure(index, 'prediction')
+    sibling = workspace.result_figure(index, 'qq')
+    expected = workspace._regression_fit[2][1]['predicted'].to_numpy()
+    live = workspace.update_regression_result(index, 'sequence', 'Other prediction')
+    assert not np.array_equal(workspace._regression_fit[2][1]['predicted'], expected)
+    workspace.edit_layout_cell('Layout', 'add', 1, index)
+    original_png = project_results.figure_png
+
+    def observe(figure):
+        np.testing.assert_allclose(figure.axes[0].get_lines()[0].get_ydata(), expected)
+        return original_png(figure)
+
+    monkeypatch.setattr(project_results, 'figure_png', observe)
+    styled = workspace.update_result_figure_style(index, 'prediction', {'line_width': 4})
+    arch_after = workspace.result_figure(index, 'prediction')
+    assert arch_after != arch_before
+    assert styled['png'] == live['png'] and workspace.result_figure(index, 'qq') == sibling
+    cells = workspace._layout('Layout')['cells']
+    assert cells[0]['png'] == arch_after and cells[1]['png'] == b64decode(live['png'])
+    assert styled['pickable'] == live['pickable']
+
+
+def test_pca_restyle_keeps_live_categories_and_archive_axes(gallery_workspace, monkeypatch):
+    workspace = gallery_workspace
+    result = workspace.analyze('Training', 'pca', [0, 1, 2], parameters={'n_components': 2},
+                               remember=True, chart_kinds=['score', 'scree'])
+    index = result['result_index']
+    controls = result['pca_chart']['options']
+    workspace.update_pca_chart(index, {**controls, 'chart': 'score', 'pc_x': 2, 'pc_y': 1, 'color': 3})
+    original_png = project_results.figure_png
+    views = []
+
+    def observe(figure):
+        axis = figure.axes[0]
+        views.append((axis.get_xlabel(), axis.get_ylabel(), [str(c.get_label()) for c in axis.collections]))
+        return original_png(figure)
+
+    monkeypatch.setattr(project_results, 'figure_png', observe)
+    live = workspace.update_result_figure_style(index, '__main__', {'title': '按组显示'})
+    after = workspace.update_result_figure_style(index, 'score', {'title': '存档'})
+    assert after['png'] == live['png']
+    assert 'PC2' in views[0][0] and 'PC1' in views[0][1]
+    assert {'1', '2'}.issubset(views[0][2])
+    assert 'PC1' in views[1][0] and 'PC2' in views[1][1]
+    assert not {'1', '2'} & set(views[1][2])
+
+
+def test_interactive_restyle_keeps_references_date_units_and_legend(gallery_workspace, monkeypatch):
+    workspace = gallery_workspace
+    scatter = workspace.create_scatter_result('Training', 0, 1, None, {'x_ref': 5, 'y_ref': 4})
+    dates = pd.date_range('2026-01-10', periods=4, freq='h', tz='UTC')
+    workspace._add({'Series': pd.DataFrame({'Time': dates, 'A': [3., 4., 1., 2.]})})
+    trend = workspace.create_time_trend_result('Series', [1], {'time_column': 'Time'})
+    style = {'title': '实际趋势', 'x_min': dates[1].timestamp() * 1000,
+             'x_max': dates[3].timestamp() * 1000,
+             'legend': True, 'series_styles': {'A': {'color': '#ff0000', 'line_width': 4}}}
+    original_png = project_results.figure_png
+    actual = []
+
+    def observe(figure):
+        actual.append(figure.axes[0])
+        return original_png(figure)
+
+    monkeypatch.setattr(project_results, 'figure_png', observe)
+    workspace.update_chart_style(scatter, {'title': '改名，不删参考线', 'color': '#123456'})
+    returned = workspace.update_chart_style(trend, style)
+    vertical, horizontal = actual[0].lines
+    assert list(vertical.get_xdata()) == [5, 5] and list(horizontal.get_ydata()) == [4, 4]
+    assert vertical.get_color() == horizontal.get_color() == '#7a8f8b'
+    assert returned['chart']['data']['style']['x_min'] == style['x_min']
+    np.testing.assert_allclose(actual[1].get_xlim(), [style[key]/86_400_000 for key in ('x_min', 'x_max')])
+    handle, = actual[1].get_legend().legend_handles
+    assert handle.get_color() == '#ff0000' and handle.get_linewidth() == 4
 
 
 def test_matplotlib_style_rejects_series_axis_bounds():

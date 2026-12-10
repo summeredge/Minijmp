@@ -427,6 +427,9 @@ class Worksheets:
                 data = read_project_file(filename)
                 if any('figures' in record for record in data.get('meta', {}).get('results', ())):
                     raise ValueError('此工程包含多图结果，请在 MiniJMP Web 工作区打开。')
+                if any('result_id' in graph for layout in data.get('meta', {}).get('layouts', ())
+                       for graph in layout['cells'].values()):
+                    raise ValueError('此工程包含关联的布局图形，请在 MiniJMP Web 工作区打开。')
             elif suffix in ('.pickle', '.pkl'):
                 raise ValueError(_LEGACY_TABLE)
             else:

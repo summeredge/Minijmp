@@ -9,7 +9,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from worksheet_core import import_limits
 from worksheet_core.table_export import atomic_output
-from project_results import png_image, read_snapshot, write_results
+from project_results import png_image, read_snapshot, valid_layout_figure_id, valid_result_id, write_results
 
 
 PAGE_SIZES = {"A4 横向": (297, 210), "A4 纵向": (210, 297), "16:9": (254, 142.875)}
@@ -212,10 +212,13 @@ def _check_layout(layout, names):
         raise ValueError("多图布局名称为空或重复。")
     names.add(name)
     for index, graph in layout["cells"].items():
+        fields = {"name", "source", "analysis", "png"}
         if (type(index) is not int or not 0 <= index < len(boxes)
-                or set(graph) != {"name", "source", "analysis", "png"}
+                or set(graph) not in (fields, fields | {"result_id", "figure_id"})
                 or not all(isinstance(graph[key], str) for key in ("name", "source", "analysis"))
-                or not isinstance(graph["png"], bytes)):
+                or not isinstance(graph["png"], bytes)
+                or ("result_id" in graph and (not valid_result_id(graph["result_id"])
+                                             or not valid_layout_figure_id(graph["figure_id"])))):
             raise ValueError("工程布局图形信息无效。")
 
 
@@ -225,7 +228,7 @@ def write_layouts(archive, layouts):
         _check_layout(layout, names)
         graphs, references, placements = [], {}, []
         for position, graph in sorted(layout["cells"].items()):
-            key = tuple(graph[field] for field in ("name", "source", "analysis", "png"))
+            key = tuple(graph.get(field) for field in ("name", "source", "analysis", "png", "result_id", "figure_id"))
             if key not in references:
                 references[key] = len(graphs)
                 png_image(graph["png"], verify=True)
@@ -236,7 +239,7 @@ def write_layouts(archive, layouts):
     return entries
 
 
-def read_layouts(archive, entries, paths):
+def read_layouts(archive, entries, paths, *, result_ids=()):
     if not isinstance(entries, list):
         raise ValueError("工程多图布局列表无效。")
     layouts, names = [], set()
@@ -247,6 +250,8 @@ def read_layouts(archive, entries, paths):
         for number, graph in enumerate(graphs, 1):
             if not isinstance(graph, dict) or "image" not in graph or "png" in graph:
                 raise ValueError("工程布局图形无效。")
+            if "result_id" in graph and (not valid_result_id(graph["result_id"]) or graph["result_id"] not in result_ids):
+                raise ValueError("工程布局图形的来源无效。")
             read_snapshot(archive, graph, paths, f"layouts/{index}/figure_{number:04d}.png")
         cells, used = {}, set()
         for pair in entry["cells"]:

@@ -100,15 +100,7 @@ button:disabled { color: var(--ui-text-disabled); background: var(--surface); cu
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--line);
   background: var(--header);
-  gap: 12px;
   user-select: none;
-}
-.brand { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
-.brand span {
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  background: repeating-linear-gradient(90deg, #08766b 0 3px, #a0d1c7 3px 5px);
 }
 nav, .pane-tabs { display: flex; align-items: center; gap: 3px; }
 nav details { position: relative; }
@@ -133,7 +125,7 @@ summary::-webkit-details-marker { display: none; }
 .menu button { text-align: left; border-color: transparent; }
 .app-menu { display: flex; align-items: center; gap: 1px; min-width: 0; }
 .menu-root { position: relative; }
-.menu-trigger { min-height: 28px; border-color: transparent; background: transparent; padding-inline: 7px; }
+.menu-trigger { min-height: 28px; border-color: transparent; background: transparent; padding-inline: 7px; white-space: nowrap; }
 .menu-trigger[aria-expanded="true"] { background: var(--selection); color: var(--accent); }
 .top-menu { min-width: 174px; }
 .top-menu.flip-right { left: auto; right: 0; }
@@ -154,45 +146,6 @@ summary::-webkit-details-marker { display: none; }
 }
 .submenu.flip-left { left: auto; right: calc(100% - 2px); }
 .submenu.scrollable { max-height: calc(100vh - 8px); overflow-y: auto; }
-.titlebar-drag { flex: 1 1 auto; align-self: stretch; min-width: 20px; }
-.window-controls { display: flex; align-self: stretch; margin-left: -4px; }
-.window-control {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  min-height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.window-control:hover:not(:disabled) { background: var(--selection); }
-.window-control.close:hover:not(:disabled) { background: #c42b1c; color: #fff; }
-.caption-icon { position: relative; display: block; width: 10px; height: 10px; }
-.caption-icon.minimize { height: 5px; border-bottom: 1px solid currentColor; }
-.caption-icon.maximize { border: 1px solid currentColor; }
-.caption-icon.restore { width: 9px; height: 9px; border: 1px solid currentColor; }
-.caption-icon.restore::after {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: 3px;
-  width: 7px;
-  height: 7px;
-  border: 1px solid currentColor;
-  background: var(--header);
-}
-.caption-icon.close::before, .caption-icon.close::after {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 4px;
-  width: 12px;
-  height: 1px;
-  background: currentColor;
-}
-.caption-icon.close::before { transform: rotate(45deg); }
-.caption-icon.close::after { transform: rotate(-45deg); }
 .workspace { min-height: 0; display: grid; grid-template-columns: clamp(124px, 16vw, 210px) minmax(0, 1fr); }
 aside { overflow: auto; padding: 8px; border-right: 1px solid var(--line); background: var(--surface); }
 aside h2 { display: flex; justify-content: space-between; color: var(--muted); margin: 4px 7px 11px; }
@@ -276,6 +229,11 @@ dialog {
   box-shadow: var(--ui-shadow-floating);
 }
 dialog::backdrop { background: var(--ui-overlay); }
+dialog[data-dialog-moved] {
+  position: fixed;
+  inset: var(--dialog-drag-top) auto auto var(--dialog-drag-left);
+  margin: 0;
+}
 /* Label column, then control. Controls are content-sized, so a short field no
    longer stretches across the whole dialog (the cause of the long single-column
    forms in every analysis window). */

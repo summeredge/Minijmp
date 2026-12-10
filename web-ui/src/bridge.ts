@@ -48,7 +48,11 @@ export type ChartStyle = {
   x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
   series_styles?: Record<string, ChartStyle>
 }
-type SavedResultFigures = { figures?: SavedResultFigure[] }
+export type ChartStyleControls = {
+  mode: 'matplotlib' | 'scatter' | 'trend'; initial: ChartStyle; series_names: string[]
+  dated: boolean; figure_token: string
+}
+type SavedResultFigures = { figures?: SavedResultFigure[]; result_id?: string }
 export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultItem = PredictionContext & { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
@@ -254,12 +258,8 @@ export type SubsetCondition = [number, string, string, string]
 interface DesktopApi {
   datasets(): Promise<Dataset[]>
   exit_app(): Promise<boolean>
-  window_minimize(): Promise<boolean>
-  window_toggle_maximize(): Promise<boolean>
-  window_maximized(): Promise<boolean>
   navigator_width?(): Promise<number | null>
   set_navigator_width?(width: number): Promise<boolean>
-  window_start_drag(): Promise<boolean>
   discriminant_model_info(): Promise<{ columns: string[]; method: string }>
   pca_model_available(): Promise<boolean>
   pca_model_info(): Promise<{ columns: string[]; n_components: number }>
@@ -461,8 +461,10 @@ interface DesktopApi {
   update_pca_chart(index: number, options: PcaChartOptions): Promise<Snapshot>
   update_optimization_chart(index: number, options: OptimizationChartOptions): Promise<Snapshot>
   update_time_series_chart(index: number, chart: string): Promise<Snapshot>
-  update_result_figure_style(index: number, figureId: string, style: ChartStyle): Promise<Snapshot>
-  update_chart_style(index: number, style: ChartStyle): Promise<Snapshot>
+  chart_style_controls(index: number, figureId: string, resultId: string): Promise<ChartStyleControls>
+  update_result_figure_style(index: number, figureId: string, style: ChartStyle, resultId?: string,
+                             figureToken?: string): Promise<Snapshot>
+  update_chart_style(index: number, style: ChartStyle, resultId?: string, figureToken?: string): Promise<Snapshot>
   result_table_page(index: number, block: number, offset: number, limit: number): Promise<string[][]>
   export_result_table(index: number, block: number, format: ReportTableFormat): Promise<string | null>
   copy_result_table(index: number, block: number): Promise<void>

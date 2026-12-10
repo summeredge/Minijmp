@@ -42,7 +42,7 @@ onMounted(() => {
       bottom: 84, show: chartStyle.grid ?? undefined },
     dataset: { dimensions, source: values },
     title: { text: chartStyle.title ?? trend.title, left: 'center', textStyle: { fontSize: 14 } },
-    legend: { show: chartStyle.legend ?? trend.legend, top: trend.title ? 32 : 6, type: 'scroll' },
+    legend: { show: chartStyle.legend ?? trend.legend, top: (chartStyle.title ?? trend.title) ? 32 : 6, type: 'scroll' },
     tooltip: { trigger: 'axis', renderMode: 'richText' },
     dataZoom: [{ type: 'inside', filterMode: 'none' },
       { type: 'slider', filterMode: 'none', bottom: 8, height: 20 }],

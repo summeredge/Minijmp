@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { ChartStyle } from './bridge'
 
 const props = defineProps<{
@@ -8,11 +8,19 @@ const props = defineProps<{
   mode: 'matplotlib' | 'scatter' | 'trend'
   seriesNames?: string[]
   initial?: ChartStyle | null
+  dated?: boolean
 }>()
 const emit = defineEmits<{ close: []; apply: [style: ChartStyle] }>()
 const draft = reactive<ChartStyle>({})
 const local = reactive<Record<string, ChartStyle>>({})
 const selectedSeries = defineModel<string>({ default: '' })
+const dialog = ref<HTMLDialogElement>()
+watch(() => props.open, async () => {
+  await nextTick()
+  const element = dialog.value
+  if (element && props.open && !element.open) element.showModal()
+  else if (element?.open && !props.open) element.close()
+}, { immediate: true })
 function clone(value: ChartStyle | null | undefined): ChartStyle {
   return value ? JSON.parse(JSON.stringify(value)) as ChartStyle : {}
 }
@@ -96,7 +104,8 @@ function apply() {
 </script>
 
 <template>
-  <dialog class="chart-options-dialog" :open="open" aria-labelledby="chart-options-title">
+  <dialog ref="dialog" class="chart-options-dialog" aria-labelledby="chart-options-title"
+          @cancel.prevent="emit('close')" @close="open && emit('close')">
     <form @submit.prevent="apply">
       <h2 id="chart-options-title">{{ title }}</h2>
       <label v-if="seriesOptions.length > 1">对象
@@ -126,8 +135,8 @@ function apply() {
         <label v-if="props.mode !== 'matplotlib'">标记大小 <input v-model.number="active.marker_size" type="number" min="1" max="30" step="1"></label>
         <label>透明度 <input v-model.number="active.opacity" type="number" min="0.05" max="1" step="0.05"></label>
         <template v-if="!selectedSeries">
-          <label>x 下限 <input v-model.number="draft.x_min" type="number" step="any" placeholder="自动"></label>
-          <label>x 上限 <input v-model.number="draft.x_max" type="number" step="any" placeholder="自动"></label>
+          <label>{{ dated ? 'x 下限（Unix 毫秒）' : 'x 下限' }} <input v-model.number="draft.x_min" type="number" step="any" placeholder="自动"></label>
+          <label>{{ dated ? 'x 上限（Unix 毫秒）' : 'x 上限' }} <input v-model.number="draft.x_max" type="number" step="any" placeholder="自动"></label>
           <label>y 下限 <input v-model.number="draft.y_min" type="number" step="any" placeholder="自动"></label>
           <label>y 上限 <input v-model.number="draft.y_max" type="number" step="any" placeholder="自动"></label>
         </template>

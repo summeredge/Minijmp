@@ -32,23 +32,6 @@ class Desktop:
         self._analysis_cancel = None
         self._dirty = False
         self._project_path = None
-        self._maximized = False
-
-    def window_minimize(self):
-        self._window.minimize()
-        return True
-
-    def window_toggle_maximize(self):
-        if self._maximized:
-            self._window.restore()
-            self._maximized = False
-        else:
-            self._window.maximize()
-            self._maximized = True
-        return self._maximized
-
-    def window_maximized(self):
-        return self._maximized
 
     def navigator_width(self):
         try:
@@ -73,21 +56,6 @@ class Desktop:
             return True
         except OSError:
             return False
-
-    def window_start_drag(self):
-        from System import Action
-
-        native = self._window.native
-
-        def drag():
-            ctypes.windll.user32.ReleaseCapture()
-            ctypes.windll.user32.SendMessageW(native.Handle.ToInt32(), 0x00A1, 2, 0)
-
-        native.Invoke(Action(drag))
-        return True
-
-    def _window_maximized_changed(self, maximized):
-        self._maximized = maximized
 
     def _file(self, filters, *, save_as=None):
         kind = self._webview.FileDialog.SAVE if save_as else self._webview.FileDialog.OPEN
@@ -1084,15 +1052,19 @@ class Desktop:
             self._dirty = True
             return snapshot
 
-    def update_result_figure_style(self, index, figure_id, style):
+    def chart_style_controls(self, index, figure_id, result_id):
         with self._lock:
-            snapshot = self._workspace.update_result_figure_style(index, figure_id, style)
+            return self._workspace.chart_style_controls(index, figure_id, result_id)
+
+    def update_result_figure_style(self, index, figure_id, style, result_id=None, figure_token=None):
+        with self._lock:
+            snapshot = self._workspace.update_result_figure_style(index, figure_id, style, result_id, figure_token)
             self._dirty = True
             return snapshot
 
-    def update_chart_style(self, index, style):
+    def update_chart_style(self, index, style, result_id=None, figure_token=None):
         with self._lock:
-            snapshot = self._workspace.update_chart_style(index, style)
+            snapshot = self._workspace.update_chart_style(index, style, result_id, figure_token)
             self._dirty = True
             return snapshot
 
@@ -1346,25 +1318,6 @@ def main():
             handler.close()
 
 
-def _enable_frameless_resizing(hwnd):
-    """Restore native edge resizing for a frameless WinForms window."""
-    from ctypes import wintypes
-
-    user32 = ctypes.windll.user32
-    user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
-    user32.GetWindowLongPtrW.restype = ctypes.c_void_p
-    user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
-    user32.SetWindowLongPtrW.restype = ctypes.c_void_p
-    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                                    ctypes.c_int, ctypes.c_int, wintypes.UINT]
-    style = user32.GetWindowLongPtrW(hwnd, -16)  # GWL_STYLE
-    if style & 0x00040000:  # WS_THICKFRAME
-        return False
-    user32.SetWindowLongPtrW(hwnd, -16, style | 0x00040000)
-    user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
-    return True
-
-
 def _run_window():
     import webview
     from webview.platforms import winforms
@@ -1376,19 +1329,11 @@ def _run_window():
     else:
         html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
     api = Desktop(webview)
+    # Let WinForms own the caption, resize frame and native window actions.
     api._window = webview.create_window('MiniJMP · 正在启动', html=html, js_api=api,
                                         width=1260, height=800, min_size=(760, 480), text_select=True,
-                                        frameless=True, easy_drag=False)
+                                        frameless=False, shadow=False)
     api._window.events.closing += api._closing
-    api._window.events.maximized += lambda: api._window_maximized_changed(True)
-    api._window.events.restored += lambda: api._window_maximized_changed(False)
-
-    def install_window_chrome():
-        if api._window.native is not None and not hasattr(api, '_frameless_wnd_proc'):
-            api._frameless_wnd_proc = _enable_frameless_resizing(
-                api._window.native.Handle.ToInt32())
-
-    api._window.events.shown += install_window_chrome
     webview.start(gui='edgechromium', http_server=False)
 
 

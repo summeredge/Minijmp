@@ -21,7 +21,7 @@ import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
-import type { PcaChartOptions } from './bridge'
+import type { ChartStyle, ChartStyleControls, PcaChartOptions, Snapshot } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetCleaning from './WorksheetCleaning.vue'
@@ -74,7 +74,6 @@ const error = ref('')
 const notice = ref('')
 const analysisError = ref('')
 const connected = ref(false)
-const maximized = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
 const queryDialog = ref<InstanceType<typeof QueryDialog>>()
@@ -922,32 +921,21 @@ const savedFigures = computed(() => report.value?.figures ?? [])
 const showSavedFigures = computed(() => figureView.value === 'saved' && savedFigures.value.length > 0)
 const figureLabels = { ...regressionCharts, ...pcaChartLabels }
 watch(resultIndex, () => { figureView.value = 'saved' }, { flush: 'sync' })
-const chartOptionsOpen = ref(false)
-const chartOptionsMode = ref<'matplotlib' | 'scatter' | 'trend'>('matplotlib')
-const chartOptionsFigureId = ref('__main__')
-const chartOptionsInitial = computed(() => {
-  if (chartOptionsFigureId.value !== '__main__')
-    return savedFigures.value.find(figure => figure.id === chartOptionsFigureId.value)?.style ?? null
-  if (scatter.value || trend.value) return (scatter.value ?? trend.value)?.style ?? report.value?.chart_style ?? null
-  return report.value?.chart_style ?? null
-})
-const chartSeriesNames = computed(() => {
-  if (scatter.value?.groups) return scatter.value.groups.map(group => group.label)
-  if (trend.value) return trend.value.series.map(series => series.name)
-  return []
-})
-const canEditFigure = computed(() => {
-  if (scatter.value || trend.value) return resultIndex.value !== undefined
-  return Boolean(report.value?.figure_editable && (resultImage.value || savedFigures.value.length))
-})
+const chartOptions = shallowRef<{
+  index: number; resultId: string; figureId: string; controls: ChartStyleControls
+}>()
+const canEditFigure = computed(() => resultIndex.value !== undefined && !!report.value?.result_id
+  && !showSavedFigures.value && Boolean(scatter.value || trend.value || (report.value?.figure_editable && resultImage.value)))
 function openChartOptions(figureId = '__main__') {
-  chartOptionsFigureId.value = figureId
-  chartOptionsMode.value = scatter.value ? 'scatter' : trend.value ? 'trend' : 'matplotlib'
-  chartOptionsOpen.value = true
+  const index = resultIndex.value, resultId = report.value?.result_id
+  if (index === undefined || !resultId) return
+  void action('正在读取图形选项…', async () => {
+    const controls = await (await desktop()).chart_style_controls(index, figureId, resultId)
+    if (resultIndex.value === index && report.value?.result_id === resultId)
+      chartOptions.value = { index, resultId, figureId, controls }
+  })
 }
-function refreshSnapshot(snapshot: Awaited<ReturnType<typeof desktop>> extends never ? never : import('./bridge').Snapshot) {
-  const index = resultIndex.value
-  if (index === undefined) return
+function refreshSnapshot(snapshot: Snapshot, index: number) {
   report.value = { ...snapshot, result_index: index }
   if (snapshot.chart?.kind === 'scatter') {
     scatter.value = snapshot.chart.data
@@ -965,19 +953,21 @@ function refreshSnapshot(snapshot: Awaited<ReturnType<typeof desktop>> extends n
     resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
   }
 }
-function applyChartStyle(style: import('./bridge').ChartStyle) {
-  const index = resultIndex.value
-  if (index === undefined) return
-  const figureId = chartOptionsFigureId.value
-  chartOptionsOpen.value = false
+function applyChartStyle(style: ChartStyle) {
+  const target = chartOptions.value
+  chartOptions.value = undefined
+  if (!target) return
+  const { index, resultId, figureId, controls } = target
+  const stillSelected = () => resultIndex.value === index && report.value?.result_id === resultId
+  if (!stillSelected()) {
+    error.value = '图形所属结果已变化，请重新打开图形选项。'
+    return
+  }
   void action('正在更新图形…', async () => {
-    const api = await desktop()
-    const isInteractive = Boolean(scatter.value || trend.value)
-    const snapshot = isInteractive
-      ? await api.update_chart_style(index, style)
-      : await api.update_result_figure_style(index, figureId, style)
-    refreshSnapshot(snapshot)
-    results.value = await api.result_history()
+    const snapshot = await (await desktop()).update_result_figure_style(
+      index, figureId, style, resultId, controls.figure_token)
+    if (stillSelected() && snapshot.result_id === resultId) refreshSnapshot(snapshot, index)
+    results.value = await (await desktop()).result_history()
   })
 }
 const settings = ref<HTMLDialogElement>()
@@ -3034,22 +3024,6 @@ function exitApp() {
   void action('正在退出…', async () => { await (await desktop()).exit_app() })
 }
 
-async function minimizeWindow() {
-  await (await desktop()).window_minimize()
-}
-
-async function toggleMaximizeWindow() {
-  maximized.value = await (await desktop()).window_toggle_maximize()
-}
-
-async function startWindowDrag() {
-  await (await desktop()).window_start_drag()
-}
-
-function closeWindow() {
-  exitApp()
-}
-
 function createTaguchiConfirmation() {
   const request = taguchiConfirmation.value
   if (!request) return
@@ -3437,21 +3411,8 @@ onMounted(async () => {
 </script>
 
 <template>
-<header class="menubar">
-    <div class="brand"><span aria-hidden="true"></span>MiniJMP</div>
+  <header class="menubar">
     <AppMenu :menus="menus" />
-    <div class="titlebar-drag" aria-hidden="true"
-         @mousedown.left.prevent="startWindowDrag"></div>
-    <div class="window-controls">
-      <button type="button" class="window-control" title="最小化" aria-label="最小化"
-              @click="minimizeWindow"><span class="caption-icon minimize" aria-hidden="true"></span></button>
-      <button type="button" class="window-control" :title="maximized ? '还原' : '最大化'"
-              :aria-label="maximized ? '还原' : '最大化'" @click="toggleMaximizeWindow">
-        <span class="caption-icon" :class="maximized ? 'restore' : 'maximize'" aria-hidden="true"></span>
-      </button>
-      <button type="button" class="window-control close" title="关闭" aria-label="关闭"
-              @click="closeWindow"><span class="caption-icon close" aria-hidden="true"></span></button>
-    </div>
   </header>
 
   <div class="workspace" :style="{ gridTemplateColumns: navigatorWidth + 'px 5px minmax(0, 1fr)' }">
@@ -3605,10 +3566,11 @@ onMounted(async () => {
           :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : canPick ? { cursor: 'crosshair' } : undefined"
           draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
           @lostpointercapture="rotationStart = undefined" @click="pickResult">
-        <ChartOptionsDialog :open="chartOptionsOpen" :title="'图形选项'"
-                            :mode="chartOptionsMode" :series-names="chartSeriesNames"
-                            :initial="chartOptionsInitial"
-                            @close="chartOptionsOpen = false" @apply="applyChartStyle" />
+        <ChartOptionsDialog :open="!!chartOptions" title="图形选项"
+                            :mode="chartOptions?.controls.mode ?? 'matplotlib'"
+                            :series-names="chartOptions?.controls.series_names"
+                            :initial="chartOptions?.controls.initial" :dated="chartOptions?.controls.dated"
+                            @close="chartOptions = undefined" @apply="applyChartStyle" />
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
             <p v-if="block.kind === 'text' && visibleBlocks[idx]?.text">{{ visibleBlocks[idx]?.text }}</p>

@@ -2,7 +2,6 @@
    The dialog keeps its centred size; only its top-left inset moves, clamped
    so the title stays reachable. No position is persisted. */
 
-const MIN_VISIBLE = 72
 const TITLE_HEIGHT = 48
 
 type DragState = {
@@ -11,32 +10,32 @@ type DragState = {
   startY: number
   baseLeft: number
   baseTop: number
-  moved: boolean
 } | null
 
 let drag: DragState = null
+let resizeObservation: ResizeObserver | undefined
 
 function resetPosition(dialog: HTMLDialogElement) {
-  dialog.style.marginLeft = ''
-  dialog.style.marginTop = ''
+  resizeObservation?.unobserve(dialog)
+  dialog.style.removeProperty('--dialog-drag-left')
+  dialog.style.removeProperty('--dialog-drag-top')
   dialog.removeAttribute('data-dialog-moved')
 }
 
 function clamp(dialog: HTMLDialogElement, left: number, top: number) {
   const rect = dialog.getBoundingClientRect()
-  const width = rect.width || dialog.offsetWidth
-  const minLeft = -width + MIN_VISIBLE + 16
-  const maxLeft = window.innerWidth - MIN_VISIBLE
-  const maxTop = Math.max(0, window.innerHeight - TITLE_HEIGHT)
+  const maxLeft = Math.max(0, window.innerWidth - rect.width)
+  const maxTop = Math.max(0, window.innerHeight - rect.height)
   return {
-    left: Math.min(maxLeft, Math.max(minLeft, left)),
+    left: Math.min(maxLeft, Math.max(0, left)),
     top: Math.min(maxTop, Math.max(0, top)),
   }
 }
 
 function apply(dialog: HTMLDialogElement, left: number, top: number) {
-  dialog.style.marginLeft = `${Math.round(left)}px`
-  dialog.style.marginTop = `${Math.round(top)}px`
+  dialog.style.setProperty('--dialog-drag-left', `${left}px`)
+  dialog.style.setProperty('--dialog-drag-top', `${top}px`)
+  if (!dialog.hasAttribute('data-dialog-moved')) resizeObservation?.observe(dialog)
   dialog.setAttribute('data-dialog-moved', 'true')
 }
 
@@ -44,7 +43,6 @@ function onMove(event: PointerEvent) {
   if (!drag || String(event.pointerId) !== drag.dialog.dataset.dragPointer) return
   const dialog = drag.dialog
   const next = clamp(dialog, drag.baseLeft + event.clientX - drag.startX, drag.baseTop + event.clientY - drag.startY)
-  drag.moved = true
   apply(dialog, next.left, next.top)
 }
 
@@ -79,7 +77,6 @@ function onDown(event: PointerEvent) {
     startY: event.clientY,
     baseLeft: current.left,
     baseTop: current.top,
-    moved: false,
   }
   dialog.dataset.dragPointer = String(event.pointerId)
   dialog.setAttribute('data-dragging', 'true')
@@ -97,6 +94,15 @@ let installed = false
 export function installDialogDrag(): void {
   if (installed || typeof document === 'undefined') return
   installed = true
+  function keepVisible(dialog: HTMLDialogElement) {
+    const rect = dialog.getBoundingClientRect()
+    const next = clamp(dialog, rect.left, rect.top)
+    if (next.left !== rect.left || next.top !== rect.top) apply(dialog, next.left, next.top)
+  }
+  resizeObservation = new ResizeObserver(entries => {
+    for (const entry of entries)
+      if (entry.target instanceof HTMLDialogElement && entry.target.open) keepVisible(entry.target)
+  })
   document.addEventListener('pointerdown', onDown, true)
   document.addEventListener('pointermove', onMove, true)
   document.addEventListener('pointerup', onUp, true)
@@ -113,10 +119,6 @@ export function installDialogDrag(): void {
     resetPosition(dialog)
   }, true)
   window.addEventListener('resize', () => {
-    document.querySelectorAll<HTMLDialogElement>('dialog[open][data-dialog-moved]').forEach(dialog => {
-      const rect = dialog.getBoundingClientRect()
-      const next = clamp(dialog, rect.left, rect.top)
-      apply(dialog, next.left, next.top)
-    })
+    document.querySelectorAll<HTMLDialogElement>('dialog[open][data-dialog-moved]').forEach(keepVisible)
   })
 }
