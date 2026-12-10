@@ -1013,6 +1013,10 @@ class Desktop:
         with self._lock:
             return self._workspace.result_snapshot(index, report_limit=100)
 
+    def result_source(self, index):
+        with self._lock:
+            return self._workspace.result_source(index)
+
     def result_figure(self, index, figure_id):
         from base64 import b64encode
 

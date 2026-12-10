@@ -28,7 +28,7 @@ export type CsvOptions = {
   date_format?: string; rowsperfile?: number | null; names?: string[]
 }
 export type Block = { kind: 'text'; text: string } |
-  { kind: 'table'; title: string; headers: string[]; display: string[][]; total_rows: number }
+  { kind: 'table'; title: string; headers: string[]; rows?: unknown[][]; display: string[][]; total_rows: number }
 type PredictionContext = { prediction_sheet?: string; prediction_weight?: string | null }
 type RegressionControls = PredictionContext & { chart: string; charts: string[]; weighted: boolean }
 type TimeSeriesChart = { chart: string; charts: string[] }
@@ -55,6 +55,7 @@ export type ChartStyleControls = {
 type SavedResultFigures = { figures?: SavedResultFigure[]; result_id?: string }
 export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
+export type ResultSource = { label: string; status: 'current' | 'historical' | 'missing' | 'unknown' }
 export type ResultItem = PredictionContext & { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
 export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ParameterValue = number | boolean | string | null
@@ -455,6 +456,7 @@ interface DesktopApi {
   cluster_plot_data(index: number): Promise<ChartData>
   cluster_plot_locate(index: number, row: number): Promise<{ name: string; row: number }>
   result_snapshot(index: number): Promise<Snapshot>
+  result_source?(index: number): Promise<ResultSource>
   result_figure(index: number, figureId: string): Promise<string>
   export_result_figure(index: number, figureId: string): Promise<boolean>
   update_regression_result(index: number, chart: string, predictionSheet: string | null, predictionWeight: string | null): Promise<Snapshot>

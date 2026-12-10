@@ -74,7 +74,12 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-#app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#app {
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
 button, input, select, textarea { font: inherit; }
 button, summary {
   min-height: 28px;
@@ -127,6 +132,12 @@ summary::-webkit-details-marker { display: none; }
 .menu-root { position: relative; }
 .menu-trigger { min-height: 28px; border-color: transparent; background: transparent; padding-inline: 7px; white-space: nowrap; }
 .menu-trigger[aria-expanded="true"] { background: var(--selection); color: var(--accent); }
+/* At 200% WebView zoom even the native minimum window has under 400 CSS px.
+   Densify just the one-row menu so it does not create a page scrollbar. */
+@media (max-width: 480px) {
+  .menubar { padding-inline: 4px; }
+  .menu-trigger { padding-inline: 3px; }
+}
 .top-menu { min-width: 174px; }
 .top-menu.flip-right { left: auto; right: 0; }
 .top-menu.flip-up { top: auto; bottom: calc(100% + 3px); }
@@ -240,8 +251,7 @@ dialog[data-dialog-moved] {
 dialog form { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 0; }
 dialog label { display: grid; grid-template-columns: var(--ui-field-label) minmax(0, 1fr);
   align-items: center; gap: var(--ui-row-gap) var(--ui-field-gap); }
-/* Labels never wrap: the measured label column is wide enough for the form's
-   longest label, so all rows keep one baseline. */
+/* Keep the normal single-line matrix; fieldGrid opts in only on overflow. */
 dialog label { white-space: nowrap; }
 dialog label > span { grid-column: 2; }
 dialog .checkbox { display: flex; align-items: center; gap: 7px; min-height: 28px; }
@@ -298,6 +308,8 @@ dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px
 .selection-roles > .role-span-2 { grid-column: 1 / -1; }
 .analysis-grid > .analysis-wide { grid-column: 1 / -1; }
 .analysis-grid > label.checkbox { grid-column: span 1; }
+.analysis-grid > label.checkbox.analysis-wide { grid-column: 1 / -1; }
+.analysis-field-hint { margin: 0 0 var(--ui-row-gap); color: var(--ui-text-muted); overflow-wrap: anywhere; }
 /* Below this the dialog itself can no longer hold two comfortable columns, so
    every paired grid collapses to one column with the label column intact. */
 @media (max-width: 760px) {
@@ -361,3 +373,14 @@ textarea { resize: vertical; }
 .pi-footer { display: flex; align-items: end; gap: 10px; }
 .pi-footer .dialog-actions { margin-left: auto; }
 .pi-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+
+/* Allow the text to stay readable before giving up the aligned field layout. */
+dialog label[data-field-wrap], dialog label[data-field-stack] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+dialog label[data-field-stack] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+}
+dialog label[data-field-stack] > * { grid-column: 1; }

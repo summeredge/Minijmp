@@ -1,11 +1,18 @@
-/* Field Matrix: one label column per form, wide enough for every label in it.
-   Widths are measured from real rendered text so no label wraps or clips while
-   all controls in the form still share the same grid edge. */
+/* Align ordinary fields within a form. Wrap labels that need extra lines
+   and stack a field only when its side-by-side control no longer fits. */
 
 import { nextTick } from 'vue'
 
 const MIN_LABEL = 96
 const MAX_LABEL = 260
+const MIN_CONTROL = 96
+const FALLBACK_ATTRS = ['data-field-wrap', 'data-field-stack'] as const
+
+function clearFallbacks(dialog: Element) {
+  for (const label of dialog.querySelectorAll('label[data-field-wrap], label[data-field-stack]')) {
+    for (const attribute of FALLBACK_ATTRS) label.removeAttribute(attribute)
+  }
+}
 
 function labelTextWidth(label: Element): number {
   const first = label.firstChild
@@ -17,8 +24,8 @@ function labelTextWidth(label: Element): number {
 }
 
 export function fitFieldLabels(dialog: Element): number {
+  clearFallbacks(dialog)
   const labels = [...dialog.querySelectorAll('label')]
-  const widths = labels
     .filter(label => !label.closest(
       '.query-condition, .pi-config-row, .pi-search-row, .pi-connection, .pi-times, .pi-tag, .plot-axis-grid'))
     .filter(label => {
@@ -26,16 +33,31 @@ export function fitFieldLabels(dialog: Element): number {
       // Stacked axis fields and flex checkbox rows do not own a label column.
       return style.display === 'grid' && style.gridTemplateColumns.split(/\s+/).filter(Boolean).length > 1
     })
-    .map(labelTextWidth)
+  const widths = labels.map(labelTextWidth)
   if (!widths.length) return 0
   const width = Math.min(MAX_LABEL, Math.max(MIN_LABEL, Math.ceil(Math.max(...widths)) + 10))
   ;(dialog as HTMLElement).style.setProperty('--ui-field-label', `${width}px`)
   dialog.setAttribute('data-field-label', String(width))
+  const fallback = labels.map((label, index) => {
+    const style = getComputedStyle(label)
+    const [labelTrack, controlTrack] = style.gridTemplateColumns.split(/\s+/).map(value => parseFloat(value))
+    // Exclude special multi-element labels not backed by a regular field.
+    if (!label.querySelector(':scope > :is(input, select, textarea, .field-inline)')) return null
+    return {
+      label, wrap: widths[index] > labelTrack, stack: controlTrack < MIN_CONTROL,
+    }
+  })
+  for (const field of fallback) {
+    if (!field) continue
+    if (field.wrap) field.label.setAttribute('data-field-wrap', '')
+    if (field.stack) field.label.setAttribute('data-field-stack', '')
+  }
   return width
 }
 
 type Controller = {
   observer: MutationObserver
+  resize: ResizeObserver
   frame: number
 }
 
@@ -57,10 +79,13 @@ export function watchFieldLabels(dialog: Element): void {
         || record.target !== dialog || !['style', 'open', 'data-field-label'].includes(record.attributeName ?? ''))
       if (changed) schedule(controller!, dialog)
     })
-    controller = { observer, frame: 0 }
+    const resize = new ResizeObserver(() => schedule(controller!, dialog))
+    controller = { observer, resize, frame: 0 }
     controllers.set(dialog, controller)
     dialog.addEventListener('close', () => {
       observer.disconnect()
+      resize.disconnect()
+      clearFallbacks(dialog)
       cancelAnimationFrame(controller!.frame)
       controller!.frame = 0
       // A reopened dialog must publish a fresh measurement; the previous
@@ -72,6 +97,7 @@ export function watchFieldLabels(dialog: Element): void {
   fitFieldLabels(dialog)
   controller.observer.observe(dialog, { childList: true, characterData: true, subtree: true, attributes: true,
     attributeFilter: ['hidden', 'style', 'class', 'disabled', 'open'] })
+  controller.resize.observe(dialog)
   schedule(controller, dialog)
 }
 

@@ -349,6 +349,14 @@ const wideAnalyses = new Set([
 ])
 const analysisDialogClasses = computed(() => ({ 'analysis-dialog': wideAnalyses.has(method.value?.id ?? '') || spcAnalysis.value,
   'worksheet-tools': method.value?.id === 'doe_binary_optimization' || method.value?.id === 'doe_continuous_rsm_optimization' }))
+const hasHistogramDensity = computed(() => ['histogram_grouped', 'histogram_wide'].includes(method.value?.id ?? ''))
+const histogramDensity = computed({
+  get: () => parameters.value.kde_only ? 'only' : parameters.value.kde ? 'overlay' : 'off',
+  set: (mode: string) => {
+    parameters.value.kde = mode === 'overlay'
+    parameters.value.kde_only = mode === 'only'
+  },
+})
 const analysisGroups = computed(() => analysisFormGroups(method.value?.id ?? '',
   (visibleParameters.value ?? []).filter(field =>
     !(spcAnalysis.value && ['size', 'label_column'].includes(field.id))
@@ -877,6 +885,23 @@ const visibleBlocks = computed(() => presentation(report.value?.report ?? [], re
 const resultSource = ref('')
 const results = ref<ResultItem[]>([])
 const resultIndex = ref<number>()
+const sourceContext = shallowRef<import('./bridge').ResultSource>()
+const sourceStatusText = {
+  current: '当前来源数据', historical: '历史结果（来源版本已变化）',
+  missing: '历史结果（来源工作表已移除）', unknown: '无法核对来源版本',
+}
+watch([panel, resultIndex, revision, datasets, () => report.value?.prediction_sheet], async ([view, index], _, onCleanup) => {
+  sourceContext.value = undefined
+  if (view !== 'result' || index === undefined) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const source = await (await desktop()).result_source?.(index)
+    if (active) sourceContext.value = source
+  } catch {
+    // Provenance is optional; an unreadable context is not a current result.
+  }
+})
 const regressionPredictionSheet = ref('')
 const regressionPredictionWeight = ref('')
 const regressionPredictionRevision = ref(0)
@@ -2238,6 +2263,7 @@ function runPcaExploration(name: string, options: Record<string, ParameterValue>
     results.value = await api.result_history()
     scatter.value = trend.value = undefined
     resultTitle.value = 'PCA 样本探索'
+    resultSource.value = name
     panel.value = 'result'
   })
 }
@@ -3448,7 +3474,15 @@ onMounted(async () => {
                 :number-precision="numberPrecision" :thousands-separator="thousandsSeparator" />
       <section v-else class="results" aria-label="分析结果">
         <div class="result-heading">
-          <div><h2>{{ resultTitle }}</h2><p>{{ resultSource }}<template v-if="report?.prediction_sheet"> · 预测 {{ report.prediction_sheet }}</template></p></div>
+          <div>
+            <h2>{{ resultTitle }}</h2>
+            <p v-if="resultIndex !== undefined || resultSource">
+              <template v-if="sourceContext?.label || resultSource">来源：{{ sourceContext?.label || resultSource }} · </template>
+              <span v-if="resultIndex !== undefined" data-result-source-status
+                    :data-state="sourceContext?.status ?? 'unknown'">{{ sourceStatusText[sourceContext?.status ?? 'unknown'] }}</span>
+              <template v-if="report?.prediction_sheet"> · 预测 {{ report.prediction_sheet }}</template>
+            </p>
+          </div>
           <div class="result-actions" v-if="resultIndex !== undefined || scatter || trend">
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
@@ -3879,6 +3913,8 @@ onMounted(async () => {
             <input v-model="chartBatch.enabled" type="checkbox" data-multi-chart-toggle>一次保存多张图
           </label>
         </div>
+        <p v-if="section.title === '分箱' && method?.id.startsWith('histogram')"
+           id="histogram-bin-hint" class="analysis-field-hint">同时指定组数和组距时按组距分箱；填写的组数仍须为正整数。</p>
         <div :class="analysisPilot === 'pca' && section.title === '模型' ? 'analysis-grid-three' : 'analysis-grid'">
         <template v-if="analysisPilot === 'pca' && section.title === '模型'">
           <label>保留成分
@@ -4119,7 +4155,15 @@ onMounted(async () => {
             <option v-for="choice in field.choices" :key="choice" :value="choice">{{ choiceLabels[choice] ?? choice }}</option>
           </select>
         </label>
-        <label v-else-if="field.type === 'boolean'" class="checkbox">
+        <label v-else-if="hasHistogramDensity && field.id === 'kde'" :class="section.placement[field.id]">核密度曲线
+          <select v-model="histogramDensity" data-histogram-density>
+            <option value="off">不显示</option>
+            <option value="overlay">叠加曲线</option>
+            <option value="only">仅曲线</option>
+          </select>
+        </label>
+        <template v-else-if="hasHistogramDensity && field.id === 'kde_only'"></template>
+        <label v-else-if="field.type === 'boolean'" class="checkbox" :class="section.placement[field.id]">
           <input v-model="parameters[field.id]" type="checkbox">{{ field.label }}
         </label>
         <template v-else-if="field.id === 'chart' && multiChartChoices.length">
@@ -4139,7 +4183,7 @@ onMounted(async () => {
             </div>
           </fieldset>
         </template>
-        <label v-else-if="field.type === 'select'" :class="parameterColumn(field.id)">{{ field.label }}
+        <label v-else-if="field.type === 'select'" :class="section.placement[field.id] ?? parameterColumn(field.id)">{{ field.label }}
           <select v-model="parameters[field.id]">
             <option v-for="choice in field.choices" :key="choice" :value="choice"
                     :disabled="method?.id === 'doe_mixture_plot' && field.id === 'kind'
@@ -4227,13 +4271,14 @@ onMounted(async () => {
           <button v-if="field.id === 'causes'" type="button" :disabled="!!busy || !canImportCauses"
                   @click="importCauses">从所选列导入并编辑</button>
         </label>
-        <label v-else-if="field.type === 'text'" :class="{ 'analysis-wide': ['terms', 'formula', 'initial'].includes(field.id) && regressionModel }">{{ field.label }}
+        <label v-else-if="field.type === 'text'" :class="[section.placement[field.id], { 'analysis-wide': ['terms', 'formula', 'initial'].includes(field.id) && regressionModel }]">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"
                  :disabled="method?.id === 'six_sigma_metrics' && field.id.startsWith('total_')
                    && parameters[`count_${field.id.slice(6)}_column`] != null"
                  :required="field.required ?? (field.default !== null && field.default !== '')">
         </label>
-        <label v-else :class="parameterColumn(field.id)">{{ field.label }}<input type="number" step="any"
+        <label v-else :class="section.placement[field.id] ?? parameterColumn(field.id)">{{ field.label }}<input type="number" step="any"
+          :aria-describedby="section.title === '分箱' ? 'histogram-bin-hint' : undefined"
           :required="field.required ?? field.default !== null" :value="parameters[field.id] ?? ''"
           @input="parameters[field.id] = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
         </label>

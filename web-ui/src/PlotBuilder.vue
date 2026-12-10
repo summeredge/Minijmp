@@ -25,6 +25,10 @@ const axisFields = {
   xmin: 'X 轴下限', xmax: 'X 轴上限', xstep: 'X 轴刻度间隔',
   ymin: 'Y 轴下限', ymax: 'Y 轴上限', ystep: 'Y 轴刻度间隔',
 } as const
+const axes = [
+  { name: 'X 轴', bounds: ['xmin', 'xmax'], step: 'xstep', log: 'logx' },
+  { name: 'Y 轴', bounds: ['ymin', 'ymax'], step: 'ystep', log: 'logy' },
+] as const
 const axisOptions = ref<Record<keyof typeof axisFields, number | ''>>({
   xmin: '', xmax: '', xstep: '', ymin: '', ymax: '', ystep: '',
 })
@@ -258,12 +262,19 @@ defineExpose({ open })
               <label><input v-model="options.logx" type="checkbox"> X 轴采用对数刻度</label>
               <label><input v-model="options.logy" type="checkbox"> Y 轴采用对数刻度</label>
             </div>
-            <div class="plot-axis-grid">
-              <label v-for="(label, key) in axisFields" :key="key">{{ label }}
-                <input v-model.number="axisOptions[key]" type="number" step="any"
-                       :disabled="(key === 'xstep' && options.logx) || (key === 'ystep' && options.logy)">
+            <fieldset v-for="axis in axes" :key="axis.name" class="plot-axis-group">
+              <legend>{{ axis.name }}范围与刻度</legend>
+              <div class="plot-axis-grid">
+                <label v-for="key in axis.bounds" :key="key">{{ axisFields[key] }}
+                  <input v-model.number="axisOptions[key]" type="number" step="any">
+                </label>
+              </div>
+              <label>{{ axisFields[axis.step] }}
+                <input v-model.number="axisOptions[axis.step]" type="number" step="any" :disabled="options[axis.log]"
+                       :aria-describedby="options[axis.log] ? `plot-${axis.step}-hint` : undefined">
               </label>
-            </div>
+              <p v-if="options[axis.log]" :id="`plot-${axis.step}-hint`" class="role-hint axis-step-hint">对数刻度不使用固定刻度间隔。</p>
+            </fieldset>
             <label>刻度字号<input v-model.number="options.fontsize" type="number" min="6" max="30" required></label>
             <label>刻度旋转角度<input v-model.number="options.rotate" type="number" min="-90" max="90" required></label>
           </details>
@@ -316,6 +327,8 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; 
 .plot-fold[open] > :not(summary) { margin-top: 6px; }
 .plot-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; }
 .plot-checks label { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+.plot-axis-group { grid-template-columns: minmax(0, 1fr); }
+.axis-step-hint { overflow-wrap: anywhere; }
 .plot-axis-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ui-row-gap) var(--ui-col-gap); }
 .plot-axis-grid label { grid-template-columns: 1fr; gap: 4px; }

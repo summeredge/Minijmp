@@ -31,8 +31,14 @@ const pivotFunction = ref('mean')
 const working = ref(false)
 const error = ref('')
 const totals = computed(() => mode.value === 'aggregate' || mode.value === 'crosstab')
+const totalsRoles = computed<VariableRoleSpec[]>(() => mode.value === 'aggregate'
+  ? [role('分组列', { id: 'rows' }), ...(!isMapped.value ? [role('汇总列', { id: 'values' })] : [])]
+  : [role('行分组列', { id: 'rows' }), role('列分组列')])
 const scalarRow = computed(() => mode.value === 'pivot' || mode.value === 'melt')
 function assignList(key: 'rows' | 'columns' | 'values', _role: string, indices: number[]) { options[key] = indices }
+function assignTotalRole(key: string, indices: number[]) {
+  if (key === 'rows' || key === 'columns' || key === 'values') options[key] = indices
+}
 function role(label: string, opts: Partial<VariableRoleSpec> = {}): VariableRoleSpec {
   return { id: 'columns', label, multiple: true, required: true, ...opts }
 }
@@ -64,7 +70,8 @@ async function apply() {
     }
     const payload = { ...options, rows: scalarRow.value ? [firstColumn.value] : options.rows,
       values: isMapped.value ? mappings.value.map(row => row.column) : mode.value === 'crosstab' ? (scalarValue.value < 0 ? [] : [scalarValue.value]) : options.values,
-      functions: isMapped.value ? mappings.value.map(row => row.fn) : mode.value === 'pivot' ? [pivotFunction.value] : options.functions }
+      functions: isMapped.value ? mappings.value.map(row => row.fn) : mode.value === 'pivot' ? [pivotFunction.value]
+        : mode.value === 'crosstab' && scalarValue.value < 0 ? [] : options.functions }
     const result = await (await desktop()).reshape_dataset(props.active.name, mode.value, payload)
     dialog.value?.close()
     emit('created', result)
@@ -99,20 +106,17 @@ defineExpose({ show })
           <option v-for="(col, i) in columns" :key="i" :value="i">{{ col.name }}</option>
         </select>
       </label>
-      <label v-if="mode === 'aggregate'" class="checkbox"><input v-model="options.mapped" type="checkbox">逐列指定函数</label>
-      <div class="paired-fields" :class="{ 'single-column': isMapped }">
-        <Phase3VariablePicker v-if="totals" compact :columns="columns" :sheet-name="active.name"
-                              :roles="[{ ...role(mode === 'aggregate' ? '分组列' : '行分组列'), id: 'rows' }]"
-                              :selections="{ rows: options.rows }" :disabled="working"
-                              @assign="(r, ids) => assignList('rows', r, ids)" />
-        <Phase3VariablePicker v-if="mode === 'counts' || mode === 'crosstab' || mode === 'pivot'" compact
+      <Phase3VariablePicker v-if="totals" :key="mode" :columns="columns" :sheet-name="active.name"
+                            :roles="totalsRoles" :selections="{ rows: options.rows, columns: options.columns, values: options.values }"
+                            :disabled="working" @assign="assignTotalRole" />
+      <div v-else-if="mode !== 'duplicates'" class="paired-fields">
+        <Phase3VariablePicker v-if="mode === 'counts' || mode === 'pivot'" compact
                               :columns="columns" :sheet-name="active.name"
-                              :roles="[role(mode === 'counts' ? '计数列' : mode === 'pivot' ? '透视列' : '列分组列')]"
+                              :roles="[role(mode === 'counts' ? '计数列' : '透视列')]"
                               :selections="{ columns: options.columns }" :disabled="working"
                               @assign="(r, ids) => assignList('columns', r, ids)" />
-        <Phase3VariablePicker v-if="(mode === 'aggregate' && !isMapped) || scalarRow" compact
-                              :columns="columns" :sheet-name="active.name"
-                              :roles="[{ ...role(mode === 'aggregate' ? '汇总列' : '值列', { required: mode === 'aggregate', hint: scalarRow ? '留空使用其余列。' : undefined, eligible: scalarRow ? (_c: Column, i: number) => i !== firstColumn : undefined }), id: 'values' }]"
+        <Phase3VariablePicker v-if="scalarRow" compact :columns="columns" :sheet-name="active.name"
+                              :roles="[role('值列', { id: 'values', required: false, hint: '留空使用其余列。', eligible: (_c, i) => i !== firstColumn })]"
                               :selections="{ values: options.values }" :disabled="working"
                               @assign="(r, ids) => assignList('values', r, ids)" />
       </div>
@@ -133,6 +137,7 @@ defineExpose({ show })
         </select>
       </label>
       <template v-if="mode === 'aggregate'">
+        <label class="checkbox"><input v-model="options.mapped" type="checkbox">逐列指定函数</label>
         <WorksheetPairGrid v-if="isMapped" title="列与函数映射" left-label="汇总列" right-label="汇总函数" :has-rows="true">
           <div v-for="(row, n) in mappings" :key="row.id" class="worksheet-pair-row aggregate-map-row">
             <select v-model="row.column" :aria-label="`第 ${n + 1} 行汇总列`">
@@ -160,7 +165,3 @@ defineExpose({ show })
     </form>
   </dialog>
 </template>
-
-<style scoped>
-.single-column { grid-template-columns: minmax(0, 1fr); }
-</style>

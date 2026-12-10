@@ -34,6 +34,8 @@ const defaults = (): CombineOptions => ({
   ignore_index: false, verify_integrity: false, replace_left: false,
 })
 const combine = ref(defaults())
+const concatColumns = ref<'inner' | 'outer'>('inner')
+const reselectRightKey = computed(() => usesKeys.value && pairs.value.some(row => row.left >= 0 && row.right < 0))
 const outputRoles = (label: string, required: boolean): VariableRoleSpec[] =>
   [{ id: 'columns', label, multiple: true, required }]
 function assignSelected(_role: string, indices: number[]) { selected.value = indices }
@@ -41,15 +43,23 @@ function assignOther(_role: string, indices: number[]) { otherSelected.value = i
 const error = ref('')
 const working = ref(false)
 
-async function readOther() {
+async function readOther(keepKeys = false) {
+  const revalidate = keepKeys && mode.value === 'combine'
+  const priorKeys = revalidate ? new Map(pairs.value.map(row => [row.id, otherColumns.value[row.right]?.name])) : undefined
   working.value = true
   error.value = ''
   otherColumns.value = []
   otherSelected.value = []
-  pairs.value = mode.value === 'merge' ? [newPair()] : []
+  if (revalidate) pairs.value.forEach(row => { row.right = -1 })
+  else pairs.value = mode.value === 'merge' ? [newPair()] : []
   try {
     otherColumns.value = await (await desktop()).schema(otherName.value)
     otherSelected.value = otherColumns.value.map((_, i) => i)
+    if (priorKeys) pairs.value.forEach(row => {
+      // Match a saved key by name, never by its position on another sheet.
+      const name = priorKeys.get(row.id)
+      if (name !== undefined) row.right = otherColumns.value.findIndex(column => column.name === name)
+    })
   } catch (reason) {
     error.value = (reason as Error).message
   } finally {
@@ -68,6 +78,7 @@ function show(tool: Tool) {
   error.value = ''
   if (tool === 'merge' || tool === 'combine') {
     combine.value = defaults()
+    concatColumns.value = 'inner'
     otherName.value = props.datasets.find(item => item.name !== props.active.name)?.name ?? ''
     join.value = 'outer'
     byKey.value = true
@@ -77,7 +88,7 @@ function show(tool: Tool) {
 }
 
 async function apply() {
-  if (incompleteKeys.value) return
+  if (working.value || incompleteKeys.value) return
   const keys: [number[], number[]] = [pairs.value.map(row => row.left), pairs.value.map(row => row.right)]
   working.value = true
   error.value = ''
@@ -91,7 +102,9 @@ async function apply() {
         conditions.value, matchAll.value, exclude.value)
     } else if (mode.value === 'combine') {
       result = await api.combine_datasets(props.active.name, otherName.value, {
-        ...combine.value, left_keys: keys[0], right_keys: keys[1],
+        ...combine.value,
+        how: usesKeys.value ? combine.value.how : concatColumns.value,
+        left_keys: usesKeys.value ? keys[0] : [], right_keys: usesKeys.value ? keys[1] : [],
       })
     } else {
       result = await api.merge_sheets(props.active.name, otherName.value, selected.value, otherSelected.value,
@@ -115,17 +128,20 @@ defineExpose({ show })
     <form @submit.prevent="apply">
       <h2 id="worksheet-tools-title">{{ names[mode] }}</h2>
       <template v-if="mode === 'merge' || mode === 'combine'">
-        <label>右表<select v-model="otherName" :disabled="working" @change="readOther">
+        <label>右表<select v-model="otherName" :disabled="working" @change="readOther(true)">
           <option v-for="item in datasets.filter(item => item.name !== active.name)" :key="item.name">{{ item.name }}</option>
         </select></label>
         <template v-if="mode === 'combine'">
-          <label>操作<select v-model="combine.method" @change="combine.how = 'inner'; pairs = []">
+          <label>操作<select v-model="combine.method">
             <option value="merge">按键合并</option><option value="concat">纵向拼接</option>
           </select></label>
-          <label>连接方式<select v-model="combine.how">
+          <label v-if="combine.method === 'merge'">连接方式<select v-model="combine.how">
             <option value="inner">内连接</option><option value="outer">全外连接</option>
-            <option v-if="combine.method === 'merge'" value="left">左连接</option>
-            <option v-if="combine.method === 'merge'" value="right">右连接</option>
+            <option value="left">左连接</option>
+            <option value="right">右连接</option>
+          </select></label>
+          <label v-else>列保留方式<select v-model="concatColumns">
+            <option value="inner">保留两表共有列</option><option value="outer">保留全部列</option>
           </select></label>
           <div v-if="combine.method === 'merge'" class="paired-fields">
             <label>左表同名列后缀<input v-model="combine.suffixes[0]"></label>
@@ -148,6 +164,7 @@ defineExpose({ show })
           </select></label>
           <WorksheetPairGrid title="匹配键" left-label="左表匹配键" right-label="右表匹配键" :has-rows="!!pairs.length">
             <p v-if="!pairs.length">未指定时，使用两表全部同名列匹配。</p>
+            <p v-if="reselectRightKey" role="status">请选择对应的右表匹配键。</p>
             <div v-for="(row, n) in pairs" :key="row.id" class="worksheet-pair-row join-key-row">
               <select v-model="row.left" :aria-label="`第 ${n + 1} 对左表匹配键`">
                 <option :value="-1" disabled>选择左表列</option>

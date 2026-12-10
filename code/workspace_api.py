@@ -2618,6 +2618,13 @@ class Workspace:
                       parameters={key: str(value) for key, value in parameters.items()},
                       time=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                       blocks=[report_block(block, '\n') for block in blocks])
+        # Track the exact working frame without retaining a full old worksheet
+        # or adding a field to the archive. Multi-source/model/DOE contexts
+        # cannot be established by the identity of this sheet alone.
+        if (columns and name not in self._views and not method.startswith('doe_')
+                and method != 'discriminant_prediction'
+                and not any(parameters.get(key) for key in ('baseline', 'prediction_dataset'))):
+            record['_source_frame'] = ref(self._frame(name))
         if png is not None:
             record['png'] = png
         if chart is not None:
@@ -2799,6 +2806,23 @@ class Workspace:
         if self._time_series_result is not None and self._time_series_result[0] is record:
             return True
         return False
+
+    def result_source(self, index):
+        record = self._result(index)
+        name, label = record['source'], record['source_label']
+        if name is None or name not in self._project:
+            return dict(label=label, status='missing' if label else 'unknown')
+        if record.get('prediction_sheet'):
+            return dict(label=label, status='unknown')
+        known = record.get('_source_frame')
+        if isinstance(known, ref):
+            # Provenance was recorded only for unfiltered calculations. The
+            # user's current filter changes the view, not the original data.
+            frame = self._project[name]['table']
+            return dict(label=label, status='current' if known() is frame else 'historical')
+        # Do not eagerly hash entire sheets or infer provenance from a
+        # matching name when a result was loaded from a saved project.
+        return dict(label=label, status='unknown')
 
     def result_snapshot(self, index, report_limit=None):
         record = self._result(index)
@@ -3039,6 +3063,10 @@ class Workspace:
         self._detach_live_figure(record)
         record['blocks'] = blocks
         record['parameters'] = parameters
+        if prediction_sheet is not None:
+            # The report now also contains an external prediction snapshot.
+            # Deleting its live sheet link cannot make this a single-source result.
+            record.pop('_source_frame', None)
         if source is not None:
             record['prediction_sheet'] = source
         else:

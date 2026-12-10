@@ -9,6 +9,16 @@ const emit = defineEmits<{ error: [message: string]; create: [result: number, in
 const offset = ref(0)
 const length = props.block.display.length
 const rows = shallowRef(props.block.display)
+
+function cellText(value: string, row: number, column: number) {
+  // The report can store a rounded display string alongside the numeric p
+  // value. Read the latter only for on-screen presentation, not table output.
+  if (offset.value !== 0 || !/^p\s*值$/i.test(props.block.headers[column]?.trim() ?? '')
+      || !/^0(?:\.0+)?$/.test(value.trim())) return value
+  const probability = props.block.rows?.[row]?.[column]
+  return typeof probability === 'number' && probability > 0 && probability < .001
+    ? probability.toExponential(2) : value
+}
 const loading = ref(false)
 const showActions = ref(false)
 const heading = ref<HTMLElement | null>(null)
@@ -76,7 +86,7 @@ async function move(target: number) {
     <table :aria-label="block.title || '报告表格'">
       <thead><tr><th v-for="(label, i) in block.headers" :key="i">{{ label }}</th></tr></thead>
       <tbody><tr v-for="(row, r) in rows" :key="r">
-        <td v-for="(value, c) in row" :key="c">{{ value }}</td>
+        <td v-for="(value, c) in row" :key="c">{{ cellText(value, r, c) }}</td>
       </tr></tbody>
     </table>
     <div v-if="block.total_rows > length && result !== undefined" class="result-actions">

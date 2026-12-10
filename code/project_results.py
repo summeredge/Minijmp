@@ -312,7 +312,7 @@ def write_results(archive, records, *, prefix="results", linked_result_ids=None)
     entries = []
     for i, record in enumerate(records, 1):
         metadata = {key: value for key, value in record.items()
-                    if key not in ("png", "chart", "figures", "_live_figure_id")}
+                    if key not in ("png", "chart", "figures", "_live_figure_id", "_source_frame")}
         if linked_result_ids is not None and metadata.get('result_id') not in linked_result_ids:
             metadata.pop('result_id', None)
             metadata.pop('live_snapshot_id', None)

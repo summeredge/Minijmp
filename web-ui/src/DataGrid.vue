@@ -193,16 +193,18 @@ function selected(row: number, column: number) {
 }
 
 const editing = ref<{ row: number; column: number; value: string; original: string }>()
-const editorInput = ref<HTMLInputElement>()
 
 function beginCellEdit(row: number, column: number, value: unknown, replace = false, initial?: string) {
   if (props.busy || props.dataset.filtered) return
   const original = String(value ?? '')
   editing.value = { row, column, value: initial ?? (replace ? '' : original), original }
   void nextTick(() => {
-    editorInput.value?.focus()
-    if (replace) editorInput.value?.select()
-    else editorInput.value?.setSelectionRange(original.length, original.length)
+    // Exactly one cell is editing. A template ref inside v-for is an array.
+    const input = scroller.value?.querySelector<HTMLInputElement>('.cell-editor')
+    if (!input) return
+    input.focus({ preventScroll: true })
+    if (replace) input.select()
+    else input.setSelectionRange(original.length, original.length)
   })
 }
 
@@ -582,7 +584,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
               @dblclick="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))"
               @keydown.enter="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))">
           <input v-if="editing && editing.row === row.index + rowOffset && editing.column === col.index"
-                 ref="editorInput" v-model="editing.value" class="cell-editor"
+                 v-model="editing.value" class="cell-editor"
                  @keydown.stop="editorKey" @pointerdown.stop @dblclick.stop @blur="commitCellEdit()">
           <template v-else>{{ displayCell(cell(row.index, col.index)) }}</template>
         </span>

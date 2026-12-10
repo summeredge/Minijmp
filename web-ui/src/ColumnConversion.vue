@@ -146,14 +146,17 @@ defineExpose({ show })
           <label v-if="options.mode === 'replace'">替换为<input v-model="options.replacement"></label>
         </template>
         <template v-else>
-          <label v-if="options.mode === 'parse'">日期格式（infer 为自动识别）
-            <input v-model.trim="options.date_format" list="date-conversion-formats">
+          <template v-if="options.mode === 'parse'">
+          <label class="date-format-input">日期格式
+            <input v-model.trim="options.date_format" list="date-conversion-formats" aria-describedby="date-conversion-format-hint">
             <datalist id="date-conversion-formats">
               <option v-for="format in ['infer', '%d/%m/%Y', '%Y/%m/%d', '%Y/%d/%m',
                                         '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M',
                                         '%d-%m-%Y %H:%M:%S', '%d-%m-%Y %H:%M']" :key="format" :value="format" />
             </datalist>
           </label>
+          <p id="date-conversion-format-hint" class="date-format-hint">infer 为自动识别；也可选用或填写格式，例如 %Y-%m-%d。</p>
+          </template>
           <label v-if="options.mode === 'extract'">日期部件
             <select v-model="options.component">
               <option v-for="(label, id) in components" :key="id" :value="id">{{ label }}</option>
@@ -174,3 +177,9 @@ defineExpose({ show })
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.date-format-hint { margin-inline-start: calc(var(--ui-field-label) + var(--ui-field-gap));
+  color: var(--ui-text-muted); white-space: normal; overflow-wrap: anywhere; }
+.date-format-input[data-field-stack] + .date-format-hint { margin-inline-start: 0; }
+</style>
