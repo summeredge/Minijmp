@@ -2,6 +2,8 @@
 import ctypes
 import logging
 import os
+from hmac import digest
+from secrets import token_bytes
 import sys
 from pathlib import Path
 from threading import Event, Lock
@@ -27,6 +29,7 @@ class Desktop:
         self._window = None
         self._pending_import = None
         self._pi_import_id = None
+        self._pi_connection_token_key = token_bytes(32)
         self._pending_pi_frame = None
         self._lock = Lock()
         self._analysis_cancel = None
@@ -1193,59 +1196,76 @@ class Desktop:
 
         return normalize_pi_path(resolve_config_path())
 
-    def pi_config_info(self):
-        from pi_config import normalize_pi_path, read_connection
+    def _pi_connection_info(self, path, fields):
+        from pi_config import normalize_pi_path
+
+        revision = None
+        loaded = fields is not None
+        fields = fields or dict.fromkeys(('server', 'user', 'password'), '')
+        if loaded:
+            # Compare effective connections without sending the password, or a
+            # reusable password digest, to the frontend.
+            payload = repr((str(path), fields['server'], fields['user'], fields['password'])).encode('utf-8')
+            revision = digest(self._pi_connection_token_key, payload, 'sha256').hex()
+        return dict(config_path=normalize_pi_path(path), loaded=loaded, exists=bool(fields['server']),
+                    server=fields['server'], user=fields['user'], password_set=bool(fields['password']),
+                    connection_revision=revision)
+
+    @staticmethod
+    def _expected_pi_config(configured):
+        from pi_config import normalize_pi_path
         from pi_reader import resolve_config_path
 
+        current = resolve_config_path()
+        if configured is not None:
+            value = normalize_pi_path(configured)
+            if not value or resolve_config_path(value) != current:
+                raise ValueError('PI 配置已切换，请重新加载并确认当前配置。')
+        return current
+
+    def pi_config_info(self):
+        from pi_config import read_connection
+
         with self._lock:
-            path = normalize_pi_path(resolve_config_path())
+            path = self._expected_pi_config(None)
             try:
                 fields = read_connection(path)
-                exists = bool(fields['server'])
             except (OSError, UnicodeError, ValueError):
-                fields = dict.fromkeys(('server', 'user', 'password'), '')
-                exists = False
-            return dict(config_path=path, exists=exists, server=fields['server'],
-                        user=fields['user'], password_set=bool(fields['password']))
+                fields = None
+            return self._pi_connection_info(path, fields)
 
     def save_pi_connection(self, server, user, password=None, config_path=None):
-        from pi_config import normalize_pi_path, read_connection, write_connection
-        from pi_reader import resolve_config_path, select_config_path
+        from pi_config import read_connection, write_connection
 
         with self._lock:
-            path = normalize_pi_path(resolve_config_path(config_path))
-            previous = dict.fromkeys(('server', 'user', 'password'), '')
+            path = self._expected_pi_config(config_path)
             try:
                 previous = read_connection(path)
             except (OSError, UnicodeError, ValueError):
-                pass
+                if config_path is not None:
+                    raise ValueError('无法读取当前 PI 配置文件，请重新加载后再保存。') from None
+                previous = dict.fromkeys(('server', 'user', 'password'), '')
             fields = dict(server=server, user=user,
                           password=previous['password'] if not password else password)
             written = write_connection(path, fields)
-            # Save edits the file the dialog showed and keeps using it.
-            select_config_path(path)
-            return dict(config_path=path, exists=True, server=written['server'],
-                        user=written['user'], password_set=bool(written['password']))
+            return self._pi_connection_info(path, written)
 
     def set_pi_config(self, config_path):
         from pi_config import normalize_pi_path, read_connection
-        from pi_reader import select_config_path
+        from pi_reader import resolve_config_path, select_config_path
 
         with self._lock:
-            path = normalize_pi_path(config_path)
-            if not path:
+            value = normalize_pi_path(config_path)
+            if not value:
                 raise ValueError('请选择 PI 配置文件。')
-            # The displayed file is the session file even while it is unreadable;
-            # saving and a corrected retry then act on the same path.
+            path = resolve_config_path(value)
+            # A failed selection is not permitted to run on the previous file.
             select_config_path(path)
             try:
                 fields = read_connection(path)
-                exists = bool(fields['server'])
             except (OSError, UnicodeError, ValueError):
-                fields = dict.fromkeys(('server', 'user', 'password'), '')
-                exists = False
-            return dict(config_path=path, exists=exists, server=fields['server'],
-                        user=fields['user'], password_set=bool(fields['password']))
+                fields = None
+            return self._pi_connection_info(path, fields)
 
     def choose_pi_config(self):
         with self._lock:
@@ -1260,15 +1280,13 @@ class Desktop:
             self._dirty = True
             return self._workspace.list_datasets()
 
-    def read_pi(self, request_id, tags, start, end, interval):
-        from pi_reader import resolve_config_path
-
+    def read_pi(self, request_id, tags, start, end, interval, config_path=None):
         with self._lock:
+            path = self._expected_pi_config(config_path)
             self._pi_import_id = request_id
             self._pending_pi_frame = None
         try:
-            frame = self._workspace.read_pi(tags, start, end, interval,
-                                            config_path=str(resolve_config_path()))
+            frame = self._workspace.read_pi(tags, start, end, interval, config_path=str(path))
         except Exception:
             with self._lock:
                 if self._pi_import_id == request_id:
@@ -1298,12 +1316,10 @@ class Desktop:
             self._pending_pi_frame = None
             return True
 
-    def search_pi(self, mask):
-        from pi_reader import resolve_config_path
-
+    def search_pi(self, mask, config_path=None):
         with self._lock:
-            return self._workspace.search_pi(
-                mask, config_path=str(resolve_config_path()))
+            path = self._expected_pi_config(config_path)
+            return self._workspace.search_pi(mask, config_path=str(path))
 
 
 def main():

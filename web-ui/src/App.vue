@@ -1042,6 +1042,11 @@ const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
 const csvError = ref('')
 const configPath = ref('')
 const piConfigInfo = shallowRef<PiConfigInfo>()
+const piConfigConfirmed = ref(false)
+let piConfigEdit = 0
+const piConfigEditable = computed(() => piConfigConfirmed.value && piConfigInfo.value?.loaded
+  && configPath.value.trim() === piConfigInfo.value.config_path)
+const piConfigQueryable = computed(() => piConfigEditable.value && piConfigInfo.value?.exists)
 const piServer = ref('')
 const piUser = ref('')
 const piPassword = ref('')
@@ -3176,13 +3181,29 @@ function removeSheet(name = selected.value?.name) {
   })
 }
 
+function showPiConfig(info: PiConfigInfo, keepDraft = false) {
+  const previous = piConfigInfo.value
+  const changed = previous?.config_path !== info.config_path
+    || previous?.connection_revision !== info.connection_revision
+  piConfigInfo.value = info
+  configPath.value = info.config_path
+  piConfigConfirmed.value = true
+  if (!keepDraft || changed) {
+    piServer.value = info.server
+    piUser.value = info.user
+    piPassword.value = ''
+  }
+  if (changed) {
+    foundTags.value = []
+    checkedTags.value = []
+  }
+  tagStatus.value = !info.loaded ? '无法读取 PI 配置文件，请检查路径后重试。'
+    : info.exists ? '已加载 PI 配置。' : '已读取配置文件，请先填写并保存 PI Server。'
+}
+
 function openSettings() {
   void action('正在读取设置…', async () => {
-    piConfigInfo.value = await (await desktop()).pi_config_info()
-    configPath.value = piConfigInfo.value.config_path
-    piServer.value = piConfigInfo.value.server
-    piUser.value = piConfigInfo.value.user
-    piPassword.value = ''
+    showPiConfig(await (await desktop()).pi_config_info())
     settings.value?.showModal()
   })
 }
@@ -3191,11 +3212,7 @@ function openPi() {
   piRequestId += 1
   piBusy.value = false
   void action('正在读取 PI 配置…', async () => {
-    piConfigInfo.value = await (await desktop()).pi_config_info()
-    configPath.value = piConfigInfo.value.config_path
-    piServer.value = piConfigInfo.value.server
-    piUser.value = piConfigInfo.value.user
-    piPassword.value = ''
+    showPiConfig(await (await desktop()).pi_config_info())
     tagMask.value = ''
     tags.value = ''
     start.value = '*-1d'
@@ -3203,67 +3220,75 @@ function openPi() {
     interval.value = '5m'
     foundTags.value = []
     checkedTags.value = []
-    tagStatus.value = piConfigInfo.value.exists
-      ? '已加载 PI 配置。'
-      : '无法读取 PI 配置文件，请检查路径。'
     pi.value?.showModal()
   })
 }
 
 function choosePiConfig() {
+  const edit = piConfigEdit
   void action('正在选择 PI 配置…', async () => {
     const api = await desktop()
     const path = await api.choose_pi_config()
-    if (path !== null) {
+    if (path !== null && edit === piConfigEdit && (pi.value?.open || settings.value?.open)) {
       await loadPiConfig(api, path)
     }
   })
 }
 
 async function loadPiConfig(api: DesktopApi, path: string) {
+  const edit = ++piConfigEdit
   configPath.value = path
+  piConfigConfirmed.value = false
+  tagStatus.value = '正在加载所选 PI 配置…'
   const info = await api.set_pi_config(path)
-  piConfigInfo.value = info
-  configPath.value = info.config_path
-  piServer.value = info.server
-  piUser.value = info.user
-  piPassword.value = ''
-  foundTags.value = []
-  checkedTags.value = []
-  tagStatus.value = info.exists
-    ? '已加载 PI 配置。'
-    : '无法读取 PI 配置文件：' + info.config_path
+  if (edit !== piConfigEdit || (!pi.value?.open && !settings.value?.open)) return
+  showPiConfig(info, true)
 }
 
-function savePiConnection() {
-  void action('正在保存 PI 配置…', async () => {
-    if (!configPath.value.trim()) {
-      tagStatus.value = '请先选择 PI 配置文件。'
-      return
-    }
-    const previousServer = piConfigInfo.value?.server
-    const previousPath = piConfigInfo.value?.config_path
-    piConfigInfo.value = await (await desktop()).save_pi_connection(
-      piServer.value, piUser.value, piPassword.value, configPath.value)
-    configPath.value = piConfigInfo.value.config_path
-    piPassword.value = ''
-    if (piConfigInfo.value.server !== previousServer
-        || piConfigInfo.value.config_path !== previousPath) {
-      foundTags.value = []
-      checkedTags.value = []
-    }
-    notice.value = 'PI 配置已保存'
-    tagStatus.value = 'PI 配置已保存。'
-  })
+function editPiConfig(event: Event) {
+  const path = (event.target as HTMLInputElement).value
+  if (path !== configPath.value) {
+    configPath.value = path
+    piConfigConfirmed.value = false
+    piConfigEdit++
+    tagStatus.value = path.trim() ? '请加载输入的 PI 配置后再操作。' : '请先选择 PI 配置文件。'
+  }
 }
 
-async function applyPiConfig() {
+function applyPiConfig() {
   const path = configPath.value.trim()
   if (!path) {
     tagStatus.value = '请先选择 PI 配置文件。'
     return
   }
-  await loadPiConfig(await desktop(), path)
+  const edit = piConfigEdit
+  void action('正在加载 PI 配置…', async () => {
+    const api = await desktop()
+    if (edit === piConfigEdit && (pi.value?.open || settings.value?.open)) await loadPiConfig(api, path)
+  }, reason => { tagStatus.value = reason.message || String(reason) })
+}
+
+function activePiPath(forQuery = false) {
+  const ready = forQuery ? piConfigQueryable.value : piConfigEditable.value
+  if (ready) return piConfigInfo.value?.config_path
+  tagStatus.value = !configPath.value.trim() ? '请先选择 PI 配置文件。'
+    : '请先加载有效的 PI 配置文件；查询前须保存 PI Server。'
+  return undefined
+}
+
+function savePiConnection() {
+  if (busy.value || piBusy.value) return
+  const path = activePiPath()
+  if (!path) return
+  const edit = piConfigEdit
+  const [server, user, password] = [piServer.value, piUser.value, piPassword.value]
+  void action('正在保存 PI 配置…', async () => {
+    const info = await (await desktop()).save_pi_connection(server, user, password, path)
+    if (edit !== piConfigEdit || (!pi.value?.open && !settings.value?.open)) return
+    showPiConfig(info)
+    notice.value = 'PI 配置已保存'
+    tagStatus.value = 'PI 配置已保存。'
+  }, reason => { tagStatus.value = reason.message || String(reason) })
 }
 
 function normalizePiTags(values: string[]) {
@@ -3324,7 +3349,9 @@ function piConnectionDirty() {
 }
 
 async function searchPi() {
-  if (piBusy.value) return
+  if (busy.value || piBusy.value) return
+  const path = activePiPath(true)
+  if (!path) return
   if (piConnectionDirty()) {
     tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
     return
@@ -3333,7 +3360,7 @@ async function searchPi() {
   piBusy.value = true
   tagStatus.value = '正在查询…（最多等待 300 秒）'
   try {
-    const found = await (await desktop()).search_pi(tagMask.value)
+    const found = await (await desktop()).search_pi(tagMask.value, path)
     if (request !== piRequestId) return
     foundTags.value = [...found.tags]
     checkedTags.value = []
@@ -3348,7 +3375,9 @@ async function searchPi() {
 }
 
 async function importPi() {
-  if (piBusy.value) return
+  if (busy.value || piBusy.value) return
+  const path = activePiPath(true)
+  if (!path) return
   if (piConnectionDirty()) {
     tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
     return
@@ -3371,7 +3400,7 @@ async function importPi() {
     if (request !== piRequestId) return
     activePiImportId = requestId
     const ready = await api.read_pi(
-      requestId, list, start.value.trim(), end.value.trim(), interval.value)
+      requestId, list, start.value.trim(), end.value.trim(), interval.value, path)
     if (request !== piRequestId) return
     if (!ready) throw new Error('PI 查询结果已取消。')
     piCommitting.value = true
@@ -4385,18 +4414,19 @@ onMounted(async () => {
       </div>
       <h3 class="analysis-section">PI 连接</h3>
       <label class="wide">PIReader 配置<span class="field-inline">
-        <input v-model="configPath" @change="applyPiConfig" placeholder="PIReader config.txt">
+        <input :value="configPath" :disabled="!!busy" @input="editPiConfig" @change="applyPiConfig" placeholder="PIReader config.txt">
         <button type="button" :disabled="!!busy" @click="choosePiConfig">选择…</button>
       </span></label>
       <div class="paired-fields">
-        <label>PI Server<input v-model="piServer" required></label>
-        <label>用户<input v-model="piUser"></label>
-        <label>密码<input v-model="piPassword" type="password" autocomplete="off"
-          :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+        <label>PI Server<input :value="piConfigEditable ? piServer : ''" @input="piServer = ($event.target as HTMLInputElement).value" :disabled="!!busy || !piConfigEditable" required></label>
+        <label>用户<input :value="piConfigEditable ? piUser : ''" @input="piUser = ($event.target as HTMLInputElement).value" :disabled="!!busy || !piConfigEditable"></label>
+        <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off" :disabled="!!busy || !piConfigEditable"
+          :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
       </div>
+      <p v-if="tagStatus" role="status">{{ tagStatus }}</p>
       <div class="dialog-actions">
         <button type="button" @click="settings?.close()">关闭</button>
-        <button class="primary" :disabled="!!busy || !piServer.trim()">保存 PI 连接</button>
+        <button class="primary" :disabled="!!busy || !piConfigEditable || !piServer.trim()">保存 PI 连接</button>
       </div>
     </form>
   </dialog>
@@ -4405,21 +4435,21 @@ onMounted(async () => {
     <form @submit.prevent="importPi">
       <h2 id="pi-dialog-title">导入 PI 数据</h2>
       <div class="pi-config-row">
-        <label>config.txt<input v-model="configPath" :disabled="!!busy || piBusy"
-          @change="applyPiConfig" placeholder="PIReader config.txt"></label>
+        <label>config.txt<input :value="configPath" :disabled="!!busy || piBusy"
+          @input="editPiConfig" @change="applyPiConfig" placeholder="PIReader config.txt"></label>
         <button type="button" :disabled="!!busy || piBusy" @click="choosePiConfig">浏览…</button>
       </div>
       <div class="pi-connection">
-        <label>PI Server<input v-model="piServer" :disabled="!!busy || piBusy" required></label>
-        <label>用户<input v-model="piUser" :disabled="!!busy || piBusy"></label>
-        <label>密码<input v-model="piPassword" type="password" autocomplete="off"
-          :disabled="!!busy || piBusy"
-          :placeholder="piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
-        <button type="button" :disabled="!!busy || piBusy" @click="savePiConnection">保存配置</button>
+        <label>PI Server<input :value="piConfigEditable ? piServer : ''" @input="piServer = ($event.target as HTMLInputElement).value" :disabled="!!busy || piBusy || !piConfigEditable" required></label>
+        <label>用户<input :value="piConfigEditable ? piUser : ''" @input="piUser = ($event.target as HTMLInputElement).value" :disabled="!!busy || piBusy || !piConfigEditable"></label>
+        <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off"
+          :disabled="!!busy || piBusy || !piConfigEditable"
+          :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+        <button type="button" :disabled="!!busy || piBusy || !piConfigEditable || !piServer.trim()" @click="savePiConnection">保存配置</button>
       </div>
       <div class="pi-search-row">
         <label>Tag 搜索<input v-model="tagMask" placeholder="标签匹配条件" @keydown.enter.prevent="searchPi"></label>
-        <button type="button" :disabled="!!busy || piBusy" @click="searchPi">搜索</button>
+        <button type="button" :disabled="!!busy || piBusy || !piConfigQueryable" @click="searchPi">搜索</button>
       </div>
       <div class="pi-times">
         <label>开始时间<input v-model="start" required></label>
@@ -4447,7 +4477,7 @@ onMounted(async () => {
       <div class="pi-footer">
         <span v-if="tagStatus" class="pi-status" role="status" :title="tagStatus">{{ tagStatus }}</span>
         <div class="dialog-actions">
-          <button class="primary" :disabled="!!busy || piBusy">导入数据</button>
+          <button class="primary" :disabled="!!busy || piBusy || !piConfigQueryable">导入数据</button>
           <button type="button" :disabled="piCommitting" @click="cancelPi">取消</button>
         </div>
       </div>

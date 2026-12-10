@@ -464,6 +464,8 @@ def test_unreadable_config_can_be_retried_and_clears_only_search_results(
         window.search()
         assert '无法读取 PI 配置文件' in window.status.get()
         assert str(candidate) in window.status.get()
+        assert original in window.status.get() and '未切换' in window.status.get()
+        assert all(not field.get() for field in window.connection_fields.values())
         assert window._connection_path == original
         assert pi_import.normalize_pi_path(window.config.get()) == pi_import.normalize_pi_path(candidate)
         assert window.results.get_children()
@@ -506,6 +508,32 @@ def test_config_controls_are_locked_until_worker_finishes(tk_root, monkeypatch, 
         assert all(w.instate(['!disabled']) for w in window._config_controls)
     finally:
         finish.set()
+        window.destroy()
+
+
+def test_rejected_path_focus_out_never_runs_following_action(tk_root, tmp_path, monkeypatch):
+    window = PIImportDialog(tk_root)
+    try:
+        original = pi_import.Path(window.config.get())
+        invalid = tmp_path / 'missing-config.txt'
+        before = original.read_bytes()
+        run = Mock()
+        monkeypatch.setattr(window, 'run', run)
+        window.config.set(str(invalid))
+        assert not window.refresh_connection()  # The config entry's FocusOut.
+        for operation in (window.search, window.query, window.write_config):
+            operation()
+        assert str(invalid) in window.status.get() and str(original) in window.status.get()
+        assert window.config.get() == str(invalid)
+        assert original.read_bytes() == before and not invalid.exists()
+        assert pi_reader.resolve_config_path() == original
+        run.assert_not_called()
+        window.config.set(str(original))
+        assert window.refresh_connection()
+        assert window.connection_fields['server'].get() == 'pi.example'
+        window.search()
+        run.assert_called_once()
+    finally:
         window.destroy()
 
 

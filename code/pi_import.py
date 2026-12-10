@@ -71,6 +71,7 @@ class PIImportDialog(tk.Toplevel):
         connection.grid(row=1, column=0, columnspan=2, sticky='ew', pady=4)
         self.connection_fields = {}
         self._connection_path = None
+        self._connection_rejected = False
         self._connection_values = {}
         for column, (key, label) in enumerate([('server', 'PI Server'), ('user', '用户'), ('password', '密码')]):
             field = self.connection_fields[key] = tk.StringVar()
@@ -141,19 +142,28 @@ class PIImportDialog(tk.Toplevel):
         self.status_view.grid()
         self.status_view.xview_moveto(0)
 
+    def _reject_config(self, reason):
+        self._connection_rejected = True
+        # Keep the rejected path as a draft so a click following FocusOut
+        # cannot use the old connection. Do not display the old fields as its own.
+        for field in self.connection_fields.values():
+            field.set('')
+        kept = (f'上一有效配置（未切换）：{Path(self._connection_path).absolute()}。'
+                if self._connection_path is not None else '尚未加载有效配置。')
+        self.set_status(f'{reason} {kept} 请确认路径后重试。')
+        return False
+
     def refresh_connection(self):
         candidate = normalize_pi_path(self.config.get())
-        if candidate == self._connection_path:
+        if candidate == self._connection_path and not self._connection_rejected:
             return True
         if not candidate:
-            self.set_status('请先选择 PI 配置文件。')
-            return False
-        fields = dict.fromkeys(self.connection_fields, '')
+            return self._reject_config('请先选择 PI 配置文件。')
         try:
             fields = read_connection(candidate)
         except (OSError, UnicodeError, ValueError):
-            self.set_status(f'无法读取 PI 配置文件：{Path(candidate).absolute()}。请检查路径、权限和 UTF-8 编码后重试。')
-            return False
+            return self._reject_config(f'无法读取 PI 配置文件，未启用：{Path(candidate).absolute()}。')
+        self._connection_rejected = False
         self._connection_path = candidate
         self._connection_values = fields
         # The displayed, readable path is the one search and reading use.
@@ -168,7 +178,7 @@ class PIImportDialog(tk.Toplevel):
         if self.busy:
             return
         candidate = normalize_pi_path(self.config.get())
-        if candidate != self._connection_path:
+        if candidate != self._connection_path or self._connection_rejected:
             self.refresh_connection()
             return
         fields = {key: field.get().strip() for key, field in self.connection_fields.items()}
@@ -197,7 +207,7 @@ class PIImportDialog(tk.Toplevel):
 
     def query_paths(self):
         candidate = normalize_pi_path(self.config.get())
-        if candidate != self._connection_path:
+        if candidate != self._connection_path or self._connection_rejected:
             if not self.refresh_connection():
                 return None
         if self._connection_path is not None and any(

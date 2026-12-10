@@ -164,8 +164,8 @@ export type WorksheetTextPreview = {
 export type FormulaItem = { column: string; expression: string; stale: boolean; error: string;
   warning: string; sources: string[] }
 export type FormulaInfo = { auto: boolean; items: FormulaItem[] }
-export type PiConfigInfo = { config_path: string; exists: boolean; server: string; user: string;
-  password_set: boolean }
+export type PiConfigInfo = { config_path: string; loaded: boolean; exists: boolean; server: string; user: string;
+  password_set: boolean; connection_revision: string | null }
 export type LayoutSettings = {
   name: string; title: string; width: number; height: number; margin: number
   gap_x: number; gap_y: number; background: string; numbered: boolean; rows: number; columns: number
@@ -479,10 +479,10 @@ export interface DesktopApi {
   set_pi_config(configPath: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>
-  read_pi(requestId: string, tags: string[], start: string, end: string, interval: string): Promise<boolean>
+  read_pi(requestId: string, tags: string[], start: string, end: string, interval: string, configPath?: string): Promise<boolean>
   commit_pi(requestId: string): Promise<Dataset[] | null>
   cancel_pi(requestId: string): Promise<boolean>
-  search_pi(mask: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>
+  search_pi(mask: string, configPath?: string): Promise<{ tags: string[]; count: number; truncated: boolean; message: string }>
 }
 
 declare global {

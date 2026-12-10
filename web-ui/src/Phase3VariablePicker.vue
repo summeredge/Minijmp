@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { Column } from './bridge'
 import { appendColumns, conflictsFor, type VariableRoleSpec, type VariableSelections } from './phase3VariableRoles'
 
@@ -19,6 +19,11 @@ const query = ref('')
 const roleId = ref('')
 const active = computed(() => props.roles.find(role => role.id === roleId.value) ?? props.roles[0])
 const selected = (id: string) => props.selections[id] ?? []
+const highlight = ref<Record<string, number>>({})
+const pickerId = useId()
+const optionId = (id: string, column: number) => `${pickerId}-${id}-${column}`
+const highlightedPosition = (id: string) => selected(id).indexOf(highlight.value[id])
+const ordered = (role: VariableRoleSpec) => !!(role.multiple && role.orderMatters)
 const pending = ref<number[]>([])
 const pendingSet = computed(() => new Set(pending.value))
 const dragging = ref<number[]>([])
@@ -47,7 +52,14 @@ function clearPending() {
   if (library.value) library.value.selectedIndex = -1
 }
 watch(() => active.value?.id, clearPending)
-watch(() => props.sheetName, () => { query.value = ''; roleId.value = ''; clearPending(); announcement.value = '' })
+watch(() => props.sheetName, () => {
+  query.value = ''; roleId.value = ''; clearPending(); highlight.value = {}; announcement.value = ''
+})
+watch(() => props.selections, () => {
+  for (const id of Object.keys(highlight.value)) {
+    if (highlightedPosition(id) === -1) delete highlight.value[id]
+  }
+}, { deep: true })
 watch(available, values => {
   const valid = new Set(values)
   pending.value = pending.value.filter(i => valid.has(i))
@@ -88,36 +100,83 @@ function drop(event: DragEvent, role: VariableRoleSpec) {
   roleId.value = role.id
   commit(role, dragging.value)
 }
-function focusAfterRemoval(id: string, position: number) {
+function roleElement(id: string) {
+  return Array.from(root.value?.querySelectorAll<HTMLElement>('[data-role-id]') ?? [])
+    .find(el => el.dataset.roleId === id)
+}
+function revealHighlight(id: string, restoreFocus = false) {
   void nextTick(() => {
-    const section = Array.from(root.value?.querySelectorAll<HTMLElement>('[data-role-id]') ?? [])
-      .find(el => el.dataset.roleId === id)
-    if (!section) return
-    const rows = section.querySelectorAll<HTMLButtonElement>('[data-picker-remove]')
-    ;(rows[Math.min(position, rows.length - 1)] ?? section.querySelector<HTMLButtonElement>('button[data-picker-role]')
-      ?? root.value?.querySelector<HTMLInputElement>('[data-picker-search]'))?.focus()
+    const section = roleElement(id)
+    const list = section?.querySelector<HTMLElement>('[data-picker-assigned]')
+    if (restoreFocus) (list ?? section?.querySelector<HTMLElement>('[data-picker-role]')
+      ?? root.value?.querySelector<HTMLElement>('[data-picker-search]'))?.focus()
+    const row = list?.querySelector('[aria-selected="true"]')
+    if (!list || !row) return
+    const viewport = list.getBoundingClientRect(), item = row.getBoundingClientRect()
+    if (item.top < viewport.top) list.scrollTop += item.top - viewport.top
+    else if (item.bottom > viewport.bottom) list.scrollTop += item.bottom - viewport.bottom
   })
 }
-function remove(role: VariableRoleSpec, pos: number) {
-  if (props.disabled) return
+function selectRow(role: VariableRoleSpec, column: number, list?: HTMLElement | null) {
+  if (props.disabled || !selected(role.id).includes(column)) return
+  highlight.value[role.id] = column
+  list?.focus({ preventScroll: true })
+  revealHighlight(role.id)
+}
+function navigateRows(event: KeyboardEvent, role: VariableRoleSpec) {
+  if (props.disabled || event.altKey || event.ctrlKey || event.metaKey) return
+  const rows = selected(role.id), pos = highlightedPosition(role.id)
+  let dest: number
+  if (event.key === 'ArrowDown') dest = Math.min(pos + 1, rows.length - 1)
+  else if (event.key === 'ArrowUp') dest = pos < 0 ? rows.length - 1 : Math.max(0, pos - 1)
+  else if (event.key === 'Home') dest = 0
+  else if (event.key === 'End') dest = rows.length - 1
+  else if (event.key === 'Enter' || event.key === ' ') dest = Math.max(pos, 0)
+  else return
+  event.preventDefault()
+  event.stopPropagation()
+  if (dest >= 0 && dest < rows.length) selectRow(role, rows[dest])
+}
+function remove(role: VariableRoleSpec, invokingButton?: HTMLButtonElement) {
+  const pos = highlightedPosition(role.id)
+  if (props.disabled || pos < 0) return
   const next = [...selected(role.id)]
   next.splice(pos, 1)
+  if (next.length) highlight.value[role.id] = next[Math.min(pos, next.length - 1)]
+  else delete highlight.value[role.id]
   emit('assign', role.id, next)
   announcement.value = role.label + '剩余 ' + next.length + ' 列'
-  focusAfterRemoval(role.id, pos)
+  const focusedMove = invokingButton?.matches(':focus') && invokingButton.hasAttribute('data-picker-move')
+  revealHighlight(role.id, !next.length || focusedMove)
 }
-function move(role: VariableRoleSpec, pos: number, dir: number) {
+function canMove(role: VariableRoleSpec, dir: number) {
+  const pos = highlightedPosition(role.id), dest = pos + dir
+  return !props.disabled && ordered(role) && pos >= 0 && dest >= 0 && dest < selected(role.id).length
+}
+function move(role: VariableRoleSpec, dir: number, invokingButton?: HTMLButtonElement) {
+  if (!canMove(role, dir)) return
+  const pos = highlightedPosition(role.id)
   const next = [...selected(role.id)], dest = pos + dir
-  if (props.disabled || !role.orderMatters || dest < 0 || dest >= next.length) return
   ;[next[pos], next[dest]] = [next[dest], next[pos]]
   emit('assign', role.id, next)
   announcement.value = role.label + '：已移至第 ' + (dest + 1) + ' 位'
-  focusAfterRemoval(role.id, dest)
+  const focusedMove = invokingButton?.matches(':focus') ? invokingButton.dataset.pickerMove : undefined
+  revealHighlight(role.id, focusedMove === 'up' && dest === 0 || focusedMove === 'down' && dest === next.length - 1)
+}
+function assignedShortcut(event: KeyboardEvent, role: VariableRoleSpec) {
+  if (event.ctrlKey || event.metaKey) return
+  const button = event.target instanceof HTMLButtonElement ? event.target : undefined
+  if (event.key === 'Delete' && !event.altKey) remove(role, button)
+  else if (event.altKey && event.key === 'ArrowUp') move(role, -1, button)
+  else if (event.altKey && event.key === 'ArrowDown') move(role, 1, button)
+  else return
+  event.preventDefault()
+  event.stopPropagation()
 }
 </script>
 
 <template>
-  <section v-if="active" ref="root" class="phase3-variable-picker" :class="{compact}" data-phase3-picker aria-label="分析变量分配">
+  <section v-if="active" ref="root" class="phase3-variable-picker" :class="{compact}" data-phase3-picker aria-label="变量分配">
     <div class="variable-library" @dragend="dragging = []">
       <div class="library-heading"><strong>可选变量</strong><span v-if="sheetName" :title="sheetName">{{ sheetName }}</span></div>
       <input v-model="query" type="search" data-picker-search aria-label="搜索变量名称、列号或类型"
@@ -140,7 +199,7 @@ function move(role: VariableRoleSpec, pos: number, dir: number) {
     <div class="variable-roles" aria-label="角色与已选变量">
       <div v-for="role in roles" :key="role.id" class="variable-role" :data-role-id="role.id"
            :data-active="role.id === active.id" :class="{droppable: dragging.length && accepts(role, dragging)}"
-           @focusin="roleId = role.id" @dragover="dragOver($event,role)" @drop="drop($event,role)">
+           @dragover="dragOver($event,role)" @drop="drop($event,role)">
         <div v-if="compact && roles.length === 1" class="role-heading static-heading">
           <strong>{{ role.label }}</strong><span>已选 {{ selected(role.id).length }} 列</span>
         </div>
@@ -149,21 +208,34 @@ function move(role: VariableRoleSpec, pos: number, dir: number) {
           <strong>{{ role.label }}</strong><span>{{ role.required ? '必选' : '可选' }} · {{ selected(role.id).length }} 列</span>
         </button>
         <span v-if="role.hint" class="role-hint">{{ role.hint }}</span>
-        <ul v-if="selected(role.id).length" class="assigned-list" :aria-label="role.label + '已选变量'">
-          <li v-for="(i, pos) in selected(role.id)" :key="i" :data-column-index="i">
-            <span class="column-name" :class="{invalid: !!invalid(role, i)}"
-                :title="'C' + (i+1) + ' · ' + (columns[i]?.name ?? '') + ' · ' + (columns[i]?.dtype ?? '')">
-              C{{ i+1 }} · {{ columns[i]?.name ?? '未知列' }}<small v-if="invalid(role, i)">（{{ invalid(role, i) }}）</small>
-            </span>
-            <template v-if="role.multiple && role.orderMatters && selected(role.id).length > 1">
-              <button type="button" :disabled="disabled || pos === 0" :aria-label="'上移' + columns[i]?.name" title="上移 (Alt+↑)" @click="move(role,pos,-1)">↑</button>
-              <button type="button" :disabled="disabled || pos === selected(role.id).length - 1" :aria-label="'下移' + columns[i]?.name" title="下移 (Alt+↓)" @click="move(role,pos,1)">↓</button>
+        <div class="assigned-role" @keydown="assignedShortcut($event, role)">
+          <ul v-if="selected(role.id).length" class="assigned-list" data-picker-assigned role="listbox"
+              :tabindex="disabled ? -1 : 0" :aria-disabled="disabled || undefined" :aria-label="role.label + '已选变量'"
+              :aria-activedescendant="highlightedPosition(role.id) < 0 ? undefined : optionId(role.id, highlight[role.id])"
+              @keydown="navigateRows($event, role)">
+            <li v-for="i in selected(role.id)" :id="optionId(role.id, i)" :key="i" :data-column-index="i"
+                role="option" :aria-selected="highlight[role.id] === i"
+                :title="'C' + (i+1) + ' · ' + (columns[i]?.name ?? '') + ' · ' + (columns[i]?.dtype ?? '')"
+                @click="selectRow(role, i, ($event.currentTarget as HTMLElement).parentElement)">
+              <span class="selected-indicator" aria-hidden="true">{{ highlight[role.id] === i ? '✓' : '' }}</span>
+              <span class="column-name" :class="{invalid: !!invalid(role, i)}">
+                C{{ i+1 }} · {{ columns[i]?.name ?? '未知列' }}<small v-if="invalid(role, i)">（{{ invalid(role, i) }}）</small>
+              </span>
+            </li>
+          </ul>
+          <span v-else class="assigned-empty">未分配变量</span>
+          <div class="assigned-actions" role="group" :aria-label="role.label + '已选变量操作'">
+            <template v-if="ordered(role)">
+              <button type="button" data-picker-move="up" :disabled="!canMove(role, -1)" :aria-label="'在' + role.label + '中上移高亮变量'"
+                      title="上移 (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp" @click="move(role, -1, $event.currentTarget as HTMLButtonElement)">↑</button>
+              <button type="button" data-picker-move="down" :disabled="!canMove(role, 1)" :aria-label="'在' + role.label + '中下移高亮变量'"
+                      title="下移 (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown" @click="move(role, 1, $event.currentTarget as HTMLButtonElement)">↓</button>
             </template>
-            <button type="button" data-picker-remove :disabled="disabled" :aria-label="'从' + role.label + '移除 C' + (i+1)"
-                    title="移除 (Delete)" @click="remove(role,pos)" @keydown.delete.prevent.stop="remove(role,pos)"
-                    @keydown.alt.up.prevent.stop="move(role,pos,-1)" @keydown.alt.down.prevent.stop="move(role,pos,1)">×</button>
-          </li>
-        </ul>
+            <button type="button" data-picker-remove :disabled="disabled || highlightedPosition(role.id) < 0"
+                    :aria-label="'从' + role.label + '移除高亮变量'" title="移除 (Delete)" aria-keyshortcuts="Delete"
+                    @click="remove(role, $event.currentTarget as HTMLButtonElement)">×</button>
+          </div>
+        </div>
       </div>
     </div>
     <span class="picker-announcement" role="status">{{ announcement }}</span>
@@ -189,11 +261,17 @@ function move(role: VariableRoleSpec, pos: number, dir: number) {
 .compact .variable-library select { height: 10em; }
 .compact .variable-role .static-heading { background: none; }
 .role-hint { display: block; margin-top: 2px; }
+.assigned-role { display: grid; grid-template-columns: minmax(0,1fr) 28px; gap: 4px; align-items: start; padding: 2px; }
 .assigned-list { overflow: auto; max-height: 13.5em; list-style: none; margin: 2px 0 0; padding: 0 2px; line-height: 1.35; }
-.assigned-list li { display: flex; align-items: center; gap: 3px; padding: 0; min-width: 0; }
-.column-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assigned-list:focus { outline: 2px solid var(--ui-focus-outer); outline-offset: 0; box-shadow: inset 0 0 0 2px var(--ui-focus-inner); }
+.assigned-list li { display: grid; grid-template-columns: 1em minmax(0,1fr); align-items: start; gap: 3px; padding: 2px; min-width: 0; cursor: default; }
+.assigned-list li[aria-selected=true] { background: var(--ui-surface-selected); }
+.selected-indicator { color: var(--ui-primary); font-weight: 600; }
+.column-name { min-width: 0; overflow-wrap: anywhere; }
 .column-name.invalid { color: var(--ui-danger); }
-.assigned-list button { flex: none; min-height: 22px; padding: 1px 5px; }
+.assigned-empty { padding: 3px 2px; color: var(--ui-text-muted); font-size: 12px; }
+.assigned-actions { display: grid; gap: 3px; }
+.assigned-actions button { min-height: 28px; padding: 1px; }
 .library-actions button { min-height: 26px; padding: 2px 8px; }
 .picker-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 760px) { .phase3-variable-picker { grid-template-columns: minmax(0,1fr); } }

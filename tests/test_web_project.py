@@ -393,9 +393,13 @@ def test_web_pi_default_config_saves_connection_and_preserves_blank_password(
     desktop = Desktop(None)
 
     info = desktop.pi_config_info()
+    assert info.pop('loaded') is True
+    original_revision = info.pop('connection_revision')
     assert info == {'config_path': str(config), 'exists': True, 'server': 'pi.example',
                     'user': 'operator', 'password_set': True}
     saved = desktop.save_pi_connection('new.example', 'next-user', '')
+    assert saved.pop('loaded') is True
+    assert saved.pop('connection_revision') != original_revision
     assert saved == {'config_path': str(config), 'exists': True, 'server': 'new.example',
                      'user': 'next-user', 'password_set': True}
     assert read_connection(config) == {'server': 'new.example', 'user': 'next-user',
@@ -452,6 +456,8 @@ def test_web_pi_selected_config_is_used_for_info_save_search_read_and_import(
     third.write_text('Server=third.example\nPassword=old\n', encoding='utf-8')
     assert desktop.set_pi_config(str(third))['exists'] is True
     saved = desktop.save_pi_connection('third.example', 'operator', '')
+    assert saved.pop('loaded') is True
+    assert saved.pop('connection_revision')
     assert saved == {'config_path': str(third), 'exists': True, 'server': 'third.example',
                      'user': 'operator', 'password_set': True}
     assert read_connection(third)['password'] == 'old'
@@ -483,6 +489,49 @@ def test_web_pi_restart_returns_to_default_config(tmp_path, monkeypatch):
     pi_reader.select_config_path(None)
     restarted = Desktop(None)
     assert restarted.pi_config_info()['config_path'] == str(config)
+
+
+def test_web_pi_actions_reject_unconfirmed_expected_path(tmp_path, monkeypatch):
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=old.example\n', encoding='utf-8')
+    alternate = tmp_path / 'alternate-config.txt'
+    alternate.write_text('Server=other.example\nPassword=synthetic\n', encoding='utf-8')
+    before = (config.read_bytes(), alternate.read_bytes())
+    desktop = Desktop(None)
+
+    def no_native(*args, **kwargs):
+        pytest.fail('No PI call is allowed for a mismatched config path')
+
+    monkeypatch.setattr(desktop._workspace, 'search_pi', no_native)
+    monkeypatch.setattr(desktop._workspace, 'read_pi', no_native)
+    for wrong in ('', str(alternate)):
+        with pytest.raises(ValueError, match='PI 配置已切换'):
+            desktop.save_pi_connection('old.example', 'old-user', '', wrong)
+        with pytest.raises(ValueError, match='PI 配置已切换'):
+            desktop.search_pi('TAG*', wrong)
+        with pytest.raises(ValueError, match='PI 配置已切换'):
+            desktop.read_pi('session', ['TAG.A'], '*-1h', '*', '5m', wrong)
+    assert (config.read_bytes(), alternate.read_bytes()) == before
+
+    missing = tmp_path / 'missing-config.txt'
+    assert desktop.set_pi_config(str(missing))['loaded'] is False
+    with pytest.raises(ValueError, match='无法读取'):
+        desktop.save_pi_connection('old.example', 'old-user', '', str(missing))
+    assert not missing.exists()
+
+
+def test_web_pi_connection_revision_compares_effective_fields_only(tmp_path, monkeypatch):
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=pi.example\nPassword=synthetic-old\nInterval=5m\n', encoding='utf-8')
+    desktop = Desktop(None)
+    info = desktop.pi_config_info()
+    assert info['loaded'] and info == desktop.set_pi_config(str(config))
+    assert info['password_set'] and len(info['connection_revision']) == 64
+    assert 'synthetic-old' not in str(info)
+    config.write_text('Server=pi.example\nPassword=synthetic-old\nInterval=1m\n', encoding='utf-8')
+    assert info == desktop.set_pi_config(str(config))
+    config.write_text('Server=pi.example\nPassword=synthetic-new\nInterval=1m\n', encoding='utf-8')
+    assert desktop.set_pi_config(str(config))['connection_revision'] != info['connection_revision']
 
 
 def test_pi_path_choice_is_not_persisted_anywhere():
@@ -742,6 +791,8 @@ def test_pi_config_choice_keeps_display_and_actions_on_one_path(tmp_path, monkey
     # The dialog shows what it chose, and that is what saving/retrying uses.
     assert pi_reader.resolve_config_path() == invalid.resolve()
     saved = desktop.save_pi_connection('recovered.example', 'operator', '')
+    assert saved.pop('loaded') is True
+    assert saved.pop('connection_revision')
     assert saved == {'config_path': str(invalid), 'exists': True,
                      'server': 'recovered.example', 'user': 'operator',
                      'password_set': False}
