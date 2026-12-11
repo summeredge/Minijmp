@@ -43,8 +43,9 @@ def archive_problems(names, root, kind, *, web_preview=False):
     if web_preview:
         from make_zip import WEB_SOURCE_FILES
 
-        required += (('WEB-THIRD-PARTY-LICENSES.md', 'ECHARTS-NOTICE.txt') if kind == 'runtime' else
-                     (*WEB_SOURCE_FILES, 'web-ui/package-lock.json', 'web-ui/index.html', 'web-ui/src/App.vue'))
+        required += (('WEB-THIRD-PARTY-LICENSES.md', 'ECHARTS-NOTICE.txt', '_internal/splash.bmp') if kind == 'runtime' else
+                     (*WEB_SOURCE_FILES, 'web-ui/package-lock.json', 'web-ui/index.html', 'web-ui/src/App.vue',
+                      'code/web_startup_splash.py'))
     for name in required:
         if name not in entries:
             problems.append(f'{root}/{name} is missing from the {kind} archive')
@@ -206,10 +207,10 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
         return problems
     if 14 not in resources:  # RT_GROUP_ICON
         problems.append('EXE has no application icon resource')
-    from PyInstaller.archive.readers import CArchiveReader
+    from PyInstaller.archive.readers import CArchiveReader, PKG_ITEM_SPLASH
     archive = CArchiveReader(str(executable))
     toc = archive.toc
-    has_splash = any('splash' in str(name).lower() for name in toc)
+    has_splash = any(entry[-1] == PKG_ITEM_SPLASH for entry in toc.values())
     if not web_preview and not has_splash:
         problems.append('EXE embeds no startup splash payload')
     if web_preview:
@@ -220,6 +221,8 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
         modules = archive.open_embedded_archive('PYZ.pyz').toc
         if 'minijmp_web_assets' not in modules:
             problems.append('EXE does not embed the offline Web frontend')
+        if 'web_startup_splash' not in modules:
+            problems.append('EXE does not embed the native Web startup window')
         for module in modules:
             if (module.split('.')[0] in {'tkinter', '_tkinter', 'pandastable', 'pandastable_local', 'MiniJMP', 'stat_table_view'}
                 or module.startswith(('matplotlib.backends.backend_tk', 'matplotlib.backends._backend_tk'))):

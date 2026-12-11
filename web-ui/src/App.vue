@@ -63,7 +63,7 @@ function readTheme() {
   }
 }
 const dark = ref(readTheme())
-const wrapHeaders = ref(false)
+const wrapHeaders = ref(true)
 const tableRowHeight = ref(readTableSetting('minijmp-row-height', 27))
 const tableCellWidth = ref(readTableSetting('minijmp-cell-width', 148))
 const numberPrecision = ref(readNonnegativeSetting('minijmp-number-precision', 3))
@@ -502,7 +502,7 @@ const menus = computed<MenuDefinition[]>(() => {
       items: [
         command('放大', () => setZoom(zoom.value + .1), !!busy.value || !selected.value),
         command('缩小', () => setZoom(zoom.value - .1), !!busy.value || !selected.value),
-        command('列宽自动换行', toggleHeaderWrap, !!busy.value || !selected.value),
+        command(wrapHeaders.value ? '关闭列标题自动换行' : '开启列标题自动换行', toggleHeaderWrap, !!busy.value || !selected.value),
         { separator: true },
         command('深色主题', () => setTheme(true)),
         command('浅色主题', () => setTheme(false)),
@@ -3500,10 +3500,19 @@ onUnmounted(() => window.removeEventListener('keydown', helpShortcut))
 onMounted(async () => {
   installFieldMatrices()
   window.addEventListener('keydown', helpShortcut)
+  let api: DesktopApi | undefined
   await action('正在启动…', async () => {
-    methods.value = await (await desktop()).analysis_options()
+    api = await desktop()
+    methods.value = await api.analysis_options()
     connected.value = true
   })
+  if (api) {
+    // Let Vue commit the ready/error state and the WebView paint it before
+    // asking the desktop to dismiss its startup window.
+    await nextTick()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await api.workspace_displayed(connected.value)
+  }
 })
 </script>
 
@@ -3691,7 +3700,7 @@ onMounted(async () => {
     </main>
   </div>
   <footer>
-    <span role="status">{{ busy || notice || (connected ? '就绪' : '正在启动…') }}</span>
+    <span role="status">{{ busy || notice || (connected ? '就绪' : error ? '启动失败' : '正在启动…') }}</span>
     <button v-if="cancelableAnalysis" @click="cancelAnalysis">{{ busy === '正在优化二元响应…' ? '取消优化' : '取消分析' }}</button>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>

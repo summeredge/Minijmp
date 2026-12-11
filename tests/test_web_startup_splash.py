@@ -1,0 +1,84 @@
+"""Regression checks for Web startup readiness and error cleanup."""
+import ctypes
+from pathlib import Path
+import runpy
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+import start_web
+
+
+def test_catalog_does_not_report_that_workspace_was_painted():
+    api = start_web.Desktop(None)
+    observed = []
+    api._window = SimpleNamespace(set_title=lambda title: observed.append(('title', title)))
+    api._startup_displayed = lambda: observed.append(('close', None))
+
+    assert api.analysis_options()
+    assert observed == []
+    api.workspace_displayed(True)
+    assert observed == [('title', 'MiniJMP · 工作区'), ('close', None)]
+
+
+def test_failed_frontend_can_discard_splash_and_keep_failure_title():
+    api = start_web.Desktop(None)
+    observed = []
+    api._window = SimpleNamespace(set_title=observed.append)
+    api._startup_displayed = lambda: observed.append('splash closed')
+
+    api.workspace_displayed(False)
+
+    assert observed == ['MiniJMP · 启动失败', 'splash closed']
+    assert api._startup_displayed is None
+
+
+def test_window_title_error_still_closes_startup_splash():
+    api = start_web.Desktop(None)
+    observed = []
+
+    def fail(_title):
+        raise RuntimeError('window not available')
+
+    api._window = SimpleNamespace(set_title=fail)
+    api._startup_displayed = lambda: observed.append('splash closed')
+
+    with pytest.raises(RuntimeError, match='window not available'):
+        api.workspace_displayed(True)
+    assert observed == ['splash closed']
+
+
+def test_frozen_bootstrap_closes_splash_before_showing_native_error(monkeypatch, tmp_path):
+    observed = []
+
+    class FakeSplash:
+        def __init__(self, bitmap):
+            assert bitmap == tmp_path / 'splash.bmp'
+            self.open = True
+            observed.append('splash shown')
+
+        def close(self):
+            if self.open:
+                observed.append('splash closed')
+                self.open = False
+
+    def fail(**_kwargs):
+        observed.append('workspace starting')
+        raise RuntimeError('synthetic WebView startup error')
+
+    def message(_parent, body, title, _style):
+        observed.append((title, body))
+
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, '_MEIPASS', str(tmp_path), raising=False)
+    monkeypatch.setattr(sys, 'executable', 'C:/Fixture/MiniJMP.exe')
+    monkeypatch.setitem(sys.modules, 'web_startup_splash', SimpleNamespace(StartupSplash=FakeSplash))
+    monkeypatch.setitem(sys.modules, 'matplotlib', SimpleNamespace(use=lambda backend: None))
+    monkeypatch.setitem(sys.modules, 'start_web', SimpleNamespace(main=fail))
+    monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(user32=SimpleNamespace(MessageBoxW=message)), raising=False)
+    entry = Path(__file__).resolve().parents[1] / 'packaging' / 'windows_web_entrypoint.py'
+    with pytest.raises(RuntimeError, match='synthetic WebView startup error'):
+        runpy.run_path(str(entry))
+    assert observed == ['splash shown', 'workspace starting', 'splash closed',
+                        ('MiniJMP 启动失败', 'synthetic WebView startup error')]

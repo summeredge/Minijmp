@@ -275,7 +275,13 @@ if ($WebPreview) {
     $webModule = Join-Path $buildRoot 'minijmp_web_assets.py'
     & $python -c "import sys; from pathlib import Path; source, dest = map(Path, sys.argv[1:]); html = source.read_text(encoding='utf-8'); assert len(html.encode('utf-8')) < 2**21; dest.write_text('HTML = ' + repr(html), encoding='utf-8')" $page $webModule
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $license)) { throw 'Web frontend asset or license check failed.' }
+    # Reuse the V1.x image, losslessly converted for Win32's native bitmap loader.
+    # PyInstaller's --splash would reintroduce Tcl/Tk into the Web preview.
+    $splashBitmap = Join-Path $buildRoot 'splash.bmp'
+    & $python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], format='BMP')" (Join-Path $root 'packaging\windows\splash.png') $splashBitmap
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $splashBitmap)) { throw 'Converting the Windows startup image failed.' }
     $pyinstallerArgs = @('--paths', $root, '--paths', $buildRoot,
+        '--add-data', ($splashBitmap + ':.'),
         '--exclude-module', 'webview.platforms.cef', '--exclude-module', 'webview.platforms.qt',
         '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa',
         '--exclude-module', 'tkinter', '--exclude-module', '_tkinter',
@@ -465,7 +471,7 @@ $buildInfoLines = @(
     "Origin/main: $originMain",
     "Working tree: $treeState",
     "Python: $pythonVersion",
-    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, icon$(if (!$WebPreview) { ', splash' }))",
+    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, icon$(if ($WebPreview) { ', native Win32 splash' } else { ', splash' }))",
     "Windows: $($os.Caption), version $($os.Version), build $($os.BuildNumber), $($os.OSArchitecture)",
     "Core dependencies: $coreVersions"
 )

@@ -27,6 +27,7 @@ class Desktop:
         self._workspace = Workspace()
         self._webview = webview
         self._window = None
+        self._startup_displayed = None
         self._pending_import = None
         self._pi_import_id = None
         self._pi_connection_token_key = token_bytes(32)
@@ -867,15 +868,20 @@ class Desktop:
     def analysis_options(self):
         from workspace_api import analysis_options
 
-        options = analysis_options()
-        self._window.set_title('MiniJMP · 工作区')
+        return analysis_options()
+
+    def workspace_displayed(self, ready):
+        # Vue reports after its first settled ready/error frame, not when the
+        # much earlier catalog request returns.
+        if type(ready) is not bool:
+            raise ValueError('启动状态无效。')
+        close = self._startup_displayed
+        self._startup_displayed = None
         try:
-            import pyi_splash
-        except ImportError:
-            pass
-        else:
-            pyi_splash.close()
-        return options
+            self._window.set_title('MiniJMP · 工作区' if ready else 'MiniJMP · 启动失败')
+        finally:
+            if close is not None:
+                close()
 
     def analyze(self, name, method, columns, parameters, fit_index=None):
         return self._run_analysis(name, method, columns, parameters, fit_index=fit_index)
@@ -1328,10 +1334,10 @@ class Desktop:
             return self._workspace.search_pi(mask, config_path=str(path))
 
 
-def main():
+def main(*, startup_displayed=None):
     handler = configure_error_log(application_log_path())
     try:
-        _run_window()
+        _run_window(startup_displayed=startup_displayed)
     except Exception:
         logging.getLogger(__name__).exception('MiniJMP Web 启动或运行失败。')
         raise
@@ -1341,7 +1347,7 @@ def main():
             handler.close()
 
 
-def _run_window():
+def _run_window(*, startup_displayed=None):
     import webview
     from webview.platforms import winforms
 
@@ -1352,6 +1358,7 @@ def _run_window():
     else:
         html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
     api = Desktop(webview)
+    api._startup_displayed = startup_displayed
     # Let WinForms own the caption, resize frame and native window actions.
     api._window = webview.create_window('MiniJMP · 正在启动', html=html, js_api=api,
                                         width=1260, height=800, min_size=(760, 480), text_select=True,

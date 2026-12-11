@@ -425,6 +425,7 @@ export interface DesktopApi {
   license_text(): Promise<string>
   analysis_guide(): Promise<AnalysisGuide>
   analysis_options(): Promise<AnalysisOption[]>
+  workspace_displayed(ready: boolean): Promise<void>
   analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,
           fitIndex?: number): Promise<Analysis | null>
   analyze_with_charts(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,

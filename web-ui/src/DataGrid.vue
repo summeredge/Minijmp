@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { desktop, type CellSearch, type Column, type Dataset, type DisplaySettings, type GridOperation, type GridPage, type IndexOperation } from './bridge'
 
@@ -24,7 +24,19 @@ const emit = defineEmits<{
 }>()
 const zoomFactor = computed(() => props.zoom ?? 1)
 const ROW = computed(() => Math.round((props.rowHeight ?? 27) * zoomFactor.value))
-const HEADER = computed(() => Math.round((props.wrapHeaders ? 52 : 27) * zoomFactor.value))
+const header = ref<HTMLElement>()
+const measuredHeader = ref(0)
+const HEADER = computed(() => measuredHeader.value || ROW.value)
+// One measurement for the currently rendered (virtualized) header. Its actual
+// height is also the start offset used by the virtual rows.
+watch(header, (element, _, onCleanup) => {
+  if (!element) return
+  const measure = () => { measuredHeader.value = element.getBoundingClientRect().height }
+  const observer = new ResizeObserver(measure)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+  measure()
+}, { flush: 'post' })
 const INDEX = computed(() => Math.round(68 * zoomFactor.value))
 const SEGMENT = 250_000
 const scroller = ref<HTMLElement | null>(null)
@@ -34,16 +46,18 @@ const rowOffset = computed(() => segment.value * SEGMENT)
 const rowCount = computed(() => Math.min(props.dataset.rows - rowOffset.value, SEGMENT))
 const rowVirtual = useVirtualizer(computed(() => ({
   count: rowCount.value, getScrollElement: () => scroller.value, estimateSize: () => ROW.value,
-  overscan: 10, paddingStart: HEADER.value,
+  overscan: 10, paddingStart: HEADER.value, scrollPaddingStart: HEADER.value,
 })))
 const colVirtual = useVirtualizer(computed(() => ({
   count: props.columns.length, getScrollElement: () => scroller.value,
-  estimateSize: index => columnWidth(index), overscan: 2, horizontal: true, paddingStart: INDEX.value,
+  estimateSize: index => columnWidth(index), overscan: 2, horizontal: true,
+  paddingStart: INDEX.value, scrollPaddingStart: INDEX.value,
 })))
 const visibleRows = computed(() => rowVirtual.value.getVirtualItems())
 const visibleCols = computed(() => colVirtual.value.getVirtualItems())
 const gridSize = computed(() => ({
   height: `${rowVirtual.value.getTotalSize()}px`, width: `${colVirtual.value.getTotalSize()}px`,
+  '--grid-row-height': `${ROW.value}px`, '--grid-index-width': `${INDEX.value}px`,
 }))
 const range = computed(() => {
   if (!visibleRows.value.length || !visibleCols.value.length) return null
@@ -57,11 +71,8 @@ const range = computed(() => {
 })
 const page = shallowRef<GridPage & { row: number; col: number }>()
 const formatRevision = ref(0)
-const renderWidths = ref<Record<number, number>>({})
-
 function columnWidth(index: number) {
-  return renderWidths.value[index]
-    ?? Math.max(60, (props.widths?.[props.columns[index]?.name] ?? (props.baseColumnWidth ?? 148)) * zoomFactor.value)
+  return Math.max(60, (props.widths?.[props.columns[index]?.name] ?? (props.baseColumnWidth ?? 148)) * zoomFactor.value)
 }
 
 watch([range, () => props.revision, formatRevision, () => props.cellSearch], ([key, , , search], _, onCleanup) => {
@@ -127,6 +138,9 @@ type GridViewState = { anchor?: Position; endpoint?: Position; selectionKind: Se
   scrollTop: number; scrollLeft: number }
 const wholeColumns = computed(() => selectionKind.value === 'column')
 const context = ref<{ kind: SelectionKind; row: number; column: number; x: number; y: number }>()
+const columnNameDialog = ref<HTMLDialogElement>()
+const columnNameInput = ref<HTMLTextAreaElement>()
+const fullColumnName = ref('')
 const colorDialog = ref<HTMLDialogElement>()
 type FormatMode = 'color' | 'values' | 'align'
 const colorMode = ref<FormatMode>('color')
@@ -387,7 +401,7 @@ function runRange(op: GridOperation) {
     wholeColumns.value)
 }
 
-function openContext(event: MouseEvent, kind: 'cell' | 'row' | 'column', row: number, column: number) {
+function openContext(point: { clientX: number; clientY: number }, kind: SelectionKind, row: number, column: number) {
   if (props.busy || !props.dataset.rows || !props.columns.length) return
   const box = selection.value
   const keep = kind === 'cell' ? selected(row, column)
@@ -401,7 +415,7 @@ function openContext(event: MouseEvent, kind: 'cell' | 'row' | 'column', row: nu
     }
   }
   if (kind !== 'cell' || !keep) selectionKind.value = kind
-  context.value = { kind, row, column, x: event.clientX, y: event.clientY }
+  context.value = { kind, row, column, x: point.clientX, y: point.clientY }
   void nextTick(() => {
     const menu = contextMenu.value
     if (!menu || !context.value) return
@@ -417,6 +431,13 @@ function closeContext() {
   scroller.value?.focus({ preventScroll: true })
 }
 
+function showColumnName(column: number) {
+  fullColumnName.value = props.columns[column]?.name ?? ''
+  closeContext()
+  columnNameDialog.value?.showModal()
+  void nextTick(() => columnNameInput.value?.focus({ preventScroll: true }))
+}
+
 function contextRange(op: GridOperation) {
   closeContext()
   runRange(op)
@@ -425,6 +446,19 @@ function contextRange(op: GridOperation) {
 function handleKey(event: KeyboardEvent) {
   if (editing.value) return
   const key = event.key.toLowerCase()
+  if (key === 'contextmenu' || (event.shiftKey && key === 'f10')) {
+    if (!props.columns.length) return
+    event.preventDefault()
+    const { row, column } = activeCell()
+    if (!props.dataset.rows) {
+      showColumnName(column)
+      return
+    }
+    const bounds = scroller.value?.querySelector(`.grid-header [aria-colindex="${column + 2}"]`)?.getBoundingClientRect()
+      ?? scroller.value?.getBoundingClientRect()
+    if (bounds) openContext({ clientX: bounds.left, clientY: bounds.bottom }, wholeColumns.value ? 'column' : 'cell', row, column)
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
     if (props.busy || props.dataset.filtered) return
     event.preventDefault()
@@ -507,12 +541,12 @@ function changeSegment() {
   if (scroller.value) scroller.value.scrollTop = 0
 }
 
-const resizing = ref<{ column: number; startX: number; startWidth: number }>()
+const resizing = shallowRef<{ column: number; startX: number; startWidth: number; width: number }>()
 
-function startResize(event: PointerEvent, column: number) {
+function startResize(event: PointerEvent, column: number, width: number) {
   if (event.button !== 0) return
   event.preventDefault()
-  resizing.value = { column, startX: event.clientX, startWidth: columnWidth(column) / zoomFactor.value }
+  resizing.value = { column, startX: event.clientX, startWidth: width, width }
   window.addEventListener('pointermove', resizeColumn)
   window.addEventListener('pointerup', finishResize, { once: true })
 }
@@ -520,23 +554,25 @@ function startResize(event: PointerEvent, column: number) {
 function resizeColumn(event: PointerEvent) {
   const state = resizing.value
   if (!state) return
-  renderWidths.value = {
-    ...renderWidths.value,
-    [state.column]: Math.max(60, Math.min(10000,
-      Math.round((state.startWidth + (event.clientX - state.startX) / zoomFactor.value) * zoomFactor.value))),
-  }
+  state.width = Math.max(60, Math.min(10000, Math.round(state.startWidth + event.clientX - state.startX)))
+  // Size both the cells and every following virtual column, even mid-drag.
+  colVirtual.value.resizeItem(state.column, state.width)
 }
 
 function finishResize() {
   const state = resizing.value
   resizing.value = undefined
   window.removeEventListener('pointermove', resizeColumn)
-  if (state) emit('resize', state.column, Math.round(columnWidth(state.column) / zoomFactor.value))
+  window.removeEventListener('pointerup', finishResize)
+  if (state && state.width !== state.startWidth) emit('resize', state.column, Math.round(state.width / zoomFactor.value))
 }
 
-watch(() => [props.widths, props.zoom, props.columns], () => colVirtual.value.measure(), { deep: true })
-watch(() => props.widths, () => { renderWidths.value = {} }, { deep: true })
-watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
+onUnmounted(() => {
+  window.removeEventListener('pointermove', resizeColumn)
+  window.removeEventListener('pointerup', finishResize)
+})
+watch(() => [props.widths, props.zoom, props.baseColumnWidth, props.columns], () => colVirtual.value.measure(), { deep: true })
+watch(ROW, () => rowVirtual.value.measure())
 </script>
 
 <template>
@@ -550,18 +586,18 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
     </label>
   </div>
   <div ref="scroller" class="grid-scroller" :class="{ 'wrap-headers': wrapHeaders }" tabindex="0"
-       @keydown="handleKey" aria-label="数据表格">
+       @keydown="handleKey" aria-label="数据表格" aria-keyshortcuts="Shift+F10">
     <div class="grid" :style="gridSize" role="table" :aria-rowcount="dataset.rows + 1" :aria-colcount="columns.length + 1">
-      <div class="grid-header" role="row" :style="{ height: HEADER + 'px' }">
+      <div ref="header" class="grid-header" role="row" aria-rowindex="1">
         <span class="index" role="columnheader" :title="page?.index_labels ? page.index_name : undefined">
-          {{ page?.index_labels ? page.index_name || '索引' : '行' }}
+          <span class="index-title">{{ page?.index_labels ? page.index_name || '索引' : '行' }}</span>
         </span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="columnheader" @pointerdown.prevent="selectColumn($event, col.index)"
               @contextmenu.prevent="openContext($event, 'column', 0, col.index)"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px' }"
+              :aria-colindex="col.index + 2" :style="{ marginLeft: col.start + 'px', width: col.size + 'px' }"
               :title="columns[col.index].name + ' · ' + columns[col.index].dtype">
-          {{ columns[col.index].name }}
-          <span class="resize" aria-hidden="true" @pointerdown.stop="startResize($event, col.index)"></span>
+          <span class="column-title">{{ columns[col.index].name }}</span>
+          <span class="resize" aria-hidden="true" @pointerdown.stop="startResize($event, col.index, col.size)"></span>
         </span>
       </div>
       <div v-for="row in visibleRows" :key="row.index" class="grid-row" role="row"
@@ -571,7 +607,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
               :title="rowLabel(row.index + rowOffset)"
               @contextmenu.prevent="openContext($event, 'row', row.index + rowOffset, 0)">{{ rowLabel(row.index + rowOffset) }}</span>
         <span v-for="col in visibleCols" :key="col.index" class="grid-cell" role="cell"
-              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: columnWidth(col.index) + 'px',
+              :aria-colindex="col.index + 2" :style="{ left: col.start + 'px', width: col.size + 'px',
                 '--cell-fill': cellColor(row.index, col.index) || undefined,
                 textAlign: page?.alignments[col.index - page.col] || undefined }"
               :class="{ numeric: typeof cell(row.index, col.index) === 'number', selected: selected(row.index + rowOffset, col.index),
@@ -600,6 +636,7 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
         <button v-if="context.kind !== 'cell'" :disabled="dataset.filtered" @click="contextRange('paste-exact')">
           {{ context.kind === 'row' ? '粘贴整行' : '粘贴整列' }}
         </button>
+        <button v-if="context.kind !== 'row'" @click="showColumnName(context.column)">查看完整列名…</button>
         <template v-if="context.kind === 'cell'">
           <button :disabled="dataset.filtered" @click="edit(context.row - rowOffset, context.column); closeContext()">编辑单元格</button>
           <button :disabled="dataset.filtered" @click="contextRange('cut')">剪切</button>
@@ -641,6 +678,14 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
       </div>
     </div>
   </Teleport>
+  <dialog ref="columnNameDialog" aria-labelledby="column-name-dialog-title"
+          @close="scroller?.focus({ preventScroll: true })">
+    <form method="dialog">
+      <h2 id="column-name-dialog-title">完整列名</h2>
+      <textarea ref="columnNameInput" class="full-column-name" aria-label="完整列名" :value="fullColumnName" readonly autofocus rows="3"></textarea>
+      <footer><button>关闭</button></footer>
+    </form>
+  </dialog>
   <dialog ref="indexDialog" aria-labelledby="index-dialog-title">
     <form @submit.prevent="submitIndex">
       <h2 id="index-dialog-title">{{ indexMode === 'rename' ? '重命名索引' : '重置索引' }}</h2>
@@ -684,10 +729,31 @@ watch(() => props.wrapHeaders, () => nextTick(() => rowVirtual.value.measure()))
 .grid-cell.search-match { box-shadow: inset 0 0 0 2px var(--accent); }
 .grid-row .grid-cell:not(.selected) { background-color: var(--cell-fill, transparent); }
 .grid-row.located, .grid-row.located :deep(.index) { background: var(--selected-cell); }
-.grid-header .grid-cell { overflow: visible; }
-.grid-scroller.wrap-headers .grid-header .grid-cell {
-  display: flex; align-items: center; white-space: normal; overflow: hidden; line-height: 1.15;
+.grid-scroller { overflow-anchor: none; }
+.grid-row { height: var(--grid-row-height); }
+.index { width: var(--grid-index-width); }
+.grid-header {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  height: auto; min-height: var(--grid-row-height);
 }
+.grid-header > span {
+  /* Shared track: the tallest rendered label sets one aligned header height. */
+  grid-area: 1 / 1; height: auto; min-width: 0;
+  display: flex; align-items: center;
+}
+.grid-header .grid-cell { position: relative; overflow: visible; }
+.grid-header .index { z-index: 4; justify-content: flex-end; }
+.column-title, .grid-header .index-title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+}
+.wrap-headers .column-title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+@media (max-height: 260px) {
+  .wrap-headers .column-title { -webkit-line-clamp: 2; }
+}
+.full-column-name { min-width: 0; width: 100%; resize: vertical; overflow-wrap: anywhere; }
 .resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3; }
 .grid-context-backdrop { position: fixed; inset: 0; z-index: 50; }
 .grid-context {
