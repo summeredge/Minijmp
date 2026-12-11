@@ -33,8 +33,8 @@ $versionInfo = Join-Path $root 'packaging\windows\version_info.txt'
 $entry = Join-Path $root 'packaging\windows_entrypoint.py'
 $makeZip = Join-Path $root 'tools\make_zip.py'
 $smoke = Join-Path $root 'tools\smoke_launch.py'
-$releaseVersion = 'V1.5.0'
-$productVersion = 'v1.5.0'
+$releaseVersion = 'V2.0'
+$productVersion = 'v2.0.0'
 if ($WebPreview) {
     if ($Public -or $InternalReview) { throw 'Web preview is an unsigned local build.' }
     $UnreleasedCandidate = $true
@@ -185,7 +185,7 @@ if ($Public) {
     }
 }
 $artifactVersion = if ($UnreleasedCandidate) { "$releaseVersion-$($head.Substring(0, 7))" } else { $releaseVersion }
-if ($WebPreview) { $artifactVersion = "WebPreview-$($head.Substring(0, 7))" }
+if ($WebPreview) { $artifactVersion = "$releaseVersion-$($head.Substring(0, 7))" }
 
 $required = @(
     'PIReader\config.example.txt', 'PIReader\tags.example.txt', 'LICENSE',

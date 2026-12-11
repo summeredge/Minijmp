@@ -10,6 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/release.yml'
+V2_WORKFLOW = ROOT / '.github/workflows/build-v2-release-candidate.yml'
 
 
 def step(name):
@@ -136,3 +137,16 @@ def test_public_staging_keeps_reader_and_clean_templates_without_sdk(tmp_path):
     assert (target / 'PIReader/PIReader.exe').read_bytes() == compiled.read_bytes()
     assert (target / 'PIReader/config.txt').read_bytes() == (ROOT / 'PIReader/config.example.txt').read_bytes()
     assert not (target / 'PIReader/tags.txt').read_text(encoding='utf-8').strip()
+
+
+def test_v2_candidate_reuses_the_release_script_and_upload_paths():
+    text = V2_WORKFLOW.read_text(encoding='utf-8')
+    assert 'branches: [next/web-ui]' in text
+    assert 'workflow_dispatch:' in text
+    assert 'runs-on: windows-2022' in text
+    assert "node-version: '24'" in text
+    assert "python-version: '3.11'" in text
+    assert 'actions/upload-artifact@v4' in text
+    assert './tools/build_windows_release.ps1 -WebPreview' in text
+    assert '-BranchCandidate' not in text and 'release create' not in text
+    assert 'dist/MiniJMP-V2.0-*-Release/' in text

@@ -131,7 +131,9 @@ uv pip install --python $python -r requirements-web.txt
 & .\tools\build_windows_release.ps1 -WebPreview -PythonPath $python
 ```
 
-构建产物位于 `dist/MiniJMP-WebPreview-<提交短哈希>-Release`。`MiniJMP.exe` 启动 WebView2 工作区。Web 构建排除 Tkinter、Tcl/Tk 和 PandasTable GUI；启动时用原版等待图片和 Win32 窗口，不引入 Tcl/Tk，WebView2 首屏就绪后自动关闭。归档校验检查启动图片、运行文件及 EXE 内嵌模块。包内版本标识沿用 V1.5.0，归档名标明 Web 预览。系统需预装 Microsoft Edge WebView2 Runtime。应用离线运行，前端 HTML、脚本和样式随 PyInstaller 封装，最终用户无需 Node.js。MCP 服务从对应源码启动，客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
+构建产物位于 `dist/MiniJMP-V2.0-<提交短哈希>-Release`。`MiniJMP.exe` 启动 WebView2 工作区。Web 构建排除 Tkinter、Tcl/Tk 和 PandasTable GUI；启动时用原版等待图片和 Win32 窗口，不引入 Tcl/Tk，WebView2 首屏就绪后自动关闭。归档校验检查启动图片、运行文件及 EXE 内嵌模块。包内版本标识为 V2.0 / v2.0.0。系统需预装 Microsoft Edge WebView2 Runtime。应用离线运行，前端 HTML、脚本和样式随 PyInstaller 封装，最终用户无需 Node.js。MCP 服务从对应源码启动，客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
+
+`.github/workflows/build-v2-release-candidate.yml` 在 Windows Runner 上构建 `next/web-ui` 的 V2.0 候选：安装锁定 wheel、构建前端、调用同一脚本、复核 SHA256 与包内容，并上传 Actions Artifacts；它不创建 Tag 或 GitHub Release。
 
 `proxy-tools==0.1.0` 的 PyPI 源码包未包含许可证文本。其源码头部引用 BSD，PyPI 元数据声明 MIT。预览包随附上游固定提交中的完整版权与 BSD 声明，并在 SBOM 保留这一差异。[上游许可证](https://github.com/jtushman/proxy_tools/blob/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt)
 

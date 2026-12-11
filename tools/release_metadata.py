@@ -71,10 +71,9 @@ def product_version(root=ROOT):
 
 
 def release_name(groups):
-    """V1.2 for the historical v1.2.0 line; later segments show once they advance (V1.2.2, V1.2.2.1)."""
+    """Show V1.2/V2.0 for a zero patch; show later segments once they advance (V1.2.2, V1.2.2.1)."""
     major, minor, patch, build, beta = groups
-    return (f'V{major}.{minor}' + ('' if (major, minor, patch, build, beta) ==
-                              ('1', '2', '0', None, None) else f'.{patch}') +
+    return (f'V{major}.{minor}' + ('' if patch == '0' else f'.{patch}') +
             (f'.{build}' if build else '') + (f'-beta{beta}' if beta else ''))
 
 

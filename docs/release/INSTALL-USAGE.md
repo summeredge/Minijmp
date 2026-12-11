@@ -5,12 +5,12 @@
 ## 安装要求与目录
 
 - 目标为 64 位 Windows 桌面环境。当前发布资料未声明最低 Windows 版本；不要据此推定旧版 Windows 已验证。
-- 取得 `MiniJMP-V1.5.0-Windows-x64-portable.zip` 后，先按随包 `SHA256SUMS.txt` 校验哈希。
+- 取得 `MiniJMP-V2.0-<提交短哈希>-Windows-x64-portable.zip` 后，先按同目录 `SHA256SUMS-V2.0-<提交短哈希>.txt` 校验哈希。
 - 将 ZIP 完整解压到用户可读取和执行的位置，保持目录结构。运行目录至少包含：
 
   ```text
   MiniJMP.exe
-  _internal/                 Python、Tk 和程序依赖
+  _internal/                 Python、WebView2 承载与程序依赖
   PIReader/                  PIReader.exe、干净 config.txt 与 tags.txt 模板
   BUILD-INFO.txt             本次构建信息
   SOURCE-CODE.txt            对应源码包说明
