@@ -101,7 +101,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Python release and web tests failed.' }
 
       - name: Type-check and build the Vue frontend
-        run: npm --prefix web-ui run build
+        shell: powershell
+        run: |
+          npm --prefix web-ui ci
+          if ($LASTEXITCODE -ne 0) { throw 'Installing the locked frontend dependencies failed.' }
+          npm --prefix web-ui run build
+          if ($LASTEXITCODE -ne 0) { throw 'The Vue type check or production build failed.' }
 
       - name: Build and verify the candidate with the release script
         shell: powershell
