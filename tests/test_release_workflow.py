@@ -148,5 +148,6 @@ def test_v2_candidate_reuses_the_release_script_and_upload_paths():
     assert "python-version: '3.11'" in text
     assert 'actions/upload-artifact@v4' in text
     assert './tools/build_windows_release.ps1 -WebPreview' in text
+    assert 'python -m pip install -r requirements-web.txt' in text
     assert '-BranchCandidate' not in text and 'release create' not in text
     assert 'dist/MiniJMP-V2.0-*-Release/' in text
