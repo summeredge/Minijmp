@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { analysisFormGroups } from '../src/analysisFormLayout.ts'
 
@@ -60,8 +63,75 @@ test('count and box place their own settings in the right business groups', () =
   }
 })
 
-test('a conditional lone half-row and a newly registered field remain usable', () => {
-  const groups = groupsFor('histogram', ['bins', 'future_field'])
-  assert.equal(groups[0].placement.bins, 'analysis-wide')
-  assert.equal(groups[1].placement.future_field, 'analysis-wide')
+test('a missing counterpart and two new fields keep independent standard rows', () => {
+  for (const [id, column] of [['bins', 'one'], ['binwidth', 'two']]) {
+    const groups = groupsFor('histogram', [id, 'future_field', 'another_field'])
+    assert.equal(groups[0].placement[id], 'analysis-column-' + column)
+    assert.deepEqual(groups[1].placement, {
+      future_field: 'analysis-column-one', another_field: 'analysis-column-one',
+    })
+    assert.deepEqual(groups[1].rows.map(row => row.fields.map(field => field.id)), [['future_field'], ['another_field']])
+  }
+})
+
+test('line forms keep reference input immediately before the three display checks', () => {
+  const checks = ['reference_labels', 'legend', 'grid']
+  const ids = ['xlabel', 'ylabel', 'y_min', 'y_max', 'references', ...checks, 'palette']
+  for (const method of ['line', 'line_wide']) {
+    const groups = groupsFor(method, [...ids].reverse())
+    fullyGrouped(groups, ids)
+    assert.deepEqual(idsOf(groups[0]), ids)
+    const rows = groups[0].rows
+    assert.equal(rows[2].kind, 'standard')
+    assert.deepEqual(idsOf(rows[2]), ['references'])
+    assert.equal(rows[3].kind, 'checks')
+    assert.deepEqual(idsOf(rows[3]), checks)
+  }
+  const multi = groupsFor('line', ['xlabel', 'references', ...checks, 'palette'])
+  assert.deepEqual(idsOf(multi[0]), ['xlabel', 'references', ...checks, 'palette'])
+})
+
+test('catalog: field completeness, declared width exceptions and original pair slots', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url))
+  const local = fileURLToPath(new URL(process.platform === 'win32'
+    ? '../../.venv/Scripts/python.exe' : '../../.venv/bin/python', import.meta.url))
+  const python = process.env.MINIJMP_PYTHON ?? (existsSync(local) ? local : 'python')
+  const cmd = spawnSync(python, ['-B', '-c',
+    "import json,sys; sys.path.insert(0,'code'); from workspace_api import analysis_options; print(json.dumps(analysis_options()))"],
+  { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
+  assert.equal(cmd.status, 0, cmd.error?.message ?? cmd.stderr)
+  const options = JSON.parse(cmd.stdout)
+  let registered = 0, fields = 0, legacyRemainder = 0, pairs = 0, reasons = 0
+  for (const option of options) {
+    const id = option.id, input = option.parameters ?? []
+    const groups = analysisFormGroups(id, input)
+    fields += input.length
+    const list = groups.flatMap(group => group.fields.map(field => field.id))
+    assert.deepEqual(list.toSorted(), input.map(field => field.id).toSorted(), id)
+    assert.equal(list.length, new Set(list).size, id)
+    assert.deepEqual(groups.flatMap(group => group.rows.flatMap(idsOf)), list, id)
+    if (groups.some(group => group.rows.some(row => row.kind !== 'legacy'))) registered++
+    else if (input.length) legacyRemainder++
+    for (const group of groups) for (const row of group.rows) {
+      if (row.kind === 'wide') {
+        assert.ok(row.wideReason && row.fields.every(field => group.placement[field.id] === 'analysis-wide'), id)
+        reasons++
+      }
+      if (row.kind === 'checks') assert.ok(row.checkLabel && row.fields.every(field => field.type === 'boolean'), id)
+      if (row.kind !== 'standard') continue
+      assert.ok(row.fields.every(field => ['analysis-column-one', 'analysis-column-two'].includes(group.placement[field.id])), id)
+      if (row.fields.length !== 2) continue
+      pairs++
+      for (const drop of idsOf(row)) {
+        const reduced = analysisFormGroups(id, input.filter(field => field.id !== drop))
+        const other = idsOf(row).find(field => field !== drop)
+        const target = reduced.find(group => group.fields.some(field => field.id === other))
+        assert.equal(target.placement[other], group.placement[other], id + ':' + other)
+        assert.deepEqual(idsOf(target.rows.find(row => idsOf(row).includes(other))), [other], id)
+      }
+    }
+  }
+  assert.ok(registered > 0 && pairs > 0 && reasons > 0)
+  console.log({ methods: options.length, fields, explicitRowMethods: registered,
+    parameterizedLegacyMethods: legacyRemainder, pairsCheckedBothWays: pairs, wideReasons: reasons })
 })

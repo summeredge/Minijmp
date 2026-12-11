@@ -1,5 +1,5 @@
-/* Align ordinary fields within a form. Wrap labels that need extra lines
-   and stack a field only when its side-by-side control no longer fits. */
+/* Align ordinary fields within their marked business group. Unmarked legacy
+   content retains a dialog-level track; no hidden label participates. */
 
 import { nextTick } from 'vue'
 
@@ -23,21 +23,24 @@ function labelTextWidth(label: Element): number {
   return range.getBoundingClientRect().width
 }
 
-export function fitFieldLabels(dialog: Element): number {
-  clearFallbacks(dialog)
-  const labels = [...dialog.querySelectorAll('label')]
-    .filter(label => !label.closest(
-      '.query-condition, .pi-config-row, .pi-search-row, .pi-connection, .pi-times, .pi-tag, .plot-axis-grid'))
-    .filter(label => {
-      const style = getComputedStyle(label)
-      // Stacked axis fields and flex checkbox rows do not own a label column.
-      return style.display === 'grid' && style.gridTemplateColumns.split(/\s+/).filter(Boolean).length > 1
-    })
+const matrixRoot = '[data-field-matrix]'
+
+function resetTrack(scope: HTMLElement) {
+  scope.removeAttribute('data-field-label')
+  scope.style.removeProperty('--ui-field-label')
+}
+
+function fitScope(scope: HTMLElement, labels: HTMLLabelElement[]): number {
+  if (!labels.length) {
+    resetTrack(scope)
+    return 0
+  }
   const widths = labels.map(labelTextWidth)
-  if (!widths.length) return 0
   const width = Math.min(MAX_LABEL, Math.max(MIN_LABEL, Math.ceil(Math.max(...widths)) + 10))
-  ;(dialog as HTMLElement).style.setProperty('--ui-field-label', `${width}px`)
-  dialog.setAttribute('data-field-label', String(width))
+  if (scope.getAttribute('data-field-label') !== String(width)) {
+    scope.style.setProperty('--ui-field-label', `${width}px`)
+    scope.setAttribute('data-field-label', String(width))
+  }
   const fallback = labels.map((label, index) => {
     const style = getComputedStyle(label)
     const [labelTrack, controlTrack] = style.gridTemplateColumns.split(/\s+/).map(value => parseFloat(value))
@@ -47,11 +50,34 @@ export function fitFieldLabels(dialog: Element): number {
       label, wrap: widths[index] > labelTrack, stack: controlTrack < MIN_CONTROL,
     }
   })
+  const stackGroup = scope.matches(matrixRoot) && fallback.some(field => field?.stack)
   for (const field of fallback) {
     if (!field) continue
     if (field.wrap) field.label.setAttribute('data-field-wrap', '')
-    if (field.stack) field.label.setAttribute('data-field-stack', '')
+    if (stackGroup || field.stack) field.label.setAttribute('data-field-stack', '')
   }
+  return width
+}
+
+export function fitFieldLabels(dialog: Element): number {
+  clearFallbacks(dialog)
+  const scopes = new Map<HTMLElement, HTMLLabelElement[]>()
+  scopes.set(dialog as HTMLElement, [])
+  for (const group of dialog.querySelectorAll<HTMLElement>(matrixRoot)) scopes.set(group, [])
+  for (const label of dialog.querySelectorAll('label')) {
+    if (!label.getClientRects().length || label.closest(
+      '.query-condition, .pi-config-row, .pi-search-row, .pi-connection, .pi-times, .pi-tag, .plot-axis-grid')) continue
+    const style = getComputedStyle(label)
+    // Stacked axis fields and flex checkbox rows do not own a label column.
+    if (style.display !== 'grid' || style.gridTemplateColumns.split(/\s+/).length < 2) continue
+    const owner = label.closest<HTMLElement>(matrixRoot) ?? dialog as HTMLElement
+    scopes.get(owner)?.push(label)
+  }
+  let width = 0
+  for (const [scope, labels] of scopes) width = Math.max(width, fitScope(scope, labels))
+  // Keep the dialog-level readiness signal for existing proof tools without
+  // feeding a group width back into the dialog's CSS variable.
+  if (width && !dialog.hasAttribute('data-field-label')) dialog.setAttribute('data-field-label', '0')
   return width
 }
 
@@ -74,15 +100,20 @@ export function watchFieldLabels(dialog: Element): void {
   let controller = controllers.get(dialog)
   if (!controller) {
     const observer = new MutationObserver(records => {
-      // Writing --ui-field-label on the dialog must not feed the observer.
+      // The observer must not schedule itself for its own track updates.
       const changed = records.some(record => record.type === 'childList'
-        || record.target !== dialog || !['style', 'open', 'data-field-label'].includes(record.attributeName ?? ''))
+        || !(record.attributeName === 'style' && record.target instanceof HTMLElement
+          && (record.target === dialog || record.target.matches(matrixRoot)))
+          && !(record.target === dialog && record.attributeName === 'open'))
       if (changed) schedule(controller!, dialog)
     })
     const resize = new ResizeObserver(() => schedule(controller!, dialog))
     controller = { observer, resize, frame: 0 }
     controllers.set(dialog, controller)
     dialog.addEventListener('close', () => {
+      // A queued close event can arrive after this shared dialog has already
+      // opened for another analysis. Do not tear down the new measurement.
+      if (dialog instanceof HTMLDialogElement && dialog.open) return
       observer.disconnect()
       resize.disconnect()
       clearFallbacks(dialog)
@@ -90,8 +121,8 @@ export function watchFieldLabels(dialog: Element): void {
       controller!.frame = 0
       // A reopened dialog must publish a fresh measurement; the previous
       // width belongs to the old field set and cannot be reused.
-      dialog.removeAttribute('data-field-label')
-      ;(dialog as HTMLElement).style.removeProperty('--ui-field-label')
+      resetTrack(dialog as HTMLElement)
+      for (const group of dialog.querySelectorAll<HTMLElement>(matrixRoot)) resetTrack(group)
     })
   }
   fitFieldLabels(dialog)

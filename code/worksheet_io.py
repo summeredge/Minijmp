@@ -713,6 +713,9 @@ def write_project_file(filename, data):
                 if linked_result_ids or any(needs_v6_figures(entry['figures'])
                                             for entry in manifest.get('results', ()) if 'figures' in entry):
                     manifest['version'] = 6
+                if any(record.get('chart', {}).get('kind') == 'line_axes' for record in results):
+                    # The v6 reader explicitly rejects the new chart payload type.
+                    manifest['version'] = 7
                 content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
                 if len(content) > import_limits.MAX_METADATA_BYTES:
                     # Other metadata shares the manifest with index copies.
@@ -760,7 +763,7 @@ def read_project_file(filename):
                 raise ValueError('工程元数据超过 16 MiB 上限。')
             manifest = json.loads(archive.read('manifest.json'))
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
-                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4, 5, 6)
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4, 5, 6, 7)
                     or ('layouts' in manifest and manifest['version'] < 3)
                     # Older writers stored archived charts while keeping v1–v3;
                     # the member path and capacity checks below still apply.

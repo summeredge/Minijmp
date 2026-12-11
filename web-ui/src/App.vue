@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
+import { computed, defineComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
@@ -37,6 +37,8 @@ import { analysisFormGroups } from './analysisFormLayout'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import ResultFigureGallery from './ResultFigureGallery.vue'
 import ChartOptionsDialog from './ChartOptionsDialog.vue'
+import LineAxesEditor from './LineAxesEditor.vue'
+import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
 import { conflictsFor, type VariableRoleSpec } from './phase3VariableRoles'
 import { graphSection, type MenuDefinition, type MenuNode } from './menu'
 import { desktop, type Analysis, type ChartData, type Column, type DisplaySettings,
@@ -226,6 +228,7 @@ const multiChartActive = computed(() => !!multiChartChoices.value.length && char
 const capabilityGrouping = ref<'size' | 'column'>('size')
 const capabilityGroupDraft = ref(-1)
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (lineMulti.value && ['ylabel', 'y_min', 'y_max'].includes(field.id)) return false
   if (method.value?.id === 'doe_taguchi_best') {
     const metric = parameters.value.metric
     const modelAllowed = taguchiKind.value === 'static' && metric === 'mean'
@@ -358,6 +361,12 @@ const histogramDensity = computed({
     parameters.value.kde_only = mode === 'only'
   },
 })
+// Render legacy sections as a fragment so their existing field grid and DOM
+// are unchanged; migrated sections own deliberate rows and option clusters.
+const FieldFragment = defineComponent({
+  inheritAttrs: false,
+  setup: (_props, { slots }) => () => slots.default?.(),
+})
 const analysisGroups = computed(() => analysisFormGroups(method.value?.id ?? '',
   (visibleParameters.value ?? []).filter(field =>
     !(spcAnalysis.value && ['size', 'label_column'].includes(field.id))
@@ -400,13 +409,9 @@ const analysisRoles = computed<{ role: string, index: number }[]>(() => {
     && !(phaseComparison.value && role === '横轴标识列')
     && !(methodValue.id === 'process_capability' && role === '子组标识列' && capabilityGrouping.value === 'size'))
 })
-/* One role spans the form; an odd last role spans so no cell is left empty.
-   Everything else takes exactly one column, which is what keeps two role
-   selects the same width (they used to differ when the optional one spanned). */
-function roleSpans(index: number) {
-  const total = analysisRoles.value.length
-  return total === 1 || (total % 2 === 1 && index === total - 1)
-}
+// Only a real single-role source is a one-track group. Temporarily
+// hiding one role does not let a remaining role expand into another track.
+const singleRoleTrack = computed(() => method.value?.columns.length === 1)
 const scatterOption: AnalysisOption = {
   id: 'scatter', label: '散点图', columns: ['X 列', 'Y 列', '分组列'], optional_columns: 1,
   parameters: [
@@ -950,11 +955,13 @@ watch(resultIndex, () => { figureView.value = 'saved' }, { flush: 'sync' })
 const chartOptions = shallowRef<{
   index: number; resultId: string; figureId: string; controls: ChartStyleControls
 }>()
+const chartOptionsError = ref('')
 const canEditFigure = computed(() => resultIndex.value !== undefined && !!report.value?.result_id
   && !showSavedFigures.value && Boolean(scatter.value || trend.value || (report.value?.figure_editable && resultImage.value)))
 function openChartOptions(figureId = '__main__') {
   const index = resultIndex.value, resultId = report.value?.result_id
   if (index === undefined || !resultId) return
+  chartOptionsError.value = ''
   void action('正在读取图形选项…', async () => {
     const controls = await (await desktop()).chart_style_controls(index, figureId, resultId)
     if (resultIndex.value === index && report.value?.result_id === resultId)
@@ -981,19 +988,27 @@ function refreshSnapshot(snapshot: Snapshot, index: number) {
 }
 function applyChartStyle(style: ChartStyle) {
   const target = chartOptions.value
-  chartOptions.value = undefined
-  if (!target) return
+  if (!target || busy.value) return
   const { index, resultId, figureId, controls } = target
+  const editingLine = controls.mode === 'line'
+  if (!editingLine) chartOptions.value = undefined
+  chartOptionsError.value = ''
   const stillSelected = () => resultIndex.value === index && report.value?.result_id === resultId
   if (!stillSelected()) {
     error.value = '图形所属结果已变化，请重新打开图形选项。'
     return
   }
   void action('正在更新图形…', async () => {
-    const snapshot = await (await desktop()).update_result_figure_style(
-      index, figureId, style, resultId, controls.figure_token)
-    if (stillSelected() && snapshot.result_id === resultId) refreshSnapshot(snapshot, index)
-    results.value = await (await desktop()).result_history()
+    try {
+      const snapshot = await (await desktop()).update_result_figure_style(
+        index, figureId, style, resultId, controls.figure_token)
+      if (editingLine && chartOptions.value === target) chartOptions.value = undefined
+      if (stillSelected() && snapshot.result_id === resultId) refreshSnapshot(snapshot, index)
+      results.value = await (await desktop()).result_history()
+    } catch (reason) {
+      if (!editingLine || chartOptions.value !== target) throw reason
+      chartOptionsError.value = (reason as Error).message ?? String(reason)
+    }
   })
 }
 const settings = ref<HTMLDialogElement>()
@@ -1353,7 +1368,24 @@ function assignGenericVariables(role: string, indices: number[]) {
   const match = /^fixed_(\d+)$/.exec(role)
   if (match) analysisColumns.value[Number(match[1])] = first
 }
-const useVariablePicker = computed(() => Boolean(analysisPilot.value || genericRoles.value))
+const lineAxes = ref(defaultLineAxes())
+const lineYColumns = ref<number[]>([])
+const lineMulti = computed(() => method.value?.id === 'line' && lineAxes.value.mode !== 'single')
+const lineNames = computed(() => Object.fromEntries(lineYColumns.value.map(index => ['c' + index, columns.value[index].name])))
+const lineRoles: VariableRoleSpec[] = [
+  { id: 'line-x', label: 'X 数据列', required: true, conflicts: ['line-y'] },
+  { id: 'line-y', label: 'Y 数据列', required: true, multiple: true, orderMatters: true,
+    eligible: permitsRealValues, conflicts: ['line-x'] },
+]
+function assignLineColumns(role: string, indices: number[]) {
+  if (role === 'line-y') lineYColumns.value = indices
+  else analysisColumns.value[0] = indices[0] ?? -1
+}
+watch(lineMulti, (multi, wasMulti) => {
+  if (multi && !wasMulti && !lineYColumns.value.length && analysisColumns.value[1] >= 0)
+    lineYColumns.value = [analysisColumns.value[1]]
+})
+const useVariablePicker = computed(() => Boolean(lineMulti.value || analysisPilot.value || genericRoles.value))
 const advancedTimeSeries = computed(() => ['time_series', 'dated_time_series'].includes(method.value?.id ?? ''))
 const usesTimeSeriesPair = computed(() => ['correlation', 'all'].includes(String(parameters.value.analysis)))
 const timeSeriesLabels: Record<string, string> = { all: '全部分析', correlation: '相关分析',
@@ -1424,6 +1456,10 @@ watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option,
   }
 })
 const validColumns = computed(() => {
+  if (lineMulti.value) {
+    const x = analysisColumns.value[0]
+    return x >= 0 && !lineYColumns.value.includes(x) && !lineAxesError(lineAxes.value, lineNames.value)
+  }
   if (method.value?.id === 'doe_mixture_plot' && parameters.value.kind !== 'Trace') {
     if (designFactors.value.length < 3 || (designFactors.value.length > 3 &&
         parameters.value.axis_first === parameters.value.axis_second)) return false
@@ -1927,6 +1963,8 @@ async function showSavedPlot(index: number) {
 
 function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
   chartBatch.value = { enabled: false, kinds: [] }
+  lineAxes.value = defaultLineAxes()
+  lineYColumns.value = []
   method.value = option
   const required = option.columns.length - (option.optional_columns ?? 0)
   const fixed = option.multiple_columns ? option.columns.slice(0, -1) : option.columns
@@ -2399,8 +2437,13 @@ function runAnalysis() {
       const index = await api.create_scatter(name, x, y, group, { ...parameters.value })
       results.value = await api.result_history()
       await loadResult(index, false)
-    } else if (choice.id === 'time_trend') {
-      const index = await api.create_time_trend(name, indices, { ...parameters.value })
+    } else if (choice.id === 'time_trend' || choice.id === 'line') {
+      const lineOptions = { ...parameters.value }
+      if (lineMulti.value) for (const key of ['ylabel', 'y_min', 'y_max']) delete lineOptions[key]
+      const index = choice.id === 'time_trend'
+        ? await api.create_time_trend(name, indices, lineOptions)
+        : await api.create_line_plot(name, lineMulti.value ? [analysisColumns.value[0], ...lineYColumns.value] : indices,
+            lineOptions, selectedLineAxes(lineAxes.value, lineNames.value))
       results.value = await api.result_history()
       await loadResult(index, false)
     } else {
@@ -3632,6 +3675,8 @@ onMounted(async () => {
                             :mode="chartOptions?.controls.mode ?? 'matplotlib'"
                             :series-names="chartOptions?.controls.series_names"
                             :initial="chartOptions?.controls.initial" :dated="chartOptions?.controls.dated"
+                            :line-series="chartOptions?.controls.line_series" :line-logy="chartOptions?.controls.line_logy"
+                            :busy="!!busy && chartOptions?.controls.mode === 'line'" :error="chartOptionsError"
                             @close="chartOptions = undefined" @apply="applyChartStyle" />
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
@@ -3716,12 +3761,13 @@ onMounted(async () => {
           <option v-for="sheet in datasets" :key="sheet.name" :value="sheet.name">{{ sheet.name }}</option>
         </select>
       </label>
-      <label v-if="regressionModel" class="role-span-2">模型类型
+      <!-- Model/source switches have their own one-track task region. -->
+      <label v-if="regressionModel">模型类型
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in regressionModels" :key="id" :value="id">{{ label }}</option>
         </select>
       </label>
-      <label v-if="inputModeGroup" class="role-span-2">{{ advancedSpc ? '控制图' : '输入方式' }}
+      <label v-if="inputModeGroup">{{ advancedSpc ? '控制图' : '输入方式' }}
         <select :value="method?.id" @change="switchAnalysisInput(($event.target as HTMLSelectElement).value)">
           <option v-for="(label, id) in inputModeGroup.choices" :key="id" :value="id">{{ label }}</option>
         </select>
@@ -3756,20 +3802,29 @@ onMounted(async () => {
           <input v-model.number="parameters.subgroup_size" type="number" min="1" step="1" required>
         </label>
       </div>
-      <Phase3VariablePicker v-if="analysisPilot" :key="`${selected?.name ?? ''}:${method?.id}`"
+      <div v-if="method?.id === 'line'" class="analysis-form-row analysis-form-row-standard" data-field-matrix>
+        <LineAxesEditor v-model="lineAxes" :series="lineNames" section="mode" />
+      </div>
+      <Phase3VariablePicker v-if="lineMulti" :key="`line:${selected?.name ?? ''}`"
+        :columns="columns" :sheet-name="selected?.name" :roles="lineRoles"
+        :selections="{ 'line-x': roleColumn(analysisColumns[0]), 'line-y': lineYColumns }"
+        :disabled="!!busy" @assign="assignLineColumns" />
+      <Phase3VariablePicker v-else-if="analysisPilot" :key="`${selected?.name ?? ''}:${method?.id}`"
         :columns="columns" :sheet-name="selected?.name" :roles="pilotRoles" :selections="pilotSelections"
         :disabled="!!busy" @assign="assignPilotVariables" />
       <Phase3VariablePicker v-else-if="genericRoles" :key="`generic:${selected?.name ?? ''}:${method?.id}`"
         :columns="columns" :sheet-name="selected?.name" :roles="genericRoles" :selections="genericSelections"
         :disabled="!!busy" @assign="assignGenericVariables" />
+      <LineAxesEditor v-if="lineMulti" v-model="lineAxes" :series="lineNames" section="details" />
       <h3 v-if="!useVariablePicker && (spcAnalysis || capabilityAnalysis || fixedEffects)" class="analysis-section">
         {{ fixedEffects ? '数据角色' : '数据与子组' }}
       </h3>
-      <div v-if="!useVariablePicker && analysisRoles.length" class="selection-roles">
+      <div v-if="!useVariablePicker && analysisRoles.length" class="selection-roles"
+           :class="{ 'selection-roles-single': singleRoleTrack }" data-field-matrix>
       <label v-for="entry in analysisRoles"
              v-show="!(phaseComparison && entry.role === '横轴标识列')"
-             :key="entry.role" :class="{ 'role-span-2': roleSpans(entry.index) }">{{ entry.role }}
-        <select v-model="analysisColumns[entry.index]" :disabled="binaryFitIndex !== undefined || singleSampleSummary || varianceSummary || summarizedTSamples[entry.index]">
+             :key="entry.role">{{ entry.role }}
+        <select v-model="analysisColumns[entry.index]" :title="columns[analysisColumns[entry.index]]?.name" :disabled="binaryFitIndex !== undefined || singleSampleSummary || varianceSummary || summarizedTSamples[entry.index]">
           <option v-if="entry.index >= method!.columns.length - (method?.optional_columns ?? 0)" :value="-1">无</option>
           <template v-for="(column, i) in columns" :key="i">
             <option v-if="(!binaryMethod || binaryResponses.includes(column.name))
@@ -3943,19 +3998,20 @@ onMounted(async () => {
         </div>
         <p v-if="section.title === '分箱' && method?.id.startsWith('histogram')"
            id="histogram-bin-hint" class="analysis-field-hint">同时指定组数和组距时按组距分箱；填写的组数仍须为正整数。</p>
-        <div :class="analysisPilot === 'pca' && section.title === '模型' ? 'analysis-grid-three' : 'analysis-grid'">
+        <div :class="analysisPilot === 'pca' && section.title === '模型' ? 'analysis-grid-three' : 'analysis-grid'"
+             data-field-matrix>
         <template v-if="analysisPilot === 'pca' && section.title === '模型'">
           <label>保留成分
             <select v-model="pcaRetention">
               <option value="auto">按累计解释方差</option><option value="count">指定主成分数</option>
             </select>
           </label>
-          <label v-if="pcaRetention === 'auto'">累计解释方差目标
-            <input type="number" step="any" required :value="parameters.variance ?? ''"
+          <label>保留目标
+            <input v-if="pcaRetention === 'auto'" type="number" step="any" required :value="parameters.variance ?? ''"
+                   aria-label="累计解释方差目标" title="累计解释方差目标，例如 0.8"
                    @input="parameters.variance = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
-          </label>
-          <label v-else>主成分数
-            <input type="number" min="1" step="1" required :value="parameters.n_components ?? ''"
+            <input v-else type="number" min="1" step="1" required :value="parameters.n_components ?? ''"
+                   aria-label="主成分数" title="要保留的主成分数"
                    @input="parameters.n_components = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
           </label>
         </template>
@@ -3964,7 +4020,11 @@ onMounted(async () => {
             <option value="automatic">按变量与拟合设置</option><option value="explicit">显式模型项（JSON）</option>
           </select>
         </label>
-        <template v-for="field in section.fields" :key="field.id">
+        <component v-for="row in section.rows" :is="row.kind === 'legacy' ? FieldFragment : 'div'"
+                   :key="row.fields[0].id" :class="['analysis-form-row', `analysis-form-row-${row.kind}`]"
+                   :role="row.checkLabel ? 'group' : undefined" :aria-label="row.checkLabel"
+                   :data-analysis-row="row.kind" :data-wide-reason="row.wideReason">
+        <template v-for="field in row.fields" :key="field.id">
         <label v-if="method?.id === 'time_trend' && field.id === 'time_column'">时间列
           <select v-model="parameters.time_column" required>
             <option :value="null" disabled>请选择</option>
@@ -4299,18 +4359,23 @@ onMounted(async () => {
           <button v-if="field.id === 'causes'" type="button" :disabled="!!busy || !canImportCauses"
                   @click="importCauses">从所选列导入并编辑</button>
         </label>
-        <label v-else-if="field.type === 'text'" :class="[section.placement[field.id], { 'analysis-wide': ['terms', 'formula', 'initial'].includes(field.id) && regressionModel }]">{{ field.label }}
+        <label v-else-if="field.type === 'text'" :class="[section.placement[field.id], {
+          'analysis-wide': ['terms', 'formula', 'initial'].includes(field.id) && regressionModel,
+        }]">{{ field.label }}
           <input v-model="parameters[field.id]" type="text"
                  :disabled="method?.id === 'six_sigma_metrics' && field.id.startsWith('total_')
                    && parameters[`count_${field.id.slice(6)}_column`] != null"
                  :required="field.required ?? (field.default !== null && field.default !== '')">
         </label>
-        <label v-else :class="section.placement[field.id] ?? parameterColumn(field.id)">{{ field.label }}<input type="number" step="any"
+        <label v-else :class="section.placement[field.id] ?? parameterColumn(field.id)">
+          {{ section.title === '分箱' ? field.label.replace('（空白自动）', '') : field.label }}
+          <input type="number" step="any" :placeholder="section.title === '分箱' && field.default === null ? '留空自动' : undefined"
           :aria-describedby="section.title === '分箱' ? 'histogram-bin-hint' : undefined"
           :required="field.required ?? field.default !== null" :value="parameters[field.id] ?? ''"
           @input="parameters[field.id] = ($event.target as HTMLInputElement).value === '' ? null : ($event.target as HTMLInputElement).valueAsNumber">
         </label>
         </template>
+        </component>
         </div>
       </component>
       <div class="dialog-actions">

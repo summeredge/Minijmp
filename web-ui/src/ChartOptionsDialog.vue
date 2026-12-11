@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { ChartStyle } from './bridge'
+import LineAxesEditor from './LineAxesEditor.vue'
+import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
 
 const props = defineProps<{
   open: boolean
   title: string
-  mode: 'matplotlib' | 'scatter' | 'trend'
+  mode: 'matplotlib' | 'scatter' | 'trend' | 'line'
   seriesNames?: string[]
   initial?: ChartStyle | null
   dated?: boolean
+  lineSeries?: Record<string, string>
+  lineLogy?: boolean
+  busy?: boolean
+  error?: string
 }>()
 const emit = defineEmits<{ close: []; apply: [style: ChartStyle] }>()
 const draft = reactive<ChartStyle>({})
@@ -21,6 +27,12 @@ watch(() => props.open, async () => {
   if (element && props.open && !element.open) element.showModal()
   else if (element?.open && !props.open) element.close()
 }, { immediate: true })
+async function nativeClose() {
+  // WebView2 queues the native close event; an older close must not cancel a
+  // modal already reopened for another figure.
+  await nextTick()
+  if (props.open && dialog.value && !dialog.value.open) emit('close')
+}
 function clone(value: ChartStyle | null | undefined): ChartStyle {
   return value ? JSON.parse(JSON.stringify(value)) as ChartStyle : {}
 }
@@ -37,6 +49,12 @@ const active = computed<ChartStyle & Record<string, unknown>>(() => selectedSeri
 const seriesOptions = computed(() => props.seriesNames ?? [])
 const isScatter = computed(() => props.mode === 'scatter')
 const isTrend = computed(() => props.mode === 'trend')
+const isLine = computed(() => props.mode === 'line')
+const axisSettings = computed({
+  get: () => draft.line_axes ?? defaultLineAxes(),
+  set: value => { draft.line_axes = value },
+})
+const axisError = computed(() => isLine.value && lineAxesError(axisSettings.value, props.lineSeries ?? {}, props.lineLogy))
 // Matplotlib lines/collections accept marker names like 'o', 's', 'D', '^',
 // '+'; ECharts accepts 'circle', 'rect', 'diamond', 'triangle', 'pin', 'arrow'.
 // Map the dialog's Chinese labels to the token each renderer expects.
@@ -63,7 +81,9 @@ function markColorTouched() {
   colorTouched[selectedSeries.value || '__main__'] = true
 }
 function apply() {
+  if (props.busy || axisError.value) return
   const out: ChartStyle = { ...draft }
+  if (isLine.value) out.line_axes = selectedLineAxes(axisSettings.value, props.lineSeries ?? {}, props.lineLogy)
   // A cleared number input yields '' (or NaN through v-model.number); both
   // mean "keep the original value" rather than an invalid style payload.
   const numeric = ['line_width', 'marker_size', 'opacity', 'x_min', 'x_max', 'y_min', 'y_max'] as const
@@ -105,7 +125,7 @@ function apply() {
 
 <template>
   <dialog ref="dialog" class="chart-options-dialog" aria-labelledby="chart-options-title"
-          @cancel.prevent="emit('close')" @close="open && emit('close')">
+          @cancel.prevent="!busy && emit('close')" @close="nativeClose">
     <form @submit.prevent="apply">
       <h2 id="chart-options-title">{{ title }}</h2>
       <label v-if="seriesOptions.length > 1">对象
@@ -116,7 +136,7 @@ function apply() {
       </label>
       <label>标题 <input v-model="draft.title" type="text" placeholder="保持原标题"></label>
       <label>横轴名 <input v-model="draft.xlabel" type="text" placeholder="保持原横轴名"></label>
-      <label v-if="!isTrend">纵轴名 <input v-model="draft.ylabel" type="text" placeholder="保持原纵轴名"></label>
+      <label v-if="!isTrend && !isLine">纵轴名 <input v-model="draft.ylabel" type="text" placeholder="保持原纵轴名"></label>
       <div class="analysis-grid chart-options-grid">
         <label>颜色 <input v-model="active.color" type="color" @input="markColorTouched"></label>
         <label v-if="!isScatter">线宽 <input v-model.number="active.line_width" type="number" min="0.5" max="8" step="0.5"></label>
@@ -135,18 +155,21 @@ function apply() {
         <label v-if="props.mode !== 'matplotlib'">标记大小 <input v-model.number="active.marker_size" type="number" min="1" max="30" step="1"></label>
         <label>透明度 <input v-model.number="active.opacity" type="number" min="0.05" max="1" step="0.05"></label>
         <template v-if="!selectedSeries">
-          <label>{{ dated ? 'x 下限（Unix 毫秒）' : 'x 下限' }} <input v-model.number="draft.x_min" type="number" step="any" placeholder="自动"></label>
-          <label>{{ dated ? 'x 上限（Unix 毫秒）' : 'x 上限' }} <input v-model.number="draft.x_max" type="number" step="any" placeholder="自动"></label>
-          <label>y 下限 <input v-model.number="draft.y_min" type="number" step="any" placeholder="自动"></label>
-          <label>y 上限 <input v-model.number="draft.y_max" type="number" step="any" placeholder="自动"></label>
+          <label v-if="!isLine || !dated">{{ dated ? 'x 下限（Unix 毫秒）' : 'x 下限' }} <input v-model.number="draft.x_min" type="number" step="any" placeholder="自动"></label>
+          <label v-if="!isLine || !dated">{{ dated ? 'x 上限（Unix 毫秒）' : 'x 上限' }} <input v-model.number="draft.x_max" type="number" step="any" placeholder="自动"></label>
+          <label v-if="!isLine">y 下限 <input v-model.number="draft.y_min" type="number" step="any" placeholder="自动"></label>
+          <label v-if="!isLine">y 上限 <input v-model.number="draft.y_max" type="number" step="any" placeholder="自动"></label>
         </template>
         <label class="checkbox"><input v-model="draft.legend" type="checkbox">显示图例</label>
         <label class="checkbox"><input v-model="draft.grid" type="checkbox">显示网格</label>
       </div>
+      <LineAxesEditor v-if="isLine" v-model="axisSettings" :series="lineSeries ?? {}"
+        :logy="lineLogy" :busy="busy" show-single-settings />
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p>仅修改图形显示，不重新计算统计结果；取消不会改变图形。</p>
       <div class="dialog-actions">
-        <button type="button" @click="emit('close')">取消</button>
-        <button type="submit" class="primary">应用到图形</button>
+        <button type="button" :disabled="busy" @click="emit('close')">取消</button>
+        <button type="submit" class="primary" :disabled="busy || !!axisError">应用到图形</button>
       </div>
     </form>
   </dialog>

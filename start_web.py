@@ -411,9 +411,15 @@ class Desktop:
         with self._lock:
             return self._workspace.preview_plot_builder(name, rows, kind, x, ys, group, options)
 
-    def save_plot_builder(self, name, columns, options, encoded):
+    def save_plot_builder(self, name, columns, options, encoded, request=None):
         with self._lock:
-            index = self._workspace.save_plot_snapshot(name, 'plot_builder', columns, options, encoded)
+            index = self._workspace.save_plot_builder_result(name, columns, options, encoded, request)
+            self._dirty = True
+            return index
+
+    def create_line_plot(self, name, columns, options, settings):
+        with self._lock:
+            index = self._workspace.create_line_result(name, columns, options, settings)
             self._dirty = True
             return index
 

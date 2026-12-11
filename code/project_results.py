@@ -237,9 +237,9 @@ def snapshot_figure(png, figure=None):
     return figure
 
 
-def read_chart(chart):
+def read_chart(chart, *, version=7):
     """Validate the stored payload for an interactive ECharts result."""
-    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend"):
+    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend", "line_axes"):
         raise ValueError("无效的交互图形结果。")
     data = chart.get("data")
     if not isinstance(data, dict) or type(data.get("count")) is not int or data["count"] < 0:
@@ -248,6 +248,13 @@ def read_chart(chart):
         raise ValueError("无效的交互图形来源。")
     if "style" in data:
         data["style"] = validate_chart_style(data["style"])
+    if chart["kind"] == "line_axes":
+        from line_axes import read_line_chart
+
+        if version < 7:
+            raise ValueError("当前工程版本不支持可编辑折线图。")
+        read_line_chart(data)
+        return chart
     if chart["kind"] == "scatter":
         if (not isinstance(data.get("x_label"), str) or not isinstance(data.get("y_label"), str)
                 or ("points" not in data and "groups" not in data)):
@@ -438,9 +445,9 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results", vers
                     chart = json.loads(archive.read(path))
                 except (UnicodeDecodeError, json.JSONDecodeError) as error:
                     raise ValueError("无效的交互图形归档。") from error
-                entry["chart"] = read_chart(chart)
+                entry["chart"] = read_chart(chart, version=version)
             else:
                 # Projects saved before archived charts stored the payload
                 # inline; keep reading them unchanged.
-                read_chart(chart)
+                read_chart(chart, version=version)
     return entries

@@ -41,16 +41,20 @@ type DoeResultControls = {
 } | null }
 type PcaChartControls = { options: PcaChartOptions; charts: string[]; components: number; columns: string[] }
 export type SavedResultFigure = { id: string; kind: string; style?: ChartStyle }
+export type LineAxisMode = 'single' | 'dual' | 'multiple'
+export type LineAxisOptions = { title?: string; unit?: string; min?: number | null; max?: number | null; step?: number | null }
+export type LineAxes = { mode: LineAxisMode; assignments: Record<string, number>; axes: Record<string, LineAxisOptions> }
+type LinePlotRequest = { rows: [number, number] | null; x: number | null; ys: number[]; group: number | null }
 export type ChartStyle = {
   title?: string; xlabel?: string; ylabel?: string; color?: string
   line_width?: number; line_style?: string; marker?: string; marker_size?: number
   opacity?: number; legend?: boolean; grid?: boolean
   x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
-  series_styles?: Record<string, ChartStyle>
+  series_styles?: Record<string, ChartStyle>; line_axes?: LineAxes
 }
 export type ChartStyleControls = {
-  mode: 'matplotlib' | 'scatter' | 'trend'; initial: ChartStyle; series_names: string[]
-  dated: boolean; figure_token: string
+  mode: 'matplotlib' | 'scatter' | 'trend' | 'line'; initial: ChartStyle; series_names: string[]
+  dated: boolean; figure_token: string; line_series?: Record<string, string>; line_logy?: boolean
 }
 type SavedResultFigures = { figures?: SavedResultFigure[]; result_id?: string }
 export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
@@ -301,8 +305,9 @@ export interface DesktopApi {
   fill_down(name: string, row: number, column: number, height: number, width: number): Promise<void>
   design_analysis_method(name: string, entry: string): Promise<string>
   preview_plot_builder(name: string, rows: [number, number] | null, kind: string,
-    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue>): Promise<string>
-  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue>, encoded: string): Promise<number>
+    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes>): Promise<string>
+  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue | LineAxes>, encoded: string, request?: LinePlotRequest): Promise<number>
+  create_line_plot(name: string, columns: number[], options: Record<string, ParameterValue>, settings: LineAxes): Promise<number>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
   delete_rows(name: string, row: number, count: number): Promise<Dataset[]>

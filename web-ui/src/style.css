@@ -305,7 +305,18 @@ dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px
 .selection-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ui-row-gap) var(--ui-col-gap); }
 .selection-roles > label:has(select[multiple]) { grid-column: 1 / -1; }
-.selection-roles > .role-span-2 { grid-column: 1 / -1; }
+.selection-roles-single { grid-template-columns: minmax(0, 1fr); }
+.analysis-form-row { grid-column: 1 / -1; display: grid; min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-row-gap) var(--ui-col-gap); }
+.analysis-form-row:empty { display: none; }
+.analysis-form-row-wide { grid-template-columns: minmax(0, 1fr); }
+.analysis-form-row-checks { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0; }
+.analysis-form-row-checks .checkbox { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.analysis-form-row-checks input { flex: none; }
+@media (min-width: 761px) {
+  .analysis-form-row-standard > .analysis-column-one { grid-column: 1; }
+  .analysis-form-row-standard > .analysis-column-two { grid-column: 2; }
+}
 .analysis-grid > .analysis-wide { grid-column: 1 / -1; }
 .analysis-grid > label.checkbox { grid-column: span 1; }
 .analysis-grid > label.checkbox.analysis-wide { grid-column: 1 / -1; }
@@ -313,7 +324,7 @@ dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px
 /* Below this the dialog itself can no longer hold two comfortable columns, so
    every paired grid collapses to one column with the label column intact. */
 @media (max-width: 760px) {
-  .analysis-grid, .selection-roles, fieldset, .paired-fields, .optimization-factor,
+  .analysis-grid, .analysis-form-row, .selection-roles, fieldset, .paired-fields, .optimization-factor,
   .csv-import .csv-fields, .csv-import .csv-checks, .analysis-grid-three, .chart-kind-grid { grid-template-columns: minmax(0, 1fr); }
   .analysis-dialog, .analysis-dialog[data-method="regression_ols"], dialog { --ui-field-label: 116px; }
   .csv-import .csv-fields > .wide { grid-column: 1; }

@@ -2,6 +2,8 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { desktop, type Column } from './bridge'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
+import LineAxesEditor from './LineAxesEditor.vue'
+import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
 
 const props = defineProps<{ columns: Column[] }>()
 const emit = defineEmits<{ saved: [index: number] }>()
@@ -29,6 +31,9 @@ const axes = [
   { name: 'X 轴', bounds: ['xmin', 'xmax'], step: 'xstep', log: 'logx' },
   { name: 'Y 轴', bounds: ['ymin', 'ymax'], step: 'ystep', log: 'logy' },
 ] as const
+const lineAxes = ref(defaultLineAxes())
+const lineMulti = computed(() => kind.value === 'line' && lineAxes.value.mode !== 'single')
+const lineNames = computed(() => Object.fromEntries(ys.value.map(index => ['c' + index, props.columns[index]?.name ?? ''])))
 const axisOptions = ref<Record<keyof typeof axisFields, number | ''>>({
   xmin: '', xmax: '', xstep: '', ymin: '', ymax: '', ystep: '',
 })
@@ -99,6 +104,10 @@ const rolePrompt = computed(() => {
       || (kind.value === 'radviz' && (group.value < 0 || ys.value.length < 2))
       || (['pie', 'hexbin'].includes(kind.value) && panelMode.value !== 'series' && ys.value.length !== 1))
     return roleHint.value
+  if (lineMulti.value) {
+    const error = lineAxesError(lineAxes.value, lineNames.value, options.value.logy)
+    if (error) return error
+  }
   const used = Object.values(assigned.value).flat().filter(i => i >= 0)
   if (new Set(used).size !== used.length) return '同一列不能同时用作坐标、绘图数据或分组。请移除重复的分配。'
   return ''
@@ -111,6 +120,7 @@ function open(name: string, selection?: { row: number; height: number; column: n
   x.value = group.value = group2.value = -1
   xyzY.value = xyzZ.value = -1
   options.value.panels = 'none'
+  lineAxes.value = defaultLineAxes()
   ys.value = selection
     ? Array.from({ length: selection.width }, (_, index) => selection.column + index)
     : props.columns.length ? [0] : []
@@ -134,7 +144,7 @@ function schedulePreview() {
   }, 220)
 }
 
-watch([kind, x, plotYs, group, group2, options, axisOptions], schedulePreview, { deep: true })
+watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes], schedulePreview, { deep: true })
 onUnmounted(cancelPreview)
 
 async function render(save: boolean) {
@@ -146,12 +156,14 @@ async function render(save: boolean) {
   const roles = { x: !usesX.value || x.value < 0 ? null : x.value,
     group: !usesGroup.value || group.value < 0 ? null : group.value, ys: [...plotYs.value] }
   const secondGroup = roles.group !== null && group2.value >= 0 && kind.value !== 'radviz' ? group2.value : null
+  const editableLine = kind.value === 'line' && panelMode.value === 'none'
   const settings = { ...options.value, panels: panelMode.value, group2: secondGroup,
+    ...(editableLine ? { line_axes: selectedLineAxes(lineAxes.value, lineNames.value, options.value.logy) } : {}),
     group_mean: options.value.group_mean && roles.group !== null && panelMode.value !== 'group'
       && groupMeanKinds.includes(kind.value),
     ...Object.fromEntries(
     Object.entries(axisOptions.value).map(([key, value]) => [
-      key, ['pie', 'venn'].includes(kind.value) || value === ''
+      key, ['pie', 'venn'].includes(kind.value) || (lineMulti.value && key.startsWith('y')) || value === ''
         || (key === 'xstep' && options.value.logx) || (key === 'ystep' && options.value.logy) ? null : value,
     ]),
   ) }
@@ -164,7 +176,8 @@ async function render(save: boolean) {
     if (save) {
       const columns = [roles.x, ...roles.ys, roles.group, secondGroup].filter((index): index is number => index !== null)
       const index = await api.save_plot_builder(source.value, columns, { ...settings, kind: kind.value,
-        rows: rows.value?.join(',') ?? '', x: roles.x, group: roles.group }, png.value)
+        rows: rows.value?.join(',') ?? '', x: roles.x, group: roles.group }, png.value,
+        editableLine ? { rows: rows.value, x: roles.x, ys: roles.ys, group: roles.group } : undefined)
       dialog.value?.close()
       emit('saved', index)
     }
@@ -213,6 +226,9 @@ defineExpose({ open })
             :roles="[{ id: 'series', label: seriesLabel, multiple: true, orderMatters: true, required: true,
               eligible: (_, i) => !takenElsewhere(i, 'series') }]"
             :selections="{ series: ys }" @assign="(_, indices) => ys = indices" />
+          <LineAxesEditor v-if="kind === 'line'" v-model="lineAxes" :series="lineNames"
+            :unavailable="panelMode !== 'none'" :logy="options.logy" />
+          <p v-if="lineMulti && group >= 0" class="role-hint">同一 Y 变量的各组曲线共用其指定纵轴。</p>
           <h3 v-if="['line', 'scatter', 'bar', 'barh', 'area', 'hist', 'kde', 'hexbin'].includes(kind)">图形类型选项</h3>
           <label v-if="kind === 'hist' || kind === 'hexbin'">分箱数<input v-model.number="options.bins" type="number" min="1" max="200" required></label>
           <label v-if="kind === 'line' || kind === 'kde'">线宽<input v-model.number="options.linewidth" type="number" min="0.1" max="20" step="0.1" required></label>
@@ -239,7 +255,7 @@ defineExpose({ open })
             <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="takenElsewhere(index, 'group2')">{{ column.name }}</option>
           </select></label>
 
-          <label v-if="usesGroup && kind !== 'radviz'">子图方式<select v-model="panelMode" :disabled="groupedFacetsOnly">
+          <label v-if="usesGroup && kind !== 'radviz'">子图方式<select v-model="panelMode" :disabled="groupedFacetsOnly || lineMulti" :title="lineMulti ? '双／多 Y 轴用于单图' : ''">
             <option value="none">单图</option>
             <option value="group" :disabled="group < 0">按组分面</option>
             <option value="series" :disabled="!canFacetSeries">按 Y 列分面</option>
@@ -255,14 +271,14 @@ defineExpose({ open })
 
           <details v-if="hasAxes" class="plot-fold"><summary>坐标轴</summary>
           <label>X 轴标签<input v-model="options.xlabel"></label>
-          <label>Y 轴标签<input v-model="options.ylabel"></label>
+          <label v-if="!lineMulti">Y 轴标签<input v-model="options.ylabel"></label>
             <div class="plot-checks">
             <label><input v-model="options.showxlabels" type="checkbox"> 显示 X 轴刻度标签</label>
             <label><input v-model="options.showylabels" type="checkbox"> 显示 Y 轴刻度标签</label>
               <label><input v-model="options.logx" type="checkbox"> X 轴采用对数刻度</label>
               <label><input v-model="options.logy" type="checkbox"> Y 轴采用对数刻度</label>
             </div>
-            <fieldset v-for="axis in axes" :key="axis.name" class="plot-axis-group">
+            <fieldset v-for="axis in (lineMulti ? axes.slice(0, 1) : axes)" :key="axis.name" class="plot-axis-group">
               <legend>{{ axis.name }}范围与刻度</legend>
               <div class="plot-axis-grid">
                 <label v-for="key in axis.bounds" :key="key">{{ axisFields[key] }}

@@ -1,22 +1,36 @@
 import type { AnalysisOption } from './bridge'
 
 type Field = AnalysisOption['parameters'][number]
-type SemanticRow = string | readonly [string, string]
+type SemanticRow = string | readonly [string, string] | {
+  ids: readonly string[]; checks?: string; wideReason?: string
+}
+const checks = (label: string, ...ids: string[]): SemanticRow => ({ ids, checks: label })
+const wide = (id: string, reason: string): SemanticRow => ({ ids: [id], wideReason: reason })
 type Layout = [title: string, rows: readonly SemanticRow[], collapsible?: boolean, explicitRows?: boolean]
 const rows = (title: string, ...entries: SemanticRow[]): Layout => [title, entries, false, true]
 
 const density = rows('密度显示', 'kde', 'kde_only')
 const bins = rows('分箱', ['bins', 'binwidth'])
 const xAxis = rows('横轴', 'xlabel', ['x_min', 'x_max'], 'margin')
-const histogramStyle = rows('样式', ['legend', 'grid'], 'palette')
+const legendGrid = checks('图例与网格', 'legend', 'grid')
+const histogramStyle = rows('样式', legendGrid, 'palette')
 const groupedHistogram = [
   rows('数据呈现', 'stat', ['multiple', 'element']), bins, density, xAxis, histogramStyle,
 ]
-const categoryAxes = rows('坐标轴与参考线', ['xlabel', 'ylabel'], ['y_min', 'y_max'],
-  'references', 'reference_labels', 'log_y', 'native_scale')
-const categoryStyle = rows('图形样式', ['legend', 'grid'], 'palette')
+const axisLabels = ['xlabel', 'ylabel'] as const
+const yBounds = ['y_min', 'y_max'] as const
+const xBounds = ['x_min', 'x_max'] as const
+const referenceLabels = checks('参考线标注', 'reference_labels')
+const plotDisplay = checks('参考线与图形显示', 'reference_labels', 'legend', 'grid')
+const categoryAxes = rows('坐标轴与参考线', axisLabels, yBounds,
+  wide('references', '可输入多条参考线的数值序列'), referenceLabels, 'log_y', 'native_scale')
+const categoryStyle = rows('图形样式', legendGrid, 'palette')
+const categoricalCount = [
+  rows('计数设置', 'stat'), rows('坐标轴与参考线', axisLabels, yBounds, 'references', plotDisplay, 'palette'),
+]
+const lineLayout = [rows('图形', axisLabels, yBounds, 'references', plotDisplay, 'palette')]
 const boxAppearance = rows('箱体、须与异常值', 'whiskers', 'hide_outliers', 'gap')
-const swarm: Layout = ['蜂群散点', [['swarm', 'swarm_only'], 'swarm_size', 'dodge'], true, true]
+const swarm: Layout = ['蜂群散点', [checks('蜂群散点显示', 'swarm', 'swarm_only'), 'swarm_size', 'dodge'], true, true]
 
 const regression: Layout[] = [
   ['模型项', ['categorical', 'selection', 'criterion', 'degree', 'interactions', 'terms', 'reference', 'order', 'link', 'n_components', 'max_components', 'cv', 'scale', 'formula', 'initial']],
@@ -51,7 +65,9 @@ const layouts: Record<string, Layout[]> = {
   histogram: [rows('数据呈现与拟合', ['stat', 'distribution']), bins, xAxis, histogramStyle],
   histogram_grouped: groupedHistogram,
   histogram_wide: groupedHistogram,
-  histogram_xy: [bins, xAxis, rows('纵轴', 'ylabel', ['y_min', 'y_max']), histogramStyle],
+  histogram_xy: [bins, xAxis, rows('纵轴', 'ylabel', yBounds), histogramStyle],
+  scatter: [rows('坐标轴与参考线', axisLabels, xBounds, yBounds, ['x_ref', 'y_ref'],
+    checks('图例与网格', 'show_legend', 'grid'))],
   one_way_anova: [['检验设置', ['alpha', 'comp_mean']], ['图形', ['show_plot', 'show_grid'], true],
     ['坐标轴与参考线', ['xlabel', 'ylabel', 'y_min', 'y_max', 'y_ref', 'y_ref_label'], true]],
   one_way_anova_columns: [['检验设置', ['alpha', 'comp_mean']], ['图形', ['show_plot', 'show_grid'], true],
@@ -65,8 +81,11 @@ const layouts: Record<string, Layout[]> = {
       ['Range', 'Interquartile Range'], ['Coefficient of Variation', 'SE of Mean']),
     rows('统计量 · 分布形状', ['Skewness', 'Kurtosis']),
   ],
-  correlation: [['相关系数', ['pearson', 'spearman', 'kendall', 'hoeffding', 'alpha', 'ellipse', 'red_ellipse']],
-    ['图形与坐标轴', ['scatter', 'ax_margin', 'xlabel', 'ylabel', 'x_min', 'x_max', 'y_min', 'y_max', 'show_legend', 'grid']]],
+  correlation: [
+    rows('相关系数', checks('相关计算方法', 'pearson', 'spearman', 'kendall', 'hoeffding'), 'alpha'),
+    rows('图形与坐标轴', 'scatter', checks('椭圆显示', 'ellipse', 'red_ellipse'), 'ax_margin',
+      axisLabels, xBounds, yBounds, checks('图例与网格', 'show_legend', 'grid')),
+  ],
   correlation_matrix: [['相关系数', ['pearson', 'spearman', 'kendall', 'hoeffding', 'alpha', 'ellipse', 'red_ellipse']],
     ['图形标注', ['ax_margin', 'ylabel_0deg', 'xlabel_45deg', 'xtick_45deg'], true]],
   cluster_observations: [['聚类设置', ['metric', 'method', 'cut', 'threshold', 'scale']]],
@@ -84,8 +103,8 @@ const layouts: Record<string, Layout[]> = {
   box_wide: [categoryAxes, categoryStyle, boxAppearance, swarm],
   spc_xbar_wide: control, spc_r_wide: control, spc_s_wide: control, spc_xbar_r_wide: control,
   spc_xbar_s_wide: control, spc_median_wide: control, spc_t2: control,
-  count_wide: [rows('计数设置', 'stat'), categoryAxes, categoryStyle],
-  line_wide: [['图形', ['title', 'xlabel', 'ylabel', 'legend', 'grid']]],
+  count_grouped: categoricalCount, count_wide: categoricalCount,
+  line: lineLayout, line_wide: lineLayout,
   pca: [['模型', ['scaling']], ['选项', ['missing', 'cv_folds'], true], ['图形', ['chart', 'confidence', 'pc_x', 'pc_y'], true]],
   pca_projection: [['投影', ['missing']]],
   cpk: [['规格限', ['lsl', 'usl', 'target']], ['显示', ['show_within', 'xlabel', 'show_spec', 'show_legend']]],
@@ -99,14 +118,32 @@ const layouts: Record<string, Layout[]> = {
   box_hue: [categoryAxes, categoryStyle, boxAppearance, swarm],
 }
 
-type FormGroup = { title: string; fields: Field[]; collapsible: boolean; placement: Record<string, string> }
+type FormRow = {
+  kind: 'legacy' | 'standard' | 'wide' | 'checks'
+  fields: Field[]
+  checkLabel?: string
+  wideReason?: string
+}
+type FormGroup = {
+  title: string; fields: Field[]; rows: FormRow[]; collapsible: boolean; placement: Record<string, string>
+}
+
+function legacyGroup(title: string, fields: Field[], collapsible = false): FormGroup {
+  return { title, fields, rows: [{ kind: 'legacy', fields }], collapsible, placement: {} }
+}
+
+function rowDescription(entry: SemanticRow): { ids: readonly string[]; checks?: string; wideReason?: string } {
+  if (typeof entry === 'string') return { ids: [entry] }
+  if ('ids' in entry) return entry
+  return { ids: entry }
+}
 
 export function analysisFormGroups(method: string, fields: Field[]): FormGroup[] {
   if (method === 'distribution_probability_comparison') {
     const left = fields.filter(field => field.id.endsWith('_1'))
     const right = fields.filter(field => field.id.endsWith('_2'))
-    return [{ title: '对比分布', fields: Array.from({ length: Math.max(left.length, right.length) },
-      (_, row) => [left[row], right[row]]).flat().filter(Boolean), collapsible: false, placement: {} }]
+    return [legacyGroup('对比分布', Array.from({ length: Math.max(left.length, right.length) },
+      (_, row) => [left[row], right[row]]).flat().filter(Boolean))]
   }
   const layout: Layout[] | undefined = method === 'spc_i_mr' ? [
     ['基线与控制限', ['mean', 'sigma', 'k', 'span'], true],
@@ -128,24 +165,32 @@ export function analysisFormGroups(method: string, fields: Field[]): FormGroup[]
   const remaining = new Map(fields.map(field => [field.id, field]))
   const groups = (layout ?? []).flatMap(([title, entries, collapsible = false, explicitRows = false]) => {
     const placement: Record<string, string> = {}
-    const group = entries.flatMap(entry => {
-      const ids = typeof entry === 'string' ? [entry] : entry
-      const row = ids.flatMap(id => {
+    const resolved = entries.flatMap(entry => {
+      const row = rowDescription(entry)
+      const fields = row.ids.flatMap((id, column) => {
         const field = remaining.get(id)
+        if (!field) return []
         remaining.delete(id)
-        return field ? [field] : []
+        if (explicitRows && !row.checks) placement[id] = row.wideReason
+          ? 'analysis-wide' : column === 0 ? 'analysis-column-one' : 'analysis-column-two'
+        return [field]
       })
-      if (explicitRows) row.forEach((field, column) => {
-        placement[field.id] = row.length === 1 ? 'analysis-wide' : column === 0 ? 'analysis-column-one' : 'analysis-column-two'
-      })
-      return row
+      const kind = row.checks ? 'checks' : row.wideReason ? 'wide' : 'standard'
+      return fields.length ? [{ kind, fields, checkLabel: row.checks, wideReason: row.wideReason } satisfies FormRow] : []
     })
-    return group.length ? [{ title, fields: group, collapsible, placement }] : []
+    const fields = resolved.flatMap(row => row.fields)
+    if (!fields.length) return []
+    return [explicitRows ? { title, fields, rows: resolved, collapsible, placement }
+      : legacyGroup(title, fields, collapsible)]
   })
-  if (remaining.size) groups.push({
-    title: '', fields: [...remaining.values()], collapsible: false,
-    placement: layout?.some(([, , , explicit]) => explicit)
-      ? Object.fromEntries([...remaining.keys()].map(id => [id, 'analysis-wide'])) : {},
-  })
+  if (remaining.size) {
+    const fields = [...remaining.values()]
+    groups.push(layout?.some(([, , , explicit]) => explicit)
+      ? { title: '', fields, rows: fields.map(field => ({ kind: 'standard', fields: [field] })),
+          collapsible: false, placement: Object.fromEntries(fields.map(field => [field.id, 'analysis-column-one'])) }
+      // Legacy methods retain their existing order/density until their own
+      // relationships are audited; the catalog check reports this boundary.
+      : legacyGroup('', fields))
+  }
   return groups
 }
