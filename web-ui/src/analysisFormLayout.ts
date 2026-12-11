@@ -1,10 +1,11 @@
 import type { AnalysisOption } from './bridge'
 
 type Field = AnalysisOption['parameters'][number]
+type CheckRow = { ids: readonly string[]; checks: string }
 type SemanticRow = string | readonly [string, string] | {
   ids: readonly string[]; checks?: string; wideReason?: string
 }
-const checks = (label: string, ...ids: string[]): SemanticRow => ({ ids, checks: label })
+const checks = (label: string, ...ids: string[]): CheckRow => ({ ids, checks: label })
 const wide = (id: string, reason: string): SemanticRow => ({ ids: [id], wideReason: reason })
 type Layout = [title: string, rows: readonly SemanticRow[], collapsible?: boolean, explicitRows?: boolean]
 const rows = (title: string, ...entries: SemanticRow[]): Layout => [title, entries, false, true]
@@ -13,6 +14,16 @@ const density = rows('密度显示', 'kde', 'kde_only')
 const bins = rows('分箱', ['bins', 'binwidth'])
 const xAxis = rows('横轴', 'xlabel', ['x_min', 'x_max'], 'margin')
 const legendGrid = checks('图例与网格', 'legend', 'grid')
+const shownLegendGrid = checks('图例与网格', 'show_legend', 'grid')
+// These confirmed legacy charts have one legend and one grid on the same chart.
+// Leave all other fields in the legacy flow, including time/axis conditions.
+const legacyPlotDisplay: Readonly<Record<string, CheckRow | undefined>> = {
+  time_trend: legendGrid,
+  plot_ecdf: legendGrid,
+  plot_bubble: legendGrid,
+  orthogonal_fit: shownLegendGrid,
+  linear_fit: shownLegendGrid,
+}
 const histogramStyle = rows('样式', legendGrid, 'palette')
 const groupedHistogram = [
   rows('数据呈现', 'stat', ['multiple', 'element']), bins, density, xAxis, histogramStyle,
@@ -67,7 +78,7 @@ const layouts: Record<string, Layout[]> = {
   histogram_wide: groupedHistogram,
   histogram_xy: [bins, xAxis, rows('纵轴', 'ylabel', yBounds), histogramStyle],
   scatter: [rows('坐标轴与参考线', axisLabels, xBounds, yBounds, ['x_ref', 'y_ref'],
-    checks('图例与网格', 'show_legend', 'grid'))],
+    shownLegendGrid)],
   one_way_anova: [['检验设置', ['alpha', 'comp_mean']], ['图形', ['show_plot', 'show_grid'], true],
     ['坐标轴与参考线', ['xlabel', 'ylabel', 'y_min', 'y_max', 'y_ref', 'y_ref_label'], true]],
   one_way_anova_columns: [['检验设置', ['alpha', 'comp_mean']], ['图形', ['show_plot', 'show_grid'], true],
@@ -84,7 +95,7 @@ const layouts: Record<string, Layout[]> = {
   correlation: [
     rows('相关系数', checks('相关计算方法', 'pearson', 'spearman', 'kendall', 'hoeffding'), 'alpha'),
     rows('图形与坐标轴', 'scatter', checks('椭圆显示', 'ellipse', 'red_ellipse'), 'ax_margin',
-      axisLabels, xBounds, yBounds, checks('图例与网格', 'show_legend', 'grid')),
+      axisLabels, xBounds, yBounds, shownLegendGrid),
   ],
   correlation_matrix: [['相关系数', ['pearson', 'spearman', 'kendall', 'hoeffding', 'alpha', 'ellipse', 'red_ellipse']],
     ['图形标注', ['ax_margin', 'ylabel_0deg', 'xlabel_45deg', 'xtick_45deg'], true]],
@@ -128,8 +139,13 @@ type FormGroup = {
   title: string; fields: Field[]; rows: FormRow[]; collapsible: boolean; placement: Record<string, string>
 }
 
-function legacyGroup(title: string, fields: Field[], collapsible = false): FormGroup {
-  return { title, fields, rows: [{ kind: 'legacy', fields }], collapsible, placement: {} }
+function legacyGroup(title: string, fields: Field[], collapsible = false, display?: CheckRow): FormGroup {
+  const members = display?.ids.flatMap(id => fields.filter(field => field.id === id && field.type === 'boolean')) ?? []
+  if (!members.length) return { title, fields, rows: [{ kind: 'legacy', fields }], collapsible, placement: {} }
+  const ordinary = fields.filter(field => !members.includes(field))
+  const rows: FormRow[] = ordinary.length ? [{ kind: 'legacy', fields: ordinary }] : []
+  rows.push({ kind: 'checks', fields: members, checkLabel: display?.checks })
+  return { title, fields: [...ordinary, ...members], rows, collapsible, placement: {} }
 }
 
 function rowDescription(entry: SemanticRow): { ids: readonly string[]; checks?: string; wideReason?: string } {
@@ -190,7 +206,7 @@ export function analysisFormGroups(method: string, fields: Field[]): FormGroup[]
           collapsible: false, placement: Object.fromEntries(fields.map(field => [field.id, 'analysis-column-one'])) }
       // Legacy methods retain their existing order/density until their own
       // relationships are audited; the catalog check reports this boundary.
-      : legacyGroup('', fields))
+      : legacyGroup('', fields, false, legacyPlotDisplay[method]))
   }
   return groups
 }

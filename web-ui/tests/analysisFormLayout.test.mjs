@@ -91,6 +91,29 @@ test('line forms keep reference input immediately before the three display check
   assert.deepEqual(idsOf(multi[0]), ['xlabel', 'references', ...checks, 'palette'])
 })
 
+test('legacy trend keeps its conditional fields and groups exactly the two decorations', () => {
+  const ordinary = ['time_column', 'sample_order', 'mode', 'assignments', 'ylabels', 'title', 'xlabel']
+  const decorate = id => ({ ...field(id), type: 'boolean' })
+  const build = (skip = []) => analysisFormGroups('time_trend', [
+    ...ordinary.map(id => id === 'sample_order' ? decorate(id) : field(id)),
+    decorate('legend'), decorate('grid'),
+  ].filter(item => !skip.includes(item.id)))[0]
+  for (const skip of [[], ['time_column'], ['time_column', 'assignments'], ['grid']]) {
+    const group = build(skip)
+    assert.deepEqual(group.rows.map(row => row.kind), ['legacy', 'checks'])
+    assert.deepEqual(idsOf(group.rows[0]), ordinary.filter(id => !skip.includes(id)))
+    assert.deepEqual(idsOf(group.rows[1]), ['legend', 'grid'].filter(id => !skip.includes(id)))
+  }
+  const unrelated = analysisFormGroups('new_unknown_chart', [decorate('legend'), decorate('grid')])
+  assert.equal(unrelated[0].rows[0].kind, 'legacy')
+})
+
+function displayRole(field) {
+  if (field.type !== 'boolean') return undefined
+  if (/^(show_)?legend$/.test(field.id) || /^(显示)?图例$/.test(field.label)) return 'legend'
+  if (/^(show_)?grid$/.test(field.id) || /^(显示)?网格线?$/.test(field.label)) return 'grid'
+}
+
 test('catalog: field completeness, declared width exceptions and original pair slots', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const local = fileURLToPath(new URL(process.platform === 'win32'
@@ -102,6 +125,7 @@ test('catalog: field completeness, declared width exceptions and original pair s
   assert.equal(cmd.status, 0, cmd.error?.message ?? cmd.stderr)
   const options = JSON.parse(cmd.stdout)
   let registered = 0, fields = 0, legacyRemainder = 0, pairs = 0, reasons = 0
+  const displayPairs = [], missingDisplayPairs = [], singleDecoration = [], decorationOnly = []
   for (const option of options) {
     const id = option.id, input = option.parameters ?? []
     const groups = analysisFormGroups(id, input)
@@ -110,7 +134,24 @@ test('catalog: field completeness, declared width exceptions and original pair s
     assert.deepEqual(list.toSorted(), input.map(field => field.id).toSorted(), id)
     assert.equal(list.length, new Set(list).size, id)
     assert.deepEqual(groups.flatMap(group => group.rows.flatMap(idsOf)), list, id)
-    if (groups.some(group => group.rows.some(row => row.kind !== 'legacy'))) registered++
+    const legend = input.filter(field => displayRole(field) === 'legend')
+    const grid = input.filter(field => displayRole(field) === 'grid')
+    if (legend.length && grid.length) {
+      assert.equal(legend.length + grid.length, 2, id + ': mark which decorations share a chart')
+      const rows = groups.flatMap(group => group.rows).filter(row => row.kind === 'checks')
+      if (!rows.some(row => {
+        const ids = idsOf(row)
+        return ids.includes(legend[0].id) && ids.includes(grid[0].id)
+      })) missingDisplayPairs.push(id)
+      displayPairs.push(id)
+    } else if (legend.length || grid.length) {
+      singleDecoration.push(id)
+    }
+    if (groups.some(group => group.rows.some(row => row.kind !== 'legacy'))) {
+      registered++
+      if (groups.some(group => group.rows.some(row => row.kind === 'legacy')
+        && group.rows.some(row => row.kind === 'checks'))) decorationOnly.push(id)
+    }
     else if (input.length) legacyRemainder++
     for (const group of groups) for (const row of group.rows) {
       if (row.kind === 'wide') {
@@ -131,7 +172,11 @@ test('catalog: field completeness, declared width exceptions and original pair s
       }
     }
   }
+  assert.deepEqual(missingDisplayPairs, [],
+    'Register the same-chart legend/grid clusters or document why they do not belong together')
   assert.ok(registered > 0 && pairs > 0 && reasons > 0)
-  console.log({ methods: options.length, fields, explicitRowMethods: registered,
-    parameterizedLegacyMethods: legacyRemainder, pairsCheckedBothWays: pairs, wideReasons: reasons })
+  console.log({ methods: options.length, fields, methodsWithSemanticRows: registered,
+    legacyWithDecorationCluster: decorationOnly,
+    parameterizedLegacyMethods: legacyRemainder, pairsCheckedBothWays: pairs, wideReasons: reasons,
+    pairedDisplayMethods: displayPairs, singleDecorationMethods: singleDecoration })
 })
