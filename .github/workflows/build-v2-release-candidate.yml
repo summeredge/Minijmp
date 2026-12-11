@@ -157,5 +157,5 @@ jobs:
             dist/MiniJMP-V2.0-*-Release/SBOM.cdx.json
             dist/MiniJMP-V2.0-*-Release/SBOM.csv
             dist/MiniJMP-V2.0-*-Release/SHA256SUMS-*.txt
-            dist/MiniJMP-V2.0-*-Release/BUILD-INFO.txt
+            dist/MiniJMP-V2.0-*/BUILD-INFO.txt
 
