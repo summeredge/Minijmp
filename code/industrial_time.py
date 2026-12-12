@@ -139,7 +139,7 @@ def resample(frame: pd.DataFrame, rule: str, aggregation: str = "mean",
     return groups.agg(aggregation)
 
 
-def to_datetime(values: pd.Series) -> pd.Series:
+def to_datetime(values: pd.Series, *, keep_utc=False) -> pd.Series:
     """按 TimePrep 的混合格式解析。带时区的时间统一为 UTC。"""
     numeric = pd.api.types.is_numeric_dtype(values) and values.notna().any()
     if pd.api.types.is_object_dtype(values) or isinstance(values.dtype, pd.CategoricalDtype):
@@ -157,7 +157,9 @@ def to_datetime(values: pd.Series) -> pd.Series:
             raise ValueError("时间列混用了带时区和无时区的时间，请先统一时间口径")
         parsed = pd.to_datetime(values, errors="coerce", format="mixed", utc=True in aware)
     if isinstance(parsed.dtype, pd.DatetimeTZDtype):
-        parsed = parsed.dt.tz_convert("UTC").dt.tz_localize(None)
+        parsed = parsed.dt.tz_convert("UTC")
+        if not keep_utc:
+            parsed = parsed.dt.tz_localize(None)
     return parsed
 
 
@@ -180,11 +182,11 @@ def detect_time_column(frame: pd.DataFrame):
     return None
 
 
-def timestamps(frame: pd.DataFrame, column) -> pd.DatetimeIndex:
+def timestamps(frame: pd.DataFrame, column, *, keep_utc=False) -> pd.DatetimeIndex:
     if not frame.columns.is_unique:
         raise ValueError("请先为重复列名重命名")
     values = pd.Series(frame.index) if column is None else frame[column]
-    return pd.DatetimeIndex(to_datetime(values))
+    return pd.DatetimeIndex(to_datetime(values, keep_utc=keep_utc))
 
 
 def inspect_time(index: pd.DatetimeIndex) -> list[str]:

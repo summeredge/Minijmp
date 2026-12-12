@@ -728,9 +728,17 @@ class Desktop:
         with self._lock:
             return self._workspace.time_processing_options(name)
 
-    def inspect_time_column(self, name, column):
+    def inspect_time_column(self, name, column, anomalies=False):
         with self._lock:
-            return self._workspace.inspect_time_column(name, column)
+            return self._workspace.inspect_time_column(name, column, anomalies)
+
+    def time_anomalies(self, name, column, variable, options, preview_token=None):
+        with self._lock:
+            output = self._workspace.time_anomalies(name, column, variable, options, preview_token)
+            if preview_token is None:
+                return output
+            self._dirty = True
+            return {**output, 'datasets': self._workspace.list_datasets()}
 
     def preview_time_processing(self, name, column, rule, aggregation, filters, variable=None):
         with self._lock:

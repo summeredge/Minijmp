@@ -124,6 +124,7 @@
     "icon_resource.py": "既有内嵌 Tk PhotoImage 图标资源，无统计计算、报告表格构造或输出位置；补齐历史文件清单遗漏。",
     "improvement_chart.py": "改善前后控制图的阶段划分、指标、适用性检验、统一报告与阶段图；报告表见 producers。",
     "improvement_dialog.py": "改善前后窗口复用 StatTable、TableBlock、PlotViewer 与 SheetApp；结果表展示见 producers。",
+    "industrial_anomalies.py": "单列时序异常标记与有限插值，不生成统计表。",
     "industrial_filter.py": "工作表时序滤波计算。",
     "industrial_time.py": "工作表时序检查、重采样及处理。",
     "industrial_time_dialog.py": "工作表时序处理界面。",

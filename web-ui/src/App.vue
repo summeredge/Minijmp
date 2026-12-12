@@ -31,6 +31,7 @@ import WorksheetTransform from './WorksheetTransform.vue'
 import WorksheetText from './WorksheetText.vue'
 import WorksheetTools from './WorksheetTools.vue'
 import TimeProcessingDialog from './TimeProcessingDialog.vue'
+import TimeAnomalyDialog from './TimeAnomalyDialog.vue'
 import AppMenu from './AppMenu.vue'
 import { installFieldMatrices } from './fieldGrid'
 import { analysisFormGroups } from './analysisFormLayout'
@@ -45,7 +46,7 @@ import { desktop, type Analysis, type ChartData, type Column, type DisplaySettin
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TrendData, type FormulaInfo,
-  type DesktopApi, type PiConfigInfo, type ReportTableFormat, type IndexOperation
+  type AnomalyWrite, type DesktopApi, type PiConfigInfo, type ReportTableFormat, type IndexOperation
 } from './bridge'
 
 const datasets = ref<Dataset[]>([])
@@ -574,6 +575,8 @@ const menus = computed<MenuDefinition[]>(() => {
         command('时间戳与采样周期检查', () => timeProcessingDialog.value?.open('inspect'),
           !!busy.value || !selected.value),
         command('时序预处理', () => timeProcessingDialog.value?.open('process'), !!busy.value || !selected.value),
+        command('时序数据异常值处理', () => timeAnomalyDialog.value?.open(dataGrid.value?.selection?.column),
+          !!busy.value || !selected.value?.rows || !columns.value.length || !!selected.value.filtered),
         command('表格信息', () => worksheetText.value?.show('info'), !!busy.value || !selected.value),
         command('表格转换为文本', () => worksheetText.value?.show('text', dataGrid.value?.selection),
           !!busy.value || !selected.value),
@@ -1037,6 +1040,7 @@ const mixtureModificationDialog = ref<InstanceType<typeof MixtureModificationDia
 const mixtureDesignDialog = ref<InstanceType<typeof MixtureDesignDialog>>()
 const taguchiDesignDialog = ref<InstanceType<typeof TaguchiDesignDialog>>()
 const timeProcessingDialog = ref<InstanceType<typeof TimeProcessingDialog>>()
+const timeAnomalyDialog = ref<InstanceType<typeof TimeAnomalyDialog>>()
 const tableAction = ref<'filter' | 'edit' | 'rename' | 'rename-column' | 'formula' | 'insert-rows' | 'copy-rows' | 'delete-rows' | 'append-column'>('filter')
 const tableColumn = ref(0)
 const tableRow = ref(0)
@@ -2968,6 +2972,14 @@ function showCreated(result: NewSheet) {
   void action('正在加载工作表…', () => updateDataset(result.datasets, result.name))
 }
 
+function showAnomalyColumns(result: AnomalyWrite) {
+  void action('正在加载工作表…', async () => {
+    await updateDataset(result.datasets, result.name)
+    results.value = await (await desktop()).result_history()
+    notice.value = result.summary + '已写入：' + result.outputs.join('、')
+  })
+}
+
 function showDuplicates(result: DuplicateRows) {
   void action('正在加载重复项…', async () => {
     if (result.name) await updateDataset(result.datasets, result.name)
@@ -3756,6 +3768,8 @@ onMounted(async () => {
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
+  <TimeAnomalyDialog v-if="selected" :key="'anomalies-' + gridInstance" ref="timeAnomalyDialog"
+                     :dataset="selected" :columns="columns" @created="showAnomalyColumns" />
   <TimeProcessingDialog v-if="selected" :key="gridInstance" ref="timeProcessingDialog"
                         :dataset="selected" :columns="columns" @created="showCreated" />
 

@@ -253,6 +253,19 @@ export type RsmDesignPreview = {
   whole_plots?: number; subplots?: number; whole_df?: number; subplot_df?: number
   resolution?: number | null; relations?: string[]; aliases?: string[]; confounded_effects?: string[]
 }
+export type AnomalyOptions = {
+  mode: 'mark' | 'blank' | 'interpolate'
+  limit?: number | ''
+  spike?: { amplitude: number | ''; minutes: number | ''; tolerance: number | '' }
+  segment?: { zero?: number; lower?: number; upper?: number; minutes: number | ''
+    before: number | ''; after: number | ''; merge: number | '' }
+  freeze?: { tolerance: number | ''; minutes: number | '' }
+}
+export type AnomalyPreview = {
+  token: string; png: string; summary: string; outputs: string[]; flagged: number; filled: number; utc: boolean
+  sample: { row: number; time: string; raw: number; marker: string; value: number | null }[]
+}
+export type AnomalyWrite = NewSheet & { summary: string; outputs: string[] }
 export type TimeFilter = { column: number; method: string; parameters: Record<string, string | number> }
 export type TimeOptions = { time_column: number | null; rules: string[]; aggregations: string[];
   methods: { id: string; label: string; defaults: Record<string, string | number> }[] }
@@ -390,7 +403,10 @@ export interface DesktopApi {
                               options: DesignModification): Promise<DesignModificationPreview>
   modify_design(name: string, operation: DesignOperation, options: DesignModification): Promise<NewSheet>
   time_processing_options(name: string): Promise<TimeOptions>
-  inspect_time_column(name: string, column: number | null): Promise<{ messages: string[]; numeric_columns: number[] }>
+  inspect_time_column(name: string, column: number | null, anomalies?: boolean): Promise<{ messages: string[]; numeric_columns: number[] }>
+  time_anomalies(name: string, column: number | null, variable: number, options: AnomalyOptions): Promise<AnomalyPreview>
+  time_anomalies(name: string, column: number | null, variable: number, options: AnomalyOptions,
+    preview_token: string): Promise<AnomalyWrite>
   preview_time_processing(name: string, column: number | null, rule: string, aggregation: string,
                           filters: TimeFilter[], variable?: number): Promise<{ messages: string[]; png: string | null }>
   process_time_dataset(name: string, column: number | null, rule: string, aggregation: string,

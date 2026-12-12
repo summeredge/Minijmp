@@ -1016,15 +1016,75 @@ class Workspace:
                     methods=[dict(id=method, label=METHOD_LABELS[method], defaults=DEFAULT_PARAMS[method])
                              for method in METHODS])
 
-    def inspect_time_column(self, name, column):
+    def inspect_time_column(self, name, column, anomalies=False):
         from industrial_time import inspect_time, numeric_like_frame, timestamps
 
         frame = self._frame(name)
         label = self._series(name, column).name if column is not None else None
-        index = timestamps(frame, label)
-        numeric = numeric_like_frame(frame.loc[index.notna()].drop(columns=[] if label is None else [label]))
+        index = timestamps(frame, label, keep_utc=anomalies)
+        candidates = frame.loc[index.notna()].drop(columns=[] if label is None else [label])
+        if anomalies:
+            from industrial_anomalies import anomaly_measurements
+
+            numeric = anomaly_measurements(candidates)
+        else:
+            numeric = numeric_like_frame(candidates)
         return dict(messages=inspect_time(index),
                     numeric_columns=[int(frame.columns.get_loc(item)) for item in numeric.columns])
+
+    def time_anomalies(self, name, column, variable, options, preview_token=None):
+        """预览不写入。提交时重新核对输入快照、规则及输出列名。"""
+        from doe_predict import snapshot_id
+        from industrial_anomalies import detect_anomalies
+        from worksheet_columns import verifyNewColName
+
+        record = self._editable_record(name)
+        frame = record['table']
+        columns = [variable] if column is None else [column, variable]
+        if any(type(i) is not int for i in columns):
+            raise ValueError('请选择时间和测量列。')
+        label = self._series(name, variable).name
+        clock = self._series(name, column).name if column is not None else None
+        result = detect_anomalies(frame, clock, label, options)
+        names = [verifyNewColName(f'{label}_异常标记', frame.columns)]
+        if result.cleaned is not None:
+            names.append(verifyNewColName(f'{label}_处理后', frame.columns))
+        # 日期索引的原始刻度可完全相同，单位变化却会改变持续时长和插值资格。
+        token = snapshot_id(frame.iloc[:, columns], dict(sheet=name, columns=columns,
+                                                         time_dtype=str(result.time.dtype),
+                                                         options=options, outputs=names))
+        utc = result.time.tz is not None
+        flagged = int(result.flags.sum())
+        missing = int(np.isnan(result.raw).sum())
+        summary = f'共 {len(frame)} 行，可疑 {flagged} 行，缺失或无效 {missing} 行。'
+        if preview_token is None:
+            from industrial_time_plot import preview_time_anomalies
+            from matplotlib.figure import Figure
+            from project_results import figure_png
+
+            figure = Figure(figsize=(8, 4.5), layout='constrained')
+            preview_time_anomalies(figure, result)
+            sample = [dict(row=int(i + 1), time=str(result.time[i].tz_localize(None)) + (' UTC' if utc else ''),
+                           raw=wire_cell(result.raw[i]),
+                           marker=result.markers[i],
+                           value=wire_cell(result.cleaned[i]) if result.cleaned is not None else None)
+                      for i in np.flatnonzero(result.flags)[:8]]
+            return dict(token=token, summary=summary, outputs=names, sample=sample, utc=utc,
+                        flagged=flagged, filled=result.filled, png=b64encode(figure_png(figure)).decode('ascii'))
+        if preview_token != token:
+            raise ValueError('工作表或参数已更改，请重新预览。')
+
+        updated = frame.copy(deep=False)
+        updated[names[0]] = result.markers
+        if result.cleaned is not None:
+            updated[names[1]] = result.cleaned
+        basis = '时间（已转 UTC）' if utc else '时间'
+        blocks = [f'{basis}：{clock if column is not None else "工作表索引"}；测量列：{label}。',
+                  summary, *result.rules, f'写入新列：{"、".join(names)}。',
+                  '基于相邻观测推断，缺失断开。稀疏采样或真实工况变化也可能触发标记，请核实。']
+        self._replace_frame(name, record, updated)
+        self._record_result(name, 'time_anomalies', columns, blocks, parameters=options)
+        return dict(name=name, outputs=names, summary=summary)
 
     def _process_time(self, name, column, rule, aggregation, filters):
         from industrial_filter import DEFAULT_PARAMS
@@ -2609,8 +2669,9 @@ class Workspace:
                        parameters, png=None, chart=None, figures=None, cancel=None):
         from project_results import report_block
 
-        if method in ('scatter', 'plot_builder'):
-            title = {'scatter': '散点图', 'plot_builder': '通用绘图器'}[method]
+        if method in ('scatter', 'plot_builder', 'time_anomalies'):
+            title = {'scatter': '散点图', 'plot_builder': '通用绘图器',
+                     'time_anomalies': '时序数据异常值处理'}[method]
         else:
             title = analysis_catalog()[method]['label']
         record = dict(source=name, source_label=name, title=title,
