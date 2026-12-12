@@ -17,7 +17,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 from make_zip import sha256_file
-from release_env import (HASH_LOCK, hash_lock_entries, hash_lock_mismatches,
+from release_env import (HASH_LOCK, SDIST_PACKAGES, hash_lock_entries, hash_lock_mismatches,
                          verified_install_hashes)
 from release_metadata import product_version
 from write_third_party_notices import WEBVIEW2_SDK_VERSION, _license_files, _license_summary, _runtime_dependencies
@@ -169,12 +169,14 @@ def minijmp_runtime_component(path):
     return item
 
 
-def generate(runtime, destination, build, *, tag=None, web_preview=False):
+def generate(runtime, destination, build, *, tag=None, commit=None, web_preview=False):
     runtime, destination, build = Path(runtime), Path(destination), Path(build)
     product = product_version()
     tag = tag or product
     destination.mkdir(parents=True, exist_ok=True)
-    commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+    commit = commit or subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('SBOM requires the full Git build commit')
     collected = toc_sources(build)
     lock = ROOT / 'packaging/windows/requirements-py311.lock'
     hash_issues = hash_lock_mismatches(lock, HASH_LOCK)
@@ -185,8 +187,9 @@ def generate(runtime, destination, build, *, tag=None, web_preview=False):
     locked = {canonicalize_name(name): version for name, version in
               (line.split('==', 1) for line in lock.read_text().splitlines()
                if '==' in line and not line.startswith('#'))}
-    direct = {canonicalize_name(Requirement(line).name) for line in (ROOT / 'requirements.txt').read_text().splitlines()
-              if line.strip() and not line.startswith('#')}
+    requirements = ('requirements.txt', 'requirements-web.txt') if web_preview else ('requirements.txt',)
+    direct = {canonicalize_name(Requirement(line).name) for name in requirements
+              for line in (ROOT / name).read_text().splitlines() if line.strip() and not line.startswith('#')}
     components, owners = [], {}
     license_dir = runtime / 'THIRD-PARTY-LICENSES'
     license_dir.mkdir(exist_ok=True)
@@ -222,6 +225,9 @@ def generate(runtime, destination, build, *, tag=None, web_preview=False):
             usage = 'build-only' if key in locked else 'additional build-environment package'
         if key == 'pyinstaller':
             source = 'locked PyPI build-tool wheel; bootloader is listed as a separate runtime component'
+        elif key in locked and key in SDIST_PACKAGES:
+            source = ('PyPI source archive; input SHA-256 verified by pip report' if verified_wheels else
+                      'approved PyPI source archive; existing environment origin unverified')
         elif key in locked and verified_wheels:
             source = 'PyPI Windows CPython 3.11 wheel; installed artifact SHA-256 verified by pip report'
         elif key in locked:
@@ -237,9 +243,11 @@ def generate(runtime, destination, build, *, tag=None, web_preview=False):
             digests = ([verified_wheels[key][1]] if verified_wheels and key in verified_wheels
                        else wheel_hashes[key][2])
             item['hashes'] = [{'alg': 'SHA-256', 'content': digest} for digest in digests]
-            item['properties'].append({'name': 'minijmp:hash_scope', 'value':
-                                       'pip-verified installed wheel' if verified_wheels else
-                                       'approved wheel artifact; existing installation not verified'})
+            scope = ('pip-verified source archive input' if verified_wheels else
+                     'approved source archive; existing installation not verified') if key in SDIST_PACKAGES else (
+                     'pip-verified installed wheel' if verified_wheels else
+                     'approved wheel artifact; existing installation not verified')
+            item['properties'].append({'name': 'minijmp:hash_scope', 'value': scope})
         item['purl'] = f'pkg:pypi/{key}@{dist.version}'
         refs[key] = item['bom-ref']
         components.append(item)
@@ -381,7 +389,8 @@ if __name__ == '__main__':
     parser.add_argument('audit_directory')
     parser.add_argument('pyinstaller_work_directory')
     parser.add_argument('--tag', help='version tag recorded in the SBOM; use unreleased for an untagged candidate')
-    parser.add_argument('--web-preview', action='store_true')
+    parser.add_argument('--commit', help='full build commit; required for a corresponding source bundle')
+    parser.add_argument('--web-desktop', '--web-preview', dest='web_preview', action='store_true')
     args = parser.parse_args()
     generate(args.runtime_directory, args.audit_directory, args.pyinstaller_work_directory,
-             tag=args.tag, web_preview=args.web_preview)
+             tag=args.tag, commit=args.commit, web_preview=args.web_preview)

@@ -8,7 +8,7 @@ MiniJMP 是使用 Python 开发的桌面统计分析软件，提供电子表格�
 
 **当前版本：V2.0；产品版本标识：** `v2.0.0`。本文根据本仓库 **2026 年 12 月**的源码整理；截图可能来自原项目，具体界面以当前版本为准。
 
-V2.0 增加 WebView2 桌面工作区，将迁移后的 Vue 界面、PI 导入与离线帮助打包为 Windows x64 候选；统计与质量功能沿用 V1.5.0 范围，进度见 [Web UI 迁移记录](docs/web-ui-migration.md)。
+V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue 界面、PI 导入入口和离线帮助。旧 Tk 入口仅保留在源码中用于历史兼容和回归。迁移记录见 [Web UI 迁移](docs/web-ui-migration.md)。
 
 ## 原始项目、版权与许可证
 
@@ -50,23 +50,23 @@ V2.0 增加 WebView2 桌面工作区，将迁移后的 Vue 界面、PI 导入与
 
 ### 从源码运行（推荐开发方式）
 
-需要 **Windows x64 与 Python >= 3.11**（3.11、3.12、3.13 均可），正式 pandas 版本固定为 `3.0.6`。本仓库专项验证使用 Python 3.11.9；在更新版本上运行时，锁文件差异只作记录。原项目涉及 Linux/macOS，但该二次开发版尚未宣称完成跨平台等效验证。
+推荐使用 **Windows x64、CPython 3.11 和 Node.js 24**，与发布构建一致。下面的 SHA-256 锁定安装适用于 Windows x64 的 Python 3.11。原项目涉及 Linux/macOS，但该二次开发版尚未宣称完成跨平台等效验证。
 
 在项目根目录打开 PowerShell：
 
 ~~~powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe start.py
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe tools/release_env.py --install-locked
+npm --prefix web-ui ci
+npm --prefix web-ui run build
+.\.venv\Scripts\python.exe start_web.py
 ~~~
 
-已有 `.venv` 时无需重复创建，依赖以 [requirements.txt](requirements.txt) 为准。
-
-V2.0 Web 桌面迁移在独立分支 `next/web-ui` 开发。开发运行使用 `.\\.venv\\Scripts\\python.exe start_web.py`，首次构建前端需运行 `npm --prefix web-ui ci` 和 `npm --prefix web-ui run build`。原 Tk 入口仍保留；迁移范围、验收状态和性能数据见 [Web UI 迁移记录](docs/web-ui-migration.md)。本地 MCP Server 使用 `start_mcp.py`，配置见 [MCP 使用说明](docs/minijmp-mcp.md)。
+已具备锁定依赖的 `.venv` 无需重复创建；构建前端使用 Node.js 24，运行桌面需要系统预装 Microsoft Edge WebView2 Runtime。旧 Tk 入口 `start.py` 不用于构建 V2.0 发布包。本地 MCP Server 使用 `start_mcp.py`，配置见 [MCP 使用说明](docs/minijmp-mcp.md)。
 
 ### Windows 打包程序
 
-仓库提供 [Windows 构建脚本](tools/build_windows_release.ps1)、[打包操作卡](PACKAGING.md) 和锁定依赖文件，采用 PyInstaller **`onedir` 目录模式**。这代表具备构建方案，并不保证每次源码修改都有经过验收的 EXE 发布包。使用打包版本时应完整解压压缩包，保留 `MiniJMP.exe`、`_internal` 和 `PIReader` 等依赖文件夹。
+仓库提供 [Windows 构建脚本](tools/build_windows_release.ps1)、[打包操作卡](PACKAGING.md) 和锁定依赖文件，采用 PyInstaller **`onedir` 目录模式**。这代表具备构建方案，并不保证每次源码修改都有经过验收的 EXE 发布包。公开正式包以 GitHub Releases 页面实际发布为准；未发布候选以提交短哈希区分。终端须预装 Microsoft Edge WebView2 Runtime，不必安装 Node.js 或 Python。先用随包 SHA256SUMS 核对，再完整解压压缩包，保留 `MiniJMP.exe`、`_internal` 和 `PIReader` 等依赖文件夹。
 
 企业 Defender、TsdEncrypt/DLP 透明加密及其他安全策略可能影响启动或导出，需要在目标终端单独验证。
 
@@ -90,7 +90,7 @@ V2.0 Web 桌面迁移在独立分支 `next/web-ui` 开发。开发运行使用 `
 
 ## 开发工具与致谢
 
-本软件使用 **Python**，结合 Tkinter、pandas、NumPy、SciPy、statsmodels、Matplotlib、Seaborn 等库开发。部分代码分析、功能实现、调试、测试和文档维护使用 **ChatGPT、Codex** 等 AI 辅助工具，所有修改由项目维护者审查、整合并决定是否采用。
+本软件使用 **Python** 与 Vue / WebView2，统计和数据处理使用 pandas、NumPy、SciPy、statsmodels、Matplotlib、Seaborn 等库。部分代码分析、功能实现、调试、测试和文档维护使用 **ChatGPT、Codex** 等 AI 辅助工具，所有修改由项目维护者审查、整合并决定是否采用。
 
 感谢 **G.Du** 开源 Minijmp，以及 **Damien Farrell** 开源 PandasTable/DataExplore。原项目与第三方组件的版权归各自权利人所有。
 

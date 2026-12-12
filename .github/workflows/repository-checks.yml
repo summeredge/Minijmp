@@ -11,6 +11,8 @@ on:
       - 'docs/MENU_TRANSLATION.md'
       - 'docs/CHANGELOG_DEV.md'
       - 'packaging/windows/requirements-py311.lock'
+      - 'packaging/windows/requirements-py311-hashed.lock'
+      - 'tools/release_env.py'
       - '.github/workflows/repository-checks.yml'
   pull_request:
     paths:
@@ -21,6 +23,8 @@ on:
       - 'docs/MENU_TRANSLATION.md'
       - 'docs/CHANGELOG_DEV.md'
       - 'packaging/windows/requirements-py311.lock'
+      - 'packaging/windows/requirements-py311-hashed.lock'
+      - 'tools/release_env.py'
       - '.github/workflows/repository-checks.yml'
 
 permissions:
@@ -37,8 +41,9 @@ jobs:
           python-version: '3.11'
           architecture: x64
           cache: pip
-          cache-dependency-path: packaging/windows/requirements-py311.lock
-      - run: python -m pip install -r packaging/windows/requirements-py311.lock
+          cache-dependency-path: packaging/windows/requirements-py311-hashed.lock
+      - name: Install the locked Windows build inputs
+        run: python tools/release_env.py --install-locked
       - name: Verify the menu, help index, report inventory and changelog
         run: >
           python -m pytest -q tests/test_menu_localization.py tests/test_help_center.py

@@ -45,7 +45,9 @@ def test_declared_license_without_spdx_is_not_marked_unlicensed():
 
 def test_pinned_sbom_package_hash_is_the_approved_windows_wheel_hash():
     entries = sbom.hash_lock_entries()
-    assert len(entries) == 43
+    assert {'pywebview', 'pythonnet', 'proxy-tools', 'bottle', 'clr-loader',
+            'cffi', 'pycparser', 'matplotlib-venn'} <= set(entries)
+    assert len(entries) == 51
     assert entries['numpy'][0:2] == ('numpy', '2.4.6')
     assert len(entries['numpy'][2]) == 1
     assert len(entries['numpy'][2][0]) == 64

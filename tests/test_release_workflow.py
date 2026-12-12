@@ -1,4 +1,5 @@
 """执行 Workflow 的实际 Tag/Commit 检查块；不构建、不联网。"""
+import ast
 import os
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ def step(name):
 
 @pytest.mark.parametrize('scenario', [
     'tag_push', 'manual_same', 'manual_main_ahead', 'invalid_tag',
-    'version_mismatch', 'identifier_mismatch', 'tag_head_mismatch',
+    'version_mismatch', 'identifier_mismatch', 'tag_head_mismatch', 'unmerged_tag',
 ])
 def test_checkout_commit_validation(tmp_path, scenario):
     repo = tmp_path / 'repo'
@@ -40,6 +41,8 @@ def test_checkout_commit_validation(tmp_path, scenario):
     git('init', '--initial-branch=main')
     git('config', 'user.name', 'Workflow test')
     git('config', 'user.email', 'workflow@example.invalid')
+    git('commit', '--allow-empty', '-m', 'initial main')
+    base = git('rev-parse', 'HEAD')
     if scenario == 'identifier_mismatch':
         about = repo / 'code/modified_app.py'
         source = about.read_text(encoding='utf-8')
@@ -49,6 +52,7 @@ def test_checkout_commit_validation(tmp_path, scenario):
     git('add', '.')
     git('commit', '-m', 'version under test')
     target_commit = git('rev-parse', 'HEAD')
+    git('update-ref', 'refs/remotes/origin/main', base if scenario == 'unmerged_tag' else target_commit)
     tag = subprocess.check_output([sys.executable, str(repo / 'tools/release_metadata.py'),
                                    '--print-product'], text=True).strip()
     git('tag', '-a', tag, '-m', 'release tag')
@@ -73,7 +77,7 @@ def test_checkout_commit_validation(tmp_path, scenario):
     env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
     result = subprocess.run(['powershell', '-NoProfile', '-File', str(script)], cwd=repo,
                             env=env, capture_output=True, text=True, timeout=30)
-    if scenario in ('invalid_tag', 'version_mismatch', 'identifier_mismatch', 'tag_head_mismatch'):
+    if scenario in ('invalid_tag', 'version_mismatch', 'identifier_mismatch', 'tag_head_mismatch', 'unmerged_tag'):
         assert result.returncode != 0, result.stdout
         assert not output.exists()
     else:
@@ -101,8 +105,11 @@ def test_commit_wiring_and_publish_permissions_stay_restricted():
     checks = step('Run packaging, data and targeted statistical tests')
     for regression in ('tests/test_mj_a01_a06_numerics.py',
                        'tests/test_g11_quality_tables.py::test_plot_dialog_and_statistical_dependencies_unchanged',
-                       'tests/test_g12_tables.py::test_utilities_change_is_only_interval_report_output'):
+                       'tests/test_g12_tables.py::test_utilities_interval_computation_and_reviewed_source'):
         assert regression in checks
+    for path, node in re.findall(r'(tests/[^\s:]+\.py)::([A-Za-z0-9_]+)', checks):
+        syntax = ast.parse((ROOT / path).read_bytes())
+        assert any(isinstance(item, ast.FunctionDef) and item.name == node for item in syntax.body), path + '::' + node
 
 
 def test_public_build_requires_fixed_reader_and_no_sdk_settings():
@@ -126,7 +133,7 @@ def test_public_staging_keeps_reader_and_clean_templates_without_sdk(tmp_path):
     compiled = tmp_path / 'fixed.exe'
     compiled.write_bytes(b'verified reader fixture')
     script = tmp_path / 'stage.ps1'
-    script.write_text("$ErrorActionPreference = 'Stop'\n$Public = $true\n" +
+    script.write_text("$ErrorActionPreference = 'Stop'\n$isPublicPackage = $true\n" +
                       "$root = $env:TEST_ROOT\n$releaseDir = $env:TEST_TARGET\n" +
                       "$compiledReader = $env:TEST_COMPILED\n" + block, encoding='utf-8-sig')
     result = subprocess.run(['powershell', '-NoProfile', '-File', str(script)],
@@ -141,13 +148,29 @@ def test_public_staging_keeps_reader_and_clean_templates_without_sdk(tmp_path):
 
 def test_v2_candidate_reuses_the_release_script_and_upload_paths():
     text = V2_WORKFLOW.read_text(encoding='utf-8')
-    assert 'branches: [next/web-ui]' in text
+    assert 'branches: [main]' in text and 'next/web-ui' not in text
     assert 'workflow_dispatch:' in text
     assert 'runs-on: windows-2022' in text
     assert "node-version: '24'" in text
     assert "python-version: '3.11'" in text
     assert 'actions/upload-artifact@v4' in text
-    assert './tools/build_windows_release.ps1 -WebPreview' in text
-    assert 'python -m pip install -r requirements-web.txt' in text
+    assert './tools/build_windows_release.ps1 -UnreleasedCandidate' in text
+    assert 'tools/release_env.py --install-locked' in text
     assert '-BranchCandidate' not in text and 'release create' not in text
     assert 'dist/MiniJMP-V2.0-*-Release/' in text
+    assert "--unreleased-candidate" in text
+    assert "ref: ${{ github.sha }}" in text
+
+
+def test_v2_public_release_is_not_a_legacy_or_preview_build():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    build = step('Build the public candidate')
+    script = (ROOT / 'tools/build_windows_release.ps1').read_text(encoding='utf-8-sig')
+    assert "node-version: '24'" in text and 'tools/release_env.py --install-locked' in text
+    assert '-Public -PythonPath' in build and '-UnreleasedCandidate' not in build
+    assert 'origin/main' in step('Check the tag, the version identifiers and the build commit')
+    assert 'packaging\\windows_web_entrypoint.py' in script
+    assert 'packaging\\windows_entrypoint.py' not in script
+    assert '$WebPreview' not in script and "'--splash'" not in script
+    assert "'MiniJMP · 工作区'" in script and "'--web-desktop'" in script
+    assert 'tests/test_web_startup_splash.py' in text and 'node --test ' in text

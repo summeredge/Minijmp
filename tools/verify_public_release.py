@@ -32,6 +32,21 @@ SOURCE_FILES = (PI_RECORD, 'start.py', 'LICENSE', 'PACKAGING.md', 'SOURCE-MANIFE
                 'PIReader/tags.example.txt', *(f'PIReader/{name}' for name in PI_SOURCES))
 
 
+WEB_RUNTIME_FILES = (
+    'BUILD-INFO.txt', 'SOURCE-CODE.txt', 'WEB-THIRD-PARTY-LICENSES.md', 'ECHARTS-NOTICE.txt', '_internal/splash.bmp',
+    '_internal/pythonnet/runtime/Python.Runtime.dll',
+    '_internal/webview/lib/Microsoft.Web.WebView2.Core.dll',
+    '_internal/webview/lib/Microsoft.Web.WebView2.WinForms.dll',
+    '_internal/webview/lib/runtimes/win-x64/native/WebView2Loader.dll',
+)
+WEB_SOURCE_FILES_EXTRA = (
+    'SOURCE-BUNDLE-INFO.txt', 'packaging/windows/requirements-py311-hashed.lock',
+    'packaging/windows_web_entrypoint.py', 'web-ui/package.json', 'web-ui/package-lock.json',
+    'web-ui/index.html', 'web-ui/src/App.vue', 'code/web_startup_splash.py',
+)
+WEB_RUNTIME_MARKER = 'Desktop runtime: WebView2 (offline embedded frontend; Microsoft Edge WebView2 Runtime required)'
+
+
 def archive_problems(names, root, kind, *, web_preview=False):
     """Return what disqualifies an archive listing; names use forward slashes."""
     problems = []
@@ -43,9 +58,7 @@ def archive_problems(names, root, kind, *, web_preview=False):
     if web_preview:
         from make_zip import WEB_SOURCE_FILES
 
-        required += (('WEB-THIRD-PARTY-LICENSES.md', 'ECHARTS-NOTICE.txt', '_internal/splash.bmp') if kind == 'runtime' else
-                     (*WEB_SOURCE_FILES, 'web-ui/package-lock.json', 'web-ui/index.html', 'web-ui/src/App.vue',
-                      'code/web_startup_splash.py'))
+        required += WEB_RUNTIME_FILES if kind == 'runtime' else (*WEB_SOURCE_FILES, *WEB_SOURCE_FILES_EXTRA)
     for name in required:
         if name not in entries:
             problems.append(f'{root}/{name} is missing from the {kind} archive')
@@ -120,21 +133,31 @@ def sums_problems(text, base):
     return problems
 
 
-def build_info_problems(text, release, commit, *, unreleased_candidate=False):
+def build_info_problems(text, release, commit, *, product=None, unreleased_candidate=False, web_desktop=False):
     """Return what a BUILD-INFO.txt states wrongly for this candidate."""
     problems = []
-    expected_tag = 'none (unreleased candidate)' if unreleased_candidate else None
+    expected_tag = 'none (unreleased candidate)' if unreleased_candidate else product
+    lines = text.splitlines()
     for prefix, expected in (('Release name: ', release), ('Git Tag: ', expected_tag),
-                             ('Base Git HEAD: ', commit), ('Build mode: ', 'Public')):
-        line = next((item for item in text.splitlines() if item.startswith(prefix)), None)
+                             ('Base Git HEAD: ', commit)):
+        line = next((item for item in lines if item.startswith(prefix)), None)
         if line is None:
             problems.append(f'BUILD-INFO.txt has no {prefix.strip()} line')
-        elif expected and expected not in line:
+        elif expected and line[len(prefix):] != expected:
             problems.append(f'BUILD-INFO.txt {prefix.strip()} is {line[len(prefix):]!r}, not {expected!r}')
+    mode = next((item for item in lines if item.startswith('Build mode: ')), '')
+    expected_mode = 'Unreleased Public candidate' if unreleased_candidate else 'Public '
+    if not mode.startswith('Build mode: ' + expected_mode):
+        problems.append(f'BUILD-INFO.txt Build mode does not match {expected_mode.strip()!r}')
+    if web_desktop:
+        if WEB_RUNTIME_MARKER not in lines:
+            problems.append('BUILD-INFO.txt does not identify the V2 WebView2 runtime')
+        if not any(re.fullmatch(r'Frontend SHA256: [0-9A-F]{64}', line) for line in lines):
+            problems.append('BUILD-INFO.txt has no valid embedded frontend SHA-256')
     return problems
 
 
-def sbom_problems(document, product, expected_tag=None):
+def sbom_problems(document, product, expected_tag=None, *, commit=None, web_desktop=False):
     """Return version or distribution problems in a CycloneDX document."""
     problems = []
     metadata = document.get('metadata', {})
@@ -146,13 +169,23 @@ def sbom_problems(document, product, expected_tag=None):
     expected_tag = expected_tag or product
     if properties.get('minijmp:tag') != expected_tag:
         problems.append(f"SBOM tag {properties.get('minijmp:tag')!r} is not {expected_tag!r}")
+    if commit and properties.get('minijmp:commit') != commit:
+        problems.append('SBOM build commit does not match the candidate commit')
+    webview = False
     for component in document.get('components', []):
         name = str(component.get('name', ''))
+        if name == 'Microsoft WebView2 SDK':
+            webview = any(item.get('name') == 'minijmp:distributed' and item.get('value') == 'true'
+                          for item in component.get('properties', []))
+        if web_desktop and name == 'Tcl/Tk':
+            problems.append('Tcl/Tk is not a V2 WebView2 component')
         if name in PI_SDK_DLLS or name.lower().startswith('osisoft.'):
             shipped = {item['name']: item['value'] for item in component.get('properties', [])
                        if isinstance(item, dict) and 'name' in item}
             if shipped.get('minijmp:distributed') != 'false':
                 problems.append(f'SBOM still reports the PI SDK component {name}')
+    if web_desktop and not webview:
+        problems.append('SBOM is missing the distributed Microsoft WebView2 SDK')
     return problems
 
 
@@ -217,7 +250,7 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
         if has_splash:
             problems.append('EXE embeds the Tcl/Tk startup splash payload')
         if 'windows_web_entrypoint' not in toc:
-            problems.append('EXE has no Web preview entry point')
+            problems.append('EXE has no V2 WebView2 entry point')
         modules = archive.open_embedded_archive('PYZ.pyz').toc
         if 'minijmp_web_assets' not in modules:
             problems.append('EXE does not embed the offline Web frontend')
@@ -230,10 +263,13 @@ def executable_problems(executable, expected_file_version, *, reader=False, web_
     return problems
 
 
-def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_preview=False):
+def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_preview=None):
     """Return (problems, product) for the candidate in the audit directory."""
     audit = Path(audit)
     product, display = release_metadata.release_titles()
+    # V2 release metadata requires WebView2. The old opt-in verifier is kept
+    # only for historical library/tests, never as a V2 CLI bypass.
+    web_preview = (int(product.lstrip('v').split('.')[0]) >= 2) or bool(web_preview)
     release = release or display
     commit = commit or None
     problems = []
@@ -252,7 +288,12 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_
     if problems:
         return problems, product
 
+    archived_records = {}
     with zipfile.ZipFile(archive) as handle:
+        for name in ('BUILD-INFO.txt', 'SOURCE-CODE.txt'):
+            entry = f'MiniJMP-{release}/{name}'
+            if entry in handle.namelist():
+                archived_records[name] = handle.read(entry)
         broken = handle.testzip()
         if broken:
             problems.append(f'corrupt runtime archive entry: {broken}')
@@ -278,6 +319,11 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_
                     problems.append('PIReader source archive input record mismatch')
             except ValueError:
                 problems.append('PIReader source archive input record is invalid JSON')
+        source_info = f'MiniJMP-{release}-source/SOURCE-BUNDLE-INFO.txt'
+        if web_preview and commit and source_info in handle.namelist():
+            lines = handle.read(source_info).decode('utf-8-sig', 'replace').splitlines()
+            if f'Base Git HEAD: {commit}' not in lines:
+                problems.append('Source bundle build commit does not match the candidate commit')
         version_info = f'MiniJMP-{release}-source/packaging/windows/version_info.txt'
         if version_info in handle.namelist():
             declared = re.search(r"'ProductVersion', '([^']+)'",
@@ -306,7 +352,7 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_
         else:
             problems.extend(build_info_problems(
                 build_info.read_text(encoding='utf-8-sig'), release, commit,
-                unreleased_candidate=unreleased_candidate))
+                product=product, unreleased_candidate=unreleased_candidate, web_desktop=web_preview))
 
     reader = runtime / 'PIReader/PIReader.exe'
     if not reader.is_file():
@@ -331,13 +377,21 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_
 
     problems.extend(sums_problems(sums.read_text(encoding='utf-8-sig', errors='replace'), audit))
     sums_text = sums.read_text(encoding='utf-8-sig', errors='replace')
-    for name in (archive.name, source.name):
-        if name not in sums_text:
+    listed = {line.partition('  ')[2].strip() for line in sums_text.splitlines() if line.strip()}
+    records = ('BUILD-INFO.txt', 'SOURCE-CODE.txt') if web_preview else ()
+    for name in records:
+        copies = (runtime / name, audit / name)
+        if any(not path.is_file() or path.read_bytes() != archived_records.get(name) for path in copies):
+            problems.append(f'{name} differs across runtime, ZIP and release audit assets')
+    expected_files = (archive.name, source.name) + (('SBOM.cdx.json',) + records if web_preview else ())
+    for name in expected_files:
+        if name not in listed:
             problems.append(f'SHA256SUMS does not list {name}')
     try:
         document = json.loads(sbom.read_text(encoding='utf-8'))
         problems.extend(sbom_problems(
-            document, product, 'unreleased' if unreleased_candidate else product))
+            document, product, 'unreleased' if unreleased_candidate else product,
+            commit=commit, web_desktop=web_preview))
         components = [item for item in document.get('components', []) if item.get('name') == 'PIReader.exe']
         if len(components) != 1:
             problems.append('SBOM must contain exactly one PIReader.exe component')
@@ -367,7 +421,7 @@ def summary_markdown(audit, release, product, commit, artifact):
         f'- 版本：{release}（{product}）',
         f'- Commit：{commit}',
         f'- Runner：{runner}；Python {platform.python_version()}',
-        '- 构建：成功（`-Public`，未签名，不含 PI SDK）',
+        '- 构建：成功（公开 Windows 包，未签名，不含 PI SDK）',
         '- 测试：packaging / worksheet / file / clipboard 通过（见本作业上方步骤）',
         '- 校验：ZIP CRC、SHA256、包内容、SBOM 与 EXE 版本一致',
         '',
@@ -383,7 +437,7 @@ def summary_markdown(audit, release, product, commit, artifact):
         f'- 其余资产：SHA256SUMS-{release}.txt、SBOM.cdx.json、SBOM.csv、'
         'RUNTIME-CONTENTS.csv、BUILD-INFO.txt',
         f'- 下载：本次运行页面的 Artifacts 区域，名称 `{artifact}`。',
-        '- 正式发布仍需人工批准；本次运行不会创建 Release。',
+        '- 构建作业不会创建 Release；仅受发布开关约束的 Tag 推送会进入独立发布作业。',
         '',
     ]
     return '\n'.join(lines)
@@ -405,7 +459,8 @@ def main(argv=None):
     parser.add_argument('--commit', help='expected Git commit of the build')
     parser.add_argument('--unreleased-candidate', action='store_true',
                         help='require the untagged candidate marker in BUILD-INFO and SBOM')
-    parser.add_argument('--web-preview', action='store_true')
+    parser.add_argument('--web-desktop', '--web-preview', dest='web_preview', action='store_true',
+                        help='require WebView2 (default for V2 and later)')
     parser.add_argument('--artifact', default='', help='Actions artifact name for the summary')
     parser.add_argument('--summary', type=Path, help='append a Markdown summary to this file')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)

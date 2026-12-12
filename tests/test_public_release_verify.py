@@ -179,6 +179,10 @@ def test_runtime_requires_all_pi_files():
     ('', ''), ('binary', 'differs from the built EXE'),
     ('source', ''), ('record', 'input record mismatch'), ('fixed_hash', 'approved fixed input'), ('sbom', 'SBOM PIReader'),
     ('credentials', 'PI template is not clean'), ('sdk', 'proprietary PI SDK'),
+    ('web_bootstrap', 'WebView2 runtime'), ('web_runtime', 'Python.Runtime.dll'),
+    ('tk_runtime', 'legacy GUI runtime component'), ('frontend_source', 'web-ui/package-lock.json'),
+    ('web_sbom', 'Microsoft WebView2 SDK'), ('build_info', 'differs across'), ('tag', 'Git Tag'),
+    ('source_commit', 'Source bundle build commit'),
 ])
 def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected):
     import zipfile
@@ -189,12 +193,16 @@ def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected)
     runtime = tmp_path / root
     audit = tmp_path / (root + '-Release')
     audit.mkdir()
-    for name in verify.RUNTIME_FILES:
+    for name in (*verify.RUNTIME_FILES, *verify.WEB_RUNTIME_FILES):
         path = runtime / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('', encoding='utf-8')
-    (runtime / '_internal').mkdir()
     (runtime / '_internal/python311.dll').write_bytes(b'python fixture')
+    if fault == 'web_runtime':
+        (runtime / '_internal/pythonnet/runtime/Python.Runtime.dll').unlink()
+    if fault == 'tk_runtime':
+        (runtime / '_internal/_tk_data').mkdir()
+        (runtime / '_internal/_tk_data/tk.tcl').write_text('synthetic legacy runtime', encoding='utf-8')
     reader = runtime / 'PIReader/PIReader.exe'
     reader.write_bytes(b'fresh source build fixture')
     digest = verify.sha256_file(reader)
@@ -204,18 +212,29 @@ def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected)
     if fault == 'sdk':
         (runtime / 'PIReader/OSIsoft.PISDK.dll').write_bytes(b'forbidden fixture')
     source_dir = tmp_path / (root + '-source')
-    for name in verify.SOURCE_FILES:
+    from make_zip import WEB_SOURCE_FILES
+    for name in (*verify.SOURCE_FILES, *WEB_SOURCE_FILES, *verify.WEB_SOURCE_FILES_EXTRA):
         path = source_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes((ROOT / name).read_bytes() if (ROOT / name).is_file() else b'')
+    if fault == 'frontend_source':
+        (source_dir / 'web-ui/package-lock.json').unlink()
     record = {'version': '1.0.0.0', 'sha256': 'C' * 64 if fault == 'fixed_hash' else digest}
     source_record = dict(record, version='2.0.0.0') if fault == 'record' else record
     (source_dir / verify.PI_RECORD).write_text(json.dumps(source_record), encoding='utf-8')
+    (source_dir / 'SOURCE-BUNDLE-INFO.txt').write_text(
+        'Base Git HEAD: ' + ('b' if fault == 'source_commit' else 'a') * 40, encoding='utf-8')
     monkeypatch.setattr(verify, 'reader_record', lambda: record)
     lines = ['PIReader: reused verified binary', 'PIReader version: ' + record['version'],
              f'Release name: {release}', f'Git Tag: {product}', 'Base Git HEAD: ' + 'a' * 40,
              'Build mode: Public CI candidate', f'PIReader SHA256: {digest}']
+    if fault != 'web_bootstrap':
+        lines += [verify.WEB_RUNTIME_MARKER, 'Frontend SHA256: ' + 'A' * 64]
+    if fault == 'tag':
+        lines = [line.replace(f'Git Tag: {product}', 'Git Tag: v2.0.1') for line in lines]
     (runtime / 'BUILD-INFO.txt').write_text('\n'.join(lines), encoding='utf-8')
+    for name in ('BUILD-INFO.txt', 'SOURCE-CODE.txt'):
+        (audit / name).write_bytes((runtime / name).read_bytes())
     if fault == 'source':
         (source_dir / 'PIReader/Program.cs').write_text('changed source', encoding='utf-8')
     archive = audit / (root + '-Windows-x64-portable.zip')
@@ -224,18 +243,24 @@ def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected)
     zip_directory(source_dir, source)
     if fault == 'binary':
         reader.write_bytes(b'stale binary')
+    if fault == 'build_info':
+        (audit / 'BUILD-INFO.txt').write_text('divergent audit info', encoding='utf-8')
     sbom = audit / 'SBOM.cdx.json'
     sbom.write_text(json.dumps({
         'metadata': {'component': {'version': product.lstrip('v')},
-                     'properties': [{'name': 'minijmp:tag', 'value': product}]},
+                     'properties': [{'name': 'minijmp:tag', 'value': product},
+                                    {'name': 'minijmp:commit', 'value': 'a' * 40}]},
         'components': [{'name': 'PIReader.exe',
                         'version': record['version'],
                         'properties': [{'name': 'minijmp:distributed', 'value': 'true'},
                                        {'name': 'minijmp:source', 'value': 'reused verified binary'}],
-                        'hashes': [{'alg': 'SHA-256', 'content': 'bad' if fault == 'sbom' else digest}]}],
+                        'hashes': [{'alg': 'SHA-256', 'content': 'bad' if fault == 'sbom' else digest}]}]
+                      + ([] if fault == 'web_sbom' else [{'name': 'Microsoft WebView2 SDK',
+                          'properties': [{'name': 'minijmp:distributed', 'value': 'true'}]}]),
     }), encoding='utf-8')
     (audit / f'SHA256SUMS-{release}.txt').write_text(
-        '\n'.join(f'{verify.sha256_file(p)}  {p.name}' for p in (archive, source, sbom)), encoding='utf-8')
+        '\n'.join(f'{verify.sha256_file(p)}  {p.name}' for p in
+                  (archive, source, sbom, audit / 'BUILD-INFO.txt', audit / 'SOURCE-CODE.txt')), encoding='utf-8')
     # Fixture EXEs are not PE files; real PIReader compilation is tested separately.
     monkeypatch.setattr(verify, 'executable_problems', lambda *args, **kwargs: [])
     problems, actual = verify.verify(audit, release, 'a' * 40)

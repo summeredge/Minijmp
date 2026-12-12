@@ -8,6 +8,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -17,6 +18,9 @@ LOCKED_PYINSTALLER = '6.22.3'
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / 'packaging' / 'windows' / 'requirements-py311.lock'
 HASH_LOCK = ROOT / 'packaging' / 'windows' / 'requirements-py311-hashed.lock'
+# These two pure-Python packages publish source archives only. All other
+# release inputs must be wheels; the sdist build uses the locked setuptools.
+SDIST_PACKAGES = frozenset({'matplotlib-venn', 'proxy-tools'})
 
 
 def _key(name):
@@ -102,7 +106,7 @@ def _sha256(path):
 
 
 def verified_install_hashes(lock=LOCK, hash_lock=HASH_LOCK):
-    """Return pip-reported wheel hashes from this interpreter's verified install, if present."""
+    """Return pip-reported input artifact hashes, if this environment recorded them."""
     report_path = Path(sys.prefix) / f'minijmp-hash-install-{_sha256(hash_lock)}.json'
     try:
         report = json.loads(report_path.read_text(encoding='utf-8'))
@@ -123,15 +127,42 @@ def verified_install_hashes(lock=LOCK, hash_lock=HASH_LOCK):
     return installed
 
 
-def _write_verified_install_report(lock, hash_lock, wheelhouse):
+def _archive_options(hash_lock):
+    source = sorted(hash_lock_entries(hash_lock).keys() & SDIST_PACKAGES)
+    args = ['--only-binary=:all:']
+    if source:
+        args += ['--no-binary=' + ','.join(source), '--no-build-isolation']
+    return args
+
+
+def _install_build_backend(hash_lock, index_options):
+    name, version, digests = hash_lock_entries(hash_lock)['setuptools']
+    with tempfile.TemporaryDirectory(prefix='minijmp-build-backend-') as folder:
+        lock = Path(folder) / 'setuptools.lock'
+        lock.write_text(f'{name}=={version} ' + ' '.join(f'--hash=sha256:{h}' for h in digests)
+                        + '\n', encoding='utf-8')
+        return subprocess.run([sys.executable, '-m', 'pip', 'install', '--force-reinstall',
+                               '--no-deps', '--only-binary=:all:', '--require-hashes',
+                               *index_options, '-r', str(lock)]).returncode
+
+
+def _write_verified_install_report(lock, hash_lock, wheelhouse=None):
     report_path = Path(sys.prefix) / f'minijmp-hash-install-{_sha256(hash_lock)}.json'
     temporary = report_path.with_name(report_path.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
         # A failed reinstall must not leave a previous hash-verified report usable.
         report_path.unlink(missing_ok=True)
+        index_options = (['--no-index', '--find-links', str(wheelhouse)] if wheelhouse else
+                         ['--index-url', 'https://pypi.org/simple'])
+        archive_options = _archive_options(hash_lock)
+        if '--no-build-isolation' in archive_options:
+            if 'setuptools' not in hash_lock_entries(hash_lock):
+                raise ValueError('Source archives require a hash-locked setuptools build backend')
+            if result := _install_build_backend(hash_lock, index_options):
+                return result
         command = [sys.executable, '-m', 'pip', 'install', '--report', str(temporary),
-                   '--force-reinstall', '--no-index', '--find-links', str(wheelhouse),
-                   '--no-deps', '--only-binary=:all:', '--require-hashes', '-r', str(hash_lock)]
+                   '--force-reinstall', '--no-cache-dir', *index_options,
+                   '--no-deps', *archive_options, '--require-hashes', '-r', str(hash_lock)]
         result = subprocess.run(command)
         if result.returncode:
             return result.returncode
@@ -160,7 +191,7 @@ def _write_verified_install_report(lock, hash_lock, wheelhouse):
         if verified_install_hashes(lock, hash_lock) is None:
             print('BLOCKED: pip install completed, but its SHA-256 report did not match the locks.')
             return 1
-        print(f'PASS: pip installed {len(installed)} pinned wheels with SHA-256 verification.')
+        print(f'PASS: pip installed {len(installed)} pinned release inputs with SHA-256 verification.')
         return 0
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'BLOCKED: could not validate pip SHA-256 install report: {error}')
@@ -212,9 +243,9 @@ def assess(version_info=None, lock=LOCK, hash_lock=HASH_LOCK, installed=None,
         levels.append(('PASS', f'{Path(hash_lock).name} has complete SHA-256 pins matching {Path(lock).name}.'))
     verified = None if hash_differences else verified_install_hashes(lock, hash_lock)
     if verified is None:
-        levels.append(('WARNING', 'Installed package versions do not prove the existing environment was installed from hash-verified wheels.'))
+        levels.append(('WARNING', 'Installed package versions do not prove the existing environment was installed from hash-verified inputs.'))
     else:
-        levels.append(('PASS', 'pip install report confirms the locked wheel SHA-256 hashes for this environment.'))
+        levels.append(('PASS', 'pip install report confirms the locked package-input SHA-256 hashes for this environment.'))
 
     pip_ok = _pip_check() if pip_ok is None else pip_ok
     levels.append(('PASS' if pip_ok else 'BLOCKED', 'python -m pip check passed.'
@@ -230,10 +261,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Check the Windows release Python environment.')
     parser.add_argument('lock', nargs='?', type=Path, default=LOCK)
     parser.add_argument('--hash-lock', type=Path, default=HASH_LOCK)
-    parser.add_argument('--download-wheelhouse', type=Path,
-                        help='download Windows wheels and let pip verify their SHA-256 hashes')
-    parser.add_argument('--install-wheelhouse', type=Path,
-                        help='force-install pinned wheels from a wheelhouse and record pip SHA-256 evidence')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--download-wheelhouse', type=Path,
+                        help='download and SHA-256 verify the locked Windows release inputs')
+    action.add_argument('--install-wheelhouse', type=Path,
+                        help='install the locked local inputs and record pip SHA-256 evidence')
+    action.add_argument('--install-locked', action='store_true',
+                        help='install the release inputs from PyPI and record pip SHA-256 evidence')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.download_wheelhouse is not None:
         differences = hash_lock_mismatches(args.lock, args.hash_lock)
@@ -247,15 +281,15 @@ def main(argv=None):
         args.download_wheelhouse.mkdir(parents=True, exist_ok=True)
         command = [sys.executable, '-m', 'pip', 'download',
                    '--index-url', 'https://pypi.org/simple', '--dest', str(args.download_wheelhouse),
-                   '--no-deps', '--only-binary=:all:', '--require-hashes',
+                   '--no-deps', *_archive_options(args.hash_lock), '--require-hashes',
                    '-r', str(args.hash_lock)]
         result = subprocess.run(command)
         if result.returncode:
             print(f'BLOCKED: pip download exited with {result.returncode}.')
             return result.returncode
-        print(f'PASS: pip downloaded {len(hash_lock_entries(args.hash_lock))} pinned Windows wheels with SHA-256 verification.')
+        print(f'PASS: pip downloaded {len(hash_lock_entries(args.hash_lock))} pinned Windows release inputs with SHA-256 verification.')
         return 0
-    if args.install_wheelhouse is not None:
+    if args.install_wheelhouse is not None or args.install_locked:
         differences = hash_lock_mismatches(args.lock, args.hash_lock)
         if differences:
             for item in differences:
@@ -264,11 +298,11 @@ def main(argv=None):
         if sys.version_info[:2] != MIN_PYTHON or struct.calcsize('P') * 8 != 64 or sys.platform != 'win32':
             print('BLOCKED: verified installation requires Windows x64 Python 3.11.')
             return 1
-        if not args.install_wheelhouse.is_dir():
+        if args.install_wheelhouse is not None and not args.install_wheelhouse.is_dir():
             print(f'BLOCKED: wheelhouse directory does not exist: {args.install_wheelhouse}')
             return 1
         return _write_verified_install_report(args.lock, args.hash_lock,
-                                              args.install_wheelhouse.resolve())
+                                              args.install_wheelhouse.resolve() if args.install_wheelhouse else None)
 
     blocked = 0
     for level, message in assess(lock=args.lock, hash_lock=args.hash_lock):

@@ -201,5 +201,5 @@ if __name__ == '__main__':
     parser.add_argument('destination')
     parser.add_argument('--public', action='store_true')
     parser.add_argument('--plotly-pilot', action='store_true')
-    parser.add_argument('--web-preview', action='store_true')
+    parser.add_argument('--web-desktop', '--web-preview', dest='web_preview', action='store_true')
     generate(**vars(parser.parse_args()))

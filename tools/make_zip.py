@@ -195,7 +195,7 @@ def main(argv=None):
     stage = commands.add_parser('stage-source', help='stage corresponding sources')
     stage.add_argument('root')
     stage.add_argument('destination')
-    stage.add_argument('--web-preview', action='store_true')
+    stage.add_argument('--web-desktop', '--web-preview', dest='web_preview', action='store_true')
 
     args = parser.parse_args(argv)
     try:

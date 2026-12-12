@@ -7,7 +7,6 @@
     [switch]$Public,
     # Local candidate: preserve the product version without creating a tag.
     [switch]$UnreleasedCandidate,
-    [switch]$WebPreview,
     [string]$PythonPath,
     [string]$CertificateThumbprint = $env:MINIJMP_SIGNING_THUMBPRINT,
     [ValidateSet('CurrentUser', 'LocalMachine')]
@@ -30,16 +29,13 @@ $python = if ($PythonPath) {
     Join-Path $root '.venv\Scripts\python.exe'
 }
 $versionInfo = Join-Path $root 'packaging\windows\version_info.txt'
-$entry = Join-Path $root 'packaging\windows_entrypoint.py'
+$entry = Join-Path $root 'packaging\windows_web_entrypoint.py'
 $makeZip = Join-Path $root 'tools\make_zip.py'
 $smoke = Join-Path $root 'tools\smoke_launch.py'
 $releaseVersion = 'V2.0'
 $productVersion = 'v2.0.0'
-if ($WebPreview) {
-    if ($Public -or $InternalReview) { throw 'Web preview is an unsigned local build.' }
-    $UnreleasedCandidate = $true
-    $entry = Join-Path $root 'packaging\windows_web_entrypoint.py'
-}
+if ($Public -and $InternalReview) { throw 'Use either -Public or -InternalReview, not both.' }
+if ($PlotlyPilot) { throw 'V2 Windows packages use WebView2 and do not bundle the legacy Tk plot pilot.' }
 $isPublicPackage = [bool]($Public -or $UnreleasedCandidate)
 if ($UnreleasedCandidate -and ($Public -or $InternalReview)) {
     throw 'Use -UnreleasedCandidate by itself; it already selects the unsigned public package contents.'
@@ -134,7 +130,10 @@ if ($Public) {
     }
     $head = (git -C $root rev-parse HEAD).Trim()
     $branch = "detached HEAD at $productVersion (GitHub Actions)"
-    $originMain = 'not required for the public candidate build'
+    $originMain = (@(git -C $root rev-parse --verify --quiet origin/main) -join '').Trim()
+    if (!$originMain) { throw 'Public builds require origin/main to verify the tagged commit.' }
+    & git -C $root merge-base --is-ancestor $head $originMain
+    if ($LASTEXITCODE -ne 0) { throw 'The tagged commit must already be on origin/main.' }
     $tagCommit = (@(git -C $root rev-parse --verify --quiet "$productVersion^{commit}") -join '').Trim()
     if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $head) {
         throw "The public build must run at HEAD of tag $productVersion; found '$tagCommit' instead of '$head'."
@@ -151,8 +150,7 @@ if ($Public) {
     $head = (git -C $root rev-parse HEAD).Trim()
     $branch = (git -C $root branch --show-current).Trim()
     $originMain = (git -C $root rev-parse origin/main).Trim()
-    $candidateBranch = if ($WebPreview) { 'next/web-ui' } else { 'main' }
-    if ($branch -ne $candidateBranch) { throw "Candidate builds must run on $candidateBranch; branch is '$branch'." }
+    if ($branch -ne 'main') { throw "Candidate builds must run on main; branch is '$branch'." }
     & git -C $root merge-base --is-ancestor origin/main HEAD
     if ($LASTEXITCODE -ne 0) { throw 'origin/main is not an ancestor of HEAD; reconcile the branch before building.' }
     $dirty = @(git -C $root status --porcelain --untracked-files=normal)
@@ -185,7 +183,6 @@ if ($Public) {
     }
 }
 $artifactVersion = if ($UnreleasedCandidate) { "$releaseVersion-$($head.Substring(0, 7))" } else { $releaseVersion }
-if ($WebPreview) { $artifactVersion = "$releaseVersion-$($head.Substring(0, 7))" }
 
 $required = @(
     'PIReader\config.example.txt', 'PIReader\tags.example.txt', 'LICENSE',
@@ -220,7 +217,7 @@ $hashFile = if ($isPublicPackage) {
 } else {
     Join-Path $distRoot "MiniJMP-$artifactVersion-SHA256SUMS.txt"
 }
-$recordDir = if ($WebPreview) { $auditDir } else { Join-Path $root 'docs\release' }
+$recordDir = if ($isPublicPackage) { Join-Path $buildRoot 'records' } else { Join-Path $root 'docs\release' }
 $buildLog = Join-Path $recordDir "pyinstaller-build-$artifactVersion.txt"
 $manifestPath = Join-Path $recordDir "build-inputs-$artifactVersion.txt"
 
@@ -262,43 +259,33 @@ $pyinstallerArgs = @(
     '--add-data', ((Join-Path $root 'sample_data\dists.dexpl') + ':sample_data'),
     $entry
 )
-if ($WebPreview) {
-    & $python -c "from importlib.metadata import version; assert version('pywebview') == '6.2.1' and version('matplotlib-venn') == '1.1.2'"
-    if ($LASTEXITCODE -ne 0) { throw 'Install requirements-web.txt in the project build environment.' }
-    $webDir = Join-Path $root 'web-ui'
-    & npm --prefix $webDir ci
-    if ($LASTEXITCODE -ne 0) { throw 'Installing the locked Web frontend dependencies failed.' }
-    & npm --prefix $webDir run build
-    if ($LASTEXITCODE -ne 0) { throw 'Compiling the Web frontend failed.' }
-    $page = Join-Path $webDir 'dist\index.html'
-    $license = Join-Path $webDir 'dist\.vite\license.md'
-    $webModule = Join-Path $buildRoot 'minijmp_web_assets.py'
-    & $python -c "import sys; from pathlib import Path; source, dest = map(Path, sys.argv[1:]); html = source.read_text(encoding='utf-8'); assert len(html.encode('utf-8')) < 2**21; dest.write_text('HTML = ' + repr(html), encoding='utf-8')" $page $webModule
-    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $license)) { throw 'Web frontend asset or license check failed.' }
-    # Reuse the V1.x image, losslessly converted for Win32's native bitmap loader.
-    # PyInstaller's --splash would reintroduce Tcl/Tk into the Web preview.
-    $splashBitmap = Join-Path $buildRoot 'splash.bmp'
-    & $python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], format='BMP')" (Join-Path $root 'packaging\windows\splash.png') $splashBitmap
-    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $splashBitmap)) { throw 'Converting the Windows startup image failed.' }
-    $pyinstallerArgs = @('--paths', $root, '--paths', $buildRoot,
-        '--add-data', ($splashBitmap + ':.'),
-        '--exclude-module', 'webview.platforms.cef', '--exclude-module', 'webview.platforms.qt',
-        '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa',
-        '--exclude-module', 'tkinter', '--exclude-module', '_tkinter',
-        '--exclude-module', 'stat_table_view',
-        '--exclude-module', 'matplotlib.backends.backend_tkagg', '--exclude-module', 'matplotlib.backends._backend_tk',
-        '--exclude-module', 'pandastable_local', '--exclude-module', 'pandastable') + $pyinstallerArgs
-} else {
-    $pyinstallerArgs = @('--splash', (Join-Path $root 'packaging\windows\splash.png'),
-        '--splash-center', 'active') + $pyinstallerArgs
-}
-if ($PlotlyPilot) {
-    & $python -c "import plotly, tkwry"
-    if ($LASTEXITCODE -ne 0) { throw 'Install the Plotly pilot wheels from requirements.txt first.' }
-    $pyinstallerArgs = @('--collect-data', 'plotly', '--collect-submodules', 'tkwry') + $pyinstallerArgs
-} else {
-    $pyinstallerArgs = @('--exclude-module', 'plotly', '--exclude-module', 'tkwry') + $pyinstallerArgs
-}
+# The V2 desktop is the same WebView2 runtime in public, unsigned candidate,
+# internal review and signed builds. Environment checks cover the locked Web deps.
+$webDir = Join-Path $root 'web-ui'
+& npm --prefix $webDir ci
+if ($LASTEXITCODE -ne 0) { throw 'Installing the locked Web frontend dependencies failed.' }
+$webOutput = Join-Path $buildRoot 'frontend'
+& npm --prefix $webDir run build -- --outDir $webOutput
+if ($LASTEXITCODE -ne 0) { throw 'Compiling the Web frontend failed.' }
+$page = Join-Path $webOutput 'index.html'
+$license = Join-Path $webOutput '.vite\license.md'
+$webModule = Join-Path $buildRoot 'minijmp_web_assets.py'
+& $python -c "import sys; from pathlib import Path; source, dest = map(Path, sys.argv[1:]); html = source.read_text(encoding='utf-8'); assert len(html.encode('utf-8')) < 2**21; dest.write_text('HTML = ' + repr(html), encoding='utf-8')" $page $webModule
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $license)) { throw 'Web frontend asset or license check failed.' }
+# Reuse the V1.x image, losslessly converted for Win32's native bitmap loader.
+# PyInstaller's --splash would reintroduce Tcl/Tk into V2.
+$splashBitmap = Join-Path $buildRoot 'splash.bmp'
+& $python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], format='BMP')" (Join-Path $root 'packaging\windows\splash.png') $splashBitmap
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $splashBitmap)) { throw 'Converting the Windows startup image failed.' }
+$pyinstallerArgs = @('--paths', $root, '--paths', $buildRoot,
+    '--add-data', ($splashBitmap + ':.'),
+    '--exclude-module', 'webview.platforms.cef', '--exclude-module', 'webview.platforms.qt',
+    '--exclude-module', 'webview.platforms.gtk', '--exclude-module', 'webview.platforms.cocoa',
+    '--exclude-module', 'tkinter', '--exclude-module', '_tkinter',
+    '--exclude-module', 'stat_table_view',
+    '--exclude-module', 'matplotlib.backends.backend_tkagg', '--exclude-module', 'matplotlib.backends._backend_tk',
+    '--exclude-module', 'pandastable_local', '--exclude-module', 'pandastable') + $pyinstallerArgs
+$pyinstallerArgs = @('--exclude-module', 'plotly', '--exclude-module', 'tkwry') + $pyinstallerArgs
 
 $envReport | Set-Content -LiteralPath $buildLog -Encoding utf8
 if (!$isPublicPackage) {
@@ -333,9 +320,9 @@ try {
 if ($buildExit -ne 0) {
     throw "PyInstaller failed with exit code $buildExit. See $buildLog"
 }
-if ($WebPreview -and ((git -C $root rev-parse HEAD).Trim() -ne $head -or
-                     (git -C $root branch --show-current).Trim() -ne $branch)) {
-    throw 'The source checkout changed during PyInstaller. Rebuild from the original Web preview branch.'
+if ($branch -ne 'source bundle' -and ((git -C $root rev-parse HEAD).Trim() -ne $head -or
+        @(git -C $root status --porcelain --untracked-files=normal).Count)) {
+    throw 'The source checkout changed during PyInstaller. Rebuild from the original clean checkout.'
 }
 Get-Content -LiteralPath $buildLog -Tail 5 | ForEach-Object { Write-Output $_ }
 
@@ -367,11 +354,8 @@ $usageText = (Get-Content -LiteralPath (Join-Path $root 'packaging\windows\USAGE
 if ($isPublicPackage) {
     $usageText += $nl + $nl + '本公开候选包包含自研 PIReader.exe，不提供三个 OSIsoft 专有 SDK DLL；使用 PI 需要目标电脑合法安装兼容的 PI SDK/PIPC。默认配置为 PIReader/config.txt。PIReader 版本和摘要见 BUILD-INFO.txt。'
 }
-if ($WebPreview) {
-    $usageText += $nl + $nl + 'Web 开发预览。需要系统安装 Microsoft Edge WebView2 Runtime。'
-    Copy-Item -LiteralPath $license -Destination (Join-Path $releaseDir 'WEB-THIRD-PARTY-LICENSES.md')
-    Copy-Item -LiteralPath (Join-Path $webDir 'node_modules\echarts\NOTICE') -Destination (Join-Path $releaseDir 'ECHARTS-NOTICE.txt')
-}
+Copy-Item -LiteralPath $license -Destination (Join-Path $releaseDir 'WEB-THIRD-PARTY-LICENSES.md')
+Copy-Item -LiteralPath (Join-Path $webDir 'node_modules\echarts\NOTICE') -Destination (Join-Path $releaseDir 'ECHARTS-NOTICE.txt')
 Set-Content -LiteralPath (Join-Path $releaseDir 'README.txt') -Value $usageText -Encoding utf8
 
 Copy-Item -LiteralPath (Join-Path $root 'packaging\windows\PI-SDK-NOTICE.txt') -Destination (Join-Path $releaseDir 'PI-SDK-NOTICE.txt')
@@ -409,10 +393,12 @@ $sdkComponents | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $releaseDi
 $buildMode = if ($UnreleasedCandidate) {
     'Unreleased Public candidate (unsigned, no PI SDK)'
 } elseif ($Public) {
-    'Public CI candidate (unsigned, no PI SDK)'
+    'Public tagged build (unsigned, no PI SDK)'
 } elseif ($InternalReview) { 'InternalReview (not approved for deployment)' } else { 'Formal trusted signature' }
-if ($isPublicPackage) {
-    $signatureInfo = @('未签名：公开候选包不进行代码签名，也不作为正式发布。')
+if ($UnreleasedCandidate) {
+    $signatureInfo = @('未签名：本地候选包不进行代码签名，也不作为正式发布。')
+} elseif ($Public) {
+    $signatureInfo = @('未签名：公开构建不使用企业代码签名证书；下载后请核对发布方和 SHA256SUMS。')
 } elseif ($InternalReview) {
     $signatureInfo = @('代码签名状态：暂未实施，企业审批及替代控制说明由申请人另行提供。')
     foreach ($exe in @((Join-Path $releaseDir 'MiniJMP.exe'), (Join-Path $piTarget 'PIReader.exe'))) {
@@ -436,10 +422,8 @@ if ($signatureInfo.Count -ne 2 -or @($signatureInfo | Where-Object {
     throw 'Formal release requires valid, trusted Authenticode signatures on both executables.'
 }
 }
-$noticeMode = @()
-if ($isPublicPackage) { $noticeMode = @('--public') }
-if ($PlotlyPilot) { $noticeMode += '--plotly-pilot' }
-if ($WebPreview) { $noticeMode += '--web-preview' }
+$noticeMode = @('--web-desktop')
+if ($isPublicPackage) { $noticeMode += '--public' }
 & $python (Join-Path $root 'tools\write_third_party_notices.py') $releaseDir @noticeMode
 if ($LASTEXITCODE -ne 0) { throw 'Generating third-party notices failed.' }
 
@@ -457,7 +441,7 @@ $treeState = if ($branch -eq 'source bundle') {
 $piBundlingNote = if ($isPublicPackage) {
     'Public candidate: PIReader/PIReader.exe reused from the fixed verified input; no OSIsoft SDK DLLs bundled. Default config: PIReader/config.txt. Target machine requires legally installed compatible PI SDK/PIPC; see BUILD-INFO.txt for the PIReader version and digest.'
 } else {
-    'MiniJMP V1.2 Windows 发布包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。'
+    'MiniJMP 内部 Windows 包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。'
 }
 $buildInfoLines = @(
     "MiniJMP $productVersion Windows x64",
@@ -465,13 +449,13 @@ $buildInfoLines = @(
     "Build mode: $buildMode",
     $piBundlingNote,
     "Base Git HEAD: $head",
-    "Git Tag: $(if ($UnreleasedCandidate) { 'none (unreleased candidate)' } else { $productVersion })",
+    "Git Tag: $(if ($UnreleasedCandidate) { 'none (unreleased candidate)' } elseif ($branch -eq 'source bundle') { 'unverified (source bundle)' } else { $productVersion })",
     "Build time: $([DateTimeOffset]::Now.ToString('o'))",
     "Branch: $branch",
     "Origin/main: $originMain",
     "Working tree: $treeState",
     "Python: $pythonVersion",
-    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, icon$(if ($WebPreview) { ', native Win32 splash' } else { ', splash' }))",
+    "PyInstaller: $pyinstallerVersion (onedir, windowed, noupx, _internal, icon, native Win32 splash)",
     "Windows: $($os.Caption), version $($os.Version), build $($os.BuildNumber), $($os.OSArchitecture)",
     "Core dependencies: $coreVersions"
 )
@@ -508,12 +492,10 @@ $buildInfoLines += @(
     ("Authenticode: " + ($signatureInfo -join '; ')),
     'Defender, TsdEncrypt/DLP and non-admin execution on office machines were not verified by this build.'
 )
-if ($WebPreview) {
-    $buildInfoLines += @(
-        'Web Preview: offline embedded HTML; pywebview 6.2.1; Microsoft Edge WebView2 Runtime required.',
-        "Frontend SHA256: $((Get-FileHash -LiteralPath $page -Algorithm SHA256).Hash)"
-    )
-}
+$buildInfoLines += @(
+    'Desktop runtime: WebView2 (offline embedded frontend; Microsoft Edge WebView2 Runtime required)',
+    "Frontend SHA256: $((Get-FileHash -LiteralPath $page -Algorithm SHA256).Hash)"
+)
 $buildInfo = $buildInfoLines -join $nl
 Set-Content -LiteralPath (Join-Path $releaseDir 'BUILD-INFO.txt') -Value $buildInfo -Encoding utf8
 @(
@@ -521,12 +503,17 @@ Set-Content -LiteralPath (Join-Path $releaseDir 'BUILD-INFO.txt') -Value $buildI
     "Base Git HEAD: $head",
     'Repository: https://github.com/summeredge/Minijmp',
     'The source ZIP contains the corresponding source files and build scripts; it omits .git, OSIsoft PI SDK assemblies and real PI connection settings.',
-    'Build prerequisites for PIReader are listed in PACKAGING.md and SOURCE-BUNDLE-INFO.txt.'
+    'WebView2 build prerequisites and the separate PIReader inputs are listed in PACKAGING.md and SOURCE-BUNDLE-INFO.txt.'
 ) -join $nl | Set-Content -LiteralPath (Join-Path $releaseDir 'SOURCE-CODE.txt') -Encoding utf8
 
-$sbomArgs = @($releaseDir, $auditDir, (Join-Path $workPath 'MiniJMP'))
+if ($isPublicPackage) {
+    foreach ($name in @('BUILD-INFO.txt', 'SOURCE-CODE.txt')) {
+        Copy-Item -LiteralPath (Join-Path $releaseDir $name) -Destination (Join-Path $auditDir $name)
+    }
+}
+$sbomArgs = @($releaseDir, $auditDir, (Join-Path $workPath 'MiniJMP'), '--commit', $head, '--web-desktop')
 if ($UnreleasedCandidate) { $sbomArgs += @('--tag', 'unreleased') }
-if ($WebPreview) { $sbomArgs += '--web-preview' }
+elseif ($branch -eq 'source bundle') { $sbomArgs += @('--tag', 'source-bundle') }
 & $python (Join-Path $root 'tools\write_release_sbom.py') @sbomArgs
 if ($LASTEXITCODE -ne 0) { throw 'SBOM generation failed.' }
 
@@ -540,9 +527,7 @@ foreach ($file in Get-ChildItem -LiteralPath $releaseDir -File -Recurse) {
 $sourceStage = Join-Path $env:TEMP ('MiniJMP-source-' + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path $sourceStage -Force | Out-Null
-    $sourceArgs = @()
-    if ($WebPreview) { $sourceArgs += '--web-preview' }
-    $staged = & $python $makeZip 'stage-source' $root $sourceStage @sourceArgs
+    $staged = & $python $makeZip 'stage-source' $root $sourceStage '--web-desktop'
     if ($LASTEXITCODE -ne 0) { throw 'Staging corresponding sources failed.' }
     Write-Output $staged
 
@@ -619,9 +604,9 @@ if ($isPublicPackage) {
     # out: a transparent-encryption client rewrites .csv after it is written.
     $hashLines += "$($digests[$releaseZip])  $archiveName"
     $hashLines += "$($digests[$sourceZip])  MiniJMP-$artifactVersion-Source.zip"
-    $sbomPath = Join-Path $auditDir 'SBOM.cdx.json'
-    if (Test-Path -LiteralPath $sbomPath -PathType Leaf) {
-        $hashLines += "$((Get-FileHash -LiteralPath $sbomPath -Algorithm SHA256).Hash)  SBOM.cdx.json"
+    foreach ($name in @('SBOM.cdx.json', 'BUILD-INFO.txt', 'SOURCE-CODE.txt')) {
+        $path = Join-Path $auditDir $name
+        $hashLines += "$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)  $name"
     }
 } else {
     $hashLines += "$exeHash  $exeRelative"
@@ -658,7 +643,7 @@ foreach ($artifact in $artifacts) {
 if ($LASTEXITCODE -ne 0) { throw 'SHA256SUMS was replaced by a DLP container; rewrite it before distributing.' }
 
 if (!$SkipSmoke) {
-    $smokeArgs = if ($WebPreview) { @('--ready-title', 'MiniJMP · 工作区') } else { @() }
+    $smokeArgs = @('--ready-title', 'MiniJMP · 工作区')
     & $python $smoke (Join-Path $releaseDir 'MiniJMP.exe') 90 @smokeArgs
     if ($LASTEXITCODE -ne 0) { throw 'Smoke launch of the dist build failed.' }
     $unzipRoot = Join-Path $env:TEMP ('MJ-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -679,15 +664,14 @@ Get-Content -LiteralPath $hashFile
 Write-Output "Build log: $buildLog"
 Write-Output "Runtime manifest: $manifestPath"
 
-if (!$isPublicPackage) {
-& $python (Join-Path $root 'tools\release_metadata.py') '--finalize' $releaseDir $auditDir
-if ($LASTEXITCODE -ne 0) { throw 'Review package finalization failed.' }
+if (!$isPublicPackage -and $branch -ne 'source bundle') {
+    & $python (Join-Path $root 'tools\release_metadata.py') '--finalize' $releaseDir $auditDir
+    if ($LASTEXITCODE -ne 0) { throw 'Review package finalization failed.' }
 }
 
 if ($isPublicPackage) {
     $verifyArgs = @($auditDir, '--release', $artifactVersion, '--commit', $head)
     if ($UnreleasedCandidate) { $verifyArgs += '--unreleased-candidate' }
-    if ($WebPreview) { $verifyArgs += '--web-preview' }
     & $python (Join-Path $root 'tools\verify_public_release.py') @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Public candidate verification failed; do not distribute this build.' }
 }

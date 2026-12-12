@@ -89,13 +89,25 @@ if (!$GitOnly) {
         }
     }
 
+    if (!(Get-Command node -ErrorAction SilentlyContinue) -or !(Get-Command npm -ErrorAction SilentlyContinue)) {
+        Add-Result 'BLOCKED' 'V2 WebView2 构建需要 Node.js 和 npm（CI 使用 Node.js 24）。'
+    } else {
+        $nodeText = @(node --version) -join ''
+        if ($LASTEXITCODE -ne 0 -or $nodeText -notmatch '^v([0-9]+)\.([0-9]+)\.[0-9]+$' -or
+            [int]$Matches[1] -lt 22 -or ([int]$Matches[1] -eq 22 -and [int]$Matches[2] -lt 12)) {
+            Add-Result 'BLOCKED' "V2 Web 前端构建需要 Node.js 22.12 或更高兼容版本：$nodeText"
+        } else { Add-Result 'PASS' "Web 前端构建工具 Node.js $nodeText 与 npm 已就绪。" }
+    }
     $runtimeInputs = @(
-        'packaging/windows_entrypoint.py', 'packaging/windows/requirements-py311.lock',
+        'packaging/windows_web_entrypoint.py', 'code/web_startup_splash.py', 'start_web.py',
+        'web-ui/package.json', 'web-ui/package-lock.json', 'packaging/windows/splash.png',
+        'packaging/windows/requirements-py311.lock',
         'packaging/windows/requirements-py311-hashed.lock',
         'packaging/windows/version_info.txt', 'packaging/windows/USAGE.txt',
         'packaging/windows/PI-SDK-NOTICE.txt',
-        'packaging/windows/licenses/Carbon-Icons-Apache-2.0.txt',
-        'packaging/windows/licenses/Tabler-Icons-MIT.txt',
+        'packaging/windows/licenses/proxy-tools-0.1.0-BSD.txt',
+        'packaging/windows/licenses/WebView2-1.0.3856.49-LICENSE.txt',
+        'packaging/windows/licenses/WebView2-1.0.3856.49-NOTICE.txt',
         'icon/icon_big.ico', 'code/help.json', 'help', 'user_config/default.conf',
         'sample_data/coatings.csv', 'sample_data/Gasket.xlsx', 'sample_data/ctrl_chart_test.dexpl',
         'sample_data/CPK_sample.dexpl', 'sample_data/GRR_crossed.dexpl', 'sample_data/fit_sample_data.dexpl',

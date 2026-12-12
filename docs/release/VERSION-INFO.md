@@ -30,9 +30,9 @@ MiniJMP 是独立的 Windows 桌面统计分析软件，提供表格数据导入
 
 ## 运行环境与组件
 
-- 发布目标：Windows x64，PyInstaller `onedir`。需保留整个运行目录；终端用户无需另装 Python。当前发布资料没有声明最低 Windows 版本。
-- 从源码运行或构建需要 Windows x64 与 Python 3.11 或更高版本；具体版本以构建记录为准。
-- 主要运行依赖：Python/Tkinter、NumPy、pandas、SciPy、Matplotlib、Seaborn、statsmodels；Excel 文件读写使用 `openpyxl`、`xlrd`。实际版本和组件许可应以该次 `BUILD-INFO.txt`、`THIRD-PARTY-NOTICES.txt` 与 `THIRD-PARTY-LICENSES/` 为准。
+- 发布目标：Windows x64，PyInstaller `onedir`。需保留整个运行目录，目标机须预装 Microsoft Edge WebView2 Runtime；终端用户无需另装 Python 或 Node.js。当前发布资料没有声明最低 Windows 版本。
+- 正式构建环境为 Windows x64、Python 3.11 和 Node.js 24；实际构建环境以 BUILD-INFO 为准。
+- 桌面入口为 Vue / WebView2，不封装 Tcl/Tk。主要运行依赖：Python、NumPy、pandas、SciPy、Matplotlib、Seaborn、statsmodels；Excel 文件读写使用 `openpyxl`、`xlrd`。实际版本和组件许可应以该次 `BUILD-INFO.txt`、`THIRD-PARTY-NOTICES.txt` 与 `THIRD-PARTY-LICENSES/` 为准。
 - MiniJMP 不安装 Windows 服务、不要求管理员权限启动。应用配置、表格默认配置、日志、PI 路径及用户数据分别存放，详见 [安装与使用说明](INSTALL-USAGE.md)。
 
 ## PI 发布边界

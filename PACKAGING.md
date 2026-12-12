@@ -2,15 +2,15 @@
 
 唯一构建入口 `tools/build_windows_release.ps1`。版本由元数据统一声明：`packaging/windows/version_info.txt` 给出产品版本与文件版本，脚本中的 `$releaseVersion`/`$productVersion` 必须与之相同。保留Beta标签和历史构建，禁止覆盖已有目标。
 
-## 公开候选包（GitHub Actions）
+## V2 公开发布与候选包
 
-`.github/workflows/release.yml` 是公开发布入口。推送符合 `v*` 规则的新版本 Tag 后，Actions 自动构建、校验、上传候选包并创建 GitHub Release。手动运行可指定已有 Tag，仅生成候选包。
+`.github/workflows/release.yml` 是 V2 公开发布入口。推送对应的 V2 版本 Tag 后，Actions 构建并校验 WebView2 包；只有发布开关启用且通过 `release` 环境规则，才会创建 GitHub Release。手动运行可指定已存在、位于 `main` 历史中的 V2 Tag，仅构建和验证。V1.x 由各历史 Tag 自己的源码和工作流定义。
 
-- 触发后先校验 Tag 格式、Tag 指向的提交、`version_info.txt` 与其他版本标识一致，以及检出目录干净。
-- 运行环境为 Windows + Python 3.11（默认 `windows-2022`），依赖来自 `packaging/windows/requirements-py311.lock`；PyInstaller 参数、onedir/windowed、Splash、图标、依赖收集与 pyarrow 裁剪与内部构建共用同一份脚本参数（`-Public` 模式）。
+- 触发后校验 Tag 格式、Tag 指向的提交已在 `origin/main`、与 `version_info.txt` 等版本标识一致，并且检出目录干净。
+- CI 使用 `windows-2022`、CPython 3.11 x64、Node.js 24 和 SHA-256 锁定的 Python 发行文件。构建脚本用 npm lock 构建离线前端，PyInstaller 以 WebView2 入口构建；公开、候选、内部模式使用同一桌面壳及原生 Win32 启动等待图，不封装 Tkinter/Tcl/Tk。
 - `-Public` 重新构建 MiniJMP 主程序，并复用通过固定输入校验的原版 PIReader。公开候选包通过 CRC/SHA256 复核后才可发布。
 - 产物：`MiniJMP-<版本>-Windows-x64-portable.zip`、`MiniJMP-<版本>-Source.zip`、`SHA256SUMS-<版本>.txt`，以及 `SBOM.cdx.json`、`SBOM.csv`、`RUNTIME-CONTENTS.csv`、`BUILD-INFO.txt`、`SOURCE-CODE.txt` 和构建/测试记录。
-- 自动校验 Tag/版本/Commit 一致、ZIP CRC 与 SHA256、包内 EXE 与本次构建产物一致、包含 PIReader.exe、干净的 PIReader/config.txt 和 tags.txt 模板，不含三个 OSIsoft DLL、真实账号、密码或企业配置，并核对 PIReader 文件版本、x86 架构、产物摘要和 SBOM、Splash 与图标已嵌入、SBOM 版本一致；任一项失败即中止，不会上传正式 Release。
+- 独立校验检查版本/Commit、ZIP CRC 与 SHA-256、EXE 与包内外构建记录、WebView2 启动入口/内嵌前端/等待图、必要的 .NET 桥 DLL，以及 SBOM 和对应源码；PIReader 校验固定摘要、文件版本与 x86 架构。公开 ZIP 只含干净的 PI 模板，不得含 OSIsoft SDK DLL 或本机配置。
 
 GitHub 托管 Windows Runner 重新构建 MiniJMP 主程序，直接复用 `packaging/windows/pireader/PIReader.exe`，无需安装 PI SDK、MSBuild 或 .NET Framework 4.8 开发引用。PIReader 当前独立版本为 `1.0.0.0`。构建按相邻 `manifest.json` 校验文件版本和 SHA256，并要求产品名为 `PIReader` 或 `MiniJMP PI Reader`、架构为 I386 / Required32Bit。缺少 EXE 或校验不符时中止构建。
 
@@ -18,36 +18,37 @@ GitHub 托管 Windows Runner 重新构建 MiniJMP 主程序，直接复用 `pack
 
 公开运行目录为 `MiniJMP.exe`、`_internal/`、`PIReader/PIReader.exe`、`PIReader/config.txt`、`PIReader/tags.txt`。三个禁入文件为 `OSIsoft.PISDK.dll`、`OSIsoft.PISDKCommon.dll`、`OSIsoft.PITimeServer.dll`。默认配置始终为程序根目录下的 `PIReader/config.txt`，不选择根目录或当前工作目录的 config.txt；手动选择的其他配置仅在本次运行期间生效，重启后回到默认文件，路径不写入注册表或用户设置文件；`PI_CONFIG` 可预置当前运行的配置路径。模板仅在新构建目录中生成，不覆盖安装目录的用户配置。
 
-公开版与企业内部版的区别：
+主程序均为 WebView2；公开版与企业内部版的区别：
 
 | 项目 | 公开候选包（GitHub Actions） | 企业内部构建（本机） |
 | --- | --- | --- |
 | PIReader / PI SDK | 复用固定 PIReader；排除三个专有 SDK DLL | 从源码构建 PIReader 并随包三个专有 DLL |
 | 代码签名 | 不签名 | `-InternalReview` 不签名；正式模式要求双 EXE 可信签名 |
 | 等待与复核 | 无沉降等待，单次 CRC/SHA256 复核 | 120 秒沉降 + 写入后 90 秒复核 |
-| 产物位置 | Actions Artifacts 候选包 | `dist/` 审核包及 `--finalize` 发布材料 |
+| 产物位置 | Actions Artifacts；正式发布由独立作业执行 | `dist/` 审核包及 `--finalize` 发布材料 |
 
 ## 标准发布流程
 
 1. 更新 MiniJMP 版本信息（`version_info.txt`、脚本中的 `$releaseVersion`/`$productVersion`、关于窗口、README、CHANGES、USAGE），检查发布条件并提交。
-2. 推送对应的 annotated Tag（`v<版本>`）。
-3. GitHub Actions 校验 Tag 与版本，构建并上传 Artifacts。发布任务复核下载的摘要后自动创建 GitHub Release。
+2. 确认相同提交已在 `origin/main`，并通过候选检查；获准后才推送对应的 annotated Tag（如 `v2.0.0`）。
+3. GitHub Actions 校验 Tag 与版本，构建并上传 Artifacts。开启发布时，独立发布任务复核下载的摘要，再创建 GitHub Release。
 
-仓库变量 `MINIJMP_ENABLE_PUBLISH=true` 启用自动发布，`release` Environment 无需配置必需审批人。需要暂停自动发布时，将变量设为 `false`，Tag 推送仍会生成候选包。构建任务使用 `contents: read`，发布任务单独使用 `contents: write`，只发布本次验证通过的资产。已有 Release 受保护，重复发布会失败。
+仅当仓库变量 `MINIJMP_ENABLE_PUBLISH=true` 时，Tag 推送才进入受 `release` 环境规则约束的发布任务。需要暂停自动发布时，将变量设为 `false`，Tag 推送仍会生成候选包。构建任务使用 `contents: read`，发布任务单独使用 `contents: write`，只发布本次验证通过的资产。已有 Release 受保护，重复发布会失败。
 
 构建失败时在 Actions 运行页面按步骤查看日志：`Check the tag…` 报告 Tag/版本/Commit 问题，`Run the … tests` 报告测试失败，`Build the public candidate` 的 PyInstaller 输出同时作为 artifact 上传，`Verify the candidate…` 列出包内容或校验不一致的具体项。
 
 ## 前置检查与冻结
 
-使用项目 `.venv\Scripts\python.exe`（Windows x64 Python3.11.9），锁文件 `packaging/windows/requirements-py311.lock`，PyInstaller6.22.3。不得使用Codex运行时替代项目环境。
+使用 Windows x64 CPython 3.11、Node.js 24 和项目专用 `.venv\Scripts\python.exe`；PyInstaller 版本由锁文件固定。启动冒烟还需要系统安装 Microsoft Edge WebView2 Runtime。
 
 ```powershell
+& .venv/Scripts/python.exe tools/release_env.py --install-locked
 & .venv/Scripts/python.exe tools/release_env.py
 & .venv/Scripts/python.exe tools/release_metadata.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_windows_release_ready.ps1 -CertificateThumbprint '<证书指纹>'
 ```
 
-`requirements-py311.lock` 保留精确版本；配对的 `requirements-py311-hashed.lock` 为同一组版本固定 Windows x64 / CPython 3.11 wheel 的 SHA-256。发布预检逐项核对两份锁文件，缺包、版本不一致或哈希格式错误会阻断。哈希取自 PyPI 官方索引下载的真实 wheel 文件；不匹配时应从可信发行文件重新核验，不得手工推算。
+`requirements-py311.lock` 与 `requirements-py311-hashed.lock` 同时固定 Web 依赖及传递依赖的版本和官方 PyPI 发行文件的 SHA-256。除仅发布源码包的 `matplotlib-venn` 与 `proxy-tools` 外均使用 wheel；两份源码包经 SHA-256 验证后使用同一锁中的 setuptools 构建，不让 pip 拉取未锁定的构建工具。
 
 创建 wheelhouse 并由 pip 原生校验下载哈希：
 
@@ -55,17 +56,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_windows_release_
 & .venv/Scripts/python.exe tools/release_env.py --download-wheelhouse dist/release-wheelhouse
 ```
 
-若要让当前环境也留下哈希安装证据，从该 wheelhouse 强制重装所有锁定 wheel：
+需要离线安装时，从该 wheelhouse 重装锁定发行文件：
 
 ```powershell
 & .venv/Scripts/python.exe tools/release_env.py --install-wheelhouse dist/release-wheelhouse
 ```
 
-该命令使用 `pip install --require-hashes --force-reinstall --no-index`，只安装 wheel，并在 `.venv` 记录 pip 安装报告；预检仅在报告中的包名、版本和 SHA-256 均与锁文件一致时报告“已哈希验证安装”。当前 `.venv` 没有此报告时，版本匹配仍只证明版本，不证明原安装文件经过哈希校验。
+在线和离线安装均在专用环境记录 pip 安装报告；预检核对报告中的包名、版本和输入 SHA-256。源码包记录的是原始源码包摘要，不是本机构建出来的 wheel 摘要。无报告时，版本匹配不能证明原安装文件已经过哈希验证。
 
-发布工作区必须在main、干净，且origin/main为HEAD祖先；允许本地快进领先，不自动推送、不修改同步规则。先提交全部版本源码、发布工具及审核模板，创建本地annotated `v<版本>`（与 `version_info.txt` 的产品版本一致），记录完整SHA，然后构建。源码ZIP没有.git时可按SOURCE-BUNDLE-INFO复现基础构建；正式审核包最终化需Git冻结和对应Tag。
+公开构建需要干净的 Git 工作区，HEAD 等于产品 Tag 指向的提交并已位于 `origin/main` 历史。内部构建的 Git 工作区须为干净 `main`，且 `origin/main` 为 HEAD 祖先。对应源码 ZIP 不带 Git 数据或固定的 PIReader.exe；可依 `SOURCE-BUNDLE-INFO.txt`、双锁和 npm lock 复现程序基础构建，PIReader 本身须另备合法的构建依赖。无 Git 的源码重建不能作为公开候选或正式审核记录。
 
-正式版本号尚未确定、且当前产品标签指向较早提交时，使用 `-UnreleasedCandidate` 从干净的 `main` 构建本地候选包。该模式保留 `version_info.txt` 的产品版本，不创建或移动标签；运行包、源码包及审核目录在版本名后附加构建提交的短 SHA，`BUILD-INFO.txt` 和 SBOM 将候选标记为未发布。该包用于本地验收，不是已批准的正式发行包。
+正式发布前，使用 `-UnreleasedCandidate` 从干净的 `main` 构建本地候选包。该模式保留 `version_info.txt` 的产品版本，不创建或移动标签；运行包、源码包及审核目录在版本名后附加构建提交的短 SHA，`BUILD-INFO.txt` 和 SBOM 将候选标记为未发布。该包用于本地验收，不是已批准的正式发行包。
 
 ## 构建与产物
 
@@ -77,10 +78,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_windows_release.
 
 内部送审使用 `-InternalReview`，可在没有企业证书时跳过签名；正式模式保持双 EXE 可信验签要求。不要使用测试自签名冒充企业签名。
 
-本地未发布候选包可将试验绘图引擎一并收集：
+本地未发布候选沿用同一 WebView2 构建入口，不附带旧 Tk 试验绘图组件：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_windows_release.ps1 -UnreleasedCandidate -PlotlyPilot
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_windows_release.ps1 -UnreleasedCandidate
 ```
 
 ```powershell
@@ -100,11 +101,11 @@ SOURCE-PROVENANCE 记录源码来源。维护者确认 PI-Data-Viewer 适配器�
 
 ## 一致性与冒烟
 
-工具复用make_zip的DLP文件头扫描、CRC、全文件hash与EXE条目hash比较。ZIP落盘后等待120秒沉降，间隔读取一致才写hash，之后再等待90秒复核；不调整Defender/DLP策略。构建目录与新解压目录分别启动冒烟，90秒内识别真实MiniJMP窗口，裸tk标题不算通过。工具写SHA256SUMS时不计算其自身，BUILD-INFO不自包含其自身摘要。
+工具复用make_zip的DLP文件头扫描、CRC、全文件hash与EXE条目hash比较。ZIP落盘后等待120秒沉降，间隔读取一致才写hash，之后再等待90秒复核；不调整Defender/DLP策略。构建目录与新解压目录分别启动冒烟，90 秒内要看到“MiniJMP · 工作区”；启动等待窗口不算成功。工具写SHA256SUMS时不计算其自身，BUILD-INFO不自包含其自身摘要。
 
 ```powershell
 & .venv/Scripts/python.exe tools/make_zip.py inspect dist/MiniJMP-V<版本>-Release/MiniJMP-V<版本>-Windows-x64.zip --entry MiniJMP-V<版本>/MiniJMP.exe
-& .venv/Scripts/python.exe tools/smoke_launch.py dist/MiniJMP-V<版本>/MiniJMP.exe 90
+& .venv/Scripts/python.exe tools/smoke_launch.py dist/MiniJMP-V<版本>/MiniJMP.exe 90 --ready-title 'MiniJMP · 工作区'
 ```
 
 对应源码保留GPL、原始署名、构建说明；SOURCE-MANIFEST记录源码包逐项摘要。检查SOURCE-BUNDLE-INFO的Commit与BUILD-INFO及annotated tag一致。审核材料中的Commit/hash由release_metadata.py --finalize从冻结源码及实际ZIP填写。
@@ -120,21 +121,10 @@ V1.2 导入资源与路径要求
 
 增量 CSV、Excel XML 预检及 Parquet 批次解析设 60 秒协作式时间预算；在下一记录/批次检查并拒绝。底层 pandas、xlrd、Arrow 的单次调用无法在同步入口中强制中断，不保证严格的 60 秒进程级超时；文件/展开尺寸和批次资源限制用于减少大文件阻塞。
 
-MiniJMP V1.2 Windows 发布包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。
-## Web 桌面开发预览
+## WebView2 桌面构建与运行
 
-在 `next/web-ui` 的干净工作区使用项目 Python 3.11 安装 `requirements-web.txt`，并用开发机 Node.js 22.12 或更高兼容版本构建。沿用 PyInstaller onedir、现有验证工具和已校验的 PIReader 二进制。
+`.github/workflows/build-v2-release-candidate.yml` 在 `main` 上用 `-UnreleasedCandidate` 验证同一构建链，产物名带短提交号；不创建 Tag 或 GitHub Release。正式构建使用 `-Public`，文件名只带版本号。启动时显示旧版等待图片，由原生 Win32 窗口承载；WebView2 首屏就绪后关闭。系统预装 Microsoft Edge WebView2 Runtime；前端随 PyInstaller 封装，最终用户无需 Node.js 或 Python。MCP 服务从对应源码启动，客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
 
-```powershell
-$python = (Resolve-Path '.venv/Scripts/python.exe').Path
-uv pip install --python $python -r requirements-web.txt
-& .\tools\build_windows_release.ps1 -WebPreview -PythonPath $python
-```
+`proxy-tools==0.1.0` 的 PyPI 源码包未包含许可证文本。其源码头部引用 BSD，PyPI 元数据声明 MIT。V2 包随附上游固定提交中的完整版权与 BSD 声明，并在 SBOM 保留这一差异。[上游许可证](https://github.com/jtushman/proxy_tools/blob/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt)
 
-构建产物位于 `dist/MiniJMP-V2.0-<提交短哈希>-Release`。`MiniJMP.exe` 启动 WebView2 工作区。Web 构建排除 Tkinter、Tcl/Tk 和 PandasTable GUI；启动时用原版等待图片和 Win32 窗口，不引入 Tcl/Tk，WebView2 首屏就绪后自动关闭。归档校验检查启动图片、运行文件及 EXE 内嵌模块。包内版本标识为 V2.0 / v2.0.0。系统需预装 Microsoft Edge WebView2 Runtime。应用离线运行，前端 HTML、脚本和样式随 PyInstaller 封装，最终用户无需 Node.js。MCP 服务从对应源码启动，客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
-
-`.github/workflows/build-v2-release-candidate.yml` 在 Windows Runner 上构建 `next/web-ui` 的 V2.0 候选：安装锁定 wheel、构建前端、调用同一脚本、复核 SHA256 与包内容，并上传 Actions Artifacts；它不创建 Tag 或 GitHub Release。
-
-`proxy-tools==0.1.0` 的 PyPI 源码包未包含许可证文本。其源码头部引用 BSD，PyPI 元数据声明 MIT。预览包随附上游固定提交中的完整版权与 BSD 声明，并在 SBOM 保留这一差异。[上游许可证](https://github.com/jtushman/proxy_tools/blob/db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6/LICENSE.txt)
-
-pywebview 随附的 WebView2 Core、WinForms 和各架构 Loader DLL 与 Microsoft WebView2 SDK 1.0.3856.49 的 NuGet 文件逐个比对 SHA-256 一致。预览包附 SDK 的 BSD 许可和 NOTICE；WebView2 Runtime 使用目标系统的安装副本。[SDK 发行包](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49) [Microsoft 部署说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
+pywebview 随附的 WebView2 Core、WinForms 和各架构 Loader DLL 与 Microsoft WebView2 SDK 1.0.3856.49 的 NuGet 文件逐个比对 SHA-256 一致。V2 包附 SDK 的 BSD 许可和 NOTICE；WebView2 Runtime 使用目标系统的安装副本。[SDK 发行包](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49) [Microsoft 部署说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
