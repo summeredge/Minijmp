@@ -9,10 +9,10 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                  xmin=None, xmax=None, ymin=None, ymax=None, xstep=None, ystep=None,
                  linewidth=1.5, marker='', linestyle='-', colormap='', markersize=5,
                  fontsize=10, rotate=0, showxlabels=True, showylabels=True, stacked=False, panels='none',
-                 panel_columns=2, sharex=False, sharey=False, group2=None, group_mean=False):
+                 panel_columns=2, sharex=False, sharey=False, group2=None, group_mean=False,
+                 scatter_labels=None, defer_limits=False):
     from chart_style import font_families
     from matplotlib.text import Text
-    from matplotlib.ticker import MultipleLocator
     from worksheet_core.plot_data import dotplot, mesh_data
 
     roles = [*ys, *(index for index in (x, group, group2) if index is not None)]
@@ -74,6 +74,9 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
     group_keys = [data.columns[i] for i in (group, group2) if i is not None]
     groups = ([(None, data)] if not group_keys or kind == 'radviz'
               else data.groupby(group_keys, sort=False, dropna=False, observed=True))
+    if kind == 'scatter' and scatter_labels:
+        # 冻结快照以组编号保存行归属，不将显示名相同的两个原始组混为一组。
+        groups = [(scatter_labels[int(key[0])], part) for key, part in groups]
     if group_mean:
         if not group_keys or kind not in ('line', 'bar', 'barh') or panels == 'group':
             raise ValueError('按组均值只用于折线图、柱形图及条形图。')
@@ -214,19 +217,26 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
             ax.set_xscale('log')
         if logy:
             ax.set_yscale('log')
-        for axis, set_limits, get_limits, lower, upper, step in (
-            (ax.xaxis, ax.set_xlim, ax.get_xlim, xmin, xmax, xstep),
-            (ax.yaxis, ax.set_ylim, ax.get_ylim, ymin, ymax, ystep),
-        ):
-            if lower is not None or upper is not None:
-                set_limits(lower, upper)
-            if step is not None:
-                lo, hi = get_limits()
-                if abs(hi - lo) / step > 200:
-                    raise ValueError('刻度过密，请增大间隔或缩小坐标轴范围。')
-                axis.set_major_locator(MultipleLocator(step))
+        if not defer_limits:
+            apply_plot_limits(ax, xmin, xmax, xstep, ymin, ymax, ystep)
         if kind == 'scatter' and legend:
             ax.legend()
     for text in figure.findobj(match=Text):
         text.set_fontfamily(font_families(text.get_fontfamily()))
     return figure
+
+
+def apply_plot_limits(ax, xmin, xmax, xstep, ymin, ymax, ystep):
+    from matplotlib.ticker import MultipleLocator
+
+    for axis, set_limits, get_limits, lower, upper, step in (
+        (ax.xaxis, ax.set_xlim, ax.get_xlim, xmin, xmax, xstep),
+        (ax.yaxis, ax.set_ylim, ax.get_ylim, ymin, ymax, ystep),
+    ):
+        if lower is not None or upper is not None:
+            set_limits(lower, upper)
+        if step is not None:
+            lo, hi = get_limits()
+            if abs(hi - lo) / step > 200:
+                raise ValueError('刻度过密（超过 200 个间隔），请增大间隔或缩小坐标轴范围。')
+            axis.set_major_locator(MultipleLocator(step))

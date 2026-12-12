@@ -45,7 +45,14 @@ export type LineAxisMode = 'single' | 'dual' | 'multiple'
 export type LineAxisOptions = { title?: string; unit?: string; min?: number | null; max?: number | null; step?: number | null }
 export type LineAxes = { mode: LineAxisMode; assignments: Record<string, number>; axes: Record<string, LineAxisOptions> }
 type LinePlotRequest = { rows: [number, number] | null; x: number | null; ys: number[]; group: number | null }
+export type TrendSpec = {
+  kind: 'linear' | 'exp' | 'log' | 'poly' | 'power'; degree?: number; intercept?: number
+  equation: boolean; rsquared: boolean
+}
+export type TrendSpecs = Record<string, TrendSpec>
+export type ScatterPreview = { names: string[]; counts: number[]; errors: string[]; excluded: number; png: string }
 export type ChartStyle = {
+  trendlines?: TrendSpecs
   title?: string; xlabel?: string; ylabel?: string; color?: string
   line_width?: number; line_style?: string; marker?: string; marker_size?: number
   opacity?: number; legend?: boolean; grid?: boolean
@@ -86,7 +93,9 @@ export type MixturePreview = { rows: number; counts: Record<string, number>; col
 export type AnalysisGuide = Record<string, Record<string, { label: string; destinations: string[]; reason: string }[]>>
 export type AnalysisOption = { id: string; label: string; columns: string[]; parameters: Parameter[]; optional_columns?: number; multiple_columns?: boolean; menu?: 'plot' }
 export type ChartGroup = { label: string; points: string; rows: string }
-export type ChartData = { x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[]
+export type ChartData = {
+  trendlines?: Record<string, { settings: TrendSpec; curve: [number, number][]; text: string; count: number; r2: number | null }>
+  x_label: string; y_label: string; points?: string; count: number; groups?: ChartGroup[]
   x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
   x_ref?: number | null; y_ref?: number | null; grid?: boolean; show_legend?: boolean
   source_rows?: string; source?: string; source_snapshot?: string; style?: ChartStyle }
@@ -318,8 +327,8 @@ export interface DesktopApi {
   fill_down(name: string, row: number, column: number, height: number, width: number): Promise<void>
   design_analysis_method(name: string, entry: string): Promise<string>
   preview_plot_builder(name: string, rows: [number, number] | null, kind: string,
-    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes>): Promise<string>
-  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue | LineAxes>, encoded: string, request?: LinePlotRequest): Promise<number>
+    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes | TrendSpecs>): Promise<string>
+  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue | LineAxes | TrendSpecs>, encoded: string, request?: LinePlotRequest): Promise<number>
   create_line_plot(name: string, columns: number[], options: Record<string, ParameterValue>, settings: LineAxes): Promise<number>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
@@ -451,8 +460,9 @@ export interface DesktopApi {
   cancel_analysis(): Promise<boolean>
   scatter(name: string, x: number, y: number, group?: number | null,
           options?: Record<string, ParameterValue>): Promise<ChartData>
+  preview_scatter_trends(request: Record<string, unknown>, specs: TrendSpecs): Promise<ScatterPreview>
   create_scatter(name: string, x: number, y: number, group?: number | null,
-                 options?: Record<string, ParameterValue>): Promise<number>
+                 options?: Record<string, ParameterValue | TrendSpecs>): Promise<number>
   plot_source_row(name: string, snapshot: string, row: number): Promise<number>
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
                parameters?: Record<string, ParameterValue>): Promise<number>

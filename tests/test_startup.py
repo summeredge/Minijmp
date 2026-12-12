@@ -115,7 +115,11 @@ def test_windows_launchers_resolve_their_directory_and_propagate_exit_code(tmp_p
     project.mkdir()
     for name in ['win_start.bat', 'win_start_no_cmd_win.vbs']:
         shutil.copyfile(ROOT / name, project / name)
-    (project / 'start.py').write_text(f'import sys\nsys.exit({returncode})\n', encoding='utf-8')
+    frontend = project / 'web-ui' / 'dist'
+    frontend.mkdir(parents=True)
+    (frontend / 'index.html').write_text('<html></html>', encoding='utf-8')
+    (project / 'start.py').write_text('raise SystemExit(42)', encoding='utf-8')
+    (project / 'start_web.py').write_text(f'import sys\nsys.exit({returncode})\n', encoding='utf-8')
     # The BAT resolves .venv beside itself, independently of PATH.
     environment = project / '.venv'
     subprocess.run(
@@ -137,6 +141,58 @@ def test_windows_launchers_resolve_their_directory_and_propagate_exit_code(tmp_p
         if process.poll() is None:
             process.kill()
             process.wait()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows launchers')
+@pytest.mark.parametrize('launcher', ['win_start.bat', 'win_start_no_cmd_win.vbs'])
+def test_source_launcher_explains_missing_frontend(tmp_path, launcher):
+    project = tmp_path / '中文 project'
+    scripts = project / '.venv' / 'Scripts'
+    scripts.mkdir(parents=True)
+    (scripts / 'python.exe').touch()
+    shutil.copyfile(ROOT / launcher, project / launcher)
+    if launcher.endswith('.vbs'):
+        with subprocess.Popen(['cscript.exe', '//nologo', str(project / launcher)]) as process:
+            try:
+                message = dismiss_startup_message(process)
+                assert process.wait(timeout=5) == 1
+            finally:
+                if process.poll() is None:
+                    process.kill()
+    else:
+        result = subprocess.run(['cmd.exe', '/d', '/c', str(project / launcher)],
+                                capture_output=True, timeout=10)
+        assert result.returncode == 1
+        message = result.stdout.decode('ascii')
+    assert 'setup_env.bat' in message and 'npm --prefix web-ui run build' in message
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows setup')
+@pytest.mark.parametrize('fail_ci', [False, True])
+def test_source_setup_uses_locked_install_and_stops_on_failed_ci(tmp_path, request, fail_ci):
+    project = tmp_path / '中文 project'
+    (project / 'tools').mkdir(parents=True)
+    shutil.copyfile(ROOT / 'setup_env.bat', project / 'setup_env.bat')
+    # Stub only the installers: exercise CMD's actual call/return behavior without downloads.
+    environment = project / '.venv'
+    subprocess.run(['cmd.exe', '/d', '/c', 'mklink', '/J', str(environment), sys.prefix],
+                   capture_output=True, check=True, timeout=20)
+    request.addfinalizer(environment.rmdir)
+    (project / 'tools' / 'release_env.py').write_text(
+        'import sys\nfrom pathlib import Path\n'
+        'assert sys.argv[1:] == ["--install-locked"]\n'
+        'Path("steps").write_text("locked\\n", encoding="ascii")\n', encoding='ascii')
+    (project / 'npm.cmd').write_text(
+        '@echo off\nif "%1"=="--version" exit /b 0\n'
+        'echo %*>>steps\nif "%3"=="ci" exit /b ' + ('1' if fail_ci else '0') + '\n'
+        'exit /b 0\n', encoding='ascii')
+    result = subprocess.run(['cmd.exe', '/d', '/c', str(project / 'setup_env.bat')],
+                            cwd=tmp_path, input=b'\n', capture_output=True, timeout=20)
+    assert result.returncode == int(fail_ci), result.stdout
+    expected = ['locked', '--prefix web-ui ci']
+    if not fail_ci:
+        expected.append('--prefix web-ui run build')
+    assert (project / 'steps').read_text(encoding='ascii').splitlines() == expected
 
 
 def test_windows_launchers_do_not_update_code_or_request_elevation():

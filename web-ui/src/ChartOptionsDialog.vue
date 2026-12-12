@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { ChartStyle } from './bridge'
+import ScatterTrends from './ScatterTrends.vue'
 import LineAxesEditor from './LineAxesEditor.vue'
 import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
 
@@ -13,6 +14,7 @@ const props = defineProps<{
   dated?: boolean
   lineSeries?: Record<string, string>
   lineLogy?: boolean
+  scatterTarget?: { index: number; result_id: string; figure_token: string }
   busy?: boolean
   error?: string
 }>()
@@ -80,8 +82,7 @@ watch(() => props.open, open => {
 function markColorTouched() {
   colorTouched[selectedSeries.value || '__main__'] = true
 }
-function apply() {
-  if (props.busy || axisError.value) return
+function cleanStyle() {
   const out: ChartStyle = { ...draft }
   if (isLine.value) out.line_axes = selectedLineAxes(axisSettings.value, props.lineSeries ?? {}, props.lineLogy)
   // A cleared number input yields '' (or NaN through v-model.number); both
@@ -119,7 +120,15 @@ function apply() {
     // would be ambiguous, so keep only the shared axes bounds.
     delete out.ylabel
   }
-  emit('apply', out)
+  return out
+}
+function savedRequest() {
+  const style = cleanStyle()
+  delete style.trendlines
+  return { mode: 'saved', ...props.scatterTarget, style }
+}
+function apply() {
+  if (!props.busy && !axisError.value) emit('apply', cleanStyle())
 }
 </script>
 
@@ -163,10 +172,13 @@ function apply() {
         <label class="checkbox"><input v-model="draft.legend" type="checkbox">显示图例</label>
         <label class="checkbox"><input v-model="draft.grid" type="checkbox">显示网格</label>
       </div>
+      <ScatterTrends v-if="isScatter" v-model="draft.trendlines" :request="savedRequest" :disabled="busy"
+                     :initial-series="seriesOptions.indexOf(selectedSeries)" />
       <LineAxesEditor v-if="isLine" v-model="axisSettings" :series="lineSeries ?? {}"
         :logy="lineLogy" :busy="busy" show-single-settings />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p>仅修改图形显示，不重新计算统计结果；取消不会改变图形。</p>
+      <p v-if="isScatter">趋势线基于绘图时的散点，不读取工作表的新值；取消不会改变原图。</p>
+      <p v-else>仅修改图形显示，不重新计算统计结果；取消不会改变图形。</p>
       <div class="dialog-actions">
         <button type="button" :disabled="busy" @click="emit('close')">取消</button>
         <button type="submit" class="primary" :disabled="busy || !!axisError">应用到图形</button>

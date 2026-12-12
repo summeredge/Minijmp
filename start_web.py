@@ -1130,6 +1130,10 @@ class Desktop:
         with self._lock:
             return self._workspace.scatter_chart_data(name, x, y, group, options)
 
+    def preview_scatter_trends(self, request, specs):
+        with self._lock:
+            return self._workspace.preview_scatter_trends(request, specs)
+
     def create_scatter(self, name, x, y, group=None, options=None):
         with self._lock:
             index = self._workspace.create_scatter_result(name, x, y, group, options)

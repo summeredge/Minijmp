@@ -52,7 +52,9 @@ V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue �
 
 推荐使用 **Windows x64、CPython 3.11 和 Node.js 24**，与发布构建一致。下面的 SHA-256 锁定安装适用于 Windows x64 的 Python 3.11。原项目涉及 Linux/macOS，但该二次开发版尚未宣称完成跨平台等效验证。
 
-在项目根目录打开 PowerShell：
+Windows 首次使用可运行 `setup_env.bat` 安装锁定依赖并构建前端。之后双击 `win_start.bat` 启动 V2.0，或用 `win_start_no_cmd_win.vbs` 隐藏命令行。启动时不重装依赖、不重新构建；修改前端源码后请先运行 `npm --prefix web-ui run build`。
+
+也可以在项目根目录打开 PowerShell 手动执行：
 
 ~~~powershell
 py -3.11 -m venv .venv

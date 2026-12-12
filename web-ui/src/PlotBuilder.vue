@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { desktop, type Column } from './bridge'
+import { desktop, type Column, type TrendSpecs } from './bridge'
+import ScatterTrends from './ScatterTrends.vue'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import LineAxesEditor from './LineAxesEditor.vue'
 import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
@@ -31,6 +32,7 @@ const axes = [
   { name: 'X 轴', bounds: ['xmin', 'xmax'], step: 'xstep', log: 'logx' },
   { name: 'Y 轴', bounds: ['ymin', 'ymax'], step: 'ystep', log: 'logy' },
 ] as const
+const scatterFits = ref<TrendSpecs>({})
 const lineAxes = ref(defaultLineAxes())
 const lineMulti = computed(() => kind.value === 'line' && lineAxes.value.mode !== 'single')
 const lineNames = computed(() => Object.fromEntries(ys.value.map(index => ['c' + index, props.columns[index]?.name ?? ''])))
@@ -120,6 +122,7 @@ function open(name: string, selection?: { row: number; height: number; column: n
   x.value = group.value = group2.value = -1
   xyzY.value = xyzZ.value = -1
   options.value.panels = 'none'
+  scatterFits.value = {}
   lineAxes.value = defaultLineAxes()
   ys.value = selection
     ? Array.from({ length: selection.width }, (_, index) => selection.column + index)
@@ -144,15 +147,12 @@ function schedulePreview() {
   }, 220)
 }
 
-watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes], schedulePreview, { deep: true })
+// Series keys follow the plotted order, not the worksheet column number.
+watch([kind, x, plotYs, group, group2, panelMode], () => { scatterFits.value = {} }, { deep: true })
+watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes, scatterFits], schedulePreview, { deep: true })
 onUnmounted(cancelPreview)
 
-async function render(save: boolean) {
-  cancelPreview()
-  const request = revision
-  busy.value = true
-  saving.value = save
-  error.value = ''
+function plotSettings() {
   const roles = { x: !usesX.value || x.value < 0 ? null : x.value,
     group: !usesGroup.value || group.value < 0 ? null : group.value, ys: [...plotYs.value] }
   const secondGroup = roles.group !== null && group2.value >= 0 && kind.value !== 'radviz' ? group2.value : null
@@ -167,6 +167,22 @@ async function render(save: boolean) {
         || (key === 'xstep' && options.value.logx) || (key === 'ystep' && options.value.logy) ? null : value,
     ]),
   ) }
+  return { roles, secondGroup, editableLine, settings }
+}
+
+function builderRequest() {
+  const { roles, settings } = plotSettings()
+  return { mode: 'builder', name: source.value, rows: rows.value, ...roles, options: settings }
+}
+
+async function render(save: boolean) {
+  cancelPreview()
+  const request = revision
+  busy.value = true
+  saving.value = save
+  error.value = ''
+  const { roles, secondGroup, editableLine, settings: options } = plotSettings()
+  const settings = kind.value === 'scatter' ? { ...options, trendlines: scatterFits.value } : options
   try {
     const api = await desktop()
     const image = save && png.value ? png.value
@@ -177,7 +193,7 @@ async function render(save: boolean) {
       const columns = [roles.x, ...roles.ys, roles.group, secondGroup].filter((index): index is number => index !== null)
       const index = await api.save_plot_builder(source.value, columns, { ...settings, kind: kind.value,
         rows: rows.value?.join(',') ?? '', x: roles.x, group: roles.group }, png.value,
-        editableLine ? { rows: rows.value, x: roles.x, ys: roles.ys, group: roles.group } : undefined)
+        editableLine || kind.value === 'scatter' ? { rows: rows.value, x: roles.x, ys: roles.ys, group: roles.group } : undefined)
       dialog.value?.close()
       emit('saved', index)
     }
@@ -236,6 +252,8 @@ defineExpose({ open })
             <option value="-">实线</option><option value="--">虚线</option>
             <option value="-.">点划线</option><option value=":">点线</option>
           </select></label>
+          <ScatterTrends v-if="kind === 'scatter'" v-model="scatterFits" :request="builderRequest"
+                         :disabled="!!rolePrompt || saving" />
           <label v-if="kind === 'scatter'">标记大小<input v-model.number="options.markersize" type="number" min="0.1" max="50" step="0.1" required></label>
           <label v-if="kind === 'line' || kind === 'scatter'">标记<select v-model="options.marker">
             <option value="">默认</option>

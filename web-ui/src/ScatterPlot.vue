@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { init, use, type EChartsType } from 'echarts/core'
-import { ScatterChart } from 'echarts/charts'
-import { GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent } from 'echarts/components'
+import { ScatterChart, LineChart } from 'echarts/charts'
+import { GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent, TitleComponent, GraphicComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { ChartData } from './bridge'
 
-use([ScatterChart, GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent, CanvasRenderer])
+use([ScatterChart, LineChart, TitleComponent, GraphicComponent, MarkLineComponent, GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent, CanvasRenderer])
 const props = defineProps<{ data: ChartData; selectable?: boolean }>()
 const emit = defineEmits<{ point: [index: number]; region: [bounds: number[]]; sourceRow: [row: number] }>()
 const container = ref<HTMLDivElement | null>(null)
@@ -25,13 +25,21 @@ onMounted(() => {
   const refs = []
   if (typeof props.data.x_ref === 'number') refs.push({ xAxis: props.data.x_ref })
   if (typeof props.data.y_ref === 'number') refs.push({ yAxis: props.data.y_ref })
-  const markLine = refs.length ? {
+  // Reference lines belong to the figure, not to the first toggleable legend item.
+  const referenceLayer = refs.length ? [{
+    // An invisible coordinate also keeps automatic scales wide enough when a group is hidden.
+    type: 'line', data: [[props.data.x_ref ?? null, props.data.y_ref ?? null]], showSymbol: false,
+    silent: true, tooltip: { show: false },
     markLine: { silent: true, symbol: 'none', lineStyle: { color: '#7a8f8b', type: 'dashed' }, data: refs },
-  } : {}
+  }] : []
   const sourceRows = groups?.map(group => new Uint32Array(decode(group.rows)))
   const singlePoints = groups ? undefined : new Float64Array(decode(encoded ?? ''))
   const singleRows = !groups && props.data.source_rows ? new Uint32Array(decode(props.data.source_rows)) : undefined
   const style = props.data.style ?? {}
+  const fits = Object.entries(props.data.trendlines ?? {})
+  // Match the static renderer's tab10 series colours when overlaying fits.
+  const colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+    '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf']
   const series = groups
     ? groups.map((group, index) => {
         const per = style.series_styles?.[group.label] ?? {}
@@ -39,9 +47,9 @@ onMounted(() => {
         type: 'scatter', name: group.label, dimensions: ['X', 'Y'], data: new Float64Array(decode(group.points)),
         symbol: per.marker ?? style.marker ?? 'circle',
         symbolSize: per.marker_size ?? style.marker_size ?? (count >= 5000 ? 4 : 8),
-        itemStyle: { ...(per.color ?? style.color ? { color: per.color ?? style.color } : {}),
+        itemStyle: { ...(fits.length ? { color: colors[index % colors.length] } : {}),
+          ...(per.color ?? style.color ? { color: per.color ?? style.color } : {}),
           opacity: per.opacity ?? style.opacity ?? 0.72 },
-        ...(index === 0 ? markLine : {}),
         }
       })
     : [{
@@ -50,15 +58,49 @@ onMounted(() => {
         large: !props.selectable && count >= 5000, progressive: 25_000,
         symbolSize: style.marker_size ?? (count >= 5000 ? 3 : 7),
         itemStyle: { color: style.color ?? '#087f74', opacity: style.opacity ?? 0.64 },
-        ...markLine,
       }]
+  const lines = fits.map(([key, fit]) => ({
+    type: 'line', name: groups?.[+key]?.label, data: fit.curve, showSymbol: false,
+    silent: true, tooltip: { show: false }, z: 3,
+    lineStyle: { color: series[+key].itemStyle.color, width: 2 },
+  }))
+  const showLegend = groups && (style.legend ?? props.data.show_legend !== false)
+  const heading = (style.title ? 30 : 0) + (showLegend ? 28 : 0)
+  const captions = fits.filter(([, fit]) => fit.text)
+  let visible: Record<string, boolean> = {}
+  const measure = document.createElement('canvas').getContext('2d')!
+  const font = '13px "Segoe UI", "Microsoft YaHei UI", sans-serif'
+  measure.font = font
+  function annotation() {
+    const width = Math.max(40, container.value!.clientWidth - 32)
+    const rows: string[] = []
+    for (const [key, fit] of captions) {
+      if (groups && visible[groups[+key].label] === false) continue
+      let row = ''
+      for (const ch of fit.text) {
+        if (measure.measureText(row + ch).width > width) {
+          rows.push(row)
+          row = ''
+        }
+        row += ch
+      }
+      rows.push(row)
+    }
+    const top = heading + 24 + rows.length * 18
+    if (captions.length) container.value!.style.minHeight = (top + 240) + 'px'
+    return {
+      grid: { left: 72, right: 38, top, bottom: 90, show: style.grid ?? Boolean(props.data.grid) },
+      graphic: captions.length ? [{ id: 'trend-labels', type: 'text', left: 'center', top: heading + 4, silent: true,
+        style: { text: rows.join('\n'), fill: '#263735', lineHeight: 18, font, textAlign: 'center' } }] : [],
+    }
+  }
   chart.setOption({
     animation: false,
     textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif' },
-    grid: { left: 72, right: 38, top: groups && (style.legend ?? props.data.show_legend !== false) ? 52 : 24,
-      bottom: 90, show: style.grid ?? Boolean(props.data.grid) },
+    ...annotation(),
     ...(style.title ? { title: { text: style.title, left: 'center' } } : {}),
-    ...(groups ? { legend: { type: 'scroll', top: 4, show: style.legend ?? props.data.show_legend !== false } } : {}),
+    ...(groups ? { legend: { type: 'scroll', top: style.title ? 30 : 4, show: showLegend,
+      data: groups.map(group => group.label) } } : {}),
     xAxis: { type: 'value', name: style.xlabel ?? x_label, nameLocation: 'middle', nameGap: 29, scale: true,
       min: style.x_min ?? props.data.x_min ?? undefined, max: style.x_max ?? props.data.x_max ?? undefined },
     yAxis: { type: 'value', name: style.ylabel ?? y_label, nameLocation: 'middle', nameGap: 51, scale: true,
@@ -66,11 +108,17 @@ onMounted(() => {
     tooltip: { trigger: 'item', renderMode: 'richText' },
     ...(props.selectable ? { brush: { xAxisIndex: 0, yAxisIndex: 0, brushType: 'rect', transformable: false } } : {}),
     dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 20 }],
-    series,
+    series: [...series, ...lines, ...referenceLayer],
   })
+  if (groups && captions.length) {
+    chart.on('legendselectchanged', event => {
+      visible = (event as { selected: Record<string, boolean> }).selected
+      chart?.setOption(annotation())
+    })
+  }
   if (props.selectable || sourceRows) {
     chart.on('click', event => {
-      if (event.componentType !== 'series') return
+      if (event.componentType !== 'series' || (event.seriesIndex ?? 0) >= series.length) return
       const row = sourceRows?.[event.seriesIndex ?? 0]?.[event.dataIndex]
       if (row !== undefined) emit('sourceRow', row)
       else if (props.selectable) emit('point', event.dataIndex)
@@ -115,7 +163,11 @@ onMounted(() => {
       chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: false } })
     })
   }
-  observer = new ResizeObserver(() => chart?.resize())
+  observer = new ResizeObserver(() => {
+    if (captions.length && chart?.getWidth() !== container.value?.clientWidth)
+      chart?.setOption(annotation())
+    chart?.resize()
+  })
   observer.observe(container.value!)
 })
 onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })

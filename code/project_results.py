@@ -237,9 +237,9 @@ def snapshot_figure(png, figure=None):
     return figure
 
 
-def read_chart(chart, *, version=7):
+def read_chart(chart, *, version=8):
     """Validate the stored payload for an interactive ECharts result."""
-    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend", "line_axes"):
+    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend", "line_axes", "builder_scatter"):
         raise ValueError("无效的交互图形结果。")
     data = chart.get("data")
     if not isinstance(data, dict) or type(data.get("count")) is not int or data["count"] < 0:
@@ -248,6 +248,14 @@ def read_chart(chart, *, version=7):
         raise ValueError("无效的交互图形来源。")
     if "style" in data:
         data["style"] = validate_chart_style(data["style"])
+    if chart["kind"] == "builder_scatter" or (chart["kind"] == "scatter" and "trendlines" in data):
+        from scatter_trends import read_scatter
+
+        if version < 8:
+            raise ValueError("当前工程版本不支持可编辑散点图趋势线。")
+        read_scatter(chart)
+        if chart["kind"] == "builder_scatter":
+            return chart
     if chart["kind"] == "line_axes":
         from line_axes import read_line_chart
 

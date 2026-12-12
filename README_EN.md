@@ -46,17 +46,21 @@ Statistical methods, defaults, and applicability conditions can differ across so
 
 ### Run from source (recommended for development)
 
-Requires **Windows x64 and Python >= 3.11** (3.11, 3.12, or 3.13); the production pandas version is pinned to `3.0.6`. The repository's focused validation used Python 3.11.9. On newer Python versions, differences from the lock file are recorded only. Although the original project includes Linux/macOS considerations, this derivative has not claimed equivalent cross-platform validation.
+The locked setup uses **Windows x64, CPython 3.11 and Node.js 24**. Install Microsoft Edge WebView2 Runtime before launching the desktop app.
 
-Open PowerShell in the project root:
+Run `setup_env.bat` once to install locked dependencies and build the frontend. Then double-click `win_start.bat` (or `win_start_no_cmd_win.vbs` to hide the console) to run V2.0. Startup does not reinstall dependencies or rebuild the frontend. After editing the frontend, run `npm --prefix web-ui run build`.
+
+Alternatively, run these commands in PowerShell from the project root:
 
 ~~~powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe start.py
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe tools/release_env.py --install-locked
+npm --prefix web-ui ci
+npm --prefix web-ui run build
+.\.venv\Scripts\python.exe start_web.py
 ~~~
 
-If `.venv` already exists, there is no need to recreate it. Dependencies are specified in [requirements.txt](requirements.txt).
+An existing `.venv` with the locked dependencies does not need to be recreated. The legacy Tk source entry point `start.py` remains available separately.
 
 ### Windows packaged application
 

@@ -2858,7 +2858,7 @@ class Workspace:
 
     def _figure_editable(self, record):
         chart = record.get('chart')
-        if isinstance(chart, dict) and chart.get('kind') in ('scatter', 'time_trend', 'line_axes'):
+        if isinstance(chart, dict) and chart.get('kind') in ('scatter', 'time_trend', 'line_axes', 'builder_scatter'):
             return True
         if self._regression_fit is not None and self._regression_fit[0] is record:
             return True
@@ -2892,7 +2892,7 @@ class Workspace:
         chart = record.get('chart')
         # Editable line graphs display the standard PNG; the frozen vector
         # data is private to the renderer and never sent across the bridge.
-        interactive = chart if chart and chart.get('kind') != 'line_axes' else None
+        interactive = chart if chart and chart.get('kind') not in ('line_axes', 'builder_scatter') else None
         return dict(title=record['title'], source=record['source_label'], png=image, chart=interactive,
                     result_id=self._result_uid(record),
                     **figures, **self._prediction_context(record),
@@ -3387,7 +3387,15 @@ class Workspace:
                 return dict(mode='line', initial=style, series_names=list(dict.fromkeys(data['names'].values())),
                             dated=data['dated'], figure_token=token, line_series=data['names'],
                             line_logy=data['options'].get('logy', False))
-            if chart['kind'] == 'scatter':
+            if chart['kind'] in ('scatter', 'builder_scatter'):
+                from scatter_trends import trend_settings
+
+                if data.get('trendlines'):
+                    style['trendlines'] = trend_settings(data)
+                if chart['kind'] == 'builder_scatter':
+                    for key, default in (('grid', False), ('legend', True)):
+                        style.setdefault(key, data['options'].get(key, default))
+                    return dict(mode='scatter', initial=style, series_names=[], dated=False, figure_token=token)
                 names = [group['label'] for group in (data.get('groups') or [])]
                 style['legend'] = bool(names and style.get('legend', data.get('show_legend', False)))
                 style.setdefault('grid', data.get('grid', False))
@@ -3591,7 +3599,22 @@ class Workspace:
             main.legend(handles=lines)
         return figure
 
-    def _scatter_figure_from_encoded(self, data, options):
+    @staticmethod
+    def _finish_scatter_axes(axes, options):
+        from chart_style import apply_text_fonts
+
+        axes.grid(bool(options.get('grid', False)))
+        for orientation in ('x', 'y'):
+            value = options.get(f'{orientation}_ref')
+            if value is not None:
+                (axes.axvline if orientation == 'x' else axes.axhline)(value, color='#7a8f8b', linestyle='--')
+        # 参考线和拟合曲线均参与自动范围，最后仅覆盖用户指定的端点。
+        axes.autoscale_view()
+        axes.set(xlim=(options.get('x_min'), options.get('x_max')),
+                 ylim=(options.get('y_min'), options.get('y_max')))
+        apply_text_fonts(axes)
+
+    def _scatter_figure_from_encoded(self, data, options, *, defer_axes=False):
         from matplotlib import colormaps
         from matplotlib.figure import Figure
         from project_results import apply_collection_marker, matplotlib_marker
@@ -3625,15 +3648,8 @@ class Workspace:
         if options.get('title'):
             axes.set_title(str(options['title']))
         axes.set(xlabel=str(options.get('xlabel', data.get('x_label', ''))), ylabel=str(options.get('ylabel', data.get('y_label', ''))))
-        axes.set(xlim=(options.get('x_min', data.get('x_min')), options.get('x_max', data.get('x_max'))),
-                 ylim=(options.get('y_min', data.get('y_min')), options.get('y_max', data.get('y_max'))))
-        axes.grid(bool(options.get('grid', data.get('grid', False))))
-        for orientation in ('x', 'y'):
-            value = data.get(f'{orientation}_ref')
-            if value is not None:
-                (axes.axvline if orientation == 'x' else axes.axhline)(value, color='#7a8f8b', linestyle='--')
-        from chart_style import apply_text_fonts
-        apply_text_fonts(axes)
+        if not defer_axes:
+            self._finish_scatter_axes(axes, {**data, **options})
         return figure
 
     def export_result_figure(self, index, figure_id, filename):
@@ -3937,7 +3953,13 @@ class Workspace:
                         else self._series(name, group_column))
         grouped = {}
         x, y, rows = [], [], []
-        values = zip(x_series, y_series) if group_series is None else zip(x_series, y_series, group_series)
+        if group_series is None:
+            values = zip(x_series, y_series)
+        else:
+            from scatter_trends import scatter_groups
+
+            codes, labels = scatter_groups([group_series])
+            values = zip(x_series, y_series, codes)
         for row, pair in enumerate(values, start=1):
             x_value, y_value = pair[:2]
             try:
@@ -3950,10 +3972,9 @@ class Workspace:
                     y.append(y_number)
                     rows.append(row)
                 else:
-                    label = '<空>' if pd.isna(pair[2]) else str(pair[2])
-                    grouped.setdefault(label, [[], [], []])
-                    grouped[label][0].extend((x_number, y_number))
-                    grouped[label][2].append(row)
+                    points, source_rows = grouped.setdefault(pair[2], ([], []))
+                    points.extend((x_number, y_number))
+                    source_rows.append(row)
         chart = dict(x_label=str(options.get('xlabel') or x_series.name),
                      y_label=str(options.get('ylabel') or y_series.name),
                      x_min=options.get('x_min'), x_max=options.get('x_max'),
@@ -3961,16 +3982,16 @@ class Workspace:
                      x_ref=options.get('x_ref'), y_ref=options.get('y_ref'),
                      grid=bool(options.get('grid', False)),
                      show_legend=bool(options.get('show_legend', False)),
-                     source=name, source_snapshot=snapshot_id(frame, {}))
+                     source=name, source_snapshot=snapshot_id(frame, {}), source_count=len(frame))
         if group_series is None:
             chart.update(x=x, y=y, count=len(rows),
                          source_rows=b64encode(np.asarray(rows, dtype='<u4').tobytes()).decode('ascii'))
         else:
-            chart.update(groups=[dict(label=label,
+            chart.update(groups=[dict(label=labels[code],
                                       points=b64encode(np.asarray(points, dtype='<f8').tobytes()).decode('ascii'),
                                       rows=b64encode(np.asarray(source_rows, dtype='<u4').tobytes()).decode('ascii'))
-                                 for label, (points, _, source_rows) in grouped.items()],
-                         count=sum(len(item[2]) for item in grouped.values()))
+                                 for code, (points, source_rows) in grouped.items()],
+                         count=sum(len(item[1]) for item in grouped.values()))
         return chart
 
     @staticmethod
@@ -3984,13 +4005,90 @@ class Workspace:
     def scatter_chart_data(self, name, x, y, group=None, options=None):
         return self._wire_scatter_chart(self.scatter_data(name, x, y, group, options))
 
+    def _scatter_preview_figure(self, chart, specs, *, style=None, preview=False):
+        """只在新图和浅拷贝中预览；最终写回在完整验证和 PNG 生成成功之后。"""
+        from scatter_trends import add_trends, builder_figure, check_size
+
+        data = dict(chart['data'])
+        if style is not None:
+            data['style'] = style
+        display = data.get('style') or {}
+        builder = chart['kind'] == 'builder_scatter'
+        if builder:
+            figure, limits = builder_figure(data, display)
+        else:
+            display = {**data, **display}
+            figure = self._scatter_figure_from_encoded(data, display, defer_axes=True)
+        fitted, info = add_trends(figure, data, specs, preview=preview)
+        if builder:
+            from web_plot_builder import apply_plot_limits
+
+            # 先画完所有分面与趋势，再确定共享轴的自动端点和最终刻度数。
+            for ax in figure.axes:
+                apply_plot_limits(ax, **limits)
+            data['series_names'] = info['names']
+        else:
+            self._finish_scatter_axes(figure.axes[0], display)
+        if fitted:
+            data['trendlines'] = fitted
+        else:
+            data.pop('trendlines', None)
+        if not preview and (builder or fitted):
+            check_size(dict(kind=chart['kind'], data=data))
+        total = (data['count'] * (len(data['names']) - 1) if builder
+                 else data.get('source_count', data['count']))
+        info['excluded'] = total - sum(info['counts'])
+        return figure, data, info
+
+    def _freeze_builder_scatter(self, name, rows, x, ys, group, options):
+        from scatter_trends import freeze_builder
+
+        frame = self._frame(name)
+        if rows is not None:
+            row, height = rows
+            self._check_cell_range(frame, row, 0, height, 1)
+            frame = frame.iloc[row:row + height]
+        for i in (x, *ys, group, options.get('group2')):
+            if i is not None:
+                self._series(name, i)
+        return dict(kind='builder_scatter', data=freeze_builder(frame, x, ys, group, options))
+
+    def preview_scatter_trends(self, request, specs):
+        from project_results import figure_png, validate_chart_style
+
+        mode = request['mode']
+        style = None
+        if mode == 'saved':
+            record = self._style_result(request['index'], request['result_id'])
+            self._style_target_uid(record, None, request['figure_token'])
+            chart = record.get('chart', {})
+            if chart.get('kind') not in ('scatter', 'builder_scatter'):
+                raise ValueError('此结果没有可编辑的散点数据。')
+            style = validate_chart_style(request.get('style', {}))
+        elif mode == 'builder':
+            chart = self._freeze_builder_scatter(request['name'], request.get('rows'), request['x'],
+                                                 request['ys'], request.get('group'), request['options'])
+        elif mode == 'scatter':
+            data = self.scatter_chart_data(request['name'], request['x'], request['y'],
+                                           request.get('group'), request.get('options'))
+            chart = dict(kind='scatter', data=data)
+        else:
+            raise ValueError('请选择散点图。')
+        figure, _, info = self._scatter_preview_figure(chart, specs, style=style, preview=True)
+        return dict(**info, png=b64encode(figure_png(figure)).decode('ascii'))
+
     def create_scatter_result(self, name, x, y, group=None, options=None):
         from project_results import figure_png
 
         options = dict(options or {})
+        specs = options.pop('trendlines', {})
         data = self.scatter_data(name, x, y, group, options)
-        png = figure_png(self._scatter_figure(data, options))
         chart = self._wire_scatter_chart(data)
+        if specs:
+            figure, chart, _ = self._scatter_preview_figure(dict(kind='scatter', data=chart), specs)
+        else:
+            figure = self._scatter_figure(data, options)
+        png = figure_png(figure)
         return self._record_result(name, 'scatter', [x, y] + ([] if group is None else [group]), [],
                                    parameters=options, png=png,
                                    chart=dict(kind='scatter', data=chart))
@@ -4035,7 +4133,7 @@ class Workspace:
 
         record = self._style_result(index, result_id)
         chart = record.get('chart')
-        if not isinstance(chart, dict) or chart.get('kind') not in ('scatter', 'time_trend', 'line_axes'):
+        if not isinstance(chart, dict) or chart.get('kind') not in ('scatter', 'time_trend', 'line_axes', 'builder_scatter'):
             raise ValueError('此结果不是可编辑的交互图形。')
         self._style_target_uid(record, None, figure_token)
         data = chart.get('data', {})
@@ -4046,17 +4144,25 @@ class Workspace:
             style = dict(style or {})
             settings = axis_settings(style.pop('line_axes', data['settings']), data['names'],
                                      logy=data['options'].get('logy', False))
+        scatter = chart['kind'] in ('scatter', 'builder_scatter')
+        if scatter:
+            from scatter_trends import trend_settings
+
+            style = dict(style or {})
+            specs = style.pop('trendlines', trend_settings(data))
         clean = validate_chart_style(style)
         rendered = None
-        if chart.get('kind') == 'scatter':
-            merged = {**data, **(clean or {})}
-            rendered = figure_png(self._scatter_figure_from_encoded(data, merged))
+        if scatter:
+            figure, updated, _ = self._scatter_preview_figure(chart, specs, style=clean)
+            rendered = figure_png(figure)
         elif chart.get('kind') == 'time_trend':
             rendered = figure_png(self._trend_figure_from_encoded(data, clean))
         else:
             rendered = figure_png(render_line(data, settings, clean))
         if rendered is not None and len(rendered) > MAX_RESULT_FIGURE_BYTES:
             raise ValueError('工程附图超过单图容量限制。')
+        if scatter:
+            chart['data'] = updated
         chart['data']['style'] = clean
         if settings is not None:
             chart['data']['settings'] = settings
@@ -4140,6 +4246,12 @@ class Workspace:
         from line_axes import prepare_curves, render_line
         from web_plot_builder import plot_builder
 
+        if kind == 'scatter' and 'trendlines' in options:
+            opts = dict(options)
+            specs = opts.pop('trendlines')
+            chart = self._freeze_builder_scatter(name, rows, x, ys, group, opts)
+            figure, data, _ = self._scatter_preview_figure(chart, specs)
+            return figure, data
         frame = self._frame(name)
         if rows is not None:
             row, height = rows
@@ -4190,11 +4302,14 @@ class Workspace:
         png = figure_png(figure)
         if len(png) > MAX_RESULT_FIGURE_BYTES:
             raise ValueError('工程附图超过单图容量限制。')
-        chart = self._editable_line_chart(data) if data is not None else None
+        if options['kind'] == 'scatter' and data is not None:
+            chart = dict(kind='builder_scatter', data=data)
+        else:
+            chart = self._editable_line_chart(data) if data is not None else None
         expected = [i for i in (x, *ys, group, settings.get('group2')) if i is not None]
         if columns != expected:
             raise ValueError('图形来源与所选绘图变量不一致。')
-        parameters = {key: value for key, value in options.items() if key != 'line_axes'}
+        parameters = {key: value for key, value in options.items() if key not in ('line_axes', 'trendlines')}
         return self._record_result(name, 'plot_builder', columns, [], parameters=parameters, png=png, chart=chart)
 
     def save_scatter_snapshot(self, name, x, y, encoded, group=None, parameters=None):
@@ -4219,12 +4334,7 @@ class Workspace:
             if options.get('show_legend', False):
                 axes.legend()
         axes.set(xlabel=data['x_label'], ylabel=data['y_label'])
-        axes.set(xlim=(options.get('x_min'), options.get('x_max')),
-                 ylim=(options.get('y_min'), options.get('y_max')))
-        axes.grid(bool(options.get('grid', False)))
-        for value, orientation in ((options.get('x_ref'), 'x'), (options.get('y_ref'), 'y')):
-            if value is not None:
-                (axes.axvline if orientation == 'x' else axes.axhline)(value, color='#7a8f8b', linestyle='--')
+        Workspace._finish_scatter_axes(axes, {**data, **options})
         return figure
 
     def export_scatter(self, name, x_column, y_column, filename, group_column=None, options=None):
@@ -4232,6 +4342,10 @@ class Workspace:
             raise ValueError('请指定 .png 或 .pdf 文件')
         options = dict(options or {})
         data = self.scatter_data(name, x_column, y_column, group_column, options)
-        figure = self._scatter_figure(data, options)
+        if options.get('trendlines'):
+            chart = dict(kind='scatter', data=self._wire_scatter_chart(data))
+            figure, _, _ = self._scatter_preview_figure(chart, options['trendlines'])
+        else:
+            figure = self._scatter_figure(data, options)
         with atomic_output(filename) as temporary:
             figure.savefig(temporary, bbox_inches='tight')

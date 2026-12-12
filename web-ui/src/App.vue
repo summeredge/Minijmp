@@ -38,6 +38,8 @@ import { analysisFormGroups } from './analysisFormLayout'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import ResultFigureGallery from './ResultFigureGallery.vue'
 import ChartOptionsDialog from './ChartOptionsDialog.vue'
+import type { TrendSpecs } from './bridge'
+import ScatterTrends from './ScatterTrends.vue'
 import LineAxesEditor from './LineAxesEditor.vue'
 import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
 import { conflictsFor, type VariableRoleSpec } from './phase3VariableRoles'
@@ -993,8 +995,8 @@ function applyChartStyle(style: ChartStyle) {
   const target = chartOptions.value
   if (!target || busy.value) return
   const { index, resultId, figureId, controls } = target
-  const editingLine = controls.mode === 'line'
-  if (!editingLine) chartOptions.value = undefined
+  const keepOnFailure = controls.mode === 'line' || controls.mode === 'scatter'
+  if (!keepOnFailure) chartOptions.value = undefined
   chartOptionsError.value = ''
   const stillSelected = () => resultIndex.value === index && report.value?.result_id === resultId
   if (!stillSelected()) {
@@ -1005,11 +1007,11 @@ function applyChartStyle(style: ChartStyle) {
     try {
       const snapshot = await (await desktop()).update_result_figure_style(
         index, figureId, style, resultId, controls.figure_token)
-      if (editingLine && chartOptions.value === target) chartOptions.value = undefined
+      if (keepOnFailure && chartOptions.value === target) chartOptions.value = undefined
       if (stillSelected() && snapshot.result_id === resultId) refreshSnapshot(snapshot, index)
       results.value = await (await desktop()).result_history()
     } catch (reason) {
-      if (!editingLine || chartOptions.value !== target) throw reason
+      if (!keepOnFailure || chartOptions.value !== target) throw reason
       chartOptionsError.value = (reason as Error).message ?? String(reason)
     }
   })
@@ -1371,6 +1373,15 @@ function assignGenericVariables(role: string, indices: number[]) {
   if (role === 'fixed_covariates') { analysisMultiple.value = indices; return }
   const match = /^fixed_(\d+)$/.exec(role)
   if (match) analysisColumns.value[Number(match[1])] = first
+}
+const scatterFits = ref<TrendSpecs>({})
+watch(analysisColumns, () => {
+  if (method.value?.id === 'scatter') scatterFits.value = {}
+}, { deep: true })
+function scatterRequest() {
+  const [x, y, group] = analysisColumns.value
+  return { mode: 'scatter', name: selected.value?.name, x, y, group: group >= 0 ? group : null,
+    options: { ...parameters.value } }
 }
 const lineAxes = ref(defaultLineAxes())
 const lineYColumns = ref<number[]>([])
@@ -1967,6 +1978,7 @@ async function showSavedPlot(index: number) {
 
 function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
   chartBatch.value = { enabled: false, kinds: [] }
+  scatterFits.value = {}
   lineAxes.value = defaultLineAxes()
   lineYColumns.value = []
   method.value = option
@@ -2438,7 +2450,7 @@ function runAnalysis() {
     const api = await desktop()
     if (choice.id === 'scatter') {
       const [x, y, group] = indices
-      const index = await api.create_scatter(name, x, y, group, { ...parameters.value })
+      const index = await api.create_scatter(name, x, y, group, { ...parameters.value, trendlines: scatterFits.value })
       results.value = await api.result_history()
       await loadResult(index, false)
     } else if (choice.id === 'time_trend' || choice.id === 'line') {
@@ -3697,7 +3709,9 @@ onMounted(async () => {
                             :series-names="chartOptions?.controls.series_names"
                             :initial="chartOptions?.controls.initial" :dated="chartOptions?.controls.dated"
                             :line-series="chartOptions?.controls.line_series" :line-logy="chartOptions?.controls.line_logy"
-                            :busy="!!busy && chartOptions?.controls.mode === 'line'" :error="chartOptionsError"
+                            :scatter-target="chartOptions && { index: chartOptions.index, result_id: chartOptions.resultId,
+                              figure_token: chartOptions.controls.figure_token }"
+                            :busy="!!busy" :error="chartOptionsError"
                             @close="chartOptions = undefined" @apply="applyChartStyle" />
         <template v-if="!scatter && report">
           <template v-for="(block, idx) in report.report" :key="idx">
@@ -3857,6 +3871,8 @@ onMounted(async () => {
         </select>
       </label>
       </div>
+      <ScatterTrends v-if="method?.id === 'scatter'" v-model="scatterFits" :request="scatterRequest"
+                     :disabled="!!busy || !validColumns" />
       <div v-if="method?.id === 'two_sample_t'" class="paired-fields sample-inputs">
         <section v-for="(source, index) in tSampleSources" :key="index" :aria-labelledby="`t-sample-heading-${index}`">
           <h3 :id="`t-sample-heading-${index}`" class="analysis-section">样本 {{ index + 1 }}</h3>
