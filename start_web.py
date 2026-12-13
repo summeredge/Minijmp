@@ -1385,8 +1385,13 @@ def _run_window(*, startup_displayed=None):
         raise RuntimeError('需要 Microsoft Edge WebView2 Runtime。')
     if getattr(sys, 'frozen', False):
         from minijmp_web_assets import HTML as html
+
+        icon = None  # WinForms reads the same ICO embedded in MiniJMP.exe.
     else:
         html = (ROOT / 'web-ui' / 'dist' / 'index.html').read_text(encoding='utf-8')
+        # A source launch would otherwise use python.exe's icon and taskbar group.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('MiniJMP.Desktop')
+        icon = str(ROOT / 'icon' / 'icon_big.ico')
     api = Desktop(webview)
     api._startup_displayed = startup_displayed
     # Let WinForms own the caption, resize frame and native window actions.
@@ -1394,7 +1399,7 @@ def _run_window(*, startup_displayed=None):
                                         width=1260, height=800, min_size=(760, 480), text_select=True,
                                         frameless=False, shadow=False)
     api._window.events.closing += api._closing
-    webview.start(gui='edgechromium', http_server=False)
+    webview.start(gui='edgechromium', http_server=False, icon=icon)
 
 
 if __name__ == '__main__':

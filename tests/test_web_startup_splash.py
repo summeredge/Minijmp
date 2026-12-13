@@ -82,3 +82,31 @@ def test_frozen_bootstrap_closes_splash_before_showing_native_error(monkeypatch,
         runpy.run_path(str(entry))
     assert observed == ['splash shown', 'workspace starting', 'splash closed',
                         ('MiniJMP 启动失败', 'synthetic WebView startup error')]
+
+
+@pytest.mark.parametrize('frozen', [False, True])
+def test_web_window_uses_source_ico_or_embedded_executable_icon(tmp_path, monkeypatch, frozen):
+    from unittest.mock import MagicMock
+
+    view = MagicMock()
+    shell = MagicMock()
+    monkeypatch.setitem(sys.modules, 'webview', view)
+    monkeypatch.setitem(sys.modules, 'webview.platforms',
+                        SimpleNamespace(winforms=SimpleNamespace(renderer='edgechromium')))
+    monkeypatch.setitem(sys.modules, 'minijmp_web_assets', SimpleNamespace(HTML='packaged'))
+    monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(shell32=shell), raising=False)
+    monkeypatch.setattr(sys, 'frozen', frozen, raising=False)
+    monkeypatch.setattr(start_web, 'ROOT', tmp_path)
+    if not frozen:
+        frontend = tmp_path / 'web-ui' / 'dist'
+        frontend.mkdir(parents=True)
+        (frontend / 'index.html').write_text('source', encoding='utf-8')
+
+    start_web._run_window()
+
+    icon = None if frozen else str(tmp_path / 'icon' / 'icon_big.ico')
+    view.start.assert_called_once_with(gui='edgechromium', http_server=False, icon=icon)
+    if frozen:
+        shell.SetCurrentProcessExplicitAppUserModelID.assert_not_called()
+    else:
+        shell.SetCurrentProcessExplicitAppUserModelID.assert_called_once_with('MiniJMP.Desktop')
