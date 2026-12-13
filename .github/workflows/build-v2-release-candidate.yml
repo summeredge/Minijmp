@@ -3,8 +3,6 @@ name: MiniJMP V2.0 Windows candidate
 # Exercises the V2 Windows build from main without creating a Tag or Release.
 # Its unsigned, commit-suffixed artifacts are for pre-release testing.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

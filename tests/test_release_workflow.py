@@ -148,8 +148,9 @@ def test_public_staging_keeps_reader_and_clean_templates_without_sdk(tmp_path):
 
 def test_v2_candidate_reuses_the_release_script_and_upload_paths():
     text = V2_WORKFLOW.read_text(encoding='utf-8')
-    assert 'branches: [main]' in text and 'next/web-ui' not in text
-    assert 'workflow_dispatch:' in text
+    triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
+    assert triggers.strip() == 'workflow_dispatch:'
+    assert "if: github.ref == 'refs/heads/main'" in text and 'next/web-ui' not in text
     assert 'runs-on: windows-2022' in text
     assert "node-version: '24'" in text
     assert "python-version: '3.11'" in text
@@ -160,10 +161,12 @@ def test_v2_candidate_reuses_the_release_script_and_upload_paths():
     assert 'dist/MiniJMP-V2.0-*-Release/' in text
     assert "--unreleased-candidate" in text
     assert "ref: ${{ github.sha }}" in text
+    assert "EVENT_SHA: ${{ github.sha }}" in text and '$head -ne $env:EVENT_SHA' in text
 
 
 def test_v2_public_release_is_not_a_legacy_or_preview_build():
     text = WORKFLOW.read_text(encoding='utf-8')
+    assert "on:\n  push:\n    tags:\n      - 'v*'\n  workflow_dispatch:" in text
     build = step('Build the public candidate')
     script = (ROOT / 'tools/build_windows_release.ps1').read_text(encoding='utf-8-sig')
     assert "node-version: '24'" in text and 'tools/release_env.py --install-locked' in text
