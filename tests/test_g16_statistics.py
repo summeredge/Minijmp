@@ -86,7 +86,6 @@ def corrected_additive_old(old):
     ([1., 1., 2., 2., 3., 3.], [3., 3., 5., 5., 7., 7.]),
     ([1., 2., 3., 4., 5., 6.], [2., 3., 4., 6., 5., 8.]),
     ([1., 1., 1., 2., 2., 2.], [2., 3., 4., 6., 5., 8.]),
-    ([1e9 + x for x in [1, 1, 2, 2, 3, 3]], [2., 3., 4., 6., 5., 8.]),
     ([1., 1., 2., 2., np.nan, np.nan], [1., 2., 3., 4., 5., 6.]),
     ([np.nan] * 6, [1., 2., 3., 4., 5., 6.]),
     ([1., 1., 2., 2., np.inf, np.inf], [1., 2., 3., 4., 5., 6.]),
@@ -108,6 +107,18 @@ def test_f01_degenerate_errors(old, x, y):
         old.linear_fit.linear_fit(x, y, print_out=False)
     with pytest.raises(type(before.value)):
         linear_fit(x, y, print_out=False)
+
+
+def test_f01_large_origin_has_no_intercept_cancellation():
+    from linear_fit import linear_fit
+    # STA-01: the old intercept+bx oracle lost 8e-8 in the response mean.
+    x = [1e9 + v for v in [1, 1, 2, 2, 3, 3]]
+    result = linear_fit(x, [2., 3., 4., 6., 5., 8.], print_out=False)
+    assert result['slope'] == 2.
+    assert result['Mean of Response'] == pytest.approx(14/3, rel=1e-14)
+    assert result['SSE'] == pytest.approx(22/3, rel=1e-14)
+    assert result['SSPE'] == pytest.approx(7., rel=1e-14)
+    np.testing.assert_allclose(result['Residual'], np.array([-2, 1, -2, 4, -5, 4])/3, rtol=1e-14)
 
 
 def test_f01_group_mean_work(monkeypatch):
@@ -255,10 +266,12 @@ def test_f04_binomial_probability_mode(old, pvalue):
 def test_f04_proportion_functions(old, n, p, k):
     import proportion_test as prop
     # G20 tests LR independently: the historical LR ordering is statistically wrong.
-    equal(prop.p_blaker(n, p, k), old.proportion_test.p_blaker(n, p, k))
-    # Only the authorized Sterne change replaces the historical oracle.
+    # STA-10: compare exact tail order on rational probability masses.
     p_exact = Fraction(str(p))
     masses = [comb(n, i) * p_exact**i * (1-p_exact)**(n-i) for i in range(n+1)]
+    gamma = [min(sum(masses[:i+1]), sum(masses[i:])) for i in range(n+1)]
+    blaker = float(sum(m for m, g in zip(masses, gamma) if g <= gamma[k]))
+    equal(prop.p_blaker(n, p, k), blaker)
     sterne = float(sum(mass for mass in masses if mass <= masses[k]))
     equal(prop.p_sterne(n, p, k), sterne)
     source = read_source_baseline(BEFORE, 'code/proportion_test.py')
@@ -280,6 +293,7 @@ def test_f04_proportion_functions(old, n, p, k):
     namespace = dict(old.proportion_test.__dict__, reference_limits=limits, reference_sterne=sterne)
     exec(compile(source, 'g16_reference/proportion_test.py', 'exec'), namespace)
     namespace['binomial'] = old.binomial.binomial
+    namespace['p_blaker'] = lambda *args: blaker
     reference = namespace['prop_test_1sample']
     same_call(prop.prop_test_1sample, reference,
               k, n, p, print_out=True)
@@ -302,10 +316,10 @@ def test_f04_individual_pmf_call_counts(monkeypatch):
     rv = stats.binom(20, .4)
     rv.pmf = Mock(wraps=rv.pmf)
     monkeypatch.setattr(prop, 'binom', lambda *a: rv)
-    for name in ('p_blaker', 'p_likelihood_ratio'):
-        rv.pmf.reset_mock()
-        getattr(prop, name)(20, .4, 7)
-        assert rv.pmf.call_count == 1
+    prop.p_blaker(20, .4, 7)
+    rv.pmf.assert_not_called()  # CDF/SF already give the required two tails.
+    prop.p_likelihood_ratio(20, .4, 7)
+    assert rv.pmf.call_count == 1
     rv.pmf.reset_mock()
     prop.p_sterne(20, .4, 7)
     rv.pmf.assert_not_called()  # binomtest does not build our full-support PMF
@@ -325,7 +339,12 @@ def test_f04_sterne_and_blaker_extreme_tails(old, p):
     import proportion_test as prop
     for k in (0, 1, 99, 100):
         equal(prop.p_sterne(100, p, k), old.proportion_test.p_sterne(100, p, k))
-        equal(prop.p_blaker(100, p, k), old.proportion_test.p_blaker(100, p, k))
+        # STA-10: compare both inclusive tails without evaluating 1-CDF.
+        q = Fraction(p)
+        mass = [comb(100, j)*q**j*(1-q)**(100-j) for j in range(101)]
+        gamma = [min(sum(mass[:j+1]), sum(mass[j:])) for j in range(101)]
+        exact = float(sum(m for m, g in zip(mass, gamma) if g <= gamma[k]))
+        assert prop.p_blaker(100, p, k) == pytest.approx(exact, rel=1e-11, abs=0)
 
 
 @pytest.mark.parametrize('rv,k,data', [
@@ -333,15 +352,14 @@ def test_f04_sterne_and_blaker_extreme_tails(old, p):
     (stats.gamma(2, scale=3), 2, [1., 2., 4., 8., 12.]),
     (stats.expon(scale=2), 1, [0., 1., 2., 3.]),
     (stats.norm(), 2, []), (stats.norm(), 2, [0., 1., 2.]),
-    (stats.norm(), 2, [np.nan]),
+
 ])
 def test_f06_abl_numeric_small_empty_and_nan(old, rv, k, data):
     import dist_fit
     equal(dist_fit.ABL(rv, data, k), old.dist_fit.ABL(rv, data, k))
 
 
-@pytest.mark.parametrize('rv,data', [(stats.norm(), [1e3]),
-                                    (stats.expon(), [-1.]), (stats.norm(), [np.inf])])
+@pytest.mark.parametrize('rv,data', [(stats.expon(), [-1.]), (stats.norm(), [np.inf])])
 def test_f06_zero_density_still_raises(old, rv, data):
     import dist_fit
     with pytest.raises(ValueError):
@@ -350,14 +368,16 @@ def test_f06_zero_density_still_raises(old, rv, data):
         dist_fit.ABL(rv, data, 2)
 
 
-def test_f06_pdf_dispatch_count():
+def test_f06_logpdf_dispatch_count_and_finite_tail():
     from dist_fit import ABL
     rv = stats.norm()
-    rv.pdf = Mock(wraps=rv.pdf)
-    rv.logpdf = Mock(side_effect=AssertionError('Must retain ln(pdf) underflow contract'))
-    ABL(rv, list(range(20)), 2)
-    assert rv.pdf.call_count == 1
-    assert not rv.logpdf.called
+    rv.pdf = Mock(side_effect=AssertionError('Do not take log of rounded density'))
+    rv.logpdf = Mock(wraps=rv.logpdf)
+    assert ABL(rv, [1e3], 2)[0] == pytest.approx(1e6 + np.log(2*np.pi))
+    rv.logpdf.assert_called_once()
+    rv.pdf.assert_not_called()
+    with pytest.raises(ValueError):
+        ABL(rv, [np.nan], 2)
 
 
 @pytest.mark.parametrize('data', [[1., 2., 3., 5., 8., 13.], [1., 2., 3.],
@@ -369,7 +389,8 @@ def test_f06_all_fits_and_model_selection(data):
     if any(value < 0 for value in data):
         assert names == {'Normal', "Student's t"}
     elif len(set(data)) == 1:
-        assert names == {'Normal', "Student's t", 'Exponential', 'Weibull'}
+        # STA-05: zero variation, including zero scale for fixed-location exponential.
+        assert names == set()
     else:
         assert names == {'Normal', "Student's t", 'Gamma', 'Lognormal',
                          'Exponential', 'Weibull'}
@@ -390,7 +411,7 @@ def test_f06_all_fits_and_model_selection(data):
                 rel=1e-12, abs=1e-12)
 
     aiccs = [row[1][1] for row in actual]
-    if all(np.isfinite(value) for value in aiccs):
+    if aiccs and all(np.isfinite(value) for value in aiccs):
         likelihoods = np.exp(-.5 * (np.asarray(aiccs) - min(aiccs)))
         expected_weights = likelihoods / likelihoods.sum()
         assert [row[3] for row in actual] == pytest.approx(expected_weights, rel=1e-12)
@@ -454,7 +475,24 @@ def test_f08_grr_all_decisions_reports_and_variance_clamps(
             GRR.grr_master(y=y, part=part, op=ops, mode=mode, inter=inter, print_out=True)
         spy.assert_not_called()
         return
-    same_call(GRR.grr_master, old.GRR.grr_master, y=y, part=part, op=ops,
+    reference = old.GRR.grr_master
+    if mode == 'EMP' and inter == 'On':
+        # B-09: this fixture has a negative interaction variance estimate.
+        # Match the frozen *pooled* report; independently check its EV and df.
+        cells = np.asarray(y).reshape(3, 2, 3)
+        full, pooled = matrix_reference(cells, True), matrix_reference(cells, False)
+        assert full['SSAB']/2 < full['MSE']
+        lines = []
+        result = GRR.grr_master(y=y, part=part, op=ops, mode=mode, inter=inter,
+                                print_out=True, print_port=lines.append)
+        assert result['EV'] == pytest.approx(pooled['MSE'], abs=1e-12)
+        emp = next(t for t in lines if isinstance(t, StatTable) and t.title == 'EMP 补充统计')
+        assert emp.values[0][1] == 18 - 1 - 2 - 1
+
+        def reference(**kwargs):
+            return old.GRR.grr_master(**{**kwargs, 'inter': 'Off'})
+
+    same_call(GRR.grr_master, reference, y=y, part=part, op=ops,
               mode=mode, inter=inter, print_out=True, explain_grr=mode == 'AIAG', source_review_grr=True)
 
 

@@ -1,3 +1,5 @@
+from math import fsum, ulp
+
 import numpy as np
 import matplotlib.pyplot as plt
 import statistics as stat
@@ -12,25 +14,34 @@ except ImportError:
     from utilities import add_Y_refs, gen_table, c4_values
 
 
-def spc_subgroups(values, labels, axis_labels=None):
+def spc_subgroups(values, labels, axis_labels=None, *, require_complete=False):
     """子组以首次有效观测排序，同一 ID 的非连续观测仍归入同组。"""
     from pandas import isna
-    from utilities import is_number, is_void
+    from utilities import category_key, is_number, is_void
 
     groups = {}
     from itertools import repeat
 
     display_labels = {}
     for value, label, display_label in zip(values, labels, repeat(None) if axis_labels is None else axis_labels):
-        if not isna(label) and not is_void(label) and is_number(value):
-            groups.setdefault(label, []).append(value)
-            if not isna(display_label) and not is_void(display_label):
-                display_labels.setdefault(label, display_label)
-    return list(groups.values()), [display_labels.get(label, label) for label in groups]
+        if isna(label) or is_void(label):
+            continue
+        if not is_number(value):
+            if require_complete:
+                raise ValueError('中位数控制图要求完整、有限的子组观测。')
+            continue
+        key = category_key(label)
+        groups.setdefault(key, []).append(value)
+        if not isna(display_label) and not is_void(display_label):
+            display_labels.setdefault(key, display_label)
+    return list(groups.values()), [display_labels.get(key, key[1]) for key in groups]
 
 
 def x_mR(x, mr, k=3, sigma=None, mean=None):  # , print_out=True, xLabels=None,max_xlabels=25):
 
+    maximum = min(len(x), 25)
+    if not isinstance(mr, (int, np.integer)) or not 2 <= mr <= maximum:
+        raise ValueError(f'移动极差跨度须为 2 至 {maximum} 的整数（不能超过有效观测数或常数表范围）。')
     # Define list variable for moving ranges
     MR = [np.nan] * (mr - 1)
     for i in range(mr - 1, len(x)):
@@ -257,7 +268,12 @@ def _panel_events(values, center, lower, upper, labels, scale,
             if ((valid is None or valid[i]) and np.isfinite(value)
                     and center_i is not None and np.isfinite(center_i)
                     and np.isfinite(scale_i) and scale_i > 0):
-                z[i] = (value - center_i) / scale_i
+                delta = value - center_i
+                # U has a rounded opportunity total and two independently rounded
+                # ratios. Only neutralize their rounding envelope, not real runs.
+                if panel == 'U' and abs(delta) <= 2 * max(ulp(value), ulp(center_i)):
+                    delta = 0.
+                z[i] = delta / scale_i
         selected_rules = tuple(NELSON) if rules is None else rules
         for start, end in _finite_runs(z):
             for point, rule, window in nelson_events(z[start:end + 1], selected_rules):
@@ -323,6 +339,7 @@ def _x_plot_anomalies(s, chart_two_only, one_chart, limits, labels, k):
     """按实际绘图限计算判定尺度，使调用方覆盖限时也与图上数值一致。"""
     lcl1, bar1, ucl1, lcl2, bar2, ucl2 = limits
     anomalies = []
+    unavailable = 0
 
     def scales(center, upper, values):
         if k == 0 or upper is None or center is None:
@@ -336,18 +353,24 @@ def _x_plot_anomalies(s, chart_two_only, one_chart, limits, labels, k):
 
     if not chart_two_only:
         scale = scales(bar1, ucl1, s['Y1'])
-        anomalies += _panel_events(s['Y1'], bar1, lcl1, ucl1, labels, scale,
-                                   panel='I' if not isinstance(s['n'], list) else 'Xbar')
+        panel = 'I' if not isinstance(s['n'], list) else 'Xbar'
+        anomalies += _panel_events(s['Y1'], bar1, lcl1, ucl1, labels, scale, panel=panel)
+        invalid = [not np.isfinite(v) or v <= 0 for v in scale]
+        unavailable = sum(invalid)
+        if unavailable:
+            # A collapsed limit still allows a strict comparison, not a z score.
+            anomalies += _panel_events(s['Y1'], bar1, lcl1, ucl1, labels, scale,
+                                       use_rules=False, panel=panel, valid=invalid)
     if not one_chart:
         scale = scales(bar2, ucl2, s['Y2'])
         name = 'MR' if not isinstance(s['n'], list) else ('R' if s['ylabel2'] == 'Range' else 'S')
         anomalies += _panel_events(s['Y2'], bar2, lcl2, ucl2, labels, scale,
                                    use_rules=False, panel=name)
-    return anomalies
+    return anomalies, unavailable
 
 
 def _print_spc_report(title, charts, sizes, size_label, labels, notes, print_port,
-                      anomalies=None):
+                      anomalies=None, unavailable=0):
     """只呈现调用方已有的统计量和实际使用的控制限，不执行异常判定。"""
     def at(value, index, missing=None):
         if isinstance(value, (list, tuple, np.ndarray)):
@@ -416,8 +439,12 @@ def _print_spc_report(title, charts, sizes, size_label, labels, notes, print_por
         print_port('当前实现未执行特殊原因规则判定，未提供异常点索引或规则明细。')
     else:
         points = {(event['panel'], event['point']) for event in anomalies}
-        print_port('已检查特殊原因规则；共发现 %d 条规则记录，涉及 %d 个点。'
-                   % (len(anomalies), len(points)))
+        if unavailable:
+            print_port(f'主图有 {unavailable} 个点的判异尺度为零或无效，Nelson 规则不可评估；'
+                       '这些点仅按实际控制限检查越限。')
+        else:
+            print_port('已检查特殊原因规则；共发现 %d 条规则记录，涉及 %d 个点。'
+                       % (len(anomalies), len(points)))
         if anomalies:
             print_port('信号提示调查过程中的特殊原因。请按点位、时间与现场记录核对。')
             rows = [[event['panel'], event['point'], event['label'], event['value'],
@@ -444,7 +471,7 @@ def _print_spc_report(title, charts, sizes, size_label, labels, notes, print_por
                 print_port('  %s：%s' % (rule, description))
             if any(event['rule'].startswith('Nelson') for event in anomalies):
                 print_port('Nelson 规则作用于标准化统计量；重叠窗口或多规则可能标记同一个事件。')
-        else:
+        elif not unavailable:
             print_port('未发现异常点。')
             print_port('已检查当前图表启用的规则；未发现异常点。')
     print_port('\n结论说明')
@@ -470,8 +497,6 @@ def x_plot(data, bar1=None, pooled=False,
     elif "BAR" in plot_type and "S" in plot_type:
         s = xBar_S(data, pooled=pooled, mean=mean, sigma=sigma, k=k)
     else:
-        if mr_range > len(data) or mr_range < 2:
-            mr_range = 2
         s = x_mR(data, mr_range, mean=mean, sigma=sigma, k=k)
 
     bar1 = bar1 if bar1 is not None else s["bar1"]
@@ -563,10 +588,11 @@ def x_plot(data, bar1=None, pooled=False,
 
     if print_out:
         anomalies = None
+        unavailable = 0
         if detect_rules:
             limits = (lcl1, bar1, ucl1, lcl2, bar2, ucl2)
-            anomalies = _x_plot_anomalies(s, chart_two_only, one_chart, limits,
-                                          xLabels, k)
+            anomalies, unavailable = _x_plot_anomalies(
+                s, chart_two_only, one_chart, limits, xLabels, k)
             if not chart_two_only:
                 _mark_events(axs[0], anomalies,
                              'I' if not isinstance(n, list) else 'Xbar')
@@ -608,7 +634,7 @@ def x_plot(data, bar1=None, pooled=False,
             charts.append((name2, s['Y2'], lcl2, bar2, ucl2))
             notes.append('%s显示标签：%s' % (name2, ylabel2))
         _print_spc_report(title, charts, sizes, '子组大小' if isinstance(n, list) else '每点观测数',
-                          xLabels, notes, print_port, anomalies=anomalies)
+                          xLabels, notes, print_port, anomalies=anomalies, unavailable=unavailable)
 
     res = {"lcl1": lcl1, "bar1": bar1, "ucl1": ucl1,
            "lcl2": lcl2, "bar2": bar2, "ucl2": ucl2,
@@ -648,23 +674,27 @@ def p_np_plot(p=None, n=1,
               print_out=False, max_label_num=25, print_port=print,
               ylabel="P", NP=False,
               xlabel=None, ax=None, fig=None, refY=None,
-              filename=None, detect_rules=False):
+              filename=None, detect_rules=False, *, counts=None):
 
-    if not isinstance(n, list):
-        nlist = [n] * len(p)
+    nlist = n if isinstance(n, list) else [n] * len(counts if counts is not None else p)
+    size = sum(nlist)
+    if counts is not None:
+        # Direct counts avoid divide/multiply round trips (15/22 × 22 != 15).
+        p = [count / ni for count, ni in zip(counts, nlist)]
+        total = sum(counts)
+        p_bar = total / size
     else:
-        nlist = n
-
-    p_bar = sum([i * j for i, j in zip(p, nlist)]) / sum(nlist)
+        # Legacy callers may supply proportions that do not encode counts.
+        p_bar = sum(i*j for i, j in zip(p, nlist)) / size
     ucl_list = [p_bar + 3 * (p_bar * (1 - p_bar) / i)**.5 for i in nlist]
     lcl_list = [max(0, p_bar - 3 * (p_bar * (1 - p_bar) / i)**.5)
                 for i in nlist]
     if NP:
-        p_bar = [p_bar * ni for ni in nlist]
+        p_bar = [total * ni / size if counts is not None else p_bar * ni for ni in nlist]
         p_bar = p_bar[0] if len(set(nlist)) == 1 else p_bar
         ucl_list = np.array(ucl_list) * nlist
         lcl_list = np.array(lcl_list) * nlist
-        p = np.array(p) * nlist
+        p = counts if counts is not None else np.array(p) * nlist
 
     xs = [-.5]
     for _ in range(len(p)):
@@ -761,7 +791,7 @@ def cu_plot(c=None, n=1,
     else:
         nlist = n
 
-    c_bar = sum(c) / sum(nlist)
+    c_bar = sum(c) / fsum(nlist)
     ucl_list = [c_bar + 3 * (c_bar / i)**.5 for i in nlist]
     lcl_list = [max(0, c_bar - 3 * (c_bar / i)**.5) for i in nlist]
     c = [float(i) / float(j) for i, j in zip(c, nlist)]

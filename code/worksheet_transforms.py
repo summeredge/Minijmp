@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 
+from df_combine import _nullable_dtype, needs_exact_integers
 from worksheet_columns import verifyNewColName
 
 TRANSFORMS = ('log', 'exp', 'log10', 'log2', 'round', 'floor', 'ceil', 'trunc',
@@ -32,13 +33,18 @@ def transform_cells(frame, function, constant=1, *, rows=None, columns=None):
         mapped = flat.iloc[rows].map(op)
         keep = np.ones(len(flat), dtype=bool)
         keep[rows] = False
-        values = pd.concat([flat[keep], mapped]).sort_index()
+        remaining = flat[keep]
+        if mapped.dtype != flat.dtype and needs_exact_integers(remaining):
+            remaining, mapped = remaining.astype(object), mapped.astype(object)
+        values = pd.concat([remaining, mapped]).sort_index()
         updated.isetitem(column, values.set_axis(frame.index))
     return updated
 
 
-def _write_result(updated, name, values, position):
+def _write_result(updated, name, values, position, *, inplace):
     if name in updated.columns:
+        if not inplace:
+            raise ValueError(f'结果列“{name}”已存在，请更改列名或后缀。')
         updated[name] = values
     else:
         updated.insert(position, name, values)
@@ -60,20 +66,20 @@ def apply_row_function(frame, columns, function, *, name='', suffix='_x', inplac
         else:
             values = left.combine(right, func=operation)
         target = labels[0] if inplace else name or f'{labels[0]} {function} {labels[1]}'
-        _write_result(updated, target, values, after)
+        _write_result(updated, target, values, after, inplace=inplace)
     elif function in REDUCTIONS:
         values = frame.iloc[:, list(columns)].apply(operation, axis=1)
         default = f' {len(labels)} cols' if len(labels) > 3 else f"({','.join(map(str, labels))[:20]})"
-        _write_result(updated, labels[0] if inplace else name or function + default, values, after)
+        _write_result(updated, labels[0] if inplace else name or function + default, values, after, inplace=inplace)
     elif len(columns) == 1:
         source = frame.iloc[:, columns[0]]
         target = labels[0] if inplace else name or f'{function}({str(labels[0])[:20]})'
-        _write_result(updated, target, source.map(operation), after)
+        _write_result(updated, target, source.map(operation), after, inplace=inplace)
     else:
         for column in columns:
             source = frame.iloc[:, column]
             target = source.name if inplace else verifyNewColName(f'{source.name}{suffix}', updated.columns)
-            _write_result(updated, target, source.map(operation), after)
+            _write_result(updated, target, source.map(operation), after, inplace=inplace)
             after += not inplace
     return updated
 
@@ -92,8 +98,9 @@ def apply_window(frame, column, operation, *, function='mean', window=2, window_
     elif operation == 'expanding':
         values = source.expanding(2).apply(getattr(np, function))
     else:
-        values = source.shift(periods=1)
+        nullable = _nullable_dtype(source.dtype)
+        values = (source.astype(nullable) if nullable else source).shift(periods=1)
     updated = frame.copy(deep=False)
     target = source.name if inplace else f'{source.name}{suffix}'
-    _write_result(updated, target, values, (column if after is None else after) + 1)
+    _write_result(updated, target, values, (column if after is None else after) + 1, inplace=inplace)
     return updated

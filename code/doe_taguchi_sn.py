@@ -25,8 +25,9 @@ def _sample_variance(values):
     n = values.size
     if n < 2:
         raise ValueError("样本方差需要至少两个观测")
-    mean = float(values.mean())
-    variance = float(((values - mean) ** 2).sum() / (n - 1))
+    shifted = values - values.flat[0]
+    mean = float(values.flat[0] + shifted.mean())
+    variance = float(shifted.var(ddof=1))
     if not math.isfinite(variance):
         raise ValueError("样本方差超出可计算范围")
     return mean, variance

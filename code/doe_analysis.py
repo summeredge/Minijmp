@@ -28,6 +28,7 @@ def _analyze_factorial_type_iii(result, spec, runs, coded, analysis_runs,
         groups.append(("区组", block_basis))
 
     fit = _type_iii_fit(y, groups)
+    y = y - y[0]  # pure error, blocks and curvature use only differences
     df = fit["df"]
     sse, sst, ssr, mse = fit["sse"], fit["sst"], fit["ssr"], fit["mse"]
     fit_rows = {row["term"]: row for row in fit["tests"]}
@@ -55,8 +56,7 @@ def _analyze_factorial_type_iii(result, spec, runs, coded, analysis_runs,
         lack_of_fit_sse = max(0.0, sse - pure_sse - block_error_ss)
         if df != pure_df + block_error_df + lack_of_fit_df:
             raise ValueError('残差自由度无法分解为纯误差、区组误差和失拟')
-        ss_tolerance = (np.finfo(float).eps * max(n, p)
-                        * max(float(y @ y), 1.0))
+        ss_tolerance = np.finfo(float).eps * max(n, p) * sst
         pure_error_available = pure_df > 0 and pure_sse > ss_tolerance
         pure_mse = pure_sse / pure_df if pure_df else None
         if not blocked and pure_error_available and lack_of_fit_df > 0:
@@ -206,12 +206,18 @@ def analyze_factorial(frame, metadata, response, order=2, ss_type='I'):
         return _analyze_factorial_type_iii(
             result, spec, runs, coded, analysis_runs, response,
             order, terms, has_center, block_levels, block_basis, x, y)
+    # All models include an intercept; fit and partition in local response
+    # coordinates so that an arbitrary datum does not enter the residual.
+    offset = y[0]
+    y = y - offset
     beta, _, rank, _ = np.linalg.lstsq(x, y, rcond=None)
     n, p = x.shape
     if rank != p:
         raise ValueError('设计矩阵秩亏，无法估计模型')
     fitted = x @ beta
     residuals = y - fitted
+    beta[0] += offset
+    fitted += offset
     sse = float(residuals @ residuals)
     sst = float(np.sum((y - y.mean()) ** 2))
     if not np.isfinite(beta).all() or not np.isfinite([sse, sst]).all():
@@ -227,7 +233,7 @@ def analyze_factorial(frame, metadata, response, order=2, ss_type='I'):
     model_treatment_df = len(terms) - 1 + int(has_center)
     lack_of_fit_df = full_treatment_df - model_treatment_df
     lack_of_fit_sse = max(0.0, sse - pure_sse - block_error_sse)
-    ss_tolerance = np.finfo(float).eps * max(n, p) * max(float(y @ y), 1.0)
+    ss_tolerance = np.finfo(float).eps * max(n, p) * sst
     if df != pure_df + block_error_df + lack_of_fit_df:
         raise ValueError('残差自由度无法分解为纯误差、区组误差和失拟')
     names = ['截距' if not term else '*'.join(spec.factors[i].factor_id for i in term)

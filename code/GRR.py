@@ -243,6 +243,7 @@ def grr_anova_EMP(y=None, op=None, part=None, inter=True,
     else:
         Rept, OP, OPP, PP = grr_inter(y, op, part, _anova=_full_anova)
         if OPP == 0 or not inter:
+            inter = False  # 自由度和补充表必须使用最终池化模型。
             Rept, OP, OPP, PP = grr_simple(y, op, part, print_port=print_port if print_out else None)
 
     # OPP: operator x part variance, e.g. someone is bad at small parts
@@ -385,7 +386,8 @@ def prepare_grr_measurements(measurements, parts, operators=None):
 
     values, part_ids, operator_ids = [], [], []
     for value, part, operator in zip(measurements, parts, repeat(1) if operators is None else operators):
-        if is_number(value) and not is_void(part) and not is_void(operator):
+        if (not pd.isna(part) and not pd.isna(operator)
+                and not is_void(part) and not is_void(operator) and is_number(value)):
             values.append(float(value))
             part_ids.append(part)
             operator_ids.append(operator)

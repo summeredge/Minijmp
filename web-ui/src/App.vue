@@ -923,10 +923,18 @@ watch([panel, resultIndex, revision, datasets, () => report.value?.prediction_sh
 const regressionPredictionSheet = ref('')
 const regressionPredictionWeight = ref('')
 const regressionPredictionRevision = ref(0)
-watch(resultIndex, () => {
+watch(() => report.value?.result_id ?? resultIndex.value, () => {
   regressionPredictionSheet.value = report.value?.prediction_sheet ?? ''
   regressionPredictionWeight.value = report.value?.prediction_weight ?? ''
 })
+
+function remapPredictionTarget(oldName: string, newName = '') {
+  // A user may have an unsent choice different from the historical report target.
+  if (regressionPredictionSheet.value === oldName) {
+    regressionPredictionSheet.value = newName
+    if (!newName) regressionPredictionWeight.value = ''
+  }
+}
 
 function predictionColumns(target: () => string) {
   const available = shallowRef<Column[]>([])
@@ -1577,6 +1585,8 @@ const validColumns = computed(() => {
   }
   if (continuousSurface.value && designFactors.value.length >= 2 &&
       parameters.value.main_factor === parameters.value.interaction_factor) return false
+  if (method.value?.id === 'doe_binary' && parameters.value.main_factor &&
+      parameters.value.main_factor === parameters.value.interaction_factor) return false
   if (method.value?.id === 'six_sigma_metrics') {
     return [0, 1, 2, 3].some(index => String(parameters.value[`total_${index}`] ?? '').trim()
       || parameters.value[`count_${index}_column`] != null)
@@ -1670,6 +1680,15 @@ const validColumns = computed(() => {
   return chosen.length >= minimum && new Set(chosen).size === chosen.length
 })
 
+function openCsvDraft(options: CsvOptions) {
+  csvNames.value = ''
+  csvCustomDelimiter.value = ''
+  csvCustomEncoding.value = ''
+  csvHeaderRow.value = 1
+  csvOptions.value = options
+  csv.value?.showModal()
+}
+
 function effectiveCsvOptions(): CsvOptions {
   const options = { ...csvOptions.value }
   if (options.delimiter === 'custom') {
@@ -1683,23 +1702,23 @@ function effectiveCsvOptions(): CsvOptions {
   if (options.header === 'custom') {
     options.header = Math.max(0, Math.round(csvHeaderRow.value || 1) - 1)
   }
+  if (!options.advanced) {
+    return { encoding: options.encoding, delimiter: options.delimiter, header: options.header ?? false }
+  }
+  const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
+  if (names.length) options.names = names
   if (!options.parse_dates) delete options.date_format
   return options
 }
 
-watch([csvOptions, csvNames, csvCustomDelimiter, csvCustomEncoding, csvHeaderRow], ([options], _, onCleanup) => {
+watch([csvOptions, csvNames, csvCustomDelimiter, csvCustomEncoding, csvHeaderRow], (_options, _, onCleanup) => {
   csvPreview.value = undefined
   csvError.value = ''
   if (!csv.value?.open) return
   let current = true
   const refresh = window.setTimeout(async () => {
     try {
-      const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
-      const effective = effectiveCsvOptions()
-      const preview = await (await desktop()).csv_preview({
-        ...effective, header: options.advanced ? effective.header : effective.header ?? false,
-        ...(names.length ? { names } : {}),
-      })
+      const preview = await (await desktop()).csv_preview(effectiveCsvOptions())
       if (current) csvPreview.value = preview
     } catch (reason) {
       if (current) csvError.value = (reason as Error).message
@@ -1847,8 +1866,7 @@ function importData(kind?: 'csv' | 'excel') {
     const choice = await api.choose_import(false, kind)
     if (!choice) return
     if (choice.csv) {
-      csvOptions.value = choice.csv
-      csv.value?.showModal()
+      openCsvDraft(choice.csv)
       return
     }
     await importSelectedFile(null)
@@ -1864,18 +1882,13 @@ function importAdvancedData() {
       await importSelectedFile(null)
       return
     }
-    csvOptions.value = {
+    openCsvDraft({
       ...choice.csv, advanced: true,
       header: typeof choice.csv.header === 'boolean' ? (choice.csv.header ? 0 : null) : choice.csv.header,
       decimal: '.', comment: '', skipinitialspace: false, skiprows: 0,
       skip_blank_lines: true, numbers_as_string: false, parse_dates: true,
       date_format: '', rowsperfile: null,
-    }
-    csvNames.value = ''
-    csvCustomDelimiter.value = ''
-    csvCustomEncoding.value = ''
-    csvHeaderRow.value = 1
-    csv.value?.showModal()
+    })
   })
 }
 
@@ -1883,8 +1896,7 @@ function finishCsv() {
   if (!csvOptions.value.advanced && csvOptions.value.header === null) return
   csv.value?.close()
   void action('正在导入数据…', async () => {
-    const names = csvNames.value.split(',').map(name => name.trim()).filter(Boolean)
-    await importSelectedFile({ ...effectiveCsvOptions(), ...(names.length ? { names } : {}) })
+    await importSelectedFile(effectiveCsvOptions())
   })
 }
 
@@ -1892,8 +1904,7 @@ async function importSelectedFile(options: CsvOptions | null) {
   const result = await (await desktop()).import_file(options)
   if (Array.isArray(result)) await replace(result, true)
   else {
-    csvOptions.value = result.csv
-    csv.value?.showModal()
+    openCsvDraft(result.csv)
   }
 }
 
@@ -2332,10 +2343,12 @@ async function locateSourceRows(name: string, rows: number[]) {
   await dataGrid.value?.locateRows(rows.map(row => row - 1))
 }
 
-function locatePlotSource(name: string, snapshot: string, row: number) {
+function locatePlotSource(snapshot: string, row: number) {
+  const index = resultIndex.value, id = report.value?.result_id
+  if (index === undefined || !id) return
   void action('正在定位来源行…', async () => {
-    const verified = await (await desktop()).plot_source_row(name, snapshot, row)
-    await locateSourceRow(name, verified)
+    const point = await (await desktop()).result_plot_source(index, id, snapshot, row)
+    if (report.value?.result_id === id) await locateSourceRow(point.name, point.row)
   })
 }
 
@@ -2488,13 +2501,13 @@ function runAnalysis() {
   dialog.value?.close()
   const fittingRegression = regressionModel.value || fixedEffects.value
   const hoeffdingMatrix = choice.id === 'correlation_matrix' && parameters.value.hoeffding === true
-  const status = choice.id === 'doe_binary_optimization' ? '正在优化二元响应…'
-    : choice.id === 'attribute_agreement' ? '正在计算属性一致性…'
-      : fittingRegression ? '正在拟合回归…' : choice.id === 'pca' ? '正在拟合 PCA…'
-        : advancedTimeSeries.value ? '正在分析时间序列…'
-          : advancedSpc.value ? '正在分析控制图…'
-            : capabilityAnalysis.value ? '正在分析过程能力…'
-              : hoeffdingMatrix ? '正在计算相关矩阵…' : '正在计算…'
+  const [status, canceled] = choice.id === 'doe_binary_optimization' ? ['正在优化二元响应…', '二元响应优化']
+    : choice.id === 'attribute_agreement' ? ['正在计算属性一致性…', '属性一致性分析']
+      : fittingRegression ? ['正在拟合回归…', '回归拟合'] : choice.id === 'pca' ? ['正在拟合 PCA…', 'PCA 拟合']
+        : advancedTimeSeries.value ? ['正在分析时间序列…', '时间序列分析']
+          : advancedSpc.value ? ['正在分析控制图…', '控制图分析']
+            : capabilityAnalysis.value ? ['正在分析过程能力…', '过程能力分析']
+              : hoeffdingMatrix ? ['正在计算相关矩阵…', '相关矩阵分析'] : ['正在计算…', choice.label]
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
@@ -2537,11 +2550,7 @@ function runAnalysis() {
         : await api.analyze(name, phaseRequest?.method ?? choice.id,
           phaseRequest?.columns ?? indices, analysisOptions, fitIndex)
       if (!result) {
-        notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
-          : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
-            : advancedTimeSeries.value ? '时间序列分析已取消'
-              : advancedSpc.value ? '控制图分析已取消'
-                : hoeffdingMatrix ? '相关矩阵分析已取消' : '属性一致性分析已取消'
+        notice.value = canceled + '已取消'
         return
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -2837,24 +2846,10 @@ function changeTimeSeriesChart(event: Event) {
   })
 }
 
-async function loadResult(index: number, open: boolean) {
+async function loadResult(index: number, open: boolean, expectedId?: string) {
   const snapshot = await (await desktop()).result_snapshot(index)
-  report.value = { ...snapshot, result_index: index }
-  if (snapshot.chart?.kind === 'scatter') {
-    scatter.value = snapshot.chart.data
-    scatterRevision.value++
-    trend.value = undefined
-    resultImage.value = ''
-  } else if (snapshot.chart?.kind === 'time_trend') {
-    scatter.value = undefined
-    trend.value = snapshot.chart.data
-    trendRevision.value++
-    resultImage.value = ''
-  } else {
-    scatter.value = undefined
-    trend.value = undefined
-    resultImage.value = snapshot.png ? `data:image/png;base64,${snapshot.png}` : ''
-  }
+  if (expectedId && (snapshot.result_id !== expectedId || report.value?.result_id !== expectedId)) return
+  refreshSnapshot(snapshot, index)
   resultTitle.value = snapshot.title
   resultSource.value = snapshot.source
   resultIndex.value = index
@@ -3254,8 +3249,12 @@ function applyTableAction() {
       display.value = await api.display_settings(name)
       revision.value++
     } else {
-      await updateDataset(await api.rename_sheet(name, tableText.value), tableText.value)
+      const active = report.value?.result_id, index = resultIndex.value
+      const newName = tableText.value
+      await updateDataset(await api.rename_sheet(name, newName), newName)
+      remapPredictionTarget(name, newName)
       results.value = await api.result_history()
+      if (active && index !== undefined) await loadResult(index, false, active)
     }
   })
 }
@@ -3316,6 +3315,7 @@ function removeSheet(name = selected.value?.name) {
         datasets.value = items
         sheetViews.delete(name)
       }
+      remapPredictionTarget(name)
       if (taguchiConfirmation.value?.name === name) taguchiConfirmation.value = undefined
       results.value = await api.result_history()
       if (resultIndex.value !== undefined) await loadResult(resultIndex.value, keepResultPanel)
@@ -3763,9 +3763,9 @@ onMounted(async () => {
           <button :disabled="!!busy || (pcaScoreAxes && pcaChartInput.pc_x === pcaChartInput.pc_y)">更新图形</button>
         </form>
         <ScatterPlot v-if="scatter" :key="scatterRevision" ref="scatterPlot" :data="scatter"
-                     @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source, scatter.source_snapshot, row)" />
+                     @source-row="row => scatter?.source && scatter.source_snapshot && locatePlotSource(scatter.source_snapshot, row)" />
         <TrendPlot v-if="trend" :key="trendRevision" ref="trendPlot" :trend="trend"
-                   @source-row="row => trend?.source && trend.source_snapshot && locatePlotSource(trend.source, trend.source_snapshot, row)" />
+                   @source-row="row => trend?.source && trend.source_snapshot && locatePlotSource(trend.source_snapshot, row)" />
         <div v-if="!showSavedFigures && resultImage && canRotate" role="group" aria-label="三维图旋转">
           <button :disabled="!!busy" @click="rotateResult(-15, 0)">向左旋转</button>
           <button :disabled="!!busy" @click="rotateResult(15, 0)">向右旋转</button>

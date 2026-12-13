@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import MenuList from './MenuList.vue'
 import type { MenuDefinition, MenuNode } from './menu'
 
@@ -8,8 +8,7 @@ defineProps<{ menus: MenuDefinition[] }>()
 const root = ref<HTMLElement>()
 const active = ref<number[]>([])
 const topPanel = ref<HTMLElement>()
-const flipRight = ref(false)
-const flipUp = ref(false)
+
 
 function close() {
   active.value = []
@@ -22,7 +21,6 @@ function toggleTop(index: number) {
 function hoverTop(index: number) {
   if (active.value.length && active.value[0] !== index) {
     active.value = [index]
-    measure()
   }
 }
 
@@ -36,25 +34,36 @@ function setTopPanel(element: Element | { $el?: Element } | null) {
 
 function activate(item: MenuNode) {
   if (item.disabled || !item.action) return
+  // The native dialog can only restore focus to a trigger that survives closing the menu.
+  if (root.value?.contains(document.activeElement)) {
+    root.value.querySelector<HTMLElement>('.menu-trigger[aria-expanded="true"]')?.focus({ preventScroll: true })
+  }
   close()
   item.action()
 }
 
 function measure() {
-  flipRight.value = flipUp.value = false
-  if (!active.value.length) return
-  void nextTick(() => {
-    const panel = topPanel.value
-    if (!panel) return
-    if (panel.classList.contains('flat-scroll-menu')) {
-      const top = panel.getBoundingClientRect().top
-      panel.style.maxHeight = `${Math.max(0, window.innerHeight - top - 4)}px`
-    }
-    const rect = panel.getBoundingClientRect()
-    if (rect.right > window.innerWidth - 4) flipRight.value = true
-    if (!panel.classList.contains('flat-scroll-menu') && rect.bottom > window.innerHeight - 4) flipUp.value = true
-  })
+  const panel = topPanel.value
+  if (!active.value.length || !panel?.isConnected) return
+  const margin = 4
+  const right = window.innerWidth - margin, bottom = window.innerHeight - margin
+  const clamp = (left: number, width: number) => Math.max(margin, Math.min(left, right - width))
+  // Limit the panel below the menu bar. There is no room above it in a desktop window.
+  const trigger = panel.parentElement!.getBoundingClientRect()
+  panel.style.maxHeight = `${Math.max(0, bottom - panel.getBoundingClientRect().top)}px`
+  panel.style.left = `${clamp(trigger.left, panel.offsetWidth) - trigger.left}px`
+  // Fixed flyouts escape the parent's scroll clip. Measure outermost first, including
+  // after parent scrolling / zoom changes; on very narrow screens neither side may fit.
+  for (const sub of panel.querySelectorAll<HTMLElement>('.submenu')) {
+    const row = sub.parentElement!.getBoundingClientRect()
+    const left = row.right - 2
+    const flipped = row.left + 2 - sub.offsetWidth
+    const openRight = left + sub.offsetWidth <= right || (flipped < margin && right - row.right >= row.left - margin)
+    sub.style.left = `${clamp(openRight ? left : flipped, sub.offsetWidth)}px`
+    sub.style.top = `${Math.max(margin, Math.min(row.top - 5, bottom - sub.offsetHeight))}px`
+  }
 }
+watch(active, measure, { flush: 'post' })
 
 function outside(event: PointerEvent) {
   if (root.value && !root.value.contains(event.target as Node)) close()
@@ -77,7 +86,6 @@ function menuKey(event: KeyboardEvent) {
     triggers[next].focus()
     if (active.value.length) {
       active.value = [next]
-      measure()
     }
     return
   }
@@ -85,7 +93,6 @@ function menuKey(event: KeyboardEvent) {
     event.preventDefault()
     if (active.value[0] !== current) {
       active.value = [current]
-      measure()
     }
     void nextTick(() => {
       topPanel.value?.querySelector<HTMLElement>('.menu-command:not(:disabled)')?.focus()
@@ -111,11 +118,11 @@ onUnmounted(() => {
     <div v-for="(menu, index) in menus" :key="menu.label" class="menu-root"
          @mouseenter="hoverTop(index)">
       <button class="menu-trigger" :aria-expanded="active[0] === index"
-              aria-haspopup="menu" @click.stop="toggleTop(index); measure()">
+              aria-haspopup="menu" @click.stop="toggleTop(index)">
         {{ menu.label }}
       </button>
       <div v-if="active[0] === index" :ref="setTopPanel" class="menu top-menu"
-           :class="{ 'flip-right': flipRight, 'flip-up': !menu.scrollable && flipUp, 'flat-scroll-menu': menu.scrollable }" role="menu">
+           :class="{ 'flat-scroll-menu': menu.scrollable }" role="menu" @scroll.capture="measure">
         <MenuList :items="menu.items" :prefix="[index]" :active="active"
                   :set-active="setActive" :activate="activate" />
       </div>
@@ -124,11 +131,5 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.flat-scroll-menu {
-  display: block;
-  box-sizing: border-box;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
+.flat-scroll-menu { scrollbar-gutter: stable; }
 </style>

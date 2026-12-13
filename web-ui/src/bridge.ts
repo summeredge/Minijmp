@@ -81,7 +81,7 @@ export type Analysis = DoeResultControls & PredictionContext & SavedResultFigure
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultSource = { label: string; status: 'current' | 'historical' | 'missing' | 'unknown' }
 export type ResultItem = PredictionContext & { index: number; title: string; source: string; sheet: string | null; time: string; has_report: boolean; has_graph: boolean }
-export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
+export type Snapshot = DoeResultControls & PredictionContext & SavedResultFigures & { title: string; source: string; png: string | null; chart?: StoredChart | null; report: Block[]; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; rotatable?: boolean; pickable?: boolean; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ParameterValue = number | boolean | string | null
 export type Parameter = { id: string; label: string; type: 'number' | 'boolean' | 'select' | 'text'; default: ParameterValue; required?: boolean; choices?: string[]; visible_when?: { parameter: string; values: string[] } }
 export type MixtureOperation = 'select' | 'evaluate' | 'augment' | 'improve'
@@ -482,6 +482,7 @@ export interface DesktopApi {
   create_scatter(name: string, x: number, y: number, group?: number | null,
                  options?: Record<string, ParameterValue | TrendSpecs>): Promise<number>
   plot_source_row(name: string, snapshot: string, row: number): Promise<number>
+  result_plot_source(index: number, resultId: string, snapshot: string, row: number): Promise<{ name: string; row: number }>
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
                parameters?: Record<string, ParameterValue>): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>

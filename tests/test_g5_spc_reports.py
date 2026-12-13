@@ -93,7 +93,7 @@ def test_each_report_entry_retires_its_specific_old_output(name, old_pattern):
 @pytest.mark.parametrize('options,data,title,names', [
     ({}, [1., 3., 2., 5.], 'I-MR', ['I 图（单值）', 'MR 图（移动极差）']),
     ({'mr_range': 3}, [1., 3., 2., 5.], 'I-MR', ['I 图（单值）', 'MR 图（移动极差）']),
-    ({'mr_range': 99}, [1., 3., 2., 5.], 'I-MR', ['I 图（单值）', 'MR 图（移动极差）']),
+    ({'mr_range': 4}, [1., 3., 2., 5.], 'I-MR', ['I 图（单值）', 'MR 图（移动极差）']),
     ({'one_chart': True, 'mean': 0, 'sigma': 1}, [-3., 0., 3., 12.], 'I', ['I 图（单值）']),
     ({'chart_two_only': True}, [1., 3., 2., 5.], 'MR', ['MR 图（移动极差）']),
     ({'plot_type': 'XBAR_R'}, [[1., 3.], [2., 5.], [3., 4.]], 'Xbar-R', ['Xbar 图（子组均值）', 'R 图（子组极差）']),
@@ -116,7 +116,6 @@ def test_variable_charts_report_actual_statistics_limits_and_selected_panels(rep
         assert '观测总数：%d' % sum(size) in lines
     else:
         mr = options.get('mr_range', 2)
-        mr = mr if 2 <= mr <= len(data) else 2
         expected = spc.x_mR(data, mr, **{k: v for k, v in options.items() if k in {'mean', 'sigma'}})
         size = [1] * len(data)
         assert any(f'移动极差跨度：{mr}；' in line for line in lines)

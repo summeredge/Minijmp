@@ -2,7 +2,7 @@
   {
     "file": "linear_fit.py",
     "function": "linear_fit",
-    "sha256": "40cf548f3454861e6f841bbd0c91a721be4070c56d657821747732583f1e7d95"
+    "sha256": "0148fcb2572699809d28e5e5fc109edbe3e8bf6e11442d0daea25f9c936d24fa"
   },
   {
     "file": "ortho_fit.py",
@@ -37,12 +37,12 @@
   {
     "file": "one_way_ANOVA.py",
     "function": "one_way_anova",
-    "sha256": "999ae2a52e831e41a70fc241243eb3f9c9208c3e556445a3a5145428d47504b7"
+    "sha256": "0b3e58c390ef624cf1f56cfa283945c93701aac5bdb48a5192c173e75b72d6f9"
   },
   {
     "file": "one_way_ANOVA.py",
     "function": "JMP_ANOVA_t_test",
-    "sha256": "6c8e9f4f658b36b97156dbc21392dc7c668c83f3d3c00787dd5a01876e84bb25"
+    "sha256": "ef7b39823000d779da9e3132df438a9227773e395c2c70c51193809243595e19"
   },
   {
     "file": "two_way_anova.py",
@@ -72,32 +72,32 @@
   {
     "file": "dist_fit.py",
     "function": "fit_norm",
-    "sha256": "a205b5a740e70b7c082de53b15bb135f913d7f5a05f6159c649ec2180879cd31"
+    "sha256": "3291b17928a6bdf9e3de2aa375d1ab438cbf865ec4fa508c12b2e9f7428839e3"
   },
   {
     "file": "dist_fit.py",
     "function": "fit_t",
-    "sha256": "3e9db24c84df2edab75e0a7d8ee68436dd705e7d342d950881d18663816b7564"
+    "sha256": "35449add71704525ddb7bcbbb32f42c35bf2237bf6f6944a49abf738430b5a27"
   },
   {
     "file": "dist_fit.py",
     "function": "fit_gamma",
-    "sha256": "ef706fff6e995eb5348302c9dc90783ef030361f151952d2708535954533795d"
+    "sha256": "2030a715f32f0e26e083b0b079b9bf11989010b4193ee68b8d0ced8c64e199b6"
   },
   {
     "file": "dist_fit.py",
     "function": "fit_weibull",
-    "sha256": "7de1e71f45ebb605d6ad6124f8003ea5636da7c06ffb00d338471797bd8ec455"
+    "sha256": "89193fdf66f887418df3496900c69491b214776b9ba6e543a3323be976a6b836"
   },
   {
     "file": "dist_fit.py",
     "function": "fit_lognorm",
-    "sha256": "21fe19832dc826143a789b92df7e22c4e3029bab0314eaa0ba1860b04111d056"
+    "sha256": "5e66898303ad8b71494384d940a5cf67605d9d90e1e23cd5865e970023ad2e6c"
   },
   {
     "file": "dist_fit.py",
     "function": "fit_expon",
-    "sha256": "2fe86221c860a2cce537b685c94da9447a4c15778e168d431ef63534e7acba9d"
+    "sha256": "0e1353a3eef6c6fb5e271dc78346f38086d3afc220ef540fadb4004446cfbb64"
   },
   {
     "file": "dist_fit.py",
@@ -117,7 +117,7 @@
   {
     "file": "GRR.py",
     "function": "grr_anova_EMP",
-    "sha256": "27d0d85d619305ee8faa8ab255864de93392ae2de90d0a44a1b65a4dbacfed47"
+    "sha256": "62a8df0d85a9fee239a90f565a9584e3f08f7ebb9d8df134fab0af56c316afa3"
   },
   {
     "file": "GRR.py",

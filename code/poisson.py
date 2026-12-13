@@ -38,6 +38,8 @@ def poisson(mu, x=None, pvalue=None, print_out=False, print_port=print, ax=None,
             (skew, kurt))
 
     if x is not None:
+        if not float(x).is_integer():
+            raise ValueError("泊松分布的指定 X 值必须为整数。")
         x = int(x)
         res["px"] = rv.pmf(x)
         res["left_acc_p"] = rv.cdf(x)

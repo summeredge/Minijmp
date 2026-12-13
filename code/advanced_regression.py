@@ -32,6 +32,7 @@ from scipy import optimize, stats
 from scipy.special import expit, xlogy
 import statsmodels.api as sm
 from statsmodels.tools.sm_exceptions import ConvergenceWarning, PerfectSeparationWarning
+from utilities import category_key
 
 
 MAX_CANDIDATES = 4096
@@ -140,7 +141,7 @@ class _Design:
     def learn(self, df):
         for c in self.variables:
             if c in self.categorical:
-                self.levels[c] = list(pd.unique(df[c]))
+                self.levels[c] = [key[1] for key in dict.fromkeys(map(category_key, df[c]))]
                 constant = len(self.levels[c]) < 2
             else:
                 constant = np.ptp(_numeric(df[c])) == 0
@@ -158,10 +159,13 @@ class _Design:
         bases, powers = {}, {}
         for c in self.required(groups):
             if c in self.categorical:
-                if not df[c].isin(self.levels[c]).all():
-                    raise ValueError(f'列 {c!r} 出现训练中没有的分类水平。')
-                bases[c] = [(f'{c}[{level!r}]', (df[c] == level).to_numpy(dtype=float))
-                            for level in self.levels[c][1:]]
+                codes = {category_key(level): i for i, level in enumerate(self.levels[c])}
+                try:
+                    indices = np.fromiter((codes[category_key(v)] for v in df[c]), dtype=int)
+                except KeyError as exc:
+                    raise ValueError(f'列 {c!r} 出现训练中没有的分类水平。') from exc
+                bases[c] = [(f'{c}[{level!r}]', (indices == i).astype(float))
+                            for i, level in enumerate(self.levels[c][1:], 1)]
                 powers[c] = bases[c]
             else:
                 values = _numeric(df[c])
@@ -271,7 +275,18 @@ class _Formula:
         return np.column_stack(columns)
 
 
+def _linear_coordinates(matrix):
+    """有截距模型可平移非截距列；仅对基线超过极差者在局部尺度拟合。"""
+    spread = np.ptp(matrix, axis=0)
+    shift = (spread > 0) & (np.abs(matrix[0]) > spread)
+    origin = np.where(shift, matrix[0], 0.)
+    units = np.where(shift, spread, 1.)
+    return (matrix - origin) / units, origin, units
+
+
 def _linear_fit(y, matrix, w, model, cancel):
+    if model != 'Logistic':
+        matrix, _, _ = _linear_coordinates(matrix)
     _cancel(cancel)
     _rank(matrix * np.sqrt(w)[:, None])
     try:
@@ -433,15 +448,20 @@ def _binary_gof(y, matrix, probability, k, groups=10):
                 cells=cells)
 
 
-def _coefficient_table(names, params, covariance, df_resid, alpha, logistic=False):
+def _coefficient_table(names, params, covariance, df_resid, alpha, logistic=False, *, intercept_parts=None):
     se = np.sqrt(np.maximum(0, np.diag(covariance)))
     statistic = np.divide(params, se, out=np.full(len(params), np.nan), where=se > 0)
     distribution = stats.norm if logistic else stats.t(df_resid)
     critical = distribution.ppf(1-alpha/2)
+    lower, upper = params-critical*se, params+critical*se
+    if intercept_parts is not None:
+        origin, local = intercept_parts
+        # 区间端点先在局部坐标求和，仅在最后加回原点，避免将截距舍入两次。
+        lower[0], upper[0] = origin + (local-critical*se[0]), origin + (local+critical*se[0])
     return pd.DataFrame(dict(term=names, estimate=params, std_error=se, statistic=statistic,
                              statistic_type='z' if logistic else 't',
                              p_value=2*distribution.sf(np.abs(statistic)),
-                             ci_lower=params-critical*se, ci_upper=params+critical*se))
+                             ci_lower=lower, ci_upper=upper))
 
 
 def _residual_diagnostics(residual, design):
@@ -469,10 +489,11 @@ def _residual_diagnostics(residual, design):
     return pd.DataFrame(rows, columns=TABLE_COLUMNS['diagnostics'])
 
 
-def _influence(residual, matrix, covariance_unscaled, scale):
+def _influence(residual, matrix, covariance_unscaled, scale, *, leverage=None):
     n, p = matrix.shape
-    h = np.einsum('ij,jk,ik->i', matrix, covariance_unscaled, matrix)
-    h = np.clip(h, 0, 1)
+    if leverage is None:
+        leverage = np.einsum('ij,jk,ik->i', matrix, covariance_unscaled, matrix)
+    h = np.clip(leverage, 0, 1)
     denom = scale * (1-h)
     standardized = np.divide(residual, np.sqrt(denom), out=np.full(n, np.nan), where=denom > 0)
     cook = np.divide(standardized**2*h, p*(1-h), out=np.full(n, np.nan), where=h < 1)
@@ -523,6 +544,8 @@ class RegressionResult:
     _scale: float
     _df_resid: int
     _missing: str
+    _linear_prediction: tuple | None = None
+    _response_origin: float = 0.
 
     def predict(self, df, alpha=.05, weight=None):
         _alpha(alpha)
@@ -538,8 +561,17 @@ class RegressionResult:
             matrix = self._formula.jacobian(data, self._params)
         else:
             matrix, _ = self._design.matrix(data, self.selected_terms)
-            mean = matrix @ self._params
-        variance = np.maximum(0, np.einsum('ij,jk,ik->i', matrix, self._covariance, matrix))
+        if self._linear_prediction is not None:
+            origin, units, coefficients, r = self._linear_prediction
+            design = (matrix - origin) / units
+            mean = design @ coefficients
+            # Xw=QR；Var(ŷ)=σ²‖R⁻ᵀx‖²，避免 x'Cov x 大项相消。
+            projections = np.linalg.solve(r.T, design.T)
+            variance = self._scale * np.sum(projections**2, axis=0)
+        else:
+            if self._formula is None:
+                mean = matrix @ self._params
+            variance = np.maximum(0, np.einsum('ij,jk,ik->i', matrix, self._covariance, matrix))
         critical = stats.norm.ppf(1-alpha/2) if self.model == 'Logistic' else stats.t.ppf(1-alpha/2, self._df_resid)
         margin = critical * np.sqrt(variance)
         if self.model == 'Logistic':
@@ -549,12 +581,14 @@ class RegressionResult:
             source['probability'] = source['predicted']
             source['predicted_class'] = (source['probability'] >= .5).astype(int)
         else:
-            source['predicted'] = mean
-            source['mean_ci_lower'], source['mean_ci_upper'] = mean-margin, mean+margin
+            origin_y = self._response_origin
+            source['predicted'] = origin_y + mean
+            source['mean_ci_lower'] = origin_y + (mean-margin)
+            source['mean_ci_upper'] = origin_y + (mean+margin)
             pi = critical * np.sqrt(variance + self._scale/w)
             if self.model == 'WLS' and weight is None:
                 pi[:] = np.nan
-            source['pi_lower'], source['pi_upper'] = mean-pi, mean+pi
+            source['pi_lower'], source['pi_upper'] = origin_y + (mean-pi), origin_y + (mean+pi)
         return source
 
 
@@ -571,6 +605,7 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
     interactions 可为布尔值或 [(列A, 列B), ...]。二元响应必须为 0/1。
     非线性不接受权重、分类、多项式、交互或变量筛选，以免隐式忽略选项。
     """
+    linear_prediction = leverage = None
     if terms is not None and (str(model).lower() != 'ols' or selection != 'none'
                               or degree != 1 or interactions):
         raise ValueError('显式模型项仅用于无筛选的一次 OLS 模型。')
@@ -622,7 +657,9 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
     if nonlinear and (categorical or degree != 1 or interactions or selection != 'none'):
         raise ValueError('非线性模型不支持分类编码、多项式次数、交互项或变量筛选。')
     data, source, w = _prepare(df, [y]+x, [y]+[c for c in x if c not in categorical], weight, missing)
-    response = _numeric(data[y])
+    actual = response = _numeric(data[y])
+    response_origin = 0.
+    intercept_parts = None
     if model == 'Logistic':
         if set(response) != {0., 1.}:
             raise ValueError('Logistic 响应必须包含 0、1 两种取值。')
@@ -713,11 +750,34 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
         design = _Design(x, categorical, degree, pairs)
         design.learn(data)
         full, _ = design.matrix(data, design.groups)
-        _rank(full*np.sqrt(w)[:, None])
+        checked = full if model == 'Logistic' else _linear_coordinates(full)[0]
+        _rank(checked*np.sqrt(w)[:, None])
+        # 含截距的 Gaussian 模型在同一 Y 原点上完成筛选、拟合、残差、SST 和嵌套比较。
+        # 原值只用于展示；不能从还原后的拟合值倒算残差。
+        if model in ('OLS', 'WLS') and np.all(full[:, 0] == 1.) and abs(response[0]) > np.ptp(response):
+            response_origin = float(response[0])
+            response = response - response_origin
         fit, selected, tables['comparison'] = _select(design, data, response, w, model,
                                                      selection, criterion, cancel)
         matrix, names = design.matrix(data, selected)
         params, covariance = np.asarray(fit.params), np.asarray(fit.cov_params())
+        if model != 'Logistic':
+            matrix, origin, units = _linear_coordinates(matrix)
+            q, r = np.linalg.qr(matrix * np.sqrt(w)[:, None], mode='reduced')
+            leverage = np.sum(q**2, axis=1)
+            linear_prediction = (origin, units, params.copy(), r)
+            # 仅方程和系数表还原原坐标。预测及区间保留训练时的 QR 坐标。
+            if np.any(origin):
+                transform = np.diag(1. / units)
+                transform[0] -= origin / units
+                params = transform @ params
+                covariance = transform @ covariance @ transform.T
+                if not np.isfinite(params).all() or not np.isfinite(covariance).all():
+                    raise ValueError('回归参数或协方差非有限值。')
+            if response_origin:
+                params = params.copy()
+                intercept_parts = (response_origin, params[0])
+                params[0] += response_origin
         fitted_values = fit.predict()
         residual = response - fitted_values
         n, p = matrix.shape
@@ -733,9 +793,12 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
         if failed:
             notes.append(f'{failed} 个候选拟合失败，原因见 comparison.status；未将失败候选视为成功。')
     _cancel(cancel)
-    tables['coefficients'] = _coefficient_table(names, params, covariance, n-p, alpha, model == 'Logistic')
+    tables['coefficients'] = _coefficient_table(names, params, covariance, n-p, alpha, model == 'Logistic',
+                                                intercept_parts=intercept_parts)
     observations = source.copy()
-    observations['actual'], observations['fitted'], observations['residual'] = response, fitted_values, residual
+    observations['actual'] = actual
+    observations['fitted'] = response_origin + fitted_values
+    observations['residual'] = residual
     if model == 'Logistic':
         variance = fitted_values*(1-fitted_values)
         if np.any(variance <= np.finfo(float).eps):
@@ -783,7 +846,7 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
         whitened = residual*np.sqrt(w)
         white_matrix = matrix*np.sqrt(w)[:, None]
         observations['whitened_residual'] = whitened
-        influence = _influence(whitened, white_matrix, covariance_unscaled, scale)
+        influence = _influence(whitened, white_matrix, covariance_unscaled, scale, leverage=leverage)
         tables['diagnostics'] = _residual_diagnostics(whitened, white_matrix)
         notes.append('残差诊断基于白化残差 sqrt(w)*(y-fitted)，OLS/非线性 w=1；杠杆为白化设计（非线性为雅可比）的投影对角元；Cook=r_std²*h/[p*(1-h)]。')
         if model == 'WLS':
@@ -808,6 +871,7 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
         row_data = []
         for group in selected:
             reduced, _ = design.matrix(data, [g for g in selected if g != group])
+            reduced, _, _ = _linear_coordinates(reduced)
             beta = np.linalg.lstsq(reduced, response, rcond=None)[0]
             residual_reduced = response - reduced @ beta
             ss = max(0., float(residual_reduced @ residual_reduced - metrics['sse']))
@@ -847,4 +911,4 @@ def fit_regression(df, y, x, model='OLS', categorical=(), degree=1, interactions
     tables['observations'] = observations[TABLE_COLUMNS['observations'] +
                                             (['probability', 'predicted_class'] if model == 'Logistic' else [])]
     return RegressionResult(tables, notes, equation, model, tuple(selected), design, parsed,
-                            params.copy(), covariance.copy(), scale, n-p, missing)
+                            params.copy(), covariance.copy(), scale, n-p, missing, linear_prediction, response_origin)

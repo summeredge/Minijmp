@@ -12,18 +12,20 @@ def _legacy_cpk(series, parameters, emit, *, subgrouped):
     from matplotlib.figure import Figure
 
     from cpk_plot import cpk_plot
-    from utilities import fixed_measurement_subgroups, grouping_by_labels, is_number, is_void, number_list
+    from pandas import isna
+    from utilities import category_key, fixed_measurement_subgroups, is_number, is_void, number_list
 
     measurement = series[0]
     data = number_list(measurement)
     if len(data) < 2 or len(set(data)) < 2:
         raise ValueError('过程能力分析至少需要两个观测值，且变异大于 0。')
     if subgrouped and len(series) == 2:
-        pairs = [(label, float(value)) for label, value in zip(series[1], measurement)
-                 if not is_void(label) and is_number(value)]
-        emit(f'子组标识与测量值的有效配对数 = {len(pairs)}。')
-        labels = [label for label, _ in pairs]
-        data = grouping_by_labels([value for _, value in pairs], labels, keys=list(dict.fromkeys(labels)))
+        groups = {}
+        for label, value in zip(series[1], measurement):
+            if not isna(label) and not is_void(label) and is_number(value):
+                groups.setdefault(category_key(label), []).append(float(value))
+        data = list(groups.values())
+        emit(f'子组标识与测量值的有效配对数 = {sum(map(len, data))}。')
     elif subgrouped:
         size = parameters['subgroup_size']
         data = fixed_measurement_subgroups(measurement, size)

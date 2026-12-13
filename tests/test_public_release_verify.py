@@ -180,6 +180,7 @@ def test_runtime_requires_all_pi_files():
     ('source', ''), ('record', 'input record mismatch'), ('fixed_hash', 'approved fixed input'), ('sbom', 'SBOM PIReader'),
     ('credentials', 'PI template is not clean'), ('sdk', 'proprietary PI SDK'),
     ('web_bootstrap', 'WebView2 runtime'), ('web_runtime', 'Python.Runtime.dll'),
+    *[(name, f'{name} is empty') for name in verify.WEB_RUNTIME_FILES if name.endswith('.dll')],
     ('tk_runtime', 'legacy GUI runtime component'), ('frontend_source', 'web-ui/package-lock.json'),
     ('web_sbom', 'Microsoft WebView2 SDK'), ('build_info', 'differs across'), ('tag', 'Git Tag'),
     ('source_commit', 'Source bundle build commit'),
@@ -196,7 +197,7 @@ def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected)
     for name in (*verify.RUNTIME_FILES, *verify.WEB_RUNTIME_FILES):
         path = runtime / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('', encoding='utf-8')
+        path.write_bytes(b'DLL fixture' if name.endswith('.dll') and fault != name else b'')
     (runtime / '_internal/python311.dll').write_bytes(b'python fixture')
     if fault == 'web_runtime':
         (runtime / '_internal/pythonnet/runtime/Python.Runtime.dll').unlink()

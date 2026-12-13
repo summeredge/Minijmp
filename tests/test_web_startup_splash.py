@@ -1,13 +1,69 @@
 """Regression checks for Web startup readiness and error cleanup."""
 import ctypes
+import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import runpy
 import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 import start_web
+
+
+@pytest.mark.parametrize('fault', ['blocked_directory', 'access_denied'])
+def test_web_main_warns_once_after_splash_if_log_unavailable(tmp_path, monkeypatch, fault):
+    observed = []
+    monkeypatch.setattr(start_web, 'sys', SimpleNamespace(platform='win32'))
+    if fault == 'blocked_directory':
+        monkeypatch.setattr(sys, 'frozen', True, raising=False)
+        monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+        (tmp_path / 'MiniJMP').mkdir()
+        (tmp_path / 'MiniJMP/log').write_text('not a directory', encoding='utf-8')
+    else:
+        monkeypatch.setattr(start_web, 'application_log_path', lambda: tmp_path / 'error.log')
+        monkeypatch.setattr(RotatingFileHandler, '_open', Mock(side_effect=PermissionError('denied')))
+
+    def warn(_parent, body, _title, _style):
+        observed.append(body)
+        return 1
+
+    def run(*, startup_displayed):
+        api = start_web.Desktop.__new__(start_web.Desktop)
+        api._window = SimpleNamespace(set_title=Mock())
+        api._startup_displayed = startup_displayed
+        observed.append('started')
+        api.workspace_displayed(True)
+        api.workspace_displayed(True)
+
+    monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(user32=SimpleNamespace(MessageBoxW=warn)), raising=False)
+    monkeypatch.setattr(start_web, '_run_window', run)
+    start_web.main(startup_displayed=lambda: observed.append('splash closed'))
+    assert observed[:2] == ['started', 'splash closed']
+    assert len(observed) == 3 and '无法写入诊断日志' in observed[2]
+
+
+@pytest.mark.parametrize('writable', [False, True])
+def test_web_main_propagates_startup_failure_and_releases_rotating_log(tmp_path, monkeypatch, writable):
+    path = tmp_path / 'log' / 'error.log'
+    if writable:
+        path.parent.mkdir()
+        path.write_bytes(b'x' * 1024**2)
+    else:
+        path.parent.touch()
+    monkeypatch.setattr(start_web, 'application_log_path', lambda: path)
+    before = list(logging.getLogger().handlers)
+    launch = Mock(side_effect=RuntimeError('WebView startup failed'))
+    monkeypatch.setattr(start_web, '_run_window', launch)
+    with pytest.raises(RuntimeError, match='WebView startup failed'):
+        start_web.main()
+    launch.assert_called_once()
+    assert logging.getLogger().handlers == before
+    if writable:
+        assert path.with_suffix('.log.1').stat().st_size == 1024**2
+        assert 'WebView startup failed' in path.read_text(encoding='utf-8')
 
 
 def test_catalog_does_not_report_that_workspace_was_painted():

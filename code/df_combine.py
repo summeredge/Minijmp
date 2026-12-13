@@ -23,6 +23,12 @@ def _integer_fits(value, dtype):
     return limits.min <= value <= limits.max
 
 
+def needs_exact_integers(series):
+    """A common float dtype may alter 64-bit integer identifiers."""
+    return (pd.api.types.is_integer_dtype(series.dtype) and series.dtype.itemsize >= 8
+            and (series.gt(2**53).any() or series.lt(-(2**53)).any()))
+
+
 def _infer(values):
     """Infer a new column without turning exact integers into lossy floats."""
     present = [value for value in values if not _is_missing(value)]

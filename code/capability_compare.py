@@ -227,6 +227,7 @@ def analyze_capability_comparison(df, measurement, split='stage', stage=None,
             detail += '；p=%.3g' % fit['p_value']
         diagnostics.append([
             name, '分布适用性', DISTRIBUTIONS[fit['distribution']], detail,
+            '推断不可用' if fit['mismatch'] is None else
             '拟合失配（5%）' if fit['mismatch'] else '未拒绝指定分布',
             fit['method'] + ('；保留描述性指标，预计 PPM 不可靠' if fit['mismatch'] else '')])
         count = len(stage_['data'])

@@ -20,8 +20,13 @@ def ABL(rv, data, k):
     rv is the frozen dist function
     k is the number of parameters of the dist funciton.
     """
-    # Keep ln(pdf), including its zero-density error, while evaluating pdf in bulk.
-    log_likelihood = sum(ln(density) for density in rv.pdf(data))
+    # 先求密度再取对数会把有限极端观测误当成越出支持域。
+    parameters = (*rv.args, *rv.kwds.values())
+    if not np.isfinite(parameters).all():
+        raise ValueError("拟合参数必须为有限数。")
+    log_likelihood = float(np.sum(rv.logpdf(data)))
+    if not np.isfinite(log_likelihood):
+        raise ValueError("拟合对数似然非有限，请检查支持域、参数及样本。")
     n = len(data)
     if n - k > 1:
         AICc = -2 * log_likelihood + 2 * k * n / (n - k - 1)
@@ -185,6 +190,8 @@ def goodness_of_fit(rv, data, normal=False, fitted_distribution=None):
         res = norm_test(data, print_out=False)
         return res['AD s'], res['AD p']
     a2 = AD(rv, data)
+    if not np.isfinite(a2):
+        return nan, None
     if fitted_distribution == "Exponential":
         p = exponential_ad_p(a2, len(data))
     elif fitted_distribution == "Gamma":
@@ -194,7 +201,16 @@ def goodness_of_fit(rv, data, normal=False, fitted_distribution=None):
     return a2, p
 
 
+def _check_sample(data, *, positive=False):
+    values = np.asarray(data, dtype=float)
+    if not len(values) or not np.isfinite(values).all() or np.all(values == values[0]):
+        raise ValueError("拟合要求有限且有变异的样本。")
+    if positive and np.any(values <= 0):
+        raise ValueError("该分布要求样本值为正数。")
+
+
 def fit_norm(data, print_out=True, print_port=print):
+    _check_sample(data)
     u, s = stat.mean(data), stat.stdev(data)
     #  u, s = norm.fit(data)
     #  print(u, s)
@@ -223,7 +239,7 @@ def fit_norm(data, print_out=True, print_port=print):
 
 
 def fit_t(data, print_out=True, print_port=print):
-    #  data = np.array(data)
+    _check_sample(data)
     df, u, s = t_dist.fit(data)
     #  print(ABL(t_dist(df), (data - u) / s, 3))
     rv = t_dist(df, loc=u, scale=s)
@@ -267,6 +283,7 @@ def fit_gamma(data, print_out=True, print_port=print):
     #  data = np.array(data)
     # this replicate JMP 17 with fixed location at zero
     #  print(gamma.fit(data, floc=0))
+    _check_sample(data, positive=True)
     u, _, s = gamma.fit(data, floc=0)
     #  print(ABL(t_dist(df), (data - u) / s, 3))
     rv = gamma(u, loc=0, scale=s)
@@ -284,6 +301,7 @@ def fit_gamma(data, print_out=True, print_port=print):
 def fit_weibull(data,
                 print_out=True, print_port=print):
     #  print(weibull_min.fit(data, floc=0))
+    _check_sample(data, positive=True)
     u, _, s = weibull_min.fit(data, floc=0)
     rv = weibull_min(u, loc=0, scale=s)
     abl = ABL(rv, data, 2)
@@ -299,7 +317,7 @@ def fit_weibull(data,
 
 def fit_lognorm(data,
                 print_out=True, print_port=print):
-    #  data = [-i for i in data]
+    _check_sample(data, positive=True)
     log_data = [ln(value) for value in data]
     a = np.float64(stat.stdev(log_data))
     s = np.float64(exp(stat.mean(log_data)))
@@ -326,6 +344,8 @@ def fit_expon(data,
               print_out=True, print_port=print):
     #  print(expon.fit(data, floc=0))
     _, s = expon.fit(data, floc=0)
+    if not np.isfinite(s) or s <= 0:
+        raise ValueError("固定零位置的指数分布要求样本均值为正数。")
     rv = expon(loc=0, scale=s)
     abl = ABL(rv, data, 1)
     a2, p = goodness_of_fit(rv, data, fitted_distribution="Exponential")

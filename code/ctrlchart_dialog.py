@@ -73,7 +73,7 @@ class IMRDialog(Dialogs):
             f, values=self.cols, textvariable=self.xvar,
             width=14)
         w.pack(side=LEFT, padx=2)
-        self.mr_range = tk.IntVar(value=2)
+        self.mr_range = tk.StringVar(value="2")
         w = tk.Label(f, text='移动极差长度')
         w.pack(side=LEFT, fill=X, padx=2)
         w = tk.Entry(f, textvariable=self.mr_range,
@@ -214,10 +214,17 @@ class IMRDialog(Dialogs):
                     for g in data))):
             self.error('控制图的每个极差至少需要两个观测值；Xbar-R 子组大小须为 2 至 25。')
             return
-        try:
-            mr_range = self.mr_range.get()
-        except BaseException:
-            mr_range = 2
+        mr_range = 2
+        if "BAR" not in self.plot_type.upper():
+            maximum = min(len(data), 25)
+            try:
+                span = float(self.mr_range.get())
+                if not span.is_integer() or not 2 <= span <= maximum:
+                    raise ValueError
+                mr_range = int(span)
+            except (TypeError, ValueError, tk.TclError):
+                self.error(f'移动极差跨度须为 2 至 {maximum} 的整数。')
+                return
 
         x_plot(
             data, xLabels=xlabels,
@@ -253,7 +260,7 @@ class IDialog(IMRDialog):
             f, values=self.cols, textvariable=self.xvar,
             width=14)
         w.pack(side=LEFT, padx=2)
-        self.mr_range = tk.IntVar(value=2)
+        self.mr_range = tk.StringVar(value="2")
         return
 
     def more_settings(self, m):
@@ -355,7 +362,8 @@ class XBRDialog(IMRDialog):
             if gid not in list(self.df):
                 self.error('无法获取有效的子组划分方式。')
                 return
-            data, keys = spc_subgroups(self.df[xid], self.df[gid])
+            data, keys = spc_subgroups(self.df[xid], self.df[gid],
+                                       require_complete=getattr(self, 'kind', '') == '中位数')
         else:
             gsize = int(gsize)
             if gsize < 2:
@@ -585,8 +593,7 @@ class NPDialog(IMRDialog):
                     xlabels.append(j)
         fig, ax, _ = self.get_axs()
         n = float(self.N.get())
-        defect_rate = [i / n for i in data]
-        return defect_rate, xlabels, fig, ax, n
+        return data, xlabels, fig, ax, n
 
     def apply(self):
         data, xlabels, fig, ax, n = self.get_data()
@@ -606,7 +613,7 @@ class NPDialog(IMRDialog):
         else:
             xlabel = self.xlabel.get()
         p_np_plot(
-            p=data, xLabels=xlabels,
+            counts=data, xLabels=xlabels,
             xlabel=xlabel,
             #  "Subgroup" if self.xlabel.get() == "" else self.xlabel.get(),
             ylabel=ylabel,
@@ -657,7 +664,7 @@ class PDialog(NPDialog):
             n_list, data = [], []
             for i, k in zip(x, n):
                 if is_number(i) and is_number(k):
-                    data.append(float(i) / float(k))
+                    data.append(float(i))
                     n_list.append(float(k))
             xlabels = list(range(1, len(data) + 1))
         else:
@@ -668,7 +675,7 @@ class PDialog(NPDialog):
             n_list, data, xlabels = [], [], []
             for i, j, k in zip(x, ids, n):
                 if is_number(i) and is_number(k):
-                    data.append(float(i) / float(k))
+                    data.append(float(i))
                     xlabels.append(j)
                     n_list.append(float(k))
 

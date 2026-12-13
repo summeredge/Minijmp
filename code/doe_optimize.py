@@ -145,7 +145,14 @@ def _term_value_gradient(model, coefficients, coded, block=None):
 
 
 def _response_model(result, config):
-    coefficients = np.asarray(result["coefficients"], dtype=float)
+    origin, coefficients = doe_rsm.local_model(result)
+    # Shift close limits together with the fitted response. When limits are
+    # far away, moving them to this origin can collapse a narrow interval.
+    if all(abs(config[key] - origin) < abs(config[key]) for key in ("low", "high")):
+        config = dict(config, low=config["low"] - origin, high=config["high"] - origin,
+                      target=None if config["target"] is None else config["target"] - origin)
+    else:
+        origin, coefficients = 0., np.asarray(result["coefficients"], dtype=float)
     variable_scale = float(np.max(np.abs(coefficients[1:])))
     if variable_scale == 0:
         variable_scale = 1.0
@@ -174,7 +181,7 @@ def _response_model(result, config):
     if config["target"] is not None and not (
             normalized["low"] < normalized["target"] < normalized["high"]):
         raise ValueError("响应 target 超出 binary64 优化分辨率")
-    return {"coefficients": coefficients, "normalized_coefficients": coefficients / scale,
+    return {"origin": origin, "coefficients": coefficients, "normalized_coefficients": coefficients / scale,
             "objective_coefficients": objective_coefficients,
             "objective_scale": objective_scale,
             "scale": scale, "config": config, "normalized": normalized}
@@ -238,9 +245,9 @@ def _desirability_info(y, model):
     return value, log_value, False
 
 
-def _score(predictions, models):
+def _score(normalized_predictions, models):
     details = {
-        name: _desirability_info(predictions[name] / model["scale"], model)
+        name: _desirability_info(normalized_predictions[name], model)
         for name, model in models.items()
     }
     desirabilities = {name: item[0] for name, item in details.items()}
@@ -256,21 +263,20 @@ def _score(predictions, models):
     return desirabilities, composite, float(log_value)
 
 
-def _target_reached(prediction, model):
+def _target_reached(difference_normalized, model):
     config = model["config"]
     if config["mode"] != "target":
         return True
     target = config["target"]
     scale = model["objective_scale"]
-    return abs(prediction / scale - target / scale) <= _TARGET_TOLERANCE * max(
-        1.0, abs(target / scale))
+    return difference_normalized <= _TARGET_TOLERANCE * max(1.0, abs(target / scale))
 
 
 def _candidate_rank(candidate, objectives):
     if len(objectives) == 1:
         config = next(iter(objectives.values()))
         if config["mode"] in ("maximize", "minimize"):
-            return (candidate["objective_value"],)
+            return (candidate["_local_objective"],)
         if config["mode"] == "target":
             return (-candidate["target_difference_normalized"],
                     candidate["composite_desirability"])
@@ -445,8 +451,11 @@ def optimize_rsm(frame, metadata, objectives, bounds=None, categories=None):
         if evaluated is None:
             return reject_candidate(point, solver_success, candidate_type,
                                     "完整二次模型预测或梯度非有限")
-        predictions, normalized_predictions, _, _, _ = evaluated
-        desires, composite, log_composite = _score(predictions, models)
+        local_predictions, normalized_predictions, _, _, _ = evaluated
+        predictions = {name: models[name]["origin"] + value for name, value in local_predictions.items()}
+        if not all(map(math.isfinite, predictions.values())):
+            return reject_candidate(point, solver_success, candidate_type, "预测值超出有限数值范围")
+        desires, composite, log_composite = _score(normalized_predictions, models)
         actual, encoding_errors = {}, {}
         try:
             for factor, value in zip(factors, point):
@@ -466,15 +475,16 @@ def optimize_rsm(frame, metadata, objectives, bounds=None, categories=None):
         except (OverflowError, ValueError):
             return reject_candidate(point, solver_success, candidate_type,
                                     "实际水平转换或编码复核失败")
-        objective_value = composite
+        objective_value = local_objective = composite
         target_difference = target_difference_normalized = None
         if single:
-            name, config = single
-            prediction = predictions[name]
-            if config["mode"] == "maximize":
-                objective_value = prediction
-            elif config["mode"] == "minimize":
-                objective_value = -prediction
+            name = single[0]
+            config = models[name]["config"]
+            prediction = local_predictions[name]
+            if config["mode"] in ("maximize", "minimize"):
+                direction = 1 if config["mode"] == "maximize" else -1
+                objective_value = direction * predictions[name]
+                local_objective = direction * prediction
             elif config["mode"] == "target":
                 scale = models[name]["objective_scale"]
                 target_difference_normalized = abs(
@@ -491,7 +501,7 @@ def optimize_rsm(frame, metadata, objectives, bounds=None, categories=None):
             "desirabilities": desires,
             "composite_desirability": composite,
             "log_composite_desirability": log_composite,
-            "objective_value": objective_value,
+            "objective_value": objective_value, "_local_objective": local_objective,
             "solver_success": bool(solver_success),
             "candidate_type": candidate_type,
             "status": ("已收敛" if solver_success else
@@ -561,6 +571,8 @@ def optimize_rsm(frame, metadata, objectives, bounds=None, categories=None):
                           item["solver_success"]),
         reverse=True,
     )
+    for candidate in candidates:
+        candidate.pop("_local_objective", None)
     best = next((item for item in candidates if item["feasible"]), None)
     snapshot_id = _snapshot_id(frame, metadata)
     status, reason = "success", None
@@ -571,7 +583,7 @@ def optimize_rsm(frame, metadata, objectives, bounds=None, categories=None):
         status, reason = "solver_failure", "没有收敛且通过有限性与约束边界复核的候选"
     elif single and single[1]["mode"] == "target":
         name = next(iter(objectives))
-        if not _target_reached(best["predictions"][name], models[name]):
+        if not _target_reached(best["target_difference_normalized"], models[name]):
             status, reason = "infeasible", "目标值在当前边界内未达到"
     if (best is not None and status == "success" and len(objectives) > 1
             and best["log_composite_desirability"] is None):

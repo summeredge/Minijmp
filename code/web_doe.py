@@ -623,10 +623,26 @@ def fit_binary(frame, metadata, columns, options):
     return result
 
 
+def _binary_plot_axes(ids, options):
+    if len(ids) < 2:
+        return None
+    first = options.get('main_factor') or next(f for f in ids if f != options.get('interaction_factor'))
+    second = options.get('interaction_factor') or next(factor for factor in ids if factor != first)
+    if first not in ids or second not in ids or first == second:
+        raise ValueError('概率响应图需要两个不同的连续因子。')
+    return first, second
+
+
 def analyze_binary(frame, metadata, columns, options, emit):
     from doe_binary_report import show_binary_tables
     from stat_table import StatTable
 
+    from doe_binary_analysis import BINARY_FAMILIES
+
+    design = metadata['design']
+    if design['design_type'] in BINARY_FAMILIES['rsm']:
+        _binary_plot_axes([factor['factor_id'] for factor in design['factors']
+                           if factor['factor_type'] == 'continuous'], options)
     result = fit_binary(frame, metadata, columns, options)
     emit(result['fit_status'])
     emit(result['assumption'])
@@ -644,11 +660,8 @@ def plot_binary(result, options):
     from doe_binary_report import plot_binary_probability
 
     ids = [factor.factor_id for factor in result['design'].spec.factors if factor.factor_type == 'continuous']
-    if len(ids) < 2:
-        return None
-    first = options.get('main_factor') or ids[0]
-    second = options.get('interaction_factor') or next(factor for factor in ids if factor != first)
-    return plot_binary_probability(result, first, second)
+    axes = _binary_plot_axes(ids, options)
+    return plot_binary_probability(result, *axes) if axes else None
 
 
 BINARY = dict(label='DOE 二元响应分析', columns=['事件数', '试验数'], statistics=binary_statistics, plot=plot_binary,
@@ -778,7 +791,8 @@ def analyze_continuous_rsm(frame, metadata, column, options, emit):
 
 
 def rsm_statistics(result):
-    return {key: value for key, value in result.items() if key not in {'design', 'term_model', 'matrix'}}
+    internal = {'design', 'term_model', 'matrix', '_response_offset', '_local_intercept'}
+    return {key: value for key, value in result.items() if key not in internal}
 
 
 def plot_continuous_rsm(result, options):

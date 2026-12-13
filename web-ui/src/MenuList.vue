@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick } from 'vue'
 import { menuIconPaths, type MenuNode } from './menu'
 
 const props = defineProps<{
@@ -18,18 +18,11 @@ const openIndex = computed(() => {
   if (!props.prefix.every((value, index) => props.active[index] === value)) return -1
   return props.active[props.prefix.length]
 })
-const panel = ref<HTMLElement>()
-const flipLeft = ref(false)
-const verticalShift = ref(0)
-const scrollable = ref(false)
 
 function isOpen(index: number) {
   return openIndex.value === index
 }
 
-function setPanel(element: Element | { $el?: Element } | null) {
-  if (element instanceof HTMLElement) panel.value = element
-}
 
 function hover(index: number) {
   const item = props.items[index]
@@ -63,12 +56,14 @@ function itemKey(event: KeyboardEvent, index: number) {
     event.preventDefault()
     const next = Math.max(0, Math.min(buttons.length - 1,
       current + (event.key === 'ArrowDown' ? 1 : -1)))
+    if (openIndex.value >= 0) props.setActive([...props.prefix])
     buttons[next].focus()
     return
   }
   if (event.key === 'Home' || event.key === 'End') {
     if (!buttons.length) return
     event.preventDefault()
+    if (openIndex.value >= 0) props.setActive([...props.prefix])
     buttons[event.key === 'Home' ? 0 : buttons.length - 1].focus()
     return
   }
@@ -78,7 +73,7 @@ function itemKey(event: KeyboardEvent, index: number) {
     event.preventDefault()
     props.setActive([...props.prefix, index])
     void nextTick(() => {
-      button.parentElement?.querySelector<HTMLElement>('.submenu .menu-command:not(:disabled)')?.focus()
+      button.parentElement?.querySelector<HTMLElement>(':scope > .submenu > .menu-row > .menu-command:not(:disabled)')?.focus()
     })
     return
   }
@@ -91,33 +86,7 @@ function itemKey(event: KeyboardEvent, index: number) {
   }
 }
 
-watch(openIndex, async index => {
-  if (index < 0) return
-  flipLeft.value = false
-  verticalShift.value = 0
-  scrollable.value = false
-  await nextTick()
-  let rect = panel.value?.getBoundingClientRect()
-  if (!rect) return
-  if (rect.right > window.innerWidth - 4) {
-    flipLeft.value = true
-    await nextTick()
-    rect = panel.value?.getBoundingClientRect()
-    if (!rect) return
-  }
-  const margin = 4
-  if (rect.height > window.innerHeight - margin * 2) {
-    scrollable.value = true
-    await nextTick()
-    rect = panel.value?.getBoundingClientRect()
-    if (!rect) return
-  }
-  if (rect.bottom > window.innerHeight - margin) {
-    verticalShift.value = Math.max(margin - rect.top, window.innerHeight - margin - rect.bottom)
-  } else if (rect.top < margin) {
-    verticalShift.value = margin - rect.top
-  }
-})
+
 </script>
 
 <template>
@@ -138,10 +107,7 @@ watch(openIndex, async index => {
         <span v-if="entry.item.shortcut" class="menu-shortcut">{{ entry.item.shortcut }}</span>
         <span v-if="entry.item.children?.length" class="menu-arrow" aria-hidden="true">›</span>
       </button>
-      <div v-if="entry.item.children?.length && isOpen(entry.index)" :ref="setPanel"
-           class="menu submenu"
-           :class="{ 'flip-left': flipLeft, scrollable }"
-           :style="verticalShift ? { transform: `translateY(${verticalShift}px)` } : undefined" role="menu">
+      <div v-if="entry.item.children?.length && isOpen(entry.index)" class="menu submenu" role="menu">
         <MenuList :items="entry.item.children" :prefix="[...prefix, entry.index]"
                   :active="active" :set-active="setActive" :activate="activate" />
       </div>

@@ -6,7 +6,7 @@ import math
 import numpy as np
 from scipy import stats
 
-from doe_rsm import analyze_rsm
+from doe_rsm import analyze_rsm, local_model
 
 
 def snapshot_id(frame, metadata):
@@ -66,22 +66,20 @@ def _prediction_intervals(analysis, row, confidence, side):
     if not math.isfinite(critical):
         result['reason'] = '无法取得指定置信水平的 t 临界值。'
         return result
-    prediction = float(row @ np.asarray(analysis['coefficients'], dtype=float))
     ci_margin, pi_margin = critical * se_fit, critical * se_prediction
-    bounds = (prediction - ci_margin, prediction + ci_margin,
-              prediction - pi_margin, prediction + pi_margin)
+    origin, coefficients = local_model(analysis)
+    local_prediction = float(row @ coefficients)
+    bounds = tuple(origin + (local_prediction + delta)
+                   for delta in (-ci_margin, ci_margin, -pi_margin, pi_margin))
     if not all(math.isfinite(value) for value in bounds):
         result['reason'] = '预测区间超出有限数值范围。'
         return result
     result.update(status='可用', reason='', se_fit=se_fit, h0=h0,
                   critical_value=critical)
-    if side == 'two_sided':
-        result.update(ci_low=prediction - ci_margin, ci_high=prediction + ci_margin,
-                      pi_low=prediction - pi_margin, pi_high=prediction + pi_margin)
-    elif side == 'lower':
-        result.update(ci_low=prediction - ci_margin, pi_low=prediction - pi_margin)
-    else:
-        result.update(ci_high=prediction + ci_margin, pi_high=prediction + pi_margin)
+    if side in ('two_sided', 'lower'):
+        result.update(ci_low=bounds[0], pi_low=bounds[2])
+    if side in ('two_sided', 'upper'):
+        result.update(ci_high=bounds[1], pi_high=bounds[3])
     return result
 
 
@@ -139,7 +137,9 @@ def predict_point(frame, metadata, response, settings, terms=None, blocks=True,
     # 模型列按 1 起的区组序号编码，参考区组固定为第 1 组。
     block = analysis['blocks'][0] if analysis['blocks'] else None
     row = model.row(coded, 1 if block is not None else None)
-    prediction = float(row @ np.asarray(analysis['coefficients'], dtype=float))
+    origin, local_coefficients = local_model(analysis)
+    local_prediction = float(row @ local_coefficients)
+    prediction = origin + local_prediction
     if not math.isfinite(prediction):
         raise ValueError('预测值超出有限范围')
     extrapolation = _outside_observed_ranges(design, settings)

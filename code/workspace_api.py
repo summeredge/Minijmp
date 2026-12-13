@@ -303,9 +303,10 @@ class Workspace:
             if not value:
                 columns = (*([-1] * frame.index.nlevels), *range(frame.shape[1]))
         elif operation == 'copy':
-            label = frame.index.name if frame.index.name is not None else 'index'
-            if label in record['meta'].get('formulas', {}):
-                raise ValueError('请通过编辑列公式修改公式列。')
+            from worksheet_columns import verifyNewColName
+
+            label = verifyNewColName(frame.index.name if frame.index.name is not None else 'index',
+                                     frame.columns)
             updated = frame.copy(deep=False)
             updated[label] = self._index_values(frame.index)
         elif operation == 'rename':
@@ -1435,11 +1436,9 @@ class Workspace:
 
         if left == right:
             raise ValueError('请选择两张不同的工作表。')
-        self._frame(left)
-        self._frame(right)
-        frames = self._frames()
-        cells = sum(frame.size for frame in frames.values())
-        result, counts = merge_worksheets(frames[left], frames[right], left_columns, right_columns,
+        left_frame, right_frame = self._frame(left), self._frame(right)
+        cells = sum(frame.size for frame in self._frames().values())
+        result, counts = merge_worksheets(left_frame, right_frame, left_columns, right_columns,
                                           keys=keys, how=how, existing_cells=cells)
         return self._add({'合并结果': result})[0], counts
 
@@ -1604,6 +1603,7 @@ class Workspace:
         self._project = project
         self._find_cache = None
         self._regression_fit = None
+        self._rotatable_plot = self._pickable_plot = None
         self._mca_details = None
         self._time_series_result = None
         self._pca_model = model
@@ -1798,7 +1798,19 @@ class Workspace:
         return (isinstance(index, pd.RangeIndex) and index.name is None
                 and index.start == 0 and index.step == 1)
 
+    @staticmethod
+    def _index_for_insertion(index, count):
+        """New rows have no assigned business identifier, including pasted rows."""
+        from df_combine import _nullable_dtype
+
+        nullable = _nullable_dtype(index.dtype)
+        if nullable:
+            index = index.astype(nullable)
+        return index, index.take([-1] * count, allow_fill=True, fill_value=True)
+
     def insert_rows(self, name, row, count=1, *, duplicate=False):
+        from df_combine import _nullable_dtype
+
         record = self._editable_record(name)
         frame = record['table']
         if (isinstance(row, bool) or not isinstance(row, Integral)
@@ -1814,21 +1826,14 @@ class Workspace:
         else:
             frame = frame.copy(deep=False)
             for position, dtype in enumerate(frame.dtypes):
-                if isinstance(dtype, np.dtype) and dtype.kind in 'iu':
-                    nullable = ('UInt' if dtype.kind == 'u' else 'Int') + str(dtype.itemsize * 8)
+                nullable = _nullable_dtype(dtype)
+                if nullable:
                     frame.isetitem(position, frame.iloc[:, position].astype(nullable))
             inserted = frame.head(0).reset_index(drop=True).reindex(range(count))
         if not default_index:
-            # Inserted rows have no assigned business identifier, including copies.
-            index = frame.index
-            if isinstance(index.dtype, np.dtype) and index.dtype.kind in 'iu':
-                nullable = ('UInt' if index.dtype.kind == 'u' else 'Int') + str(index.dtype.itemsize * 8)
-                frame = frame.set_axis(index.astype(nullable))
-                index = frame.index
-            elif index.dtype == np.dtype('bool'):
-                frame = frame.set_axis(index.astype('boolean'))
-                index = frame.index
-            inserted.index = index.take([-1] * count, allow_fill=True, fill_value=True)
+            index, inserted.index = self._index_for_insertion(frame.index, count)
+            if frame.index is not index:
+                frame = frame.set_axis(index)
         updated = pd.concat((frame.iloc[:row], inserted, frame.iloc[row:]), ignore_index=default_index)
         if record['meta'].get('cell_colors'):
             sources = [*range(row), *([row if duplicate else -1] * count), *range(row, len(frame))]
@@ -1975,10 +1980,10 @@ class Workspace:
         self._save_cell_edit(name, record, updated)
 
     def _save_cell_edit(self, name, record, updated, mapping=None, *,
-                        color_rows=None, color_columns=None, moving_columns=None):
+                        color_rows=None, color_columns=None, moving_columns=None, meta=None):
         from worksheet_formulas import evaluate, signature
 
-        meta = record['meta']
+        meta = record['meta'] if meta is None else meta
         if meta.get('formulas'):
             original = meta['formulas']
             meta = deepcopy(meta)
@@ -2034,6 +2039,13 @@ class Workspace:
         if any(label in formulas for label in frame.columns[column:column + data.shape[1]]):
             raise ValueError('请通过编辑列公式修改公式列。')
         updated = paste_header_frame(frame, data, column)
+        if not self._default_row_index(frame.index):
+            extra = len(updated) - len(frame)
+            if extra:
+                index, added = self._index_for_insertion(frame.index, extra)
+                updated.index = index.append(added)
+            else:
+                updated.index = frame.index
         import_limits.check_frames({**self._frames(), name: updated})
         self._save_cell_edit(name, record, updated, dict(zip(frame.columns, updated.columns)))
 
@@ -2096,11 +2108,12 @@ class Workspace:
         if formula.get('error'):
             raise FormulaError(formula['error'])
         if link:
-            formulas = candidate
+            self._store_formulas(meta, candidate)
+            self._replace_frame(name, record, updated, meta)
         else:
+            # A one-shot calculation is an edit to a possible input of other formulas.
             formulas.pop(target, None)
-        self._store_formulas(meta, formulas)
-        self._replace_frame(name, record, updated, meta)
+            self._save_cell_edit(name, record, updated, meta=meta)
 
     def formula_info(self, name):
         from worksheet_formulas import display_expression
@@ -2150,8 +2163,8 @@ class Workspace:
         if not formulas:
             return self.formula_info(name)
         meta = deepcopy(record['meta'])
-        updated = evaluate(formulas, record['table'])
-        self._store_formulas(meta, formulas)
+        updated = evaluate(meta['formulas'], record['table'])
+        self._store_formulas(meta, meta['formulas'])
         self._replace_frame(name, record, updated, meta)
         return self.formula_info(name)
 
@@ -2411,8 +2424,6 @@ class Workspace:
             response['statistics'] = wire_result(serialize(result) if serialize else result)
         if method == 'doe_taguchi_best' and result['best'] is not None:
             response['confirmation_snapshot'] = result['source_snapshot_id']
-        if method == 'doe_binary' and remember:
-            self._project[name]['meta']['binary_analysis_order'] = result['model_order']
         if remember:
             if method == 'discriminant_prediction':
                 model, predictors, _ = self._discriminant
@@ -2503,6 +2514,9 @@ class Workspace:
                 if method == 'doe_taguchi_best' and result.get('model'):
                     record['parameters']['prediction_terms'] = ';'.join('*'.join(term) for term in (result['model_terms'] or ()))
                 response['taguchi_followup'] = self._taguchi_followup(record)
+            if method == 'doe_binary':
+                # Publish the model order only after the complete result is registered.
+                self._project[name]['meta']['binary_analysis_order'] = result['model_order']
             if method == 'doe_binary' and result['family'] == 'rsm':
                 self._binary_rsm_fit = record, result
                 response['binary_followup'] = self._binary_followup(record)
@@ -2681,7 +2695,7 @@ class Workspace:
 
     def _record_result(self, name, method, columns, blocks, *,
                        parameters, png=None, chart=None, figures=None, cancel=None):
-        from project_results import report_block
+        from project_results import report_block, report_bytes
 
         if method in ('scatter', 'plot_builder', 'time_anomalies'):
             title = {'scatter': '散点图', 'plot_builder': '通用绘图器',
@@ -2693,6 +2707,8 @@ class Workspace:
                       parameters={key: str(value) for key, value in parameters.items()},
                       time=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                       blocks=[report_block(block, '\n') for block in blocks])
+        if record['blocks']:
+            report_bytes(record['blocks'], title)
         # Track the exact working frame without retaining a full old worksheet
         # or adding a field to the archive. Multi-source/model/DOE contexts
         # cannot be established by the identity of this sheet alone.
@@ -2857,10 +2873,11 @@ class Workspace:
             record.pop('png', None)
             record.pop('chart', None)
             record.pop('figures', None)
+            record.pop('saved_name', None)
+        self._rotatable_plot = self._pickable_plot = None
         for graph in self._layout_copies():
             graph.pop('result_id', None)
             graph.pop('figure_id', None)
-            record.pop('saved_name', None)
         self._project['meta']['results'] = [record for record in records if record['blocks']]
         return self.result_history()
 
@@ -2921,6 +2938,7 @@ class Workspace:
                     binary_followup=self._binary_followup(record),
                     taguchi_followup=self._taguchi_followup(record),
                     time_series_chart=self._time_series_controls(record),
+                    rotatable=self._rotatable_plot is not None and self._rotatable_plot[0] is record and bool(image),
                     pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
                     chart_style=((record.get('chart') or {}).get('data', {}).get('style') if isinstance(record.get('chart'), dict) else None) or record.get('chart_style'),
                     figure_editable=self._figure_editable(record),
@@ -3113,7 +3131,7 @@ class Workspace:
                     **self._prediction_context(record))
 
     def update_regression_result(self, index, chart, prediction_sheet=None, prediction_weight=None):
-        from project_results import figure_png, report_block
+        from project_results import figure_png, report_block, report_bytes
         from regression_report import TABLE_TITLES
         from web_regression import prediction_report
 
@@ -3137,6 +3155,7 @@ class Workspace:
             blocks = [block for block in blocks if block.get('title') != TABLE_TITLES['prediction']]
             blocks.append(report_block(prediction_report(prediction, prediction_sheet, weight,
                                                          controls['weighted']), '\n'))
+            report_bytes(blocks, record['title'])
             parameters.update(prediction_dataset=prediction_sheet, prediction_weight=weight or '')
             source = prediction_sheet
         data = model, prediction, chart
@@ -3721,6 +3740,10 @@ class Workspace:
                 graph.pop('result_id', None)
                 graph.pop('figure_id', None)
         self._gallery_context = {k: v for k, v in self._gallery_context.items() if v[0] is not record}
+        if self._rotatable_plot is not None and self._rotatable_plot[0] is record:
+            self._rotatable_plot = None
+        if self._pickable_plot is not None and self._pickable_plot[0] is record:
+            self._pickable_plot = None
         if self._time_series_result is not None and self._time_series_result[0] is record:
             self._time_series_result = None
         self._pca_views = {method: view for method, view in self._pca_views.items() if view[0] is not record}
@@ -4401,6 +4424,17 @@ class Workspace:
             self._refresh_layout_png(record, self._layout_figure_uid(record), rendered)
         return self.result_snapshot(index, report_limit=100)
 
+
+    def result_plot_source(self, index, result_id, snapshot, row):
+        """Resolve an interactive point by record identity, never by a stale sheet label."""
+        record = self._result(index)
+        chart = record.get('chart') or {}
+        name = record.get('source')
+        if (not result_id or record.get('result_id') != result_id or not name
+                or chart.get('kind') not in ('scatter', 'time_trend')
+                or not snapshot or chart['data'].get('source_snapshot') != snapshot):
+            raise ValueError('图形或来源工作表已变化，请重新选择结果。')
+        return dict(name=name, row=self.plot_source_row(name, snapshot, row))
 
     def plot_source_row(self, name, snapshot, row):
         from doe_predict import snapshot_id

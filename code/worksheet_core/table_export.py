@@ -114,11 +114,31 @@ def _excel_axis(axis):
     return axis.rename(name) if name is not axis.name else axis
 
 
+def _check_excel_text(frame, index):
+    """Reject truncation before creating a workbook; CSV has no such limit."""
+    def check(value, location):
+        if isinstance(value, str) and len(value) > 32767:
+            raise ValueError(f'{location}的文本超过 Excel 的 32767 字符限制，请缩短文本或导出 CSV。')
+
+    for axis, label in ((frame.columns, '列标题'), (frame.index, '索引')) if index else ((frame.columns, '列标题'),):
+        for name in axis.names:
+            check(name, f'{label}名称')
+        for position, value in enumerate(axis, 1):
+            for part in value if isinstance(value, tuple) else (value,):
+                check(part, f'第 {position} 个{label}')
+    for col, dtype in enumerate(frame.dtypes, 1):
+        if _textual(dtype):
+            for row, value in enumerate(frame.iloc[:, col - 1], 1):
+                if isinstance(value, str) and len(value) > 32767:
+                    check(value, f'第 {row} 行第 {col} 列')
+
+
 def save_frame(frame, filename, *, index=False, encoding="utf-8-sig"):
     """Write a user table to CSV or Excel without formula-injecting its text."""
     if os.path.splitext(filename)[1].lower() == ".csv":
         protected_frame(frame, index).to_csv(filename, index=index, encoding=encoding)
         return
+    _check_excel_text(frame, index)
     frame = frame.copy(deep=False)
     for position, dtype in enumerate(frame.dtypes):
         if not (_textual(dtype) or pd.api.types.is_integer_dtype(dtype)):

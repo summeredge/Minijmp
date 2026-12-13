@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from df_combine import _nullable_dtype
+from df_combine import _nullable_dtype, needs_exact_integers
 from worksheet_core.import_limits import check_shape
 
 
@@ -139,6 +139,24 @@ def _check_combine_size(left, right, left_keys, right_keys, how, shared_keys, bo
     check_shape(rows, left.shape[1] + right.shape[1] - len(shared_keys))
 
 
+def _concat_dtype(first, second):
+    if first.dtype == second.dtype or not (needs_exact_integers(first) or needs_exact_integers(second)):
+        return None
+    # A blank column contributes missing rows, not a new value type.
+    for empty, values in ((first, second), (second, first)):
+        if pd.api.types.is_integer_dtype(values.dtype) and empty.isna().all():
+            return _nullable_dtype(values.dtype) or values.dtype
+    if not all(pd.api.types.is_integer_dtype(col.dtype) for col in (first, second)):
+        return object
+    # Native and nullable integers share an exact storage type. Never box
+    # a homogeneous integer column with gaps: Arrow can read it back as float.
+    if not any(col.gt(2**63 - 1).any() for col in (first, second)):
+        return 'Int64'
+    if not any(col.lt(0).any() for col in (first, second)):
+        return 'UInt64'
+    raise ValueError(f'列“{first.name}”含无法无损拼接的有符号和无符号大整数。')
+
+
 def combine_tables(left, right, *, method='merge', left_on=None, right_on=None,
                    suffixes=('_1', '_2'), how='inner', ignore_index=False, verify_integrity=False):
     """Combine a worksheet and its result table using the legacy Pandas operations."""
@@ -148,6 +166,20 @@ def combine_tables(left, right, *, method='merge', left_on=None, right_on=None,
         if how == 'outer':
             left, right = (_preserve_nullable_columns(left, left.columns.difference(right.columns)),
                            _preserve_nullable_columns(right, right.columns.difference(left.columns)))
+        # Shared columns with different numeric dtypes may otherwise be
+        # promoted to float64, including the rows from the unmodified table.
+        left, right = left.copy(deep=False), right.copy(deep=False)
+        same_order = left.columns.equals(right.columns)
+        for i, key in enumerate(left.columns):
+            if key not in right:
+                continue
+            j = i if same_order else right.columns.get_loc(key)
+            if not isinstance(j, (int, np.integer)):
+                raise ValueError('拼接列名重复且顺序不一致，请先重命名。')
+            dtype = _concat_dtype(left.iloc[:, i], right.iloc[:, j])
+            if dtype is not None:
+                left.isetitem(i, left.iloc[:, i].astype(dtype))
+                right.isetitem(j, right.iloc[:, j].astype(dtype))
         return pd.concat([left, right], join=how, ignore_index=ignore_index,
                          verify_integrity=verify_integrity)
     if method != 'merge':

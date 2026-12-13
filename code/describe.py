@@ -92,14 +92,15 @@ def describe(data, print_port=print, print_out=False, percentiles=DEFAULT_PERCEN
     SEM = std / N**.5
     var = stat.variance(data)
     coefvar = 100 * std / mean if mean != 0 else np.nan
+    correction = stat.mean(i - mean for i in data)
     try:
         kurt = N * (N + 1) / (N - 1) / (N - 2) / (N - 3) * sum(
-            ((i - mean) / std)**4 for i in data
+            (((i - mean) - correction) / std)**4 for i in data
         ) - 3 * (N - 1)**2 / (N - 2) / (N - 3)
     except BaseException:
         kurt = np.nan
     try:
-        skew = N / (N - 1) / (N - 2) * sum(((i - mean) / std)**3
+        skew = N / (N - 1) / (N - 2) * sum((((i - mean) - correction) / std)**3
                                            for i in data)
     except BaseException:
         skew = np.nan

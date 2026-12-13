@@ -102,6 +102,11 @@ def count_2factors(colr, colc):
     return [[sum(_) for _ in i] for i in res], rKeys, cKeys
 
 
+def category_key(value):
+    """分组键区分布尔与数值，仍把 1 和 1.0 视为同一数值水平。"""
+    return isinstance(value, (bool, np.bool_)), value
+
+
 def make_dict(data, col_names):
     """
     Input data is a list of the data points, which can be lists too.
@@ -214,6 +219,9 @@ def pearson_correlation(x, y, alpha=0.05, print_out=True, print_port=print):
     if n < 2:
         raise ValueError("Pearson 相关需要至少两对一维观测值")
     dx, dy = x - np.mean(x), y - np.mean(y)
+    # 均值在大基线上可能无法表示，余下的中心偏差在差值坐标修正。
+    dx -= dx.mean()
+    dy -= dy.mean()
     cov = np.dot(dx, dy) / (n - 1)
     # 中心化后缩放，避免大基准值消减及平方中间值溢出。
     mx, my = np.max(np.abs(dx)), np.max(np.abs(dy))
@@ -515,12 +523,20 @@ def norm_test(data, print_out=False, print_port=print):
 
     values = np.array(data, dtype=float)
     constant = len(values) > 0 and np.all(values == values[0])
-    if constant:
+    if len(values) < 3 or constant:
         s1 = p1 = s2 = p2 = np.nan
     else:
         s1, p1 = shapiro(values)
-        s2, p2 = normal_ad(values)
-        if not np.isfinite(s2):
+        with np.errstate(divide='ignore', invalid='ignore'):
+            s2, p2 = normal_ad(values)
+        if not np.isfinite(s2) and np.isfinite(values).all():
+            # 极端上尾的 1-CDF 可能舍入为 0。仅恢复 AD 统计量，不外推 p 校准。
+            from scipy.special import log_ndtr
+            centered = values - values.mean()
+            centered -= centered.mean()
+            z = np.sort(centered) / centered.std(ddof=1)
+            n = len(z)
+            s2 = -n - np.dot(np.arange(1, 2*n, 2), log_ndtr(z) + log_ndtr(-z[::-1])) / n
             p2 = np.nan
     if print_out:
         print = print_port
@@ -536,7 +552,9 @@ def norm_test(data, print_out=False, print_port=print):
             [['Shapiro-Wilk', s1, p1], ['Anderson-Darling', s2, p2]],
             display=[[str(v) for v in row] for row in table.rows]))
         print("原假设 H0：总体服从正态分布；备择假设 H1：总体不服从正态分布。")
-        if constant:
+        if len(values) < 3:
+            print("正态性检验至少需要 3 个有效观测。")
+        elif constant:
             print("样本无变异，正态性检验不可计算。")
         print("未拒绝 H0 不代表证明数据正态；请结合显著性水平和有效性警告判断。")
         print("p 值是在原假设及检验模型成立时，得到当前或更极端检验统计量的概率。")

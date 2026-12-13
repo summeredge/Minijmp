@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from df_combine import df_combine, _infer
+from df_combine import df_combine, _extend, _infer
 from worksheet_core import csv_import
 from worksheet_core.cell_updates import _commit_cell_updates, _prepare_cell_updates
 from utilities import verifyNewColName
@@ -45,6 +45,10 @@ def paste_header_frame(frame, df, ins_x):
     released = set(range(ins_x, min(ins_x + len(df2_cols), old_width)))
     for x in range(len(df2_cols)):
         xx = ins_x + x
+        # Whole-column paste into an untyped blank sheet must retain the
+        # parsed numeric dtype, including nullable padding below the block.
+        if new_df.dtypes.iloc[xx] == object and pd.api.types.is_numeric_dtype(df.dtypes.iloc[x]):
+            new_df.isetitem(xx, _extend(df.iloc[:, x], len(new_df)))
         name = col_names[xx] if df2_cols[x] == '' else df2_cols[x]
         col_names[xx] = verifyNewColName(name, [
             other for i, other in enumerate(col_names) if i not in released])

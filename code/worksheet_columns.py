@@ -3,7 +3,7 @@ from math import isnan
 
 import pandas as pd
 
-from df_combine import _extend, df_combine
+from df_combine import _extend, df_combine, needs_exact_integers
 
 
 def is_void(x):
@@ -102,22 +102,38 @@ def sort_columns(frame, keys, ascending, selected=(), *, return_order=False):
     return (updated, order) if return_order else updated
 
 
-def numeric_column(source, dtype, *, currency=True, remove_text=True, fill_empty=False):
-    import numpy as np
+def _integer_value(value):
+    """Truncate the original token toward zero without a float64 intermediate."""
+    from decimal import Decimal, InvalidOperation
 
+    if pd.isna(value):
+        return pd.NA
+    try:
+        number = Decimal(value.strip()) if isinstance(value, str) else int(value)
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return pd.NA
+    if isinstance(number, Decimal) and not number.is_finite():
+        return pd.NA
+    if not -(2**63) - 1 < number < 2**63:
+        raise ValueError('整数超出 64 位有符号整数范围，未修改任何列。')
+    return int(number)
+
+
+def numeric_column(source, dtype, *, currency=True, remove_text=True, fill_empty=False):
     if dtype not in ('float', 'int'):
         raise ValueError('请选择整数或浮点数。')
-    values = source.fillna(0) if fill_empty else source
+    values = source.astype(object).fillna(0) if fill_empty else source
     if currency:
         values = values.replace(r'[\$\£\€,)]', '', regex=True).replace('[(]', '-', regex=True)
     if remove_text:
-        values = values.replace(r'[^\d.\-]+', '', regex=True)
-    numbers = pd.to_numeric(values, errors='coerce')
+        # Strip units around a single numeric token, never its exponent or sign.
+        token = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
+        values = values.replace(r'^[^\d.+\-]*(' + token + r')[^\d.+\-]*$', r'\1', regex=True)
     if dtype == 'float':
-        return numbers.astype(float)
-    if pd.api.types.is_float_dtype(numbers.dtype):
-        numbers = np.trunc(numbers)
-    return numbers.astype('Int64' if numbers.isna().any() else 'int64')
+        return pd.to_numeric(values, errors='coerce').astype(float)
+    parsed = [_integer_value(value) for value in values]
+    return pd.Series(parsed, index=source.index, name=source.name,
+                     dtype='Int64' if any(v is pd.NA for v in parsed) else 'int64')
 
 
 def categorical_columns(frame, column, mode='category', *, name='', prefix='', bins='', labels=''):
@@ -229,6 +245,25 @@ def datetime_columns(frame, columns, mode, *, date_format='infer', component='da
     return updated
 
 
+def _interpolate_exact_integers(source):
+    """Fill integer gaps without casting the original anchors to floats."""
+    result = source.copy()
+    start = None
+    for end, value in enumerate(source):
+        if pd.isna(value):
+            continue
+        if start is not None and end > start + 1:
+            left, width = int(source.iloc[start]), end - start
+            step, remainder = divmod(int(value) - left, width)
+            if remainder:
+                raise ValueError(f'列“{source.name}”含大整数，无法无损插值为小数。')
+            result.iloc[start + 1:end] = [left + i * step for i in range(1, width)]
+        start = end
+    if start is not None:
+        result.iloc[start + 1:] = source.iloc[start]
+    return result
+
+
 def clean_worksheet(frame, *, method='', symbol='', limit=10, drop_columns=False,
                     drop_rows=False, how='all', subset=None, drop_duplicate_rows=False,
                     drop_duplicate_columns=False, decimals=0, formula_targets=()):
@@ -254,8 +289,10 @@ def clean_worksheet(frame, *, method='', symbol='', limit=10, drop_columns=False
         elif method == 'interpolate':
             filled = values.copy(deep=False)
             numeric = filled.select_dtypes(include='number').columns
-            if len(numeric):
-                filled[numeric] = filled[numeric].interpolate()
+            for label in numeric:
+                source = values[label]
+                filled[label] = (_interpolate_exact_integers(source)
+                                 if needs_exact_integers(source) else source.interpolate())
         else:
             filled = getattr(values, method)(limit=limit)
         if formula_targets:

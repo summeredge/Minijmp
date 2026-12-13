@@ -115,21 +115,44 @@ def _probability(ax, data, model, fit=None):
                     wrap=True)
 
 
-def _control(ax, values, center, lower, upper, title):
+def _control(ax, values, center, lower, upper, title, origin=0.):
     values = np.asarray(values)
+    outside = (values < lower) | (values > upper)
+    values = values + origin
     xs = np.arange(1, len(values) + 1)
     ax.plot(xs, values, ".-", color="#444444", label="观测值")
     for limit, label in ((lower, "LCL"), (center, "CL"), (upper, "UCL")):
-        ax.plot(xs, np.broadcast_to(limit, values.shape), color="#286ca2",
+        ax.plot(xs, np.broadcast_to(limit, values.shape) + origin, color="#286ca2",
                 linestyle="--" if label != "CL" else ":", label=label)
-    outside = (values < lower) | (values > upper)
     ax.plot(xs[outside], values[outside], "ro", label="超控制限")
     ax.set_title(title)
     ax.set_xlabel("子组 / 观测顺序")
     ax.legend(fontsize=7, ncol=3)
 
 
+def _local_normal(result, data, origin):
+    shifted = data - origin
+    mean = float(shifted.mean())
+    # External callers can supply a fixed center instead of the sample mean.
+    if origin + mean != result["mean"]:
+        mean = result["mean"] - origin
+    return dict(result, data=shifted, mean=mean)
+
+
 def _charts(result, groups):
+    """Keep I/Xbar and its limits local until after testing; MR/R/S need no offset."""
+    data = np.asarray(result["data"], dtype=float)
+    origin = float(data[0]) if _normal(result) and abs(data[0]) > np.ptp(data) else 0.
+    if origin:
+        result = _local_normal(result, data, origin)
+        if any(len(g) > 1 for g in groups):
+            groups = [g - origin for g in groups]
+    chart, first, second = _control_limits(result, groups)
+    chart["origin"] = origin
+    return chart, first, second
+
+
+def _control_limits(result, groups):
     mean, sigma = result["mean"], result["within_sigma"]
     sizes = np.array([len(group) for group in groups])
     if np.all(sizes == 1):
@@ -217,10 +240,14 @@ def control_diagnostics(result):
                 method = "正态 MR(2) 极差常数近似；非正态数据下并非精确概率限"
             else:
                 method = "非正态子组使用正态 3σ 近似；不保证实际误报概率"
+        origin = chart["origin"] if suffix == "1" else 0.
+        if origin and np.ptp(result["data"]) < abs(origin) * np.sqrt(np.finfo(float).eps):
+            method += "；按未舍入偏差判定，显示值可能因舍入相等"
         for i, value in enumerate(values):
             rows.append({"chart": title, "subgroup": i + 1,
-                         "size": len(groups[i]), "statistic": value,
-                         "center": center[i], "lcl": lower[i], "ucl": upper[i],
+                         "size": len(groups[i]), "statistic": origin + value,
+                         "center": origin + center[i], "lcl": origin + lower[i],
+                         "ucl": origin + upper[i],
                          "outside": bool(value < lower[i] or value > upper[i])
                          if np.isfinite(value) else pd.NA,
                          "method": method})
@@ -239,6 +266,23 @@ def add_control_diagnostics(result):
         result['warnings'].append('存在超控制限点：过程可能不稳定，能力指数不能替代稳定性诊断。')
 
 
+def _absolute_scale(axes, origin, sixpack):
+    """Format the measurement axes in the original units, not as deviations."""
+    from decimal import Decimal
+    from matplotlib.ticker import MaxNLocator
+
+    base = Decimal.from_float(origin)
+
+    def absolute(value, _pos):
+        return format(base + Decimal(f"{value:.12g}"), "f")
+
+    for index in ((0, 3, 4) if sixpack else (-1,)):
+        axes[index].yaxis.set_major_formatter(absolute)
+    for index in ((1, 3, 5) if sixpack else (-2, -1)):
+        axes[index].xaxis.set_major_locator(MaxNLocator(nbins=3))
+        axes[index].xaxis.set_major_formatter(absolute)
+
+
 def plot_capability(result, figure=None, sixpack=True, recent=25):
     """Return a Figure using the validated core result (data/specs on one scale).
 
@@ -255,12 +299,24 @@ def plot_capability(result, figure=None, sixpack=True, recent=25):
         raise ValueError("子组不能为空且必须包含有限观测值")
     fig = figure if figure is not None else Figure(figsize=(12, 10), layout="constrained")
     fig.clear()
+    # Automatic histogram edges can coincide when the spread has lost
+    # half the available precision. Shift every measurement panel together.
+    origin = (float(data[0]) if _normal(result) and
+              np.ptp(data) < abs(data[0]) * np.sqrt(np.finfo(float).eps) else 0.)
+    if origin:
+        result = _local_normal(result, data, origin)
+        data = result["data"]
+        groups = [g - origin for g in groups]
+        result["model"] = stats.norm(result["mean"], result["overall_sigma"])
+        for key in ("lsl", "usl", "target"):
+            if result.get(key) is not None:
+                result[key] -= origin
     if sixpack:
         axes = fig.subplots(3, 2).ravel()
         chart, title1, title2 = _charts(result, groups)
-        for ax, suffix, title in ((axes[0], "1", title1), (axes[2], "2", title2)):
-            _control(ax, chart["Y" + suffix], chart["bar" + suffix],
-                     chart["lcl" + suffix], chart["ucl" + suffix], title)
+        _control(axes[0], chart["Y1"], chart["bar1"], chart["lcl1"], chart["ucl1"],
+                 title1, chart["origin"])
+        _control(axes[2], chart["Y2"], chart["bar2"], chart["lcl2"], chart["ucl2"], title2)
         _histogram(axes[1], data, result["model"], result)
         axes[1].set_title("能力直方图")
         _probability(axes[3], data, result["model"], result.get("fit"))
@@ -288,6 +344,8 @@ def plot_capability(result, figure=None, sixpack=True, recent=25):
         _probability(axes[-1], data, result["model"], result.get("fit"))
         axes[-2].set_title("变换后直方图" if transformed else "能力直方图")
         axes[-1].set_title("变换后正态 Q-Q" if transformed else "概率图（Q-Q）")
+    if origin:
+        _absolute_scale(axes, origin, sixpack)
     for ax in axes:
         style_axes(ax)
     scale = "变换尺度" if result.get("transform") is not None else "原始尺度"
@@ -318,6 +376,7 @@ def _diagnostics_text(result, index):
         "异常" if stage["rules"] else "越限",
         stage["alarms"], stage["points"], stage["secondary"], stage["beyond"]),
              "非正态仅判越限，未判连续模式" if not stage["rules"] else "",
+             "分布检验不可用" if fit["mismatch"] is None else
              "分布失配，预计 PPM 不可靠" if fit["mismatch"] else "分布未拒绝"]
     if stage["alarms"] or stage["beyond"]:
         lines.append("能力仅描述样本期，不宜预测稳定运行")

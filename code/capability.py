@@ -71,7 +71,11 @@ def _diagnose(x, model, distribution):
                      (model.logcdf(ordered) + model.logsf(ordered[::-1]))) / n
     fit = {'AD': float(ad), 'p_value': None, 'converged': True}
     if distribution == 'normal':
-        test = stats.anderson(x, dist='norm')
+        test = stats.anderson(x - x[0], dist='norm')
+        if n < 4 or not np.all(np.isfinite(test.critical_values[1:3])) or min(test.critical_values[1:3]) <= 0:
+            fit.update(AD=float(test.statistic), critical_5pct=None, critical_10pct=None,
+                       mismatch=None, method='正态 AD 仅报告统计量；样本量不足或临界值无效，推断不可用')
+            return fit
         fit.update(AD=float(test.statistic), critical_5pct=float(test.critical_values[2]),
                    critical_10pct=float(test.critical_values[1]),
                    mismatch=bool(test.statistic > test.critical_values[2]),
@@ -132,16 +136,18 @@ def _prepare(data, subgroup_size, subgroup_ids, missing):
     absent = pd.isna(values) | pd.isna(ids)
     if np.any(absent) and missing == 'error':
         raise ValueError('数据或子组 ID 存在缺失；仅 missing=drop 可删除')
+    from utilities import category_key
     present_ids = ids[~pd.isna(ids)]
     seen = set()
     previous = None
     for i, label in enumerate(present_ids):
         try:
-            if i == 0 or label != previous:
-                if label in seen:
+            key = category_key(label)
+            if i == 0 or key != previous:
+                if key in seen:
                     raise ValueError('子组 ID 不连续重复；不能排序合并')
-                seen.add(label)
-            previous = label
+                seen.add(key)
+            previous = key
         except TypeError as exc:
             raise ValueError('子组 ID 必须为可比较的标量标识符') from exc
     keep = ~absent
@@ -156,7 +162,10 @@ def _prepare(data, subgroup_size, subgroup_ids, missing):
     if np.ptp(x) == 0:
         raise ValueError('常数数据无法估计过程能力')
     ids = ids[keep]
-    cuts = np.flatnonzero(ids[1:] != ids[:-1]) + 1
+    if subgroup_ids is None:
+        cuts = np.flatnonzero(ids[1:] != ids[:-1]) + 1
+    else:
+        cuts = [i for i in range(1, len(ids)) if category_key(ids[i]) != category_key(ids[i-1])]
     positions = np.split(np.arange(len(x)), cuts)
     sizes = [len(g) for g in positions]
     if min(sizes) == 1 and max(sizes) > 1:
@@ -226,7 +235,12 @@ def analyze_capability(data, lsl=None, usl=None, target=None, subgroup_size=1,
         lsl, usl, target = [None if v is None else float(transform_values(v, parameters))
                             for v in (lsl, usl, target)]
     groups = [x[p].copy() for p in positions]
-    mean, overall = float(np.mean(x)), float(np.std(x, ddof=1))
+    # Keep the fractional mean in local coordinates. Adding the baseline
+    # back before computing distances can lose an entire side of the offset.
+    origin = float(x[0])
+    shifted = x - origin
+    mean_delta = float(np.mean(shifted))
+    mean, overall = origin + mean_delta, float(np.std(shifted, ddof=1))
     if not np.isfinite([mean, overall]).all() or overall <= 0:
         raise ValueError('变换后为常数或方差溢出，无法估计能力')
     df = sum(len(g)-1 for g in groups)
@@ -235,7 +249,7 @@ def analyze_capability(data, lsl=None, usl=None, target=None, subgroup_size=1,
         within = float(np.mean(np.abs(np.diff(x))) / (2/np.sqrt(np.pi)))
         within_method = '相邻 MR(2)均值/d2(2)，d2=2/√π；重叠 MR 无精确卡方区间'
     else:
-        sp = np.sqrt(sum(np.sum((g-np.mean(g))**2) for g in groups)/df)
+        sp = np.sqrt(sum(len(g)*np.var(g - g[0]) for g in groups)/df)
         c4 = np.sqrt(2/df)*np.exp(special.gammaln((df+1)/2)-special.gammaln(df/2))
         within = float(sp/c4)
         within_method = '合并组内标准差 sp/c4(df+1)；要求独立正态、组内同方差'
@@ -254,7 +268,11 @@ def analyze_capability(data, lsl=None, usl=None, target=None, subgroup_size=1,
     fit = _diagnose(x, model, distribution)
     fit.update(distribution=distribution, parameters=model_parameters,
                support='实数域' if distribution == 'normal' else '(0,+∞)，位置参数固定0')
+    if fit['mismatch'] is None:
+        notes.append(fit['method'] + '。')
     if parameters is not None:
+        if fit['critical_10pct'] is None:
+            raise ValueError('变换后正态 AD 推断不可用，无法按 10% 临界值判定变换是否合格。')
         fit['method'] += '；变换选参后有选择偏差，不是独立正态性验证'
         if fit['AD'] > fit['critical_10pct']:
             raise ValueError('无合格变换：变换后正态 AD 超过10%临界值（选参后诊断，非独立检验）')
@@ -265,15 +283,17 @@ def analyze_capability(data, lsl=None, usl=None, target=None, subgroup_size=1,
     indices = dict.fromkeys(names)
     h = k/2
     if distribution == 'normal':
+        low_distance = None if lsl is None else (lsl - origin) - mean_delta
+        high_distance = None if usl is None else (usl - origin) - mean_delta
         for prefix, sigma in [('C', within), ('P', overall)]:
             if lsl is not None and usl is not None:
                 indices[prefix+'p'] = (usl-lsl)/(k*sigma)
-            indices[prefix+'pl'] = None if lsl is None else (mean-lsl)/(h*sigma)
-            indices[prefix+'pu'] = None if usl is None else (usl-mean)/(h*sigma)
+            indices[prefix+'pl'] = None if lsl is None else -low_distance/(h*sigma)
+            indices[prefix+'pu'] = None if usl is None else high_distance/(h*sigma)
             sides = [indices[prefix+suffix] for suffix in ('pl', 'pu') if indices[prefix+suffix] is not None]
             indices[prefix+'pk'] = min(sides) if sides else None
         if lsl is not None and usl is not None and target is not None:
-            indices['Cpm'] = (usl-lsl)/(k*np.hypot(overall, mean-target))
+            indices['Cpm'] = (usl-lsl)/(k*np.hypot(overall, (target - origin) - mean_delta))
         if transform == 'johnson':
             for name in ('Cp', 'Cpl', 'Cpu', 'Cpk', 'Cpm'):
                 indices[name] = None
@@ -294,14 +314,18 @@ def analyze_capability(data, lsl=None, usl=None, target=None, subgroup_size=1,
     observed_counts['total'] = observed_counts['lower']+observed_counts['upper']
     observed = {key: count/len(original)*1e6 for key, count in observed_counts.items()}
     ppm = {'observed': observed}
-    for label, fitted_model in [('overall', model), ('within', stats.norm(mean, within))]:
+    if distribution == 'normal':
+        tail_model, lower_cut, upper_cut = stats.norm(0., overall), low_distance, high_distance
+    else:
+        tail_model, lower_cut, upper_cut = model, lsl, usl
+    for label, fitted_model in [('overall', tail_model), ('within', stats.norm(0., within))]:
         if label == 'within' and (distribution != 'normal' or transform == 'johnson'):
             continue
-        lower = 0. if lsl is None else float(fitted_model.cdf(lsl))
-        upper = 0. if usl is None else float(fitted_model.sf(usl))
+        lower = 0. if lsl is None else float(fitted_model.cdf(lower_cut))
+        upper = 0. if usl is None else float(fitted_model.sf(upper_cut))
         ppm[label] = dict(lower=lower*1e6, upper=upper*1e6, total=(lower+upper)*1e6)
-    lower_log = -np.inf if lsl is None else model.logcdf(lsl)
-    upper_log = -np.inf if usl is None else model.logsf(usl)
+    lower_log = -np.inf if lsl is None else tail_model.logcdf(lower_cut)
+    upper_log = -np.inf if usl is None else tail_model.logsf(upper_cut)
     z = dict(Z_lower=None if lsl is None else float(-special.ndtri_exp(lower_log)),
              Z_upper=None if usl is None else float(-special.ndtri_exp(upper_log)),
              Z_bench=None if lsl is None and usl is None else float(-special.ndtri_exp(np.logaddexp(lower_log, upper_log))))

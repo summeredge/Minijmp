@@ -128,6 +128,9 @@ defineExpose({ show })
     <form @submit.prevent="apply">
       <h2 id="worksheet-tools-title">{{ names[mode] }}</h2>
       <template v-if="mode === 'merge' || mode === 'combine'">
+        <p v-if="active.filtered || datasets.some(item => item.name === otherName && item.filtered)">
+          左、右表均只使用当前筛选可见的行。需要全表时请先取消筛选。
+        </p>
         <label>右表<select v-model="otherName" :disabled="working" @change="readOther(true)">
           <option v-for="item in datasets.filter(item => item.name !== active.name)" :key="item.name">{{ item.name }}</option>
         </select></label>

@@ -55,7 +55,9 @@ def _type_iii_fit(response, groups):
         raise ValueError("Type III 至少需要一个非缺失响应")
     x = np.column_stack([matrix for _, matrix in groups])
     n, p = x.shape
-    centered_y = y - y.mean()
+    shifted = y - y[0]
+    mean_delta = shifted.mean()
+    centered_y = shifted - mean_delta
     u, singular, vt = np.linalg.svd(x, full_matrices=False)
     tolerance = (np.finfo(float).eps * max(x.shape) * singular[0]
                  if singular.size else 0.0)
@@ -63,7 +65,7 @@ def _type_iii_fit(response, groups):
     q = u[:, :rank]
     beta = (vt[:rank].T @ ((q.T @ centered_y) / singular[:rank])
             if rank else np.zeros(p))
-    beta[0] += y.mean()
+    beta[0] = y[0] + (mean_delta + beta[0])
     covariance_diagonal = (
         (vt[:rank].T ** 2) @ (1 / singular[:rank] ** 2)
         if rank else np.zeros(p))
@@ -72,7 +74,7 @@ def _type_iii_fit(response, groups):
     sse = float(residuals @ residuals)
     df = n - rank
     sst = float(centered_y @ centered_y)
-    tolerance_ss = np.finfo(float).eps * max(n, p) * max(sst, 1.0)
+    tolerance_ss = np.finfo(float).eps * max(n, p) * sst
     mse = sse / df if df > 0 and sse > tolerance_ss else None
 
     tests = []

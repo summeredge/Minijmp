@@ -298,6 +298,13 @@ def verify(audit, release=None, commit=None, *, unreleased_candidate=False, web_
         if broken:
             problems.append(f'corrupt runtime archive entry: {broken}')
         problems.extend(archive_problems(handle.namelist(), f'MiniJMP-{release}', 'runtime', web_preview=web_preview))
+        if web_preview:
+            # testzip checks CRC, but an already empty DLL has a valid CRC too.
+            required_dlls = {f'MiniJMP-{release}/{name}' for name in WEB_RUNTIME_FILES
+                             if name.lower().endswith('.dll')}
+            for entry in handle.infolist():
+                if entry.filename in required_dlls and not entry.file_size:
+                    problems.append(f'{entry.filename} is empty in the runtime archive')
         problems.extend(template_problems(handle, f'MiniJMP-{release}', 'runtime'))
         reader_entry = f'MiniJMP-{release}/PIReader/PIReader.exe'
         reader_hash = (hashlib.sha256(handle.read(reader_entry)).hexdigest().upper()

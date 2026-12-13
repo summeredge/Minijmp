@@ -122,6 +122,15 @@ def _rsm_diagnostics(design, residuals, u, sse, df, mse_floor):
     return rows
 
 
+def local_model(analysis):
+    """Evaluate in the response frame of the fit; restore the origin only once."""
+    coefficients = np.array(analysis['coefficients'], dtype=float, copy=True)
+    if '_local_intercept' not in analysis:  # Taguchi and uncentered snapshots
+        return 0., coefficients
+    coefficients[0] = analysis['_local_intercept']
+    return analysis['_response_offset'], coefficients
+
+
 def fit_rsm(design, response, coded, terms=None, use_blocks=True):
     """按显式连续因子编码矩阵拟合响应面模型；CCD/BBD 与自定义设计共用。"""
     spec, runs = design.spec, design.runs
@@ -168,9 +177,16 @@ def fit_rsm(design, response, coded, terms=None, use_blocks=True):
     condition = singular[0] / singular[-1]
     if condition > 1e10:
         raise ValueError('设计矩阵病态')
+    # Every reduced model retains the intercept. Remove the same offset
+    # from all responses before solving, including the replicated cells.
+    offset = y[0]
+    y = y - offset
     beta = vt.T @ ((u.T @ y) / singular)
     fitted = x @ beta
     residuals = y - fitted
+    local_intercept = float(beta[0])
+    beta[0] += offset
+    fitted += offset
     sse = float(residuals @ residuals)
     sst = float(np.sum((y - y.mean())**2))
     epsilon = np.finfo(float).eps
@@ -189,7 +205,7 @@ def fit_rsm(design, response, coded, terms=None, use_blocks=True):
     pure_df = sum(len(cell)-1 for cell in cells.values())
     pure_sse = sum(float(np.sum((np.asarray(cell)-np.mean(cell))**2)) for cell in cells.values())
     lof_df = df-pure_df
-    tol = np.finfo(float).eps * max(n, p) * max(float(np.linalg.norm(y)), 1.)
+    tol = epsilon * max(n, p) * response_norm
     lof_sse = sse-pure_sse
     if lof_sse < 0:
         if -lof_sse > 2*tol*np.sqrt(pure_sse) + tol**2:
@@ -233,6 +249,9 @@ def fit_rsm(design, response, coded, terms=None, use_blocks=True):
         if reduced.shape[1]:
             reduced_beta = np.linalg.lstsq(reduced, y, rcond=None)[0]
             sums = float(np.sum((y - reduced @ reduced_beta)**2) - sse)
+            if sums < -mse_floor:
+                raise ValueError(f'删项模型残差平方和小于完整模型，无法推断：{term}')
+            sums = max(0., sums)
         else:
             sums = max(0., sst - sse)
         estimate = sums/dof if dof else None
@@ -248,6 +267,7 @@ def fit_rsm(design, response, coded, terms=None, use_blocks=True):
             'terms': model.terms, 'term_model': model, 'blocks': blocks,
             'coefficients': beta, 'effects': [None]*p, 'coded': coded,
             'matrix': x, 'fitted': fitted,
+            '_response_offset': float(offset), '_local_intercept': local_intercept,
             'residuals': residuals, 'n': n, 'p': p, 'rank': p, 'condition': condition,
             'df': df, 'sse': sse, 'sst': sst, 'ssr': ssr,
             'residual_mse': sse / df if df > 0 else None,

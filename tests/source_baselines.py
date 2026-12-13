@@ -11,11 +11,12 @@ ROOT = Path(__file__).resolve().parent / 'fixtures' / 'source_baselines'
 def assert_remediated_statistics_source(name, source):
     """冻结本轮核准的统计源码，另以独立反例验证预期行为变化。"""
     expected = {
-        # Final review changes only event_count and adds fixed_measurement_subgroups.
-        'utilities.py': '71097d4693b843f7286e311c7fada53abf6975d31cdbf493cb49f8c6916ec4a6',
-        'ctrlchart_dialog.py': 'bbe0153956e7f98b5920c2922fcf437602a68242e3c8cc1c4b2cc6c8d269a470',
+        # STA-01/04/06/07: independent examples in test_final_audit_statistics_a.py.
+        'utilities.py': '1bd87dfc7fc301b7ae60355b0c9bac29fc14138bcdefd8bd11ff7fa2a2929fc1',
+        # B-03/10/12: preserve counts, reject bad spans and incomplete median groups.
+        'ctrlchart_dialog.py': '21c5d78abe7c3f764dc1edc5cdcdcece8a4e0c9d40f7d8e24ef9da628406f6be',
         'two_way_anova.py': 'd4700bfb7b444046c51f117a7573b65aecad9cbd639299e60d9425c3d1e2fb2b',
-        'one_way_ANOVA.py': 'a01ba2ce25d507d35803a4844be3bde75cf89caea0636eb46a32a1c6cdb6b3da',
+        'one_way_ANOVA.py': '78e60099f7657ba0164938c86fb9aa8e0a543623704bd091f2e5fa11fe72f76c',
     }
     assert hashlib.sha256(ast.dump(ast.parse(source)).encode()).hexdigest() == expected[name]
 
@@ -146,7 +147,7 @@ def normalize_f2_f3_approved(tree, module, baseline):
         'utilities.py': {
             # 4745378
             'is_number': 'c645cc62904a4511a3161795516f213f3394c65b2cd39af79e76c7231cbe69c7',
-            'norm_test': '847c38312dea26bc3cacde42c1596532de1f2b3c0f5b4ea62eef80591e03e0f0',
+            'norm_test': '91394e4b9ccb857860d57ad0e7800de659d19d7767367e94729e57aa7ed853f6',
             # V2 数值列快速路径；输入对照见 test_statistics_regressions.py。
             'number_list': '8b8aa8963b836abdaf33e2c0815a30115cf6052d33e87b689563d386d942cae0',
             'number_2lists': '55579b013fd187d862bd33781f502db6f73e5ed334896c241188ef84cd8d97b7',
@@ -203,6 +204,8 @@ def normalize_p1_numeric(tree, module, baseline):
             # 51b01f2 延迟导入归一后保留此前 23672e0 的 Pearson 输入校验。
             expected.add({'pearson_correlation': 'c54f6fd40c5f7c70987906cbf54e29ac5bc7a46d477dd428cdb2e6b1f1cd4594', 'c4_values': 'f5f039490f4f3e2f8caaeccfc5607ae40c4e6fb85e82cb58039ccb2ea15ef387'}[name])
             if name == 'pearson_correlation':
+                # STA-01: residual centering near one ULP; verified in test_final_audit_statistics_a.
+                expected.add('a198f884b038d4670a1c5ccb7827703e587b8796fddf0d5e86066375b6d15fa6')
                 # SRC-06 小样本与有效配对由独立数值反例保护。
                 expected.add('d1f2c2acd6505b78d833bc2ec4a545793afb99f8a452dce5d70adaa57a14a745')
         assert hashlib.sha256(ast.dump(node).encode()).hexdigest() in expected, name

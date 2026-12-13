@@ -138,9 +138,14 @@ summary::-webkit-details-marker { display: none; }
   .menubar { padding-inline: 4px; }
   .menu-trigger { padding-inline: 3px; }
 }
+.app-menu .menu {
+  display: block;
+  box-sizing: border-box;
+  max-width: calc(100vw - 8px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
 .top-menu { min-width: 174px; }
-.top-menu.flip-right { left: auto; right: 0; }
-.top-menu.flip-up { top: auto; bottom: calc(100% + 3px); }
 .menu-row { position: relative; }
 .menu-command { display: flex; width: 100%; align-items: center; gap: 18px; min-height: 26px; padding: 2px 8px; }
 .menu-label { flex: 1; white-space: nowrap; }
@@ -148,15 +153,11 @@ summary::-webkit-details-marker { display: none; }
 .menu-arrow { color: var(--muted); font-size: 16px; line-height: 1; }
 .menu-separator { height: 1px; margin: 4px 2px; background: var(--line); }
 .submenu {
-  position: absolute;
-  top: -5px;
-  left: calc(100% - 2px);
+  position: fixed;
   min-width: 180px;
-  overflow: visible;
+  max-height: calc(100vh - 8px);
   z-index: 7;
 }
-.submenu.flip-left { left: auto; right: calc(100% - 2px); }
-.submenu.scrollable { max-height: calc(100vh - 8px); overflow-y: auto; }
 .workspace { min-height: 0; display: grid; grid-template-columns: clamp(124px, 16vw, 210px) minmax(0, 1fr); }
 aside { overflow: auto; padding: 8px; border-right: 1px solid var(--line); background: var(--surface); }
 aside h2 { display: flex; justify-content: space-between; color: var(--muted); margin: 4px 7px 11px; }

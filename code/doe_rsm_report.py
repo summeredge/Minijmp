@@ -51,7 +51,9 @@ def plot_rsm(figure, result, first, second, fixed):
         values[factors[second].factor_id] = y_value
         values.update(categorical)
         rows.append(model.row(values, block))
-    zz = (np.vstack(rows) @ result['coefficients']).reshape(xx.shape)
+    from doe_rsm import local_model
+    origin, coefficients = local_model(result)
+    zz = (origin + np.vstack(rows) @ coefficients).reshape(xx.shape)
     contour = figure.add_subplot(221)
     surface = figure.add_subplot(222, projection='3d')
     residual = figure.add_subplot(223)

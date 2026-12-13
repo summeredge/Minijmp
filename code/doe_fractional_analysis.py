@@ -155,12 +155,18 @@ def analyze_fractional(frame, metadata, response, order=2, representatives=None)
     ]) if len(block_levels) > 1 else np.empty((len(runs), 0)))
     x = np.column_stack(columns + [block_basis[:, index]
                                    for index in range(block_basis.shape[1])])
+    # All models include an intercept; fit and partition in local response
+    # coordinates so that an arbitrary datum does not enter the residual.
+    offset = y[0]
+    y = y - offset
     beta, _, rank, _ = np.linalg.lstsq(x, y, rcond=None)
     n, p = x.shape
     if rank != p:
         raise ValueError('所选代表项设计矩阵秩亏')
     fitted = x @ beta
     residuals = y - fitted
+    beta[0] += offset
+    fitted += offset
     sse = float(residuals @ residuals)
     sst = float(np.sum((y - y.mean()) ** 2))
     if not np.isfinite(beta).all() or not np.isfinite([sse, sst]).all():
@@ -176,7 +182,7 @@ def analyze_fractional(frame, metadata, response, order=2, representatives=None)
     lack_of_fit_df = len(set(treatment_cells)) - 1 - model_treatment_df
     lack_of_fit_sse = max(0.0, sse - pure_error_sse - block_error_sse)
     df = n - p
-    ss_tolerance = np.finfo(float).eps * max(n, p) * max(float(y @ y), 1.0)
+    ss_tolerance = np.finfo(float).eps * max(n, p) * sst
     if df != pure_error_df + block_error_df + lack_of_fit_df:
         raise ValueError('残差自由度无法分解为纯误差、区组误差和失拟')
     pure_mse = pure_error_sse / pure_error_df if pure_error_df else None

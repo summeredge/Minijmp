@@ -369,6 +369,14 @@ def needs_v6_figures(figures):
                                   for figure in figures)
 
 
+def report_bytes(blocks, title):
+    """Use the archive's exact uncompressed byte budget before committing a result."""
+    content = json.dumps(blocks, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    if len(content) > MAX_REPORT_BYTES:
+        raise ValueError(f'“{title}”统计报告超过工程单报告容量限制。请缩小数据范围或减少输出后重试。')
+    return content
+
+
 def write_results(archive, records, *, prefix="results", linked_result_ids=None):
     entries = []
     for i, record in enumerate(records, 1):
@@ -379,10 +387,7 @@ def write_results(archive, records, *, prefix="results", linked_result_ids=None)
             metadata.pop('live_snapshot_id', None)
         if metadata.get("blocks"):
             path = f"{prefix}/report_{i:04d}.json"
-            content = json.dumps(metadata["blocks"], ensure_ascii=False,
-                                 allow_nan=False, separators=(",", ":")).encode("utf-8")
-            if len(content) > MAX_REPORT_BYTES:
-                raise ValueError("统计报告超过工程单报告容量限制。")
+            content = report_bytes(metadata["blocks"], metadata.get("title", "统计结果"))
             archive.writestr(path, content)
             metadata["blocks"] = {"file": path}
         if "png" in record:

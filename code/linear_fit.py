@@ -1,5 +1,6 @@
 from stat_table import StatTable
 import statistics as stat
+from math import fsum, isfinite
 from scipy.stats import f as f_dist
 from scipy.stats import t as t_dist
 ######## Own Module ###########
@@ -19,26 +20,22 @@ def linear_fit(x, y, print_out=True, print_port=print):
     if n != len(y):
         return
 
-    # Get b1 as slope and b0 as intercept
-    b1 = sum([(xi - x_u) * (yi - y_u) for xi, yi in zip(x, y)]) / sum(
-        [(xi - x_u)**2 for xi in x])
-    b0 = y_u - b1 * x_u
-
-    # Fitted y response
-    y_est = [b0 + b1 * xi for xi in x]
-    y_est_u = stat.mean(y_est)
-
-    # Residual
-    e = [yi - ye for yi, ye in zip(y, y_est)]
-    # Normality test
+    # 二次中心化保留无法并入绝对均值的低位；拟合和残差避免大截距消减。
+    dx, dy = [xi - x_u for xi in x], [yi - y_u for yi in y]
+    cx = fsum(dx) / n if isfinite(x_u) else 0.
+    cy = fsum(dy) / n if isfinite(y_u) else 0.
+    dx = [xi - cx for xi in dx]
+    dy = [yi - cy for yi in dy]
+    sxx = sum(xi**2 for xi in dx)
+    b1 = sum(xi * yi for xi, yi in zip(dx, dy)) / sxx
+    b0 = (y_u - b1 * x_u) + (cy - b1 * cx)
+    fitted = [b1 * xi for xi in dx]
+    y_est_u = stat.mean(y_u + (cy + value) for value in fitted)
+    e = [yi - ye for yi, ye in zip(dy, fitted)]
     ntest_e = norm_test(e)
-
-    # sum of square regression
-    SSR = sum([(ye - y_u)**2 for ye in y_est])
-    # Sum of Square Error
-    SSE = sum([(yi - ye)**2 for yi, ye in zip(y, y_est)])
-    # Sum of Square Total
-    SST = sum([(yi - y_u)**2 for yi in y])
+    SSR = sum(ye**2 for ye in fitted)
+    SSE = sum(error**2 for error in e)
+    SST = sum(yi**2 for yi in dy)
 
     # Mean Square of the error
     # MSE= SSE / DF_error DF_error=n-p-1
@@ -93,7 +90,7 @@ def linear_fit(x, y, print_out=True, print_port=print):
 # Where yij is the jth y value for the ith x value,
 # and y̅i is the mean y for the ith x value.
     groups = {xi: [] for xi in x_levels}
-    for xi, yi in zip(x, y):
+    for xi, yi in zip(x, dy):
         # NaN never matched a level in the original equality-based grouping.
         if xi == xi:
             groups[xi].append(yi)
@@ -122,7 +119,7 @@ def linear_fit(x, y, print_out=True, print_port=print):
 #     Calculate sum of squares for the saturated model (SSM):
 # SSM = Σni(ȳi - ȳ)², where ȳi is the mean of each group and
 # ni is the number of observations in each group.
-    SSM = sum(sum((y_u - group_means[xi])**2 for _ in groups[xi])
+    SSM = sum(sum(group_means[xi]**2 for _ in groups[xi])
               for xi in x_levels)
 
     max_r_sq = SSM / SST
@@ -136,8 +133,8 @@ def linear_fit(x, y, print_out=True, print_port=print):
 # For slope: t = b1 / SEb1
 # For intercept: t = b0 / SEb0
 
-    SEb1 = S / (sum([(xi - x_u)**2 for xi in x]))**.5
-    SEb0 = S * (1 / n + x_u * x_u / sum([(xi - x_u)**2 for xi in x]))**.5
+    SEb1 = S / sxx**.5
+    SEb0 = S * (1 / n + x_u * x_u / sxx)**.5
 
 # 双侧检验：各总体回归系数为零。
     if SEb1 != 0:

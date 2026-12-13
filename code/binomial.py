@@ -30,6 +30,8 @@ def binomial(n, p, x=None, pvalue=None, print_out=False, print_port=print, ax=No
         return pp, t - s
 
     if x is not None:
+        if not float(x).is_integer():
+            raise ValueError("二项分布的指定 X 值必须为整数。")
         x = int(x)
         res["px"] = probabilities[x] if 0 <= x <= n else 0.0
         res["left_acc_p"] = sum(probabilities[:max(0, x + 1)])
@@ -44,10 +46,10 @@ def binomial(n, p, x=None, pvalue=None, print_out=False, print_port=print, ax=No
             "x_left": left_x, "x_right": right_x,
             "acc_p_left": left_acc_p, "acc_p_right": right_acc_p
         }
-        prop_test_y = min(x, n - x)
-        #  print(prop_test_y)
-        res['not equal p'] = sum(probabilities[:max(0, prop_test_y + 1)]) +\
-            sum(probabilities[max(0, n - prop_test_y):])
+        # 原字段是按支持点镜像的双尾并集，并非按 PMF 排序的 Sterne 检验。
+        edge = min(x, n - x)
+        res['not equal p'] = (1.0 if 2 * edge + 1 >= n
+                              else float(rv.cdf(edge) + rv.sf(n - edge - 1)))
 
         if print_out:
             print("Prob at x = %d is %.3f." % (x, res["px"]))

@@ -4,7 +4,7 @@ import statistics as stat
 import numpy as np
 from scipy.stats import t as t_test
 ########### Own Modules ############
-from utilities import make_dict, gen_table, format_stat, prediction_statistics, is_number, is_void
+from utilities import category_key, gen_table, format_stat, prediction_statistics, is_number, is_void
 from two_way_anova import anova_f_test
 
 
@@ -15,36 +15,44 @@ def one_way_groups(values, labels, emit):
         if isna(label) or is_void(label) or not is_number(value):
             excluded += 1
         else:
-            groups.setdefault(label, []).append(float(value))
+            groups.setdefault(category_key(label), []).append(float(value))
     if excluded:
         emit(f"排除观测数：{excluded}（缺失分组标签或无效响应）。")
-    return list(groups), list(groups.values())
+    return [key[1] for key in groups], list(groups.values())
+
+
+def _group_coordinates(data):
+    """各组以自身均值为原点，避免远离的组抹掉本组的微小变异。"""
+    means, corrections, residuals = [], [], []
+    for group in data:
+        mean = stat.mean(float(v) for v in group)
+        delta = np.asarray(group, dtype=float) - mean
+        correction = float(delta.mean())
+        means.append(mean)
+        corrections.append(correction)
+        residuals.append(delta - correction)
+    return means, corrections, np.concatenate(residuals)
 
 
 def one_way_anova(data, labels, print_out=False, print_port=print,
                   alpha=0.05):
-    dict_data = make_dict(data, labels)
-    groups = list(dict_data.keys())
+    groups = list(labels)
     k = len(groups)
-    ns = [len(dict_data[key]) for key in groups]
+    ns = [len(group) for group in data]
     N = sum(ns)
     if k < 2 or any(n == 0 for n in ns):
         raise ValueError("单因素方差分析至少需要两个非空组。")
     if N <= k:
         raise ValueError("单因素方差分析需要正的残差自由度。")
-    means = [stat.mean(dict_data[key]) for key in groups]
-    mean = np.concatenate(list(dict_data.values())).mean()
-#    SSB = Σ(n_j * (X̄_j - X̄)^2)
-    SSB = sum([n * (x - mean)**2 for n, x in zip(ns, means)])
-#        SSW = Σ(X_ij - X̄_j)^2
-    SSW = sum([sum([(v - means[i])**2
-                    for v in dict_data[groups[i]]])
-               for i in range(k)])
+    means, corrections, residuals = _group_coordinates(data)
+    origin = stat.mean(means)
+    offsets = (np.asarray(means) - origin) + corrections
+    SSB = np.dot(ns, (offsets - np.average(offsets, weights=ns))**2)
+    SSW = float(residuals @ residuals)
     SST = SSB + SSW
     # The projection onto group means has diagonal 1/n within each group.
     press, pred_r_squared = prediction_statistics(
-        np.concatenate([np.asarray(dict_data[key]) - center for key, center in zip(groups, means)]),
-        np.repeat(1 / np.asarray(ns), ns), SST)
+        residuals, np.repeat(1 / np.asarray(ns), ns), SST)
 
     df_between = k - 1
     df_within = N - k
@@ -55,7 +63,8 @@ def one_way_anova(data, labels, print_out=False, print_port=print,
     pooled_variance = MSW
     stds = [(MSW / n)**.5 for n in ns]
     critical = t_test.ppf(1 - alpha / 2, df_within)
-    CIs = [(center - critical * se, center + critical * se) for center, se in zip(means, stds)]
+    CIs = [(mean + (low - critical * se), mean + (low + critical * se))
+           for mean, low, se in zip(means, corrections, stds)]
     F, p = anova_f_test(MSB, MSW, df_between, df_within)
 
     if print_out:
@@ -135,33 +144,25 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
     # data come in as a dict
     # e.g. dict_data={"A":[2,1,3],"B":[3,4]}
 
-    dict_data = make_dict(data, labels)
-    keys = list(dict_data.keys())
+    keys = list(labels)
     k = len(keys)
-    ns = [len(dict_data[key]) for key in keys]
+    ns = [len(group) for group in data]
     N = sum(ns)
     if k < 2 or any(n == 0 for n in ns):
         raise ValueError("逐对比较至少需要两个非空组。")
     df_error = N - k
     if df_error <= 0:
         raise ValueError("逐对比较需要正的残差自由度 N-k。")
-    means = [(stat.mean(dict_data[keys[i]]), i) for i in range(k)]
-
-    pooled_variance = sum(sum((v - means[i][0])**2 for v in dict_data[key])
-                          for i, key in enumerate(keys)) / df_error
+    centers, corrections, residuals = _group_coordinates(data)
+    means = [(center, i) for i, center in enumerate(centers)]
+    pooled_variance = float(residuals @ residuals) / df_error
     if not np.isfinite(pooled_variance) or pooled_variance <= 0:
         raise ValueError("逐对比较无法计算有限且为正的标准误。")
 
-    def t_test_anova(l1, l2, print_out=False):
-        u1 = stat.mean(l1)
-        u2 = stat.mean(l2)
-        #  s1 = stat.stdev(l1)
-        #  s2 = stat.stdev(l2)
-        n1 = len(l1)
-        n2 = len(l2)
-
-        SE = (pooled_variance * (1 / n1 + 1 / n2))**.5
-        t = (u1 - u2) / SE
+    def t_test_anova(a, b, print_out=False):
+        SE = (pooled_variance * (1 / ns[a] + 1 / ns[b]))**.5
+        difference = (centers[a] - centers[b]) + (corrections[a] - corrections[b])
+        t = difference / SE
         t = t if t > 0 else -t
         p = t_test.sf(t, df_error) * 2
         if print_out:
@@ -171,8 +172,7 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
     ps = np.ones((k, k))
     for a in range(k):
         for b in range(a + 1, k):
-            res = t_test_anova(
-                dict_data[keys[a]], dict_data[keys[b]])
+            res = t_test_anova(a, b)
             ps[a][b] = ps[b][a] = res["p"]
             #  if print_out:
             #      print(
@@ -182,7 +182,7 @@ def JMP_ANOVA_t_test(data, labels, print_out=False, print_port=print,
             #          "\tp = %.2f" %
             #          ps[a][b])
 
-    means.sort(key=lambda x: x[0])
+    means.sort(key=lambda x: (x[0], corrections[x[1]]))
     means = means[::-1]
     ordered = [index for _, index in means]
     rank = {index: position for position, index in enumerate(ordered)}

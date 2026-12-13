@@ -75,8 +75,7 @@ def _run(series, parameters, emit, *, chart):
                     refY=parameters['references'], max_label_num=int(max_labels), ax=figure.add_subplot(),
                     print_out=True, print_port=report, detect_rules=True)
     if binomial:
-        events = p_np_plot(p=[count / size for count, size in zip(counts, sizes)],
-                          NP=chart == 'NP', **settings)
+        events = p_np_plot(counts=counts, NP=chart == 'NP', **settings)
     else:
         events = cu_plot(c=counts, C=chart == 'C', **settings)
     return figure, dict(tables=tables, events=events)
@@ -145,7 +144,7 @@ def _variable(series, parameters, emit, *, chart, layout='group', label_series=N
                               if not pd.isna(label) and not is_void(label)), key)
                         for i, key in zip(starts, keys)]
         elif len(series) >= 2:
-            groups, keys = spc_subgroups(*series)
+            groups, keys = spc_subgroups(*series, require_complete=chart == '中位数')
         else:
             raise ValueError('请选择子组标识列或输入固定子组大小。')
         if wide and label_series is not None:

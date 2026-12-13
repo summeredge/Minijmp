@@ -208,27 +208,59 @@ function selected(row: number, column: number) {
 
 const editing = ref<{ row: number; column: number; value: string; original: string }>()
 
-function beginCellEdit(row: number, column: number, value: unknown, replace = false, initial?: string) {
+// While a virtual page is loading, keep the typed text for just this cell.
+// Never create an apparently empty editor (or commit) without its original value.
+const pendingWarning = '等待加载时的后续按键未生效，请在就绪后重新输入。'
+let pendingEdit: (Position & { selectText: boolean; initial?: string; enter?: boolean; rejected?: boolean }) | undefined
+
+function cancelPendingEdit() {
+  pendingEdit = undefined
+}
+watch([anchor, endpoint, () => props.revision], cancelPendingEdit, { flush: 'sync' })
+watch(page, () => {
+  const request = pendingEdit
+  cancelPendingEdit()
+  if (!request || !scroller.value?.contains(document.activeElement)) return
+  const { row, column, selectText, initial } = request
+  if (cell(row - rowOffset.value, column) === undefined) return
+  beginCellEdit(row, column, selectText, initial)
+  if (request.enter) void commitCellEdit('down')
+  // Starting the original save clears the status bar; keep rejected input visible.
+  if (request.rejected) emit('error', pendingWarning)
+})
+
+function beginCellEdit(row: number, column: number, selectText = false, initial?: string) {
   if (props.busy || props.dataset.filtered) return
+  // Both pointer and keyboard targets are absolute. Only cell() takes a segment-local row.
+  const value = cell(row - rowOffset.value, column)
+  if (value === undefined) {
+    if (initial !== undefined && pendingEdit?.row === row && pendingEdit.column === column) {
+      initial = (pendingEdit.initial ?? '') + initial
+    }
+    pendingEdit = { row, column, selectText, initial }
+    return
+  }
+  cancelPendingEdit()
   const original = String(value ?? '')
-  editing.value = { row, column, value: initial ?? (replace ? '' : original), original }
+  editing.value = { row, column, value: initial ?? original, original }
   void nextTick(() => {
     // Exactly one cell is editing. A template ref inside v-for is an array.
     const input = scroller.value?.querySelector<HTMLInputElement>('.cell-editor')
     if (!input) return
     input.focus({ preventScroll: true })
-    if (replace) input.select()
-    else input.setSelectionRange(original.length, original.length)
+    if (selectText) input.select()
+    else input.setSelectionRange(input.value.length, input.value.length)
   })
 }
 
-async function commitCellEdit(move?: 'up' | 'down' | 'left' | 'right') {
+async function commitCellEdit(move?: 'up' | 'down' | 'left' | 'right' | 'previous' | 'next') {
   const state = editing.value
   if (!state) return
   editing.value = undefined
   if (state.value !== state.original) emit('editValue', state.row, state.column, state.value)
   else scroller.value?.focus({ preventScroll: true })
-  if (move) await moveActive(
+  if (move === 'previous' || move === 'next') await moveByTab(move === 'previous')
+  else if (move) await moveActive(
     move === 'up' ? -1 : move === 'down' ? 1 : 0,
     move === 'left' ? -1 : move === 'right' ? 1 : 0,
   )
@@ -250,7 +282,7 @@ function editorKey(event: KeyboardEvent) {
       : state.row + 1 < props.dataset.rows || state.column + 1 < props.columns.length)
     if (canMove) {
       event.preventDefault()
-      void commitCellEdit(event.shiftKey ? 'left' : 'right')
+      void commitCellEdit(event.shiftKey ? 'previous' : 'next')
     } else {
       void commitCellEdit()
     }
@@ -265,7 +297,7 @@ function editorKey(event: KeyboardEvent) {
 }
 
 function activeCell(): Position {
-  return endpoint.value ?? anchor.value ?? { row: 0, column: 0 }
+  return endpoint.value ?? anchor.value ?? { row: rowOffset.value, column: 0 }
 }
 
 async function revealCell(row: number, column: number) {
@@ -340,8 +372,9 @@ async function restoreView(state?: GridViewState) {
   if (!scroller.value) return
   scroller.value.scrollTop = state.scrollTop
   scroller.value.scrollLeft = state.scrollLeft
-  const rowVisible = active.row >= Math.floor(scroller.value.scrollTop / ROW.value) - 2
-    && active.row <= Math.floor((scroller.value.scrollTop + scroller.value.clientHeight) / ROW.value) + 2
+  const relativeRow = active.row - rowOffset.value
+  const rowVisible = relativeRow >= Math.floor(scroller.value.scrollTop / ROW.value) - 2
+    && relativeRow <= Math.floor((scroller.value.scrollTop + scroller.value.clientHeight) / ROW.value) + 2
   if (!rowVisible) rowVirtual.value.scrollToIndex(active.row - rowOffset.value, { align: 'center' })
   scroller.value.focus({ preventScroll: true })
 }
@@ -446,6 +479,27 @@ function contextRange(op: GridOperation) {
 function handleKey(event: KeyboardEvent) {
   if (editing.value) return
   const key = event.key.toLowerCase()
+  if (pendingEdit) {
+    if (key === 'escape') {
+      event.preventDefault()
+      cancelPendingEdit()
+      return
+    }
+    // Enter seals this cell's value. Never merge a second entry into the first
+    // while waiting for its original value. Esc or moving away still cancels.
+    if (pendingEdit.enter && (event.key.length === 1 || ['enter', 'f2', 'backspace', 'delete'].includes(key))) {
+      event.preventDefault()
+      pendingEdit.rejected = true
+      emit('error', pendingWarning)
+      return
+    }
+    if (key === 'enter' || key === 'f2' || key === 'backspace' || key === 'delete') {
+      event.preventDefault()
+      if (key === 'enter') pendingEdit.enter = true
+      if (key === 'backspace' && pendingEdit.initial) pendingEdit.initial = pendingEdit.initial.slice(0, -1)
+      return
+    }
+  }
   if (key === 'contextmenu' || (event.shiftKey && key === 'f10')) {
     if (!props.columns.length) return
     event.preventDefault()
@@ -490,13 +544,13 @@ function handleKey(event: KeyboardEvent) {
   if (key === 'enter' || key === 'f2') {
     event.preventDefault()
     const current = activeCell()
-    beginCellEdit(current.row, current.column, cell(current.row, current.column), key === 'f2')
+    beginCellEdit(current.row, current.column, key === 'f2')
     return
   }
   if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
     event.preventDefault()
     const current = activeCell()
-    beginCellEdit(current.row, current.column, cell(current.row, current.column), true, event.key)
+    beginCellEdit(current.row, current.column, false, event.key)
     return
   }
   const operations = { c: 'copy', v: 'paste', x: 'cut', d: 'fill' } as const
@@ -538,6 +592,15 @@ function queryColor(row: number) {
 }
 
 function changeSegment() {
+  cancelPendingEdit()
+  // Only the manual range picker resets an old selection. Keep deliberate
+  // multi-row/column ranges that also cover rows in the new segment.
+  const box = selection.value
+  if (box && (box.row + box.height <= rowOffset.value || box.row >= rowOffset.value + rowCount.value)) {
+    anchor.value = endpoint.value = undefined
+    selectionKind.value = 'cell'
+  }
+  locatedRows.value = new Set()
   if (scroller.value) scroller.value.scrollTop = 0
 }
 
@@ -586,7 +649,7 @@ watch(ROW, () => rowVirtual.value.measure())
     </label>
   </div>
   <div ref="scroller" class="grid-scroller" :class="{ 'wrap-headers': wrapHeaders }" tabindex="0"
-       @keydown="handleKey" aria-label="数据表格" aria-keyshortcuts="Shift+F10">
+       @keydown="handleKey" @blur="cancelPendingEdit" aria-label="数据表格" aria-keyshortcuts="Shift+F10">
     <div class="grid" :style="gridSize" role="table" :aria-rowcount="dataset.rows + 1" :aria-colcount="columns.length + 1">
       <div ref="header" class="grid-header" role="row" aria-rowindex="1">
         <span class="index" role="columnheader" :title="page?.index_labels ? page.index_name : undefined">
@@ -617,8 +680,8 @@ watch(ROW, () => rowVirtual.value.measure())
               @pointerenter="extendSelection($event, row.index + rowOffset, col.index)"
               :title="String(displayCell(cell(row.index, col.index)) ?? '')"
               :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
-              @dblclick="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))"
-              @keydown.enter="beginCellEdit(row.index + rowOffset, col.index, cell(row.index, col.index))">
+              @dblclick="beginCellEdit(row.index + rowOffset, col.index)"
+              @keydown.enter.stop.prevent="pendingEdit ? handleKey($event) : beginCellEdit(row.index + rowOffset, col.index)">
           <input v-if="editing && editing.row === row.index + rowOffset && editing.column === col.index"
                  v-model="editing.value" class="cell-editor"
                  @keydown.stop="editorKey" @pointerdown.stop @dblclick.stop @blur="commitCellEdit()">

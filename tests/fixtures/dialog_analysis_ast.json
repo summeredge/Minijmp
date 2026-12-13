@@ -21,10 +21,10 @@
     "Chi2PropDialog.apply": "b321a69ca5c7999e4931b3dd51446d79cd2993d696ee6a0c35077f66903772a0"
   },
   "ctrlchart_dialog": {
-    "IMRDialog.apply": "814787fc5403e11ce418e3119fde0cb79185ef1b5cc240d30c95d2a42ee90898",
+    "IMRDialog.apply": "7e4aab9a8cdb8fc55c87702396e2b2b3bccfb52bf2b843a46923bf4f855cc914",
     "SubgroupChartDialog.ok": "4e700f978428d3923a10bd47a2dabc30512c08fd8e16a77c6b3296a38210bd44",
     "SubgroupChartDialog.apply": "c6ee5ce18d06caa61c42c0ed5894d6794dfb2e9dc306981e23ca40f7b7fdda60",
-    "NPDialog.apply": "5e2b43dff4fd73afa983a4eea3be9ca06e1293d37b27142650674adb06aeb12f",
+    "NPDialog.apply": "c0d137babd61625a33cae94f5e3fe6d2f6a820196244258ada8ba85ad5b2348d",
     "CDialog.apply": "9fec8048e6f3fcb2694b8cd605a005ace340f5d38741ee56c47e54e0d1dbae41"
   },
   "dist_plot_dialog": {
@@ -43,7 +43,7 @@
     "GRR_Nested_Dialog.apply": "33675f57b19e849dbe03ae9408ace9c4f12416d62cf6331b7acb39a49805d2f0",
     "GRRDialog.apply": "66c6b725dac3d77ea4399ff7ebe6c43574ba24b500a6d0f0581be80829b44071",
     "CpkDialog.apply": "e89bc4cd25817d081279d526d45878ee68249a27eb512b4739d1b3a858255ac9",
-    "CpkSubDialog.apply": "99ecc807fd351a01b268a899da8ab61cb873c96e20bd7a2ca56bf492d9edd129",
+    "CpkSubDialog.apply": "da0a4101321f85b67a7f5488cc0477b4764f793111d1561ba4fdef9c71eba04a",
     "TIDialog.apply": "543d8975ea13b46f651f1b3344f7e50e498b53318bb007f0214063ac12a90a2a",
     "Type1GageDialog.ok": "f1d543593192748588ab23d0e9515939d073594379af21f2f9b30676f9e9a0c7"
   },

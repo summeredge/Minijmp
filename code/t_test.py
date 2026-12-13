@@ -22,6 +22,7 @@ def t_test_1sample(data_list, u0, print_out=False,
 
     if sample_mean is not None and sample_std is not None and sample_n is not None:
         mean = sample_mean
+        difference = mean - u0
         stdev = sample_std
         n = sample_n
         n_value = float(n)
@@ -29,6 +30,7 @@ def t_test_1sample(data_list, u0, print_out=False,
             raise ValueError("样本量必须为不小于 2 的有限整数。")
     else:
         mean = stat.mean(data_list)
+        difference = stat.mean(value - u0 for value in data_list)
         stdev = stat.stdev(data_list)
         n = len(data_list)
 
@@ -36,7 +38,7 @@ def t_test_1sample(data_list, u0, print_out=False,
             or stdev <= 0 or n < 2 or not 0 < alpha < 1):
         raise ValueError("均值、标准差、样本量及显著性水平必须为有限有效数值。")
 
-    t = (mean - u0) / stdev * (n**.5)
+    t = difference / stdev * (n**.5)
 
     if df is None:
         df = n - 1
@@ -116,10 +118,12 @@ def z_test_1sample(
 
     if sample_mean is None or sample_n is None:
         mean = stat.mean(data_list)
+        difference = stat.mean(value - u0 for value in data_list)
         n = len(data_list)
     else:
         n = sample_n
         mean = sample_mean
+        difference = mean - u0
 
     n_value = float(n)
     if (not all(isfinite(float(value)) for value in (mean, s0, n, u0, alpha))
@@ -128,7 +132,7 @@ def z_test_1sample(
         raise ValueError("均值、已知标准差、样本量及显著性水平必须为有限有效数值。")
 
     deno = s0 / (n**.5)
-    z = (mean - u0) / deno
+    z = difference / deno
     p = 2 * norm.sf(abs(z))
     p_l = norm.cdf(z)
     p_u = norm.sf(z)
@@ -298,22 +302,26 @@ def t_test_2samples(l1=None, l2=None,
     #  if not summarized:
     #      if l1 is None or l2 is None:
     #          return
+    correction1 = correction2 = 0.0
     if n1 is None or s1 is None or u1 is None:
         u1 = stat.mean(l1)
+        correction1 = stat.mean(v - u1 for v in l1)
         s1 = stat.stdev(l1)
         n1 = len(l1)
 
     if n2 is None or s2 is None or u2 is None:
         u2 = stat.mean(l2)
+        correction2 = stat.mean(v - u2 for v in l2)
         s2 = stat.stdev(l2)
         n2 = len(l2)
+    difference = (u2 - u1) + (correction2 - correction1)
 
     if print_out:
         from utilities import gen_table, format_stat
         print = print_port
         print("\n---- 两独立样本 t 检验 ----")
         print(f'显著性水平 α = {alpha:.3f}；置信水平 = {1-alpha:.1%}')
-        print(f'原假设 H0: μ2 - μ1 = d0；d0 = {format_stat(d0)}；样本均值差 u2 - u1 = {format_stat(u2 - u1)}')
+        print(f'原假设 H0: μ2 - μ1 = d0；d0 = {format_stat(d0)}；样本均值差 u2 - u1 = {format_stat(difference)}')
         print('样本统计')
         values = [['样本 1', n1, u1, s1],
                   ['样本 2', n2, u2, s2]]
@@ -332,7 +340,7 @@ def t_test_2samples(l1=None, l2=None,
         s = (s1 * s1 / n1 + s2 * s2 / n2)**.5
         df = (s1 * s1 / n1 + s2 * s2 / n2)**2 / ((s1 * s1 / n1)
                                                  ** 2 / (n1 - 1) + (s2 * s2 / n2)**2 / (n2 - 1))
-        res = tTest(u2 - u1, d0, s, df, alpha,
+        res = tTest(difference, d0, s, df, alpha,
                     "JMP 17 method unequal variances",
                     print_out=print_out, print_port=print_port)
     else:
@@ -348,7 +356,7 @@ def t_test_2samples(l1=None, l2=None,
         sp = (((n1 - 1) * s1 * s1 + s2 * s2 * (n2 - 1)) / (n1 + n2 - 2))**.5
         s = sp * (1 / n1 + 1 / n2)**.5
         df = n1 + n2 - 2
-        res = tTest(u2 - u1, d0, s, df, alpha,
+        res = tTest(difference, d0, s, df, alpha,
                     "Equal variances, pooled t",
                     print_out=print_out, print_port=print_port)
 

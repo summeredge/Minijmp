@@ -7,6 +7,7 @@ import posixpath
 import re
 import tempfile
 import zipfile
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from numbers import Number
 from pathlib import Path
@@ -212,7 +213,7 @@ def _restore_columns(info):
 _OBJECT_NULLS = {'none': None, 'nan': float('nan'), 'na': pd.NA, 'nat': pd.NaT,
                  'float16': np.float16('nan'), 'float32': np.float32('nan'),
                  'float64': np.float64('nan')}
-_MIXED_SCALARS = {bool, int, float, str, tuple, *_NUMPY_SCALARS.values()}
+_MIXED_SCALARS = {bool, int, float, str, tuple, pd.Timestamp, pd.Timedelta, *_NUMPY_SCALARS.values()}
 
 
 def _encode_mixed_cell(value):
@@ -256,9 +257,9 @@ def _decode_mixed_cell(value):
                     return decoded
             except (ValueError, TypeError, OverflowError) as exc:
                 raise error from exc
-    if type(payload) is dict and set(payload) == {'$tuple'}:
-        # A copied MultiIndex level is a tuple cell; keep its scalar types and
-        # exact integer values through the JSON round trip.
+    if type(payload) is dict and set(payload) in ({'$tuple'}, {'$timestamp'}, {'$timedelta'}):
+        # Reuse the same typed v4 encoding for copied indexes and mixed
+        # date/text worksheet cells.
         try:
             return _decode_json(payload)
         except ValueError as exc:
@@ -520,7 +521,7 @@ def _write_frame(frame):
                 continue
             object_nulls.append([column, row, kind])
         if scalar_types and scalar_types <= _MIXED_SCALARS and (
-                len(scalar_types) > 1 or tuple in scalar_types):
+                len(scalar_types) > 1 or scalar_types & {tuple, pd.Timestamp, pd.Timedelta}):
             mixed.append((column, {row for _, row, _ in object_nulls[first_null:]}))
     normalized = frame.copy(deep=False)
     normalized.attrs = {}
@@ -855,15 +856,16 @@ def _iter_excel_precision_values(workbook, path):
             if element.tag != row_tag or sheet_data is None:
                 continue
             for cell in element.iter(cell_tag):
-                if cell.get("t") in (None, "n"):
+                kind = cell.get("t")
+                if kind in (None, "n", "b"):
                     value = cell.findtext(value_tag)
                     if value:
-                        yield cell.get("r", ""), value
+                        yield cell.get("r", ""), (value != "0" if kind == "b" else value)
             sheet_data.remove(element)
             element.clear()
 
 
-def _restore_excel_precision(filename, frames, precision_values):
+def _restore_excel_precision(filename, frames, precision_values, boolean_sheets):
     main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     relation_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
     with zipfile.ZipFile(filename) as workbook:
@@ -880,11 +882,14 @@ def _restore_excel_precision(filename, frames, precision_values):
             column_numbers = {}
             replacements = {}
             columns = [frame.iloc[:, i].array for i in range(frame.shape[1])]
-            source = (precision_values.get(path, {}).items() if precision_values is not None
-                      else _iter_excel_precision_values(workbook, path))
+            # pandas object conversion may intern True and 1 (False and 0)
+            # as the same value. Re-read typed cells only on affected sheets.
+            source = (_iter_excel_precision_values(workbook, path)
+                      if precision_values is None or path in boolean_sheets
+                      else precision_values.get(path, {}).items())
             for reference, value in source:
                 letters = reference.rstrip("0123456789")
-                if not value or not letters or letters == reference:
+                if not letters or letters == reference:
                     continue
                 if letters not in column_numbers:
                     column = 0
@@ -896,6 +901,14 @@ def _restore_excel_precision(filename, frames, precision_values):
                 if not (0 <= row < len(frame) and 0 <= column < len(columns)):
                     continue
                 current = columns[column][row]
+                if isinstance(value, bool):
+                    if not isinstance(current, bool):
+                        replacements.setdefault(column, {})[row] = value
+                    continue
+                if isinstance(current, bool):
+                    # Only the numeric 0/1 tokens can collide with a Boolean.
+                    current = int(current)
+                    replacements.setdefault(column, {})[row] = current
                 if not isinstance(current, Number) or pd.isna(current):
                     continue
                 parsed = str(current)
@@ -912,21 +925,28 @@ def _restore_excel_precision(filename, frames, precision_values):
 
 
 def _read_excel(filename, phase):
-    precision_values = import_limits.check_excel(filename)
+    boolean_sheets = set()
+    precision_values = import_limits.check_excel(filename, boolean_sheets=boolean_sheets)
     phase('正在读取 Excel 工作表…')
     frames = pd.read_excel(filename, sheet_name=None, dtype=object)
     import_limits.check_frames(frames)
     phase('正在校验 Excel 数值精度…')
+    if (Path(filename).suffix.lower() == '.xlsx'
+            and (boolean_sheets or precision_values is None or precision_values)):
+        _restore_excel_precision(filename, frames, precision_values, boolean_sheets)
     for df in frames.values():
         for position in range(df.shape[1]):
             values = df.iloc[:, position]
             inferred = values.infer_objects()
-            # A nullable large-integer column would become float64 here.
-            if inferred.dtype.kind not in 'iuf' or not any(
+            if inferred.dtype.kind in 'iuf' and any(
                     isinstance(value, int) and abs(value) > 2**53 for value in values):
-                df.isetitem(position, inferred)
-    if (Path(filename).suffix.lower() == '.xlsx'
-            and (precision_values is None or precision_values)):
-        # shortcut: XML token recovery is .xlsx-only; legacy .xls stores numeric cells as doubles.
-        _restore_excel_precision(filename, frames, precision_values)
+                # Neither float promotion nor Arrow's object-with-nulls
+                # inference is safe for integer identifiers with missing rows.
+                from df_combine import _infer
+                inferred = _infer([None if pd.isna(value) else value for value in values])
+            elif inferred.dtype == object and any(isinstance(v, (datetime, timedelta)) for v in values):
+                inferred = pd.Series([pd.Timestamp(v) if isinstance(v, datetime) else
+                                      pd.Timedelta(v) if isinstance(v, timedelta) else v
+                                      for v in values], dtype=object)
+            df.isetitem(position, inferred)
     return frames

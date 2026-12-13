@@ -126,11 +126,14 @@ def _prepare(df, columns, missing):
         raise ValueError('输入缺少模型变量。')
     vectors = []
     for c in columns:
+        if df[c].dtype.kind in 'Mm':
+            raise ValueError(f'变量 {c!r} 为日期或时间间隔，请先明确单位并转换为实数数值。')
         try:
             col = pd.to_numeric(df[c], errors='raise')
             if np.iscomplexobj(col):
                 raise ValueError()
-            vectors.append(col.to_numpy(dtype=float, na_value=np.nan))
+            values = col.to_numpy(dtype=float, na_value=np.nan)
+            vectors.append(np.where(df[c].isna().to_numpy(), np.nan, values))
         except (ValueError, TypeError) as exc:
             raise ValueError(f'变量 {c!r} 必须为实数数值。') from exc
     x = np.column_stack(vectors)
@@ -147,14 +150,24 @@ def _prepare(df, columns, missing):
     return pd.DataFrame(x[keep], columns=columns), source, len(x)-len(positions)
 
 
-def _decompose(x, scaling):
+def _decompose(x, scaling, *, compensated=True):
     if len(x) < 2:
         raise ValueError('PCA 至少需要两个完整样本。')
     if np.any(np.ptp(x, axis=0) == 0):
         raise ValueError('变量含常量列；请移除后重新建模。')
+    # DataFrame 和 JSON 数组的内存布局可能不同；新模型采用相同的求和次序。
+    if compensated:
+        x = np.ascontiguousarray(x)
     mean = np.zeros(x.shape[1]) if scaling == 'none' else x.mean(axis=0)
-    scale = x.std(axis=0, ddof=1) if scaling == 'autoscale' else np.ones(x.shape[1])
-    z = (x-mean)/scale
+    # 绝对均值未必可表示；二次中心化保存均值的低位，用于同坐标投影。
+    centered = x - mean
+    correction = (centered.mean(axis=0) if compensated and scaling != 'none'
+                  else np.zeros_like(mean))
+    if scaling == 'autoscale':
+        scale = centered.std(axis=0, ddof=1) if compensated else x.std(axis=0, ddof=1)
+    else:
+        scale = np.ones(x.shape[1])
+    z = (centered - correction)/scale
     if not np.isfinite(z).all():
         raise ValueError('预处理溢出；请检查数据尺度。')
     try:
@@ -169,7 +182,7 @@ def _decompose(x, scaling):
         raise ValueError('数据无有效变化或特征值计算溢出。')
     # 固定每个载荷绝对值最大元素的符号，便于保存及图形重现。
     vt *= np.where(vt[np.arange(len(vt)), np.abs(vt).argmax(axis=1)] < 0, -1., 1.)[:, None]
-    return mean, scale, z, eigenvalues, vt.T, rank
+    return mean, scale, z, eigenvalues, vt.T, rank, correction
 
 
 @dataclass
@@ -202,6 +215,7 @@ class PCAModel:
     variance: float = .95
     cv: pd.DataFrame = field(default_factory=pd.DataFrame)
     notes: list = field(default_factory=list)
+    _center_correction: np.ndarray | None = field(default=None, repr=False)
     training: PCAProjection = field(init=False, repr=False)
     tables: dict = field(init=False, repr=False)
 
@@ -262,11 +276,12 @@ class PCAModel:
         return [f'PC{i+1}' for i in range(self.n_components)]
 
     def _projection(self, data, source, phase, dropped=0):
-        z = (data.to_numpy()-self.mean)/self.scale
+        correction = 0. if self._center_correction is None else self._center_correction
+        z = ((data.to_numpy() - self.mean) - correction)/self.scale
         scores = z @ self.loadings
         fitted = scores @ self.loadings.T
         residuals = z-fitted
-        reconstructed = fitted*self.scale+self.mean
+        reconstructed = (fitted*self.scale + correction) + self.mean
         t2 = np.sum(scores**2/self.eigenvalues[:self.n_components], axis=1)
         q = np.sum(residuals**2, axis=1)
         if not all(np.isfinite(v).all() for v in (z, scores, residuals, reconstructed, t2, q)):
@@ -351,6 +366,9 @@ class PCAModel:
                        source_row=self.training.source.source_row.tolist(),
                        source_index=[label(x) for x in self.training.source.source_index],
                        cv=self.cv.to_dict(orient='records'))
+        # 旧版模型没有此标志，沿用原预处理；新模型从存档训练原值重算低位。
+        if self._center_correction is not None:
+            payload['compensated_center'] = True
         return json.dumps(payload, ensure_ascii=False, allow_nan=False)
 
     def save(self, path):
@@ -381,10 +399,10 @@ def _cv(x, scaling, folds, cancel):
         train = np.ones(len(x), dtype=bool)
         train[hold] = False
         try:
-            mean, scale, _, _, vectors, rank = _decompose(x[train], scaling)
+            mean, scale, _, _, vectors, rank, correction = _decompose(x[train], scaling)
         except ValueError as exc:
             raise ValueError('交叉验证训练折不可建模（如常量列）；请调整折数或数据。') from exc
-        z = (x[hold]-mean)/scale
+        z = ((x[hold] - mean) - correction)/scale
         residual = z.copy()
         scores = z @ vectors[:, :rank]
         for k in range(1, rank+1):
@@ -415,7 +433,7 @@ def fit_pca(df, columns, n_components=None, scaling='autoscale', variance=.95,
         raise ValueError('累计解释方差目标须在 0 和 1 之间（可等于 1）。')
     cv_folds = _integer(cv_folds, '交叉验证折数', 0)
     data, source, dropped = _prepare(df, columns, missing)
-    mean, scale, _, eigenvalues, vectors, rank = _decompose(data.to_numpy(), scaling)
+    mean, scale, _, eigenvalues, vectors, rank, correction = _decompose(data.to_numpy(), scaling)
     _cancel(cancel)
     if n_components is None:
         cumulative = np.cumsum(eigenvalues)/eigenvalues.sum()
@@ -425,7 +443,8 @@ def fit_pca(df, columns, n_components=None, scaling='autoscale', variance=.95,
         if k > rank:
             raise ValueError(f'主成分数不得超过数据数值秩 {rank}。')
     cv = _cv(data.to_numpy(), scaling, cv_folds, cancel)
-    model = PCAModel(columns, k, scaling, mean, scale, eigenvalues, vectors[:, :k], len(data), float(variance), cv)
+    model = PCAModel(columns, k, scaling, mean, scale, eigenvalues, vectors[:, :k], len(data), float(variance), cv,
+                     _center_correction=correction)
     model._tables()
     model.training = model._projection(data, source, 'phase1', dropped)
     _cancel(cancel)
@@ -460,7 +479,11 @@ def decode_pca(encoded):
         mean, scale, eigen, vectors, data = (arrays[key] for key in ('mean', 'scale', 'eigenvalues', 'loadings', 'data'))
         if np.any(scale <= 0) or np.any(eigen < 0) or np.any(np.diff(eigen) > 0) or eigen[k-1] <= 0:
             raise ValueError('模型尺度或特征值无效。')
-        expected_mean, expected_scale, z, expected_eigen, _, rank = _decompose(data, scaling)
+        compensated = payload.get('compensated_center', False)
+        if type(compensated) is not bool:
+            raise ValueError('模型中心化标记无效。')
+        expected_mean, expected_scale, z, expected_eigen, _, rank, correction = _decompose(
+            data, scaling, compensated=compensated)
         if k > rank or not np.allclose(mean, expected_mean, rtol=1e-10, atol=0) or not np.allclose(scale, expected_scale, rtol=1e-10, atol=0):
             raise ValueError('模型预处理参数与训练原值不一致。')
         if not np.allclose(eigen, expected_eigen, rtol=1e-9, atol=np.finfo(float).eps*expected_eigen[0]*max(n, p)) or not np.allclose(vectors.T @ vectors, np.eye(k), rtol=1e-10, atol=1e-10):
@@ -497,7 +520,11 @@ def decode_pca(encoded):
         if [r['n_components'] for r in records] != list(range(1, len(records)+1)):
             raise ValueError('CV 维数顺序无效。')
         cv = pd.DataFrame(records, columns=['n_components', 'mse', 'n_values'])
-        model = PCAModel(columns, k, scaling, mean, scale, eigen, vectors, n, float(variance), cv)
+        if compensated and scaling != 'none':
+            # 若平台求和的末位不同，低位须以实际保存的均值为基准。
+            correction = (data - mean).mean(axis=0)
+        model = PCAModel(columns, k, scaling, mean, scale, eigen, vectors, n, float(variance), cv,
+                         _center_correction=correction if compensated else None)
         model._tables()
         model.training = model._projection(pd.DataFrame(data, columns=columns), pd.DataFrame({'source_row': rows, 'source_index': pd.Series(labels, dtype=object)}), 'phase1')
         return model

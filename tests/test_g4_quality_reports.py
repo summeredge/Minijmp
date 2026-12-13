@@ -659,7 +659,7 @@ def test_specific_replaced_output_patterns(originals, module, function, old):
 def test_shared_modules_and_plot_implementations_remain_at_baseline():
     # SRC-11 的缺失标签与退化模型由 G3 和 Web 反例接管，绘图基线保持原值。
     for name, expected in {
-        'one_way_ANOVA.py': 'a01ba2ce25d507d35803a4844be3bde75cf89caea0636eb46a32a1c6cdb6b3da',
+        'one_way_ANOVA.py': '78e60099f7657ba0164938c86fb9aa8e0a543623704bd091f2e5fa11fe72f76c',
         'two_way_anova.py': 'd4700bfb7b444046c51f117a7573b65aecad9cbd639299e60d9425c3d1e2fb2b',
     }.items():
         current = ast.parse((ROOT / 'code' / name).read_text(encoding='utf-8'))

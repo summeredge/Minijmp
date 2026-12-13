@@ -103,6 +103,8 @@ def _normality(
     )
     method = parameters.get('method', 'Shapiro–Wilk / Anderson–Darling')
     if method == 'Shapiro–Wilk / Anderson–Darling':
+        if len(values) < 3:
+            raise ValueError("正态性检验至少需要 3 个有效观测。")
         result = norm_test(values, print_out=True, print_port=emit)
         statements = [("Shapiro–Wilk", result["shapiro p"]),
                       ("Anderson–Darling", result["AD p"])]
@@ -180,6 +182,9 @@ def _plot_anova(output, options):
     if not options["show_plot"]:
         return None
     result, labels, data, xlabel, ylabel = output
+    if len(set(labels)) != len(labels):
+        # Python / pandas 把 True 和 1 视为同一类别；绘图必须与分析同组。
+        labels = [repr(label) for label in labels]
     frame = pd.DataFrame([(label, value) for label, values in zip(labels, data) for value in values],
                          columns=["分组", "响应"])
     intervals = {hash_combined(values): ci for values, ci in zip(data, result["CI"])}

@@ -51,7 +51,15 @@ def test_pearson_translation_and_real_consumers():
 ])
 def test_pearson_degenerate_and_near_constant(x, y, expected):
     result = pearson_correlation(x, y, print_out=False)
-    if expected is not None and np.isnan(expected):
+    if expected is None:
+        # 实际 x 偏移为 [0, 8, 17, 25, 34, 42] 个 2⁻²³；直接对原值用
+        # pearsonr 会触发 NearConstantInputWarning。用整数成对差积和计算 r。
+        r = 750 / np.sqrt(7512 * 140)
+        # n=6 时零假设密度为 3(1-r²)/4，积分得双尾概率。
+        p = (1 - r)**2 * (2 + r) / 2
+        assert result['r'] == pytest.approx(r, abs=1e-14)
+        assert result['p'] == pytest.approx(p, abs=1e-14)
+    elif np.isnan(expected):
         assert all(np.isnan(result[k]) for k in ('r', 'p', 'r_l', 'r_u'))
     else:
         reference = stats.pearsonr(x, y)

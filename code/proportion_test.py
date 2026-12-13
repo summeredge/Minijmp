@@ -114,37 +114,30 @@ def prop_2sample(n1=None, n2=None, e1=None,
 
 
 def p_blaker(n, p, k):
-    rv = binom(n, p)
-    return _p_blaker(n, p, k, rv, rv.pmf(np.arange(n + 1)))
+    return _p_blaker(n, p, k, binom(n, p))
 
 
-def _p_blaker(n, p, k, rv, probabilities):
-    # 全事件边界用稳定尾概率；内部点保留原累计算法。
-    psl = rv.cdf(np.arange(n + 1)) if k in (0, n) else np.cumsum(probabilities)
-    psr = rv.sf(np.arange(n + 1) - 1) if k in (0, n) else None
-
-    def pt_le_k(n, p, k):
-        return psl[k] if k >= 0 else 0
-
-    def pt_ge_k(n, p, i):
-        if k in (0, n):
-            return psr[i] if i <= n else 0
-        return 0 if i > n else 1 - pt_le_k(n, p, i - 1)
-
-    if pt_ge_k(n, p, k) < pt_le_k(n, p, k):
-        # 无匹配左尾时取空事件 X <= -1，其概率为 0。
-        k_modified = max((i for i in range(n + 1)
-                          if pt_le_k(n, p, i) <= pt_ge_k(n, p, k)), default=-1)
-        if k_modified == -1:
-            return rv.sf(k - 1)
-        return pt_ge_k(n, p, k) + pt_le_k(n, p, k_modified)
-    elif pt_ge_k(n, p, k) == pt_le_k(n, p, k):
-        return 1
-    else:
-        # 无匹配右尾时取空事件 X >= n+1，其概率为 0。
-        k_modified = min((i for i in range(n + 1)
-                          if pt_ge_k(n, p, i) <= pt_le_k(n, p, k)), default=n + 1)
-        return pt_le_k(n, p, k) + pt_ge_k(n, p, k_modified)
+def _p_blaker(n, p, k, rv):
+    # 分别计算含端点两尾，避免 1-CDF 消减。对称时用同一侧镜像，
+    # 保留数学并列而不以固定容差吞掉 p 略偏离 1/2 的非并列事件。
+    support = np.arange(n + 1)
+    left = rv.cdf(support)
+    right = left[::-1] if p == .5 else rv.sf(support - 1)
+    if right[k] == left[k]:
+        return 1.0
+    # 对镜像端点，P_p(X≥n-i) = P_{1-p}(X≤i)，后者随 1-p 严格递减。
+    # 直接比较 p 与 1/2，连两侧各差一个浮点间隔的情况也无需猜测容差。
+    if right[k] < left[k]:
+        edge = max((i for i in range(k)
+                    if (p >= .5 if i == n-k else left[i] <= right[k])), default=-1)
+        if edge == k - 1:
+            return 1.0
+        return float(right[k] + (left[edge] if edge >= 0 else 0.0))
+    edge = min((i for i in range(k + 1, n + 1)
+                if (p <= .5 if i == n-k else right[i] <= left[k])), default=n + 1)
+    if edge == k + 1:
+        return 1.0
+    return float(left[k] + (right[edge] if edge <= n else 0.0))
 
 
 def p_sterne(n, p, k):
@@ -222,7 +215,7 @@ def prop_test_1sample(events=1, N=1, p0=.5, print_port=print,
     p_exct_high = 1.0 if events == N else dfn * F / (dfd + dfn * F)
 
     p_s = p_sterne(N, p0, events)
-    p_b = _p_blaker(N, p0, events, binom(N, p0), b_res['pmf'])
+    p_b = p_blaker(N, p0, events)
 
     if print_out:
         from utilities import gen_table, format_stat

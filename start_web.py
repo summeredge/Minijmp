@@ -1154,6 +1154,10 @@ class Desktop:
             self._dirty = True
             return index
 
+    def result_plot_source(self, index, result_id, snapshot, row):
+        with self._lock:
+            return self._workspace.result_plot_source(index, result_id, snapshot, row)
+
     def plot_source_row(self, name, snapshot, row):
         with self._lock:
             return self._workspace.plot_source_row(name, snapshot, row)
@@ -1365,7 +1369,26 @@ class Desktop:
 
 
 def main(*, startup_displayed=None):
-    handler = configure_error_log(application_log_path())
+    try:
+        handler = configure_error_log(application_log_path())
+    except OSError:
+        handler = None
+        close_splash = startup_displayed
+
+        # Warn once after the first frame, not behind the startup splash.
+        def warn_log_unavailable():
+            if close_splash is not None:
+                close_splash()
+            warning = '本次运行的错误信息无法写入诊断日志。请检查日志目录及写入权限。'
+            if sys.platform == 'win32':
+                try:
+                    if ctypes.windll.user32.MessageBoxW(None, warning, 'MiniJMP', 0x30):
+                        return
+                except OSError:
+                    pass
+            logging.getLogger(__name__).warning(warning)
+
+        startup_displayed = warn_log_unavailable
     try:
         _run_window(startup_displayed=startup_displayed)
     except Exception:

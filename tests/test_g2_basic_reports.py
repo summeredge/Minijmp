@@ -175,9 +175,11 @@ def test_normality_table_direct_and_dialog(monkeypatch, dialog):
 
 def test_normality_keeps_small_sample_warning_and_missing_marker():
     lines = []
-    with pytest.warns():
-        result = utilities.norm_test([1., 2.], print_out=True, print_port=lines.append)
-    assert np.isnan(result['shapiro p'])
+    # STA-07: any two distinct observations standardize to ±1/sqrt(2);
+    # reject both calibrations explicitly instead of relying on a SciPy warning.
+    result = utilities.norm_test([1., 2.], print_out=True, print_port=lines.append)
+    assert all(np.isnan(value) for value in result.values())
+    assert '正态性检验至少需要 3 个有效观测。' in lines
     assert '| Shapiro-Wilk' in '\n'.join(lines) and '*' in '\n'.join(lines)
 
 

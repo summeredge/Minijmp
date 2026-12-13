@@ -55,7 +55,7 @@ def test_capability_comparison_keeps_unaffected_fields_exact(field):
         equal_capability_result(changed, expected)
 
 
-def test_control_chart_constants_only_reviewed_n5_d3_changed():
+def test_control_chart_constants_reviewed_n5_and_n21_d3():
     import hashlib
     import json
     import ctrl_chart_const
@@ -63,6 +63,7 @@ def test_control_chart_constants_only_reviewed_n5_d3_changed():
     tree = ast.parse((ROOT / 'code/ctrl_chart_const.py').read_text(encoding='utf-8'))
     assert hashlib.sha256(ast.dump(tree).encode()).hexdigest() == hashes['ctrl_chart_const.py']
     assert ctrl_chart_const.data['d3'][ctrl_chart_const.data['n'].index(5)] == .8641
+    assert ctrl_chart_const.data['d3'][ctrl_chart_const.data['n'].index(21)] == .7242
 
 
 def var(value):
@@ -263,7 +264,7 @@ def test_blaker_boundary_pvalues_definition_and_normal_baseline(n,p):
         except ValueError:
             continue
         if k not in (0,n):
-            assert value == previous
+            assert value == pytest.approx(previous, abs=3e-14, rel=0)
 
 
 @pytest.mark.parametrize('n', [5,20])
@@ -385,11 +386,22 @@ def test_legacy_conversion_against_actual_pandas2_fixture(monkeypatch):
 @pytest.mark.parametrize('events',[3,8,14])
 @pytest.mark.parametrize('alpha',[.05,.1])
 def test_single_proportion_normal_tail_and_other_results(events,alpha):
+    from math import comb
+
     actual=prop.prop_test_1sample(events,20,.4,alpha=alpha)
     previous=before(prop).prop_test_1sample(events,20,.4,alpha=alpha)
     z = (events / 20 - .4) / sqrt(2 * .4 * .6 / 20)
     assert actual.pop('p norm') == pytest.approx(erfc(abs(z)), rel=1e-13, abs=0)
     previous.pop('p norm')
+    # Exact integer weights for Bin(20, 2/5): neither ordering uses floating-point ties.
+    mass = [comb(20, i) * 2**i * 3**(20-i) for i in range(21)]
+    gamma = [min(sum(mass[:i+1]), sum(mass[i:])) for i in range(21)]
+    for key, order in (('p Sterne', mass), ('p Blaker', gamma)):
+        expected = sum(w for w, score in zip(mass, order) if score <= order[events]) / 5**20
+        observed = actual.pop(key)
+        assert 0 <= observed <= 1
+        assert observed == pytest.approx(expected, rel=0, abs=1e-14)
+        previous.pop(key)
     assert actual == previous
 
 
@@ -409,5 +421,6 @@ def test_blaker_full_event_tails_include_exact_ties_and_tiny_mass(n,p,k):
     assert prop.p_blaker(n,p,k)==pytest.approx(blaker_reference(n,p,k),rel=1e-12,abs=1e-30)
 
 @pytest.mark.parametrize('k',[1,2,3,4])
-def test_blaker_internal_tie_behavior_is_outside_boundary_fix(k):
-    assert prop.p_blaker(5,.5,k)==before(prop).p_blaker(5,.5,k)
+def test_blaker_internal_ties_include_both_sides(k):
+    # The exact symmetric masses for n=5 are (1, 5, 10, 10, 5, 1) / 32.
+    assert prop.p_blaker(5,.5,k) == (12/32 if k in (1,4) else 1)

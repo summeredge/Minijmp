@@ -69,6 +69,13 @@ def read_csv_bounded(filename, **options):
     frames = []
     rows = memory = 0
     start = monotonic()
+    # The C CSV parser silently clips fields at NUL. Check decoded text,
+    # not raw bytes (UTF-16 normally contains zero bytes).
+    with open(filename, encoding=options.get('encoding') or 'utf-8', newline='') as stream:
+        while block := stream.read(64 * 1024):
+            check_deadline(start)
+            if '\x00' in block:
+                raise ValueError('文件包含 NUL 字符，请检查文件内容或编码。')
     parse_dates = options.get('parse_dates')
     fixed_types = (options.get('dtype') is object and options.get('converters') is None
                    and (parse_dates is None or parse_dates is False
@@ -94,7 +101,7 @@ def read_csv_bounded(filename, **options):
     return pd.concat(frames) if frames else pd.DataFrame()
 
 
-def check_excel(filename):
+def check_excel(filename, *, boolean_sheets=None):
     check_file(filename)
     start = monotonic()
     cells = sheets = 0
@@ -138,6 +145,8 @@ def check_excel(filename):
                 if local_tag != 'c':
                     return
                 state['numeric'] = attrs.get('t') in (None, 'n')
+                if boolean_sheets is not None and attrs.get('t') == 'b':
+                    boolean_sheets.add(name)
                 state['cell_reference'] = attrs.get('r')
                 reference = attrs.get('r', '')
                 row_text = reference.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
