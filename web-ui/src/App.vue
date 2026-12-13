@@ -40,8 +40,11 @@ import ResultFigureGallery from './ResultFigureGallery.vue'
 import ChartOptionsDialog from './ChartOptionsDialog.vue'
 import type { TrendSpecs } from './bridge'
 import ScatterTrends from './ScatterTrends.vue'
+import LineGuides from './LineGuides.vue'
+import DistributionOptions from './DistributionOptions.vue'
+import type { LineGuides as GuideSettings } from './bridge'
 import LineAxesEditor from './LineAxesEditor.vue'
-import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
+import { defaultLineAxes, lineAxesError, selectedGuides, selectedLineAxes } from './lineAxes'
 import { conflictsFor, type VariableRoleSpec } from './phase3VariableRoles'
 import { graphSection, type MenuDefinition, type MenuNode } from './menu'
 import { desktop, type Analysis, type ChartData, type Column, type DisplaySettings,
@@ -230,7 +233,11 @@ const multiChartChoices = computed(() => {
 const multiChartActive = computed(() => !!multiChartChoices.value.length && chartBatch.value.enabled)
 const capabilityGrouping = ref<'size' | 'column'>('size')
 const capabilityGroupDraft = ref(-1)
+const distributionPlot = computed(() => ['histogram', 'histogram_grouped', 'histogram_wide',
+  'box_grouped', 'box_hue', 'box_wide', 'count_grouped', 'count_wide', 'bar', 'scatter_matrix'].includes(method.value?.id ?? ''))
 const visibleParameters = computed(() => method.value?.parameters.filter(field => {
+  if (distributionPlot.value && ['spec_lower', 'spec_upper', 'goal', 'show_n', 'show_mean',
+    'show_r', 'order', 'show_value', 'show_percent', 'stacked'].includes(field.id)) return false
   if (lineMulti.value && ['ylabel', 'y_min', 'y_max'].includes(field.id)) return false
   if (method.value?.id === 'doe_taguchi_best') {
     const metric = parameters.value.metric
@@ -995,7 +1002,7 @@ function applyChartStyle(style: ChartStyle) {
   const target = chartOptions.value
   if (!target || busy.value) return
   const { index, resultId, figureId, controls } = target
-  const keepOnFailure = controls.mode === 'line' || controls.mode === 'scatter'
+  const keepOnFailure = ['line', 'scatter', 'distribution'].includes(controls.mode)
   if (!keepOnFailure) chartOptions.value = undefined
   chartOptionsError.value = ''
   const stillSelected = () => resultIndex.value === index && report.value?.result_id === resultId
@@ -1296,8 +1303,11 @@ const unorderedTailMethods = new Set([
 const genericTailLabel = computed(() => method.value?.id === 'correspondence'
   ? (frequencyCorrespondence.value ? '频数列' : '分类变量')
   : method.value?.columns.at(-1) ?? '变量')
+const measuredComparison = new Set(['bar', 'scatter_matrix', 'count_wide'])
+const comparisonTimes = ref<number[]>([])
 function genericTailEligible(column: Column, index: number) {
   const id = method.value?.id ?? ''
+  if (measuredComparison.has(id)) return !comparisonTimes.value.includes(index)
   if (id === 'time_trend') return trendNumericColumns.value.includes(index)
   if (id === 'doe_variability') return designResponses.value.includes(column.name)
   return !(clustering.value || frequencyCorrespondence.value
@@ -1349,6 +1359,7 @@ const genericRoles = computed<VariableRoleSpec[] | null>(() => {
     required: true,
     orderMatters: orderedPairMethods.has(id) && !unorderedTailMethods.has(id),
     eligible: genericTailEligible,
+    hint: measuredComparison.has(id) && comparisonTimes.value.length ? '日期时间或时间差请先转换为经过时间（如秒）。' : undefined,
     conflicts: fixedIds,
   }
   return [...roles, tail]
@@ -1375,6 +1386,8 @@ function assignGenericVariables(role: string, indices: number[]) {
   if (match) analysisColumns.value[Number(match[1])] = first
 }
 const scatterFits = ref<TrendSpecs>({})
+const guides = ref<GuideSettings>({})
+const multiGuides = ref<GuideSettings>({})
 watch(analysisColumns, () => {
   if (method.value?.id === 'scatter') scatterFits.value = {}
 }, { deep: true })
@@ -1432,6 +1445,32 @@ function trendAxis(index: number) {
   return Math.min(trendAxes.value[index] ?? 1, trendAxisCount.value)
 }
 const usedTrendAxes = computed(() => [...new Set(selectedAnalysisColumns.value.map(trendAxis))].sort((a, b) => a - b))
+const lineGuideAxes = computed(() => method.value?.id === 'time_trend' ? usedTrendAxes.value
+  : lineMulti.value ? Object.values(selectedLineAxes(lineAxes.value, lineNames.value).assignments) : [1])
+const guideDraft = computed({
+  get: () => lineMulti.value ? multiGuides.value : guides.value,
+  set: value => { if (lineMulti.value) multiGuides.value = value; else guides.value = value },
+})
+// The two menu line modes use different variable pickers. Retain their drafts
+// on mode switches, but never carry a per-curve choice to a different data set.
+watch(() => method.value?.id === 'time_trend'
+  ? JSON.stringify([selectedAnalysisColumns.value, parameters.value.sample_order, parameters.value.time_column])
+  : method.value?.id === 'line_wide' ? JSON.stringify(selectedAnalysisColumns.value)
+    : method.value?.id === 'line' ? JSON.stringify(analysisColumns.value) : '', () => { guides.value = {} })
+watch(() => method.value?.id === 'line' ? JSON.stringify([analysisColumns.value[0], lineYColumns.value]) : '',
+  () => { multiGuides.value = {} })
+function guideRequest() {
+  const trend = method.value?.id === 'time_trend'
+  const indices = lineMulti.value ? [analysisColumns.value[0], ...lineYColumns.value] : selectedAnalysisColumns.value
+  const options = { ...parameters.value }
+  if (trend) {
+    options.assignments = JSON.stringify(Object.fromEntries(indices.map(index => [columns.value[index].name, trendAxis(index)])))
+    options.ylabels = JSON.stringify(Object.fromEntries(usedTrendAxes.value.map(axis => [axis, trendAxisTitles.value[axis] ?? ''])))
+  }
+  if (lineMulti.value) for (const key of ['ylabel', 'y_min', 'y_max']) delete options[key]
+  return { mode: trend ? 'trend' : method.value?.id, name: selected.value?.name, columns: indices, options,
+    settings: selectedLineAxes(lineAxes.value, lineNames.value) }
+}
 const frequencyCorrespondence = computed(() => method.value?.id === 'correspondence'
   && parameters.value.input === 'frequencies')
 const clustering = computed(() => ['cluster_observations', 'cluster_variables', 'kmeans'].includes(method.value?.id ?? ''))
@@ -1964,9 +2003,13 @@ async function openDesignAnalysis(entry: string) {
 }
 
 function openPlotBuilder() {
-  if (selected.value) {
-    plotBuilder.value?.open(selected.value.name, dataGrid.value?.selection)
-  }
+  const name = selected.value?.name
+  if (!name) return
+  const selection = dataGrid.value?.selection
+  void action('正在读取绘图变量…', async () => {
+    const temporal = await (await desktop()).comparison_time_columns(name)
+    plotBuilder.value?.open(name, selection, temporal)
+  })
 }
 
 async function showSavedPlot(index: number) {
@@ -1979,6 +2022,8 @@ async function showSavedPlot(index: number) {
 function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
   chartBatch.value = { enabled: false, kinds: [] }
   scatterFits.value = {}
+  guides.value = {}
+  multiGuides.value = {}
   lineAxes.value = defaultLineAxes()
   lineYColumns.value = []
   method.value = option
@@ -2105,6 +2150,14 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   if (fixedEffects.value) analysisMultiple.value = []
   if ((which === 't_test' || which === 'z_test') && !Object.hasOwn(presets, 'target')) {
     parameters.value.target = null
+  }
+  if (measuredComparison.has(which)) {
+    void action('正在读取绘图变量…', async () => {
+      comparisonTimes.value = await (await desktop()).comparison_time_columns(selected.value!.name)
+      analysisMultiple.value = analysisMultiple.value.filter(index => !comparisonTimes.value.includes(index))
+      dialog.value?.showModal()
+    })
+    return
   }
   if (which === 'time_trend') {
     void action('正在读取时间序列变量…', async () => {
@@ -2344,10 +2397,6 @@ function runAnalysis() {
       ...(phase.split === 'time' ? { cutoff: phase.cutoff.trim() } : {}),
       ...(choice.id.endsWith('_fixed') ? { subgroup_size: parameters.value.size } : {}) },
   } : null
-  if (choice.id === 'time_trend') {
-    parameters.value.assignments = JSON.stringify(Object.fromEntries(indices.map(index => [columns.value[index].name, trendAxis(index)])))
-    parameters.value.ylabels = JSON.stringify(Object.fromEntries(usedTrendAxes.value.map(axis => [axis, trendAxisTitles.value[axis] ?? ''])))
-  }
   if (choice.id === 'kmeans') {
     parameters.value.x = indices.indexOf(kmeansAxes.value[0]) + 1
     parameters.value.y = indices.indexOf(kmeansAxes.value[1]) + 1
@@ -2454,12 +2503,11 @@ function runAnalysis() {
       results.value = await api.result_history()
       await loadResult(index, false)
     } else if (choice.id === 'time_trend' || choice.id === 'line') {
-      const lineOptions = { ...parameters.value }
-      if (lineMulti.value) for (const key of ['ylabel', 'y_min', 'y_max']) delete lineOptions[key]
+      const request = guideRequest()
+      const lineOptions = { ...request.options, line_guides: selectedGuides(guideDraft.value, lineGuideAxes.value) }
       const index = choice.id === 'time_trend'
-        ? await api.create_time_trend(name, indices, lineOptions)
-        : await api.create_line_plot(name, lineMulti.value ? [analysisColumns.value[0], ...lineYColumns.value] : indices,
-            lineOptions, selectedLineAxes(lineAxes.value, lineNames.value))
+        ? await api.create_time_trend(name, request.columns, lineOptions)
+        : await api.create_line_plot(name, request.columns, lineOptions, request.settings)
       results.value = await api.result_history()
       await loadResult(index, false)
     } else {
@@ -2481,10 +2529,13 @@ function runAnalysis() {
         })
       }
       if (choice.id === 'spc_rare_t' && options.distribution !== 'weibull') options.shape = null
+      const analysisOptions = choice.id === 'line_wide'
+        ? { ...options, line_guides: selectedGuides(guideDraft.value, lineGuideAxes.value) }
+        : phaseRequest?.options ?? options
       const result = requestedCharts
         ? await api.analyze_with_charts(name, choice.id, indices, options, requestedCharts)
         : await api.analyze(name, phaseRequest?.method ?? choice.id,
-          phaseRequest?.columns ?? indices, phaseRequest?.options ?? options, fitIndex)
+          phaseRequest?.columns ?? indices, analysisOptions, fitIndex)
       if (!result) {
         notice.value = choice.id === 'doe_binary_optimization' ? '二元响应优化已取消'
           : fittingRegression ? '回归拟合已取消' : choice.id === 'pca' ? 'PCA 拟合已取消'
@@ -2522,6 +2573,30 @@ const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
 const canPick = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.pickable)
+
+const matrixCells = computed(() => {
+  const matrix = report.value?.matrix
+  if (!matrix || resultIndex.value !== report.value?.result_index) return []
+  const n = matrix.names.length
+  return matrix.cells.flatMap(([left, top, right, bottom], i) => {
+    const row = Math.floor(i / n), column = i % n
+    if (row === column) return []
+    return [{ row, column, label: '新建散点图：X=' + matrix.names[column] + '，Y=' + matrix.names[row],
+      style: { left: left * 100 + '%', top: top * 100 + '%', width: (right - left) * 100 + '%',
+        height: (bottom - top) * 100 + '%' } }]
+  })
+})
+function matrixScatter(row: number, column: number) {
+  const index = resultIndex.value, id = report.value?.result_id, token = report.value?.matrix?.figure_token
+  if (index === undefined || !id || !token || busy.value) return
+  void action('正在从矩阵新建散点图…', async () => {
+    const api = await desktop()
+    const next = await api.matrix_scatter(index, id, token, row, column)
+    results.value = await api.result_history()
+    await loadResult(next, true)
+    notice.value = '已新建散点图。可在图形选项中设置趋势线，原矩阵保留在结果列表中。'
+  })
+}
 
 function pickResult(event: MouseEvent) {
   const index = resultIndex.value
@@ -3700,11 +3775,26 @@ onMounted(async () => {
         <ResultFigureGallery v-if="showSavedFigures && resultIndex !== undefined" :key="resultIndex"
                              :index="resultIndex" :figures="savedFigures" :labels="figureLabels" :busy="!!busy"
                              :editable="!!report?.figure_editable" @edit="openChartOptions" />
+        <template v-else-if="resultImage && matrixCells.length">
+          <p class="analysis-field-hint">点击非对角格新建散点图（列为 X，行为 Y）。可在新图的图形选项中设置趋势线。</p>
+          <div class="matrix-image">
+            <img class="result-image" :src="resultImage" :alt="resultTitle" draggable="false">
+            <button v-for="cell in matrixCells" :key="cell.row + ':' + cell.column" type="button"
+                    :disabled="!!busy" :aria-label="cell.label" :title="cell.label" :style="cell.style"
+                    @click="matrixScatter(cell.row, cell.column)" />
+          </div>
+        </template>
         <img v-else-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle"
           :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : canPick ? { cursor: 'crosshair' } : undefined"
           draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
           @lostpointercapture="rotationStart = undefined" @click="pickResult">
-        <ChartOptionsDialog :open="!!chartOptions" title="图形选项"
+        <DistributionOptions v-if="chartOptions?.controls.mode === 'distribution'" saved
+          :method="chartOptions.controls.method!" :initial="chartOptions.controls.initial.distribution_options!"
+          :can-fit="chartOptions.controls.can_fit" :disabled="!!busy" :error="chartOptionsError"
+          :request="() => ({ mode: 'saved', index: chartOptions!.index, result_id: chartOptions!.resultId,
+            figure_token: chartOptions!.controls.figure_token })"
+          @close="chartOptions = undefined" @apply="opts => applyChartStyle({ distribution_options: opts })" />
+        <ChartOptionsDialog v-else :open="!!chartOptions" title="图形选项"
                             :mode="chartOptions?.controls.mode ?? 'matplotlib'"
                             :series-names="chartOptions?.controls.series_names"
                             :initial="chartOptions?.controls.initial" :dated="chartOptions?.controls.dated"
@@ -4329,6 +4419,7 @@ onMounted(async () => {
                 : method?.id === 'doe_taguchi_best' && field.id === 'metric'
                   ? ({ sn_maximum: '最大 S/N', robust_then_target: '先稳健后目标', mean: '目标均值', sd: '最小 SD', slope: '目标斜率' }[choice] ?? choice)
                 : field.id === 'side' ? predictionSides[choice] ?? choice
+                : distributionPlot && choice === 'frequency' ? '频数 / 组距'
                 : choiceLabels[choice] ?? optimizationLabels[choice] ?? choice }}
             </option>
           </select>
@@ -4417,6 +4508,13 @@ onMounted(async () => {
         </component>
         </div>
       </component>
+      <DistributionOptions v-if="distributionPlot" :key="method!.id" :method="method!.id" :initial="parameters"
+        :disabled="!!busy || !validColumns"
+        :request="() => ({ mode: 'menu', method: method!.id, name: selected!.name, columns: selectedAnalysisColumns })"
+        @apply="options => { parameters = options }" />
+      <p v-else-if="method?.id === 'histogram_xy'" class="analysis-field-hint">二维直方图为静态图，不提供单变量拟合、规格线或后续改参。</p>
+      <LineGuides v-if="method?.id === 'line' || method?.id === 'line_wide' || method?.id === 'time_trend'" v-model="guideDraft"
+        :axis-ids="lineGuideAxes" :request="guideRequest" :disabled="!!busy || !validColumns" />
       <div class="dialog-actions">
         <template v-if="method?.id === 'pca'">
           <button type="button" :disabled="!!busy" @click="loadPcaModel">加载模型…</button>
@@ -4628,6 +4726,10 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.matrix-image { position: relative; width: fit-content; max-width: 100%; }
+.matrix-image button { position: absolute; min-width: 0; min-height: 0; margin: 0; padding: 0;
+  border: none; border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; }
+.matrix-image button:is(:hover, :focus-visible) { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
 .support-dialog pre { margin: 0; white-space: pre-wrap; overflow: auto; max-height: 50vh; }
 .analysis-parameter-group > .analysis-section { margin: 0 0 var(--ui-row-gap); }
 .analysis-parameter-group > summary { cursor: pointer; min-height: 28px; align-content: center; }

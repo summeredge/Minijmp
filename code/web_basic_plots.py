@@ -1,6 +1,9 @@
 """工作区基本图形，复用原 Matplotlib 与 Seaborn 绘图。"""
 from functools import partial
 
+from distribution_plots import BOX_FIELDS as BOX_DISPLAY
+from comparison_plots import BAR_FIELDS, MATRIX_FIELDS
+
 
 def _basic(frame, columns, options, emit, *, kind):
     import numpy as np
@@ -63,7 +66,7 @@ def _line(series, options, emit, *, wide):
     import pandas as pd
     from matplotlib.figure import Figure
     from sb_misc import line_plot
-    from utilities import filter_voids, is_number, stack_df_num_cols
+    from utilities import stack_df_num_cols
 
     if wide:
         series = [column.rename(str(column.name)) for column in series]
@@ -80,10 +83,9 @@ def _line(series, options, emit, *, wide):
     else:
         hue = '组' if len(series) == 3 else None
         x, y = 'X', 'Y'
-        fields = [x, y] + ([hue] if hue else [])
-        rows = [(row[0], float(row[1]), *row[2:])
-                for row in zip(*filter_voids([column.tolist() for column in series])) if is_number(row[1])]
-        data = pd.DataFrame(rows, columns=fields)
+        from line_axes import menu_line_inputs
+
+        source, data, levels = menu_line_inputs(series)
     if data.empty:
         raise ValueError('没有可绘制的有效观测。')
     figure = Figure(figsize=(10, 6), layout='constrained')
@@ -94,9 +96,19 @@ def _line(series, options, emit, *, wide):
               ylabel=options['ylabel'] or (y if wide else str(series[1].name)),
               y_min=lower, y_max=upper, ax=figure.add_subplot(), y_ref=options['references'],
               show_y_ref_label=options['reference_labels'], legend='auto' if options['legend'] else False,
-              grid=options['grid'], palette=options['palette'] if hue is not None else None)
+              grid=options['grid'], palette=options['palette'] if hue is not None else None,
+              seed=options.get('seed'), hue_order=levels if hue and not wide else None)
     emit(f'有效观测数：{len(data)}')
-    return figure, dict(valid_count=len(data), groups=list(pd.unique(data[hue])) if hue else [])
+    if wide:
+        return figure, dict(valid_count=len(data), groups=list(pd.unique(data[hue])))
+    groups = data.loc[~data[hue].duplicated(), '原组'].tolist() if hue else []
+    stats = dict(valid_count=len(data), groups=groups)
+    # Use the same explicit hue identities to pair each observed line with
+    # its actual color. Legend handles and references follow the data lines.
+    from matplotlib.colors import to_hex
+
+    colors = {key: to_hex(line.get_color()) for key, line in zip(levels, figure.axes[0].lines)}
+    return figure, stats, (source, data, colors)
 
 
 LABELS = dict(id='labels', label='标签列名称（默认行索引）', type='text', default=None)
@@ -118,6 +130,7 @@ for kind, label in [('bar', '条形图'), ('area', '区域图'), ('pie', '饼图
     fields = [LABELS]
     if kind == 'bar':
         fields.append(dict(id='horizontal', label='水平条形', type='boolean', default=False))
+        fields.extend(BAR_FIELDS)
     ANALYSES[kind] = dict(label=label, columns=['数值列'], multiple_columns=kind != 'pie', parameters=fields,
                           run_frame=partial(_basic, kind=kind), plot=lambda result, _: result[0],
                           statistics=lambda result: result[1])
@@ -128,7 +141,8 @@ for kind, label, roles, multiple in [
     ('scatter3d', '三维散点图', ['X 数据列', 'Y 数据列', 'Z 数据列'], False),
     ('surface', '三维曲面图', ['X 数据列', 'Y 数据列', 'Z 数据列'], False),
 ]:
-    ANALYSES[kind] = dict(label=label, columns=roles, multiple_columns=multiple, parameters=[],
+    ANALYSES[kind] = dict(label=label, columns=roles, multiple_columns=multiple,
+                          parameters=MATRIX_FIELDS if kind == 'scatter_matrix' else [],
                           run_frame=partial(_basic, kind=kind), plot=lambda result, _: result[0],
                           statistics=lambda result: result[1])
 for wide in (False, True):
@@ -140,7 +154,7 @@ for wide in (False, True):
 
 
 def _categorical(series, options, emit, *, kind, wide, hue_only=False):
-    import ast
+    from distribution_plots import box_positions, box_notes, whiskers
     import pandas as pd
     from matplotlib.figure import Figure
     from sb_boxplot import multi_boxplot, single_boxplot
@@ -179,28 +193,33 @@ def _categorical(series, options, emit, *, kind, wide, hue_only=False):
         counts = data.groupby([value, group] if group else [value], sort=False, observed=True).size()
         statistics = {'frequency': counts.rename('频数').reset_index()}
     else:
-        try:
-            whis = ast.literal_eval(options['whiskers'])
-        except (SyntaxError, ValueError):
-            whis = 1.5
-        if isinstance(whis, (tuple, list)):
-            if len(whis) != 2 or any(type(item) not in (float, int) for item in whis) or not 0 <= whis[0] <= whis[1] <= 100:
-                raise ValueError('箱线图须的百分位应为 0 至 100 间的两个升序数值。')
-        elif type(whis) not in (float, int) or whis < 0:
-            whis = 1.5
+        whis = whiskers(options['whiskers'])
+        if options['log_y'] and ((data[value] <= 0).any() or any(
+                bound is not None and bound <= 0 for bound in (lower, upper))):
+            raise ValueError('对数纵轴的样本和坐标范围须为正数。')
+        if not 0 <= options['gap'] < 1:
+            raise ValueError('箱体间距须大于等于 0 且小于 1。')
+        stats, dots, order, hue_order = box_positions(data, value, group, sub, options)
+        if group:
+            common['order'] = order
+        if sub:
+            common['hue_order'] = hue_order
+        if options['hide_outliers'] and (options['swarm'] or options['swarm_only']):
+            common['swarm_data'] = dots
         hide_box = options['swarm_only']
         kwargs = dict(x=group, y=value, xlabel=options['xlabel'] or
                       ('Labels' if wide else str(series[1].name) if group else None),
                       ylabel=options['ylabel'] or ('Values' if wide else str(series[0].name)),
                       whis=whis, fliersize=0 if options['hide_outliers'] else None,
                       add_swarm=hide_box or options['swarm'], hide_box=hide_box,
-                      log_scale=options['log_y'], native_scale=options['native_scale'], gap=options['gap'])
+                      log_scale=(False, options['log_y']), native_scale=options['native_scale'], gap=options['gap'])
         if wide:
             single_boxplot(**kwargs, **common)
         else:
             multi_boxplot(**kwargs, hue=sub, palette=options['palette'] if sub else None,
                           swarm_size=options['swarm_size'] if options['swarm_size'] > 0 else 5,
                           swarm_dodge=options['dodge'], **common)
+        box_notes(common['ax'], stats, options, emit)
         statistics = {'groups': list(pd.unique(data[group])) if group else []}
     count = len(data)
     emit(f'有效观测数：{count}')
@@ -208,6 +227,7 @@ def _categorical(series, options, emit, *, kind, wide, hue_only=False):
 
 
 BOX_FIELDS = [
+    *BOX_DISPLAY,
     dict(id='swarm', label='显示蜂群散点', type='boolean', default=False),
     dict(id='swarm_only', label='仅显示蜂群散点', type='boolean', default=False),
     dict(id='hide_outliers', label='隐藏异常值', type='boolean', default=False),
@@ -229,6 +249,7 @@ for kind, label in [('box', '箱线图'), ('count', '计数图')]:
                 fields += [dict(id='swarm_size', label='蜂群点大小', type='number', default=5),
                            dict(id='dodge', label='分开显示各子组', type='boolean', default=True)]
         else:
+            fields.extend(BAR_FIELDS)
             fields.append(dict(id='stat', label='计数尺度', type='select', default='count',
                                choices=['count', 'probability', 'proportion', 'percent']))
         ANALYSES[kind + ('_wide' if wide else '_grouped')] = dict(
@@ -326,6 +347,8 @@ def trend_chart_data(result):
     for i, column in enumerate(columns, start=1):
         points[:, i] = pd.Series(readings[column], copy=False).to_numpy(dtype=float, na_value=np.nan)
     return dict(data=b64encode(points.tobytes()).decode('ascii'), count=len(x), dated=dated,
+                # Series use compact ECharts indexes; retain sparse user IDs (e.g. Y1/Y3).
+                **({'axis_ids': used} if used != list(range(1, len(used) + 1)) else {}),
                 source_rows=b64encode(result['source_rows'].astype('<u4', copy=False).tobytes()).decode('ascii'),
                 title=result['title'], xlabel=result['xlabel'] or
                 (str(result['time_column']) if dated else '样本序号'),

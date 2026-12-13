@@ -2,9 +2,13 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { desktop, type Column, type TrendSpecs } from './bridge'
 import ScatterTrends from './ScatterTrends.vue'
+import LineGuides from './LineGuides.vue'
+import DistributionOptions from './DistributionOptions.vue'
+import type { DistributionOptions as DistributionDraft } from './bridge'
+import type { LineGuides as GuideSettings } from './bridge'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import LineAxesEditor from './LineAxesEditor.vue'
-import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
+import { defaultLineAxes, lineAxesError, selectedGuides, selectedLineAxes } from './lineAxes'
 
 const props = defineProps<{ columns: Column[] }>()
 const emit = defineEmits<{ saved: [index: number] }>()
@@ -33,6 +37,11 @@ const axes = [
   { name: 'Y 轴', bounds: ['ymin', 'ymax'], step: 'ystep', log: 'logy' },
 ] as const
 const scatterFits = ref<TrendSpecs>({})
+const guides = ref<GuideSettings>({})
+const histogramDraft = ref<DistributionDraft>({})
+const boxDraft = ref<DistributionDraft>({})
+const barDraft = ref<DistributionDraft>({})
+const matrixDraft = ref<DistributionDraft>({})
 const lineAxes = ref(defaultLineAxes())
 const lineMulti = computed(() => kind.value === 'line' && lineAxes.value.mode !== 'single')
 const lineNames = computed(() => Object.fromEntries(ys.value.map(index => ['c' + index, props.columns[index]?.name ?? ''])))
@@ -54,6 +63,7 @@ const kinds = {
 const groupMeanKinds = ['line', 'bar', 'barh']
 const xyzKinds = ['contour', 'imshow', 'surface', 'wireframe', '3d_scatter', '3d_bar']
 const needsXYZ = computed(() => xyzKinds.includes(kind.value))
+const guideAxes = computed(() => Object.values(selectedLineAxes(lineAxes.value, lineNames.value).assignments))
 const plotYs = computed(() => needsXYZ.value ? [xyzY.value, xyzZ.value] : ys.value)
 const hasAxes = computed(() => !['pie', 'venn'].includes(kind.value))
 const needsX = computed(() => needsXYZ.value || ['scatter', 'hexbin'].includes(kind.value))
@@ -81,6 +91,33 @@ const panelMode = computed({
   },
   set(mode: string) { options.value.panels = mode },
 })
+const barKind = computed(() => ['bar', 'barh'].includes(kind.value))
+const comparisonTimes = ref<number[]>([])
+const measuredComparison = computed(() => barKind.value || ['scatter_matrix', 'hist', 'box'].includes(kind.value))
+function eligibleSeries(index: number) {
+  return !takenElsewhere(index, 'series') && !(measuredComparison.value && comparisonTimes.value.includes(index))
+}
+const editableDistribution = computed(() => panelMode.value === 'none' &&
+  (['hist', 'box', 'scatter_matrix'].includes(kind.value) ||
+    (barKind.value && (group.value < 0 || options.value.group_mean))))
+const canFit = computed(() => group.value < 0 && ys.value.length === 1)
+const distributionDraft = computed<DistributionDraft>(() => kind.value === 'scatter_matrix'
+  ? matrixDraft.value
+  : barKind.value ? { order: 'original', ...barDraft.value, stacked: options.value.stacked }
+  : kind.value === 'hist'
+  ? { stat: 'count', ...histogramDraft.value, bins: options.value.bins,
+    distribution: canFit.value ? histogramDraft.value.distribution ?? '无' : '无' }
+  : { whiskers: '1.5', ...boxDraft.value })
+function setDistribution(settings: DistributionDraft) {
+  if (kind.value === 'hist') {
+    histogramDraft.value = settings
+    options.value.bins = Number(settings.bins)
+  } else if (barKind.value) {
+    barDraft.value = settings
+    options.value.stacked = !!settings.stacked
+  } else if (kind.value === 'scatter_matrix') matrixDraft.value = settings
+  else boxDraft.value = settings
+}
 const seriesLabel = computed(() => kind.value === 'venn' ? '集合列' : kind.value === 'radviz' ? '特征列'
   : kind.value === 'pie' ? '扇区大小（Y）' : 'Y 列')
 const roleHint = computed(() => {
@@ -91,7 +128,7 @@ const roleHint = computed(() => {
     case 'scatter': return '选择数值 X 列，再选择一个或多个不同的数值 Y 列。'
     case 'venn': return '选择两列或三列集合作为比较对象，每列的非空值构成一个集合。'
     case 'radviz': return '选择至少两个数值列作为特征，并选择一个不同的分类列。'
-    case 'scatter_matrix': return '选择 2–12 个数值列，两两比较散点关系。'
+    case 'scatter_matrix': return '选择 2–12 个数值列，按每对变量的有效行绘制散点矩阵。'
     case 'hist': case 'kde': return '选择一个或多个数值列，比较各列的分布。'
     default: return usesX.value ? '先选择一个或多个数值 Y 列。未指定 X 列时，使用行索引。'
       : '选择一个或多个数值列作为绘图数据。'
@@ -99,6 +136,8 @@ const roleHint = computed(() => {
 })
 const rolePrompt = computed(() => {
   if (!props.columns.length) return '当前工作表没有数据列。请先在工作表中添加或导入数据。'
+  if (measuredComparison.value && ys.value.some(i => comparisonTimes.value.includes(i)))
+    return '请从 Y 列移除日期时间或时间差，先转换为经过时间（如秒）。'
   if (!plotYs.value.length || (needsX.value && x.value < 0)
       || (needsXYZ.value && (plotYs.value.some(i => i < 0) || new Set([x.value, ...plotYs.value]).size !== 3))
       || (kind.value === 'venn' && ![2, 3].includes(ys.value.length))
@@ -116,13 +155,20 @@ const rolePrompt = computed(() => {
 })
 
 
-function open(name: string, selection?: { row: number; height: number; column: number; width: number }) {
+function open(name: string, selection?: { row: number; height: number; column: number; width: number },
+              temporal: number[] = []) {
   source.value = name
+  comparisonTimes.value = temporal
   rows.value = selection ? [selection.row, selection.height] : null
   x.value = group.value = group2.value = -1
   xyzY.value = xyzZ.value = -1
   options.value.panels = 'none'
   scatterFits.value = {}
+  guides.value = {}
+  histogramDraft.value = {}
+  boxDraft.value = {}
+  barDraft.value = {}
+  matrixDraft.value = {}
   lineAxes.value = defaultLineAxes()
   ys.value = selection
     ? Array.from({ length: selection.width }, (_, index) => selection.column + index)
@@ -149,7 +195,8 @@ function schedulePreview() {
 
 // Series keys follow the plotted order, not the worksheet column number.
 watch([kind, x, plotYs, group, group2, panelMode], () => { scatterFits.value = {} }, { deep: true })
-watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes, scatterFits], schedulePreview, { deep: true })
+watch([x, ys, group, group2, () => options.value.group_mean], () => { guides.value = {} }, { deep: true })
+watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes, scatterFits, guides, histogramDraft, boxDraft, barDraft, matrixDraft], schedulePreview, { deep: true })
 onUnmounted(cancelPreview)
 
 function plotSettings() {
@@ -182,7 +229,9 @@ async function render(save: boolean) {
   saving.value = save
   error.value = ''
   const { roles, secondGroup, editableLine, settings: options } = plotSettings()
-  const settings = kind.value === 'scatter' ? { ...options, trendlines: scatterFits.value } : options
+  const settings = kind.value === 'scatter' ? { ...options, trendlines: scatterFits.value }
+    : editableLine ? { ...options, line_guides: selectedGuides(guides.value, guideAxes.value) }
+    : editableDistribution.value ? { ...options, distribution_options: distributionDraft.value } : options
   try {
     const api = await desktop()
     const image = save && png.value ? png.value
@@ -193,7 +242,7 @@ async function render(save: boolean) {
       const columns = [roles.x, ...roles.ys, roles.group, secondGroup].filter((index): index is number => index !== null)
       const index = await api.save_plot_builder(source.value, columns, { ...settings, kind: kind.value,
         rows: rows.value?.join(',') ?? '', x: roles.x, group: roles.group }, png.value,
-        editableLine || kind.value === 'scatter' ? { rows: rows.value, x: roles.x, ys: roles.ys, group: roles.group } : undefined)
+        editableLine || kind.value === 'scatter' || editableDistribution.value ? { rows: rows.value, x: roles.x, ys: roles.ys, group: roles.group } : undefined)
       dialog.value?.close()
       emit('saved', index)
     }
@@ -240,18 +289,27 @@ defineExpose({ open })
           </template>
           <Phase3VariablePicker v-else compact :columns="columns" :sheet-name="source"
             :roles="[{ id: 'series', label: seriesLabel, multiple: true, orderMatters: true, required: true,
-              eligible: (_, i) => !takenElsewhere(i, 'series') }]"
+              eligible: (_, i) => eligibleSeries(i),
+              hint: measuredComparison && comparisonTimes.length ? '日期时间或时间差请先转换为经过时间（如秒）。' : undefined }]"
             :selections="{ series: ys }" @assign="(_, indices) => ys = indices" />
           <LineAxesEditor v-if="kind === 'line'" v-model="lineAxes" :series="lineNames"
             :unavailable="panelMode !== 'none'" :logy="options.logy" />
           <p v-if="lineMulti && group >= 0" class="role-hint">同一 Y 变量的各组曲线共用其指定纵轴。</p>
-          <h3 v-if="['line', 'scatter', 'bar', 'barh', 'area', 'hist', 'kde', 'hexbin'].includes(kind)">图形类型选项</h3>
+          <h3 v-if="['line', 'scatter', 'bar', 'barh', 'area', 'hist', 'kde', 'hexbin', 'scatter_matrix'].includes(kind)">图形类型选项</h3>
           <label v-if="kind === 'hist' || kind === 'hexbin'">分箱数<input v-model.number="options.bins" type="number" min="1" max="200" required></label>
           <label v-if="kind === 'line' || kind === 'kde'">线宽<input v-model.number="options.linewidth" type="number" min="0.1" max="20" step="0.1" required></label>
           <label v-if="kind === 'line' || kind === 'kde'">线型<select v-model="options.linestyle">
             <option value="-">实线</option><option value="--">虚线</option>
             <option value="-.">点划线</option><option value=":">点线</option>
           </select></label>
+          <DistributionOptions v-if="editableDistribution" :method="'builder_' + kind"
+            :initial="distributionDraft" :can-fit="canFit" :disabled="!!rolePrompt || saving"
+            :request="() => ({ ...builderRequest(), method: 'builder_' + kind })" @apply="setDistribution" />
+          <p v-else-if="barKind" class="role-hint">分面或原始分组叠图仅保存静态图。使用无分组单图或按组均值可编辑排序和标签。</p>
+          <p v-else-if="kind === 'hist' || kind === 'box'" class="role-hint">分面仅保存静态图。切回单图可恢复图形参数。</p>
+          <LineGuides v-if="kind === 'line' && panelMode === 'none'" v-model="guides" :request="builderRequest"
+            :axis-ids="guideAxes" :disabled="!!rolePrompt || saving" />
+          <p v-else-if="kind === 'line'" class="role-hint">分面仅保存静态图。工艺线与移动平均只用于单图，切回单图可恢复设置。</p>
           <ScatterTrends v-if="kind === 'scatter'" v-model="scatterFits" :request="builderRequest"
                          :disabled="!!rolePrompt || saving" />
           <label v-if="kind === 'scatter'">标记大小<input v-model.number="options.markersize" type="number" min="0.1" max="50" step="0.1" required></label>

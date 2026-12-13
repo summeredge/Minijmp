@@ -10,7 +10,7 @@ def single_boxplot(xlabel=None, y_max=None, y_min=None, grid=False,
                    ax_margin=0.1, ax=None, ylabel=None, fliersize=None,
                    whis=1.5, fill_color='lightblue', dot_color='k',
                    show_y_ref_label=False, gap=.05, hide_box=False,
-                   y_ref=None, add_swarm=False, **kwargs):
+                   y_ref=None, add_swarm=False, swarm_data=None, **kwargs):
 
     if ax is None:
         fig, ax = plt.subplots(layout="constrained")
@@ -18,7 +18,9 @@ def single_boxplot(xlabel=None, y_max=None, y_min=None, grid=False,
         sb.boxplot(ax=ax, zorder=2, whis=whis,
                    fliersize=0 if add_swarm else fliersize,
                    gap=gap, color=fill_color, **kwargs)
-    if add_swarm:
+    if add_swarm and (swarm_data is None or not swarm_data.empty):
+        if swarm_data is not None:
+            kwargs['data'] = swarm_data
         sb.swarmplot(ax=ax, zorder=3, color=dot_color, **kwargs)
     if y_max is not None:
         ax.set_ylim(top=y_max)
@@ -40,7 +42,7 @@ def multi_boxplot(xlabel=None, y_max=None, y_min=None, grid=False,
                   ax_margin=0.1, ax=None, ylabel=None, fliersize=None,
                   whis=1.5, fill_color='lightblue', dot_color='k',
                   show_y_ref_label=False, gap=.05, hide_box=False,
-                  y_ref=None, add_swarm=False, **kwargs):
+                  y_ref=None, add_swarm=False, swarm_data=None, **kwargs):
 
     if ax is None:
         fig, ax = plt.subplots(layout="constrained")
@@ -49,7 +51,9 @@ def multi_boxplot(xlabel=None, y_max=None, y_min=None, grid=False,
                    palette=palette,
                    fliersize=0 if add_swarm else fliersize,
                    gap=gap, color=fill_color, **kwargs)
-    if add_swarm:
+    if add_swarm and (swarm_data is None or not swarm_data.empty):
+        if swarm_data is not None:
+            kwargs['data'] = swarm_data
         sb.swarmplot(ax=ax, zorder=3, color=dot_color,
                      palette=palette if hide_box else None,
                      dodge=swarm_dodge, size=swarm_size, **kwargs)

@@ -1130,9 +1130,23 @@ class Desktop:
         with self._lock:
             return self._workspace.scatter_chart_data(name, x, y, group, options)
 
+    def preview_distribution(self, request, options):
+        with self._lock:
+            return self._workspace.preview_distribution(request, options)
+
+    def preview_line_guides(self, request, specs):
+        with self._lock:
+            return self._workspace.preview_line_guides(request, specs)
+
     def preview_scatter_trends(self, request, specs):
         with self._lock:
             return self._workspace.preview_scatter_trends(request, specs)
+
+    def matrix_scatter(self, index, result_id, figure_token, row, column):
+        with self._lock:
+            target = self._workspace.create_matrix_scatter(index, result_id, figure_token, row, column)
+            self._dirty = True
+            return target
 
     def create_scatter(self, name, x, y, group=None, options=None):
         with self._lock:
@@ -1159,6 +1173,10 @@ class Desktop:
             index = self._workspace.create_time_trend_result(name, columns, parameters)
             self._dirty = True
             return index
+
+    def comparison_time_columns(self, name):
+        with self._lock:
+            return self._workspace.comparison_time_columns(name)
 
     def time_trend_options(self, name):
         with self._lock:

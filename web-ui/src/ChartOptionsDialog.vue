@@ -2,8 +2,9 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { ChartStyle } from './bridge'
 import ScatterTrends from './ScatterTrends.vue'
+import LineGuides from './LineGuides.vue'
 import LineAxesEditor from './LineAxesEditor.vue'
-import { defaultLineAxes, lineAxesError, selectedLineAxes } from './lineAxes'
+import { defaultLineAxes, lineAxesError, selectedGuides, selectedLineAxes } from './lineAxes'
 
 const props = defineProps<{
   open: boolean
@@ -56,6 +57,8 @@ const axisSettings = computed({
   get: () => draft.line_axes ?? defaultLineAxes(),
   set: value => { draft.line_axes = value },
 })
+const guideAxes = computed(() => isLine.value
+  ? Object.values(selectedLineAxes(axisSettings.value, props.lineSeries ?? {}).assignments) : undefined)
 const axisError = computed(() => isLine.value && lineAxesError(axisSettings.value, props.lineSeries ?? {}, props.lineLogy))
 // Matplotlib lines/collections accept marker names like 'o', 's', 'D', '^',
 // '+'; ECharts accepts 'circle', 'rect', 'diamond', 'triangle', 'pin', 'arrow'.
@@ -84,6 +87,7 @@ function markColorTouched() {
 }
 function cleanStyle() {
   const out: ChartStyle = { ...draft }
+  if (out.line_guides) out.line_guides = selectedGuides(out.line_guides, guideAxes.value)
   if (isLine.value) out.line_axes = selectedLineAxes(axisSettings.value, props.lineSeries ?? {}, props.lineLogy)
   // A cleared number input yields '' (or NaN through v-model.number); both
   // mean "keep the original value" rather than an invalid style payload.
@@ -125,6 +129,7 @@ function cleanStyle() {
 function savedRequest() {
   const style = cleanStyle()
   delete style.trendlines
+  delete style.line_guides
   return { mode: 'saved', ...props.scatterTarget, style }
 }
 function apply() {
@@ -176,6 +181,8 @@ function apply() {
                      :initial-series="seriesOptions.indexOf(selectedSeries)" />
       <LineAxesEditor v-if="isLine" v-model="axisSettings" :series="lineSeries ?? {}"
         :logy="lineLogy" :busy="busy" show-single-settings />
+      <LineGuides v-if="isLine || isTrend" v-model="draft.line_guides" :request="savedRequest"
+        :axis-ids="guideAxes" :disabled="busy || !!axisError" />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="isScatter">趋势线基于绘图时的散点，不读取工作表的新值；取消不会改变原图。</p>
       <p v-else>仅修改图形显示，不重新计算统计结果；取消不会改变图形。</p>

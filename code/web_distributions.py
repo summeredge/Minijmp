@@ -1,6 +1,8 @@
 """工作区分布拟合与直方图，复用原分析和绘图入口。"""
 from functools import partial
 
+from distribution_plots import HIST_FIELDS
+
 DISTRIBUTIONS = [
     ('normal', 'Normal', '正态分布'),
     ('student_t', "Student's t", 'Student t 分布'),
@@ -35,25 +37,33 @@ def _compare(series, options, emit):
 def _histogram(series, options, emit):
     import pandas as pd
     from matplotlib.figure import Figure
-    from sb_histo import histo_n_fit
+    from sb_histo import histo_n_fit, add_fig_legend_best_loc
+    from distribution_plots import edges_for, fit_histogram, histogram_note
     from utilities import number_list
 
     column, = series
     values = number_list(column, col_name=str(column.name), print_out=True, print_port=emit)
     if not values:
         raise ValueError('没有可供绘图的数值观测值。')
-    fit = None
-    if options['distribution'] != '无':
-        from dist_fit import compare_dist
-
-        fitted = compare_dist(values, selected=[options['distribution']], print_out=True, print_port=emit)
-        if fitted:
-            fit = fitted[0][2]
     settings = _histogram_settings(options)
+    edges = edges_for(values, options['bins'], options['binwidth'])
+    fit = fit_histogram(values, options['distribution'], emit)
     figure = Figure(figsize=(10, 6), layout='constrained')
+    ax = figure.add_subplot()
+    if options['binwidth'] is not None:
+        settings.update(bins=edges.tolist(), binwidth=None)
+    if min(values) == max(values) or edges[-1] > max(values):
+        margin = (edges[-1] - edges[0]) * options['margin']
+        if settings['x_min'] is None:
+            settings['x_min'] = edges[0] - margin
+        if settings['x_max'] is None:
+            settings['x_max'] = edges[-1] + margin
+    legend = settings.pop('legend')
     histo_n_fit(df=pd.DataFrame({'values': values}), xkey='values',
-                xlabel=options['xlabel'] or str(column.name),
-                stat=options['stat'], rv=fit['rv'] if fit else None, ax=figure.add_subplot(), **settings)
+                xlabel=options['xlabel'] or str(column.name), stat=options['stat'], ax=ax, **settings)
+    histogram_note(ax, options, values, edges, emit, fit)
+    if legend:
+        add_fig_legend_best_loc(ax, figure)
     return figure, dict(valid_count=len(values), excluded_count=len(column) - len(values),
                         fitted_parameters=fit['fits'] if fit else None)
 
@@ -112,10 +122,21 @@ def _grouped_histogram(series, options, emit, *, layout):
         histo_xy(y='Y', ylabel=options['ylabel'] or str(series[1].name),
                  y_min=lower, y_max=upper, **common)
     else:
+        from distribution_plots import edges_for, histogram_note
+
         kde_only = options['kde_only']
+        if hue is None and options['multiple'] == 'fill':
+            raise ValueError('按箱填充须先选择分组列。')
+        edges = edges_for(data[x], options['bins'], options['binwidth'])
+        common.update(bins=edges.tolist(), binwidth=None)
+        if options['kde'] or kde_only:
+            samples = [part for _, part in data.groupby(hue, observed=True)] if hue else [data]
+            if any(sample[x].nunique() < 2 for sample in samples):
+                raise ValueError('核密度估计要求每组至少有两个不同的有效观测。')
         histo_full(stat=options['stat'], kde=options['kde'] or kde_only, fill=not kde_only,
                    linewidth=0 if kde_only else 1,
                    element=options['element'], multiple=options['multiple'], **common)
+        histogram_note(common['ax'], options, data[x], edges, emit, grouped=hue is not None)
     count = len(data)
     emit(f'有效观测数：{count}')
     return figure, dict(valid_count=count, groups=list(pd.unique(data[hue])) if hue else [])
@@ -228,6 +249,7 @@ ANALYSES = {
 }
 
 histogram_fields = [field for field in ANALYSES['histogram']['parameters'] if field['id'] not in {'distribution', 'stat'}]
+ANALYSES['histogram']['parameters'].extend(HIST_FIELDS)
 palette = dict(id='palette', label='配色', type='select', default='deep',
                choices=['deep', 'muted', 'pastel', 'bright', 'dark', 'colorblind',
                         'Blues', 'BuGn', 'BuPu', 'GnBu', 'Greens', 'Greys', 'Oranges',
@@ -255,7 +277,7 @@ for layout, label, roles in [
         label=label, columns=roles, optional_columns=int(layout != 'wide'), multiple_columns=layout == 'wide',
         run=partial(_grouped_histogram, layout=layout),
         plot=lambda result, _: result[0], statistics=lambda result: result[1],
-        parameters=[*fields, *histogram_fields, palette])
+        parameters=[*fields, *histogram_fields, palette, *(HIST_FIELDS if layout != 'xy' else [])])
 
 ANALYSES['distribution_probability_chart'] = dict(
     label='概率图', columns=[], run=_probability_chart,

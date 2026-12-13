@@ -1,4 +1,4 @@
-import type { LineAxes, LineAxisMode, LineAxisOptions } from './bridge'
+import type { LineAxes, LineAxisMode, LineAxisOptions, LineGuides } from './bridge'
 
 export const defaultLineAxes = (): LineAxes => ({ mode: 'single', assignments: {}, axes: {} })
 export const lineAxisLimit = (mode: LineAxisMode, seriesCount: number) =>
@@ -23,6 +23,14 @@ export function selectedLineAxes(config: LineAxes, names: Record<string, string>
     axes[axis] = { title, unit, min: numeric(min), max: numeric(max), step: logy ? null : numeric(step) }
   }
   return { mode: config.mode, assignments, axes }
+}
+
+// Keep unused Y settings in the dialog draft when toggling modes. Only the
+// physical axes in this preview/result participate, never their display offsets.
+export function selectedGuides(guides: LineGuides, ids?: number[]): LineGuides {
+  const axes = Object.fromEntries(Object.entries(guides.axes ?? {}).filter(([key]) => !ids || ids.includes(+key)))
+  const averages = guides.averages ?? {}
+  return Object.keys(axes).length || Object.keys(averages).length ? { axes, averages } : {}
 }
 
 export function lineAxesError(config: LineAxes, names: Record<string, string>, logy = false) {

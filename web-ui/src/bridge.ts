@@ -44,6 +44,13 @@ export type SavedResultFigure = { id: string; kind: string; style?: ChartStyle }
 export type LineAxisMode = 'single' | 'dual' | 'multiple'
 export type LineAxisOptions = { title?: string; unit?: string; min?: number | null; max?: number | null; step?: number | null }
 export type LineAxes = { mode: LineAxisMode; assignments: Record<string, number>; axes: Record<string, LineAxisOptions> }
+export type ProcessAxis = { lower?: number; upper?: number; target?: number; band?: boolean }
+export type MovingSpec = { window: number; gap?: number }
+export type LineGuides = { axes?: Record<string, ProcessAxis>; averages?: Record<string, MovingSpec> }
+export type GuidePreview = {
+  axes: Record<string, string>; curves: { key: string; axis: number; name: string; reason: string }[]
+  dated: boolean; order: string; png?: string; error?: string
+}
 type LinePlotRequest = { rows: [number, number] | null; x: number | null; ys: number[]; group: number | null }
 export type TrendSpec = {
   kind: 'linear' | 'exp' | 'log' | 'poly' | 'power'; degree?: number; intercept?: number
@@ -51,8 +58,10 @@ export type TrendSpec = {
 }
 export type TrendSpecs = Record<string, TrendSpec>
 export type ScatterPreview = { names: string[]; counts: number[]; errors: string[]; excluded: number; png: string }
+export type DistributionOptions = Record<string, ParameterValue>
 export type ChartStyle = {
-  trendlines?: TrendSpecs
+  distribution_options?: DistributionOptions
+  trendlines?: TrendSpecs; line_guides?: LineGuides
   title?: string; xlabel?: string; ylabel?: string; color?: string
   line_width?: number; line_style?: string; marker?: string; marker_size?: number
   opacity?: number; legend?: boolean; grid?: boolean
@@ -60,10 +69,14 @@ export type ChartStyle = {
   series_styles?: Record<string, ChartStyle>; line_axes?: LineAxes
 }
 export type ChartStyleControls = {
-  mode: 'matplotlib' | 'scatter' | 'trend' | 'line'; initial: ChartStyle; series_names: string[]
+  mode: 'matplotlib' | 'scatter' | 'trend' | 'line' | 'distribution'; initial: ChartStyle; series_names: string[]
+  method?: string; can_fit?: boolean
   dated: boolean; figure_token: string; line_series?: Record<string, string>; line_logy?: boolean
 }
-type SavedResultFigures = { figures?: SavedResultFigure[]; result_id?: string }
+type SavedResultFigures = {
+  figures?: SavedResultFigure[]; result_id?: string
+  matrix?: { names: string[]; cells: [number, number, number, number][]; figure_token: string }
+}
 export type Analysis = DoeResultControls & PredictionContext & SavedResultFigures & { report: Block[]; result_index: number; png: string | null; chart?: StoredChart | null; rotatable?: boolean; pickable?: boolean; confirmation_snapshot?: string; cluster_writeback?: boolean; cluster_plot?: boolean; factor_writeback?: boolean; mca_export?: boolean; regression?: RegressionControls | null; discriminant_prediction?: boolean; pca_chart?: PcaChartControls | null; time_series_chart?: TimeSeriesChart | null; chart_style?: ChartStyle | null; figure_editable?: boolean }
 export type ReportTableFormat = 'csv' | 'xlsx' | 'png'
 export type ResultSource = { label: string; status: 'current' | 'historical' | 'missing' | 'unknown' }
@@ -99,7 +112,9 @@ export type ChartData = {
   x_min?: number | null; x_max?: number | null; y_min?: number | null; y_max?: number | null
   x_ref?: number | null; y_ref?: number | null; grid?: boolean; show_legend?: boolean
   source_rows?: string; source?: string; source_snapshot?: string; style?: ChartStyle }
-export type TrendData = { data: string; count: number; dated: boolean; title: string; xlabel: string;
+export type TrendData = { axis_ids?: number[]; guide_colors?: string[]; reference_colors?: Record<string, [string, string]>
+  line_guides?: LineGuides; guide_means?: Record<string, string>
+  data: string; count: number; dated: boolean; title: string; xlabel: string;
   legend: boolean; grid: boolean; axes: string[]; series: { name: string; axis: number }[]
   source_rows: string; source?: string; source_snapshot?: string; style?: ChartStyle }
 export type StoredChart = { kind: 'scatter'; data: ChartData } | { kind: 'time_trend'; data: TrendData }
@@ -327,9 +342,12 @@ export interface DesktopApi {
   fill_down(name: string, row: number, column: number, height: number, width: number): Promise<void>
   design_analysis_method(name: string, entry: string): Promise<string>
   preview_plot_builder(name: string, rows: [number, number] | null, kind: string,
-    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes | TrendSpecs>): Promise<string>
-  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue | LineAxes | TrendSpecs>, encoded: string, request?: LinePlotRequest): Promise<number>
-  create_line_plot(name: string, columns: number[], options: Record<string, ParameterValue>, settings: LineAxes): Promise<number>
+    x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes | TrendSpecs | LineGuides | DistributionOptions>): Promise<string>
+  save_plot_builder(name: string, columns: number[], options: Record<string, ParameterValue | LineAxes | TrendSpecs | LineGuides | DistributionOptions>, encoded: string, request?: LinePlotRequest): Promise<number>
+  preview_distribution(request: Record<string, unknown>, options: DistributionOptions): Promise<string>
+  matrix_scatter(index: number, resultId: string, token: string, row: number, column: number): Promise<number>
+  preview_line_guides(request: Record<string, unknown>, specs: LineGuides): Promise<GuidePreview>
+  create_line_plot(name: string, columns: number[], options: Record<string, ParameterValue | LineGuides>, settings: LineAxes): Promise<number>
   edit_cell(name: string, row: number, column: number, value: string): Promise<void>
   insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
   delete_rows(name: string, row: number, count: number): Promise<Dataset[]>
@@ -451,7 +469,7 @@ export interface DesktopApi {
   analysis_guide(): Promise<AnalysisGuide>
   analysis_options(): Promise<AnalysisOption[]>
   workspace_displayed(ready: boolean): Promise<void>
-  analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,
+  analyze(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue | LineGuides>,
           fitIndex?: number): Promise<Analysis | null>
   analyze_with_charts(name: string, method: string, columns: number[], parameters: Record<string, ParameterValue>,
                      chartKinds: string[]): Promise<Analysis | null>
@@ -467,7 +485,8 @@ export interface DesktopApi {
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,
                parameters?: Record<string, ParameterValue>): Promise<number>
   time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<TrendData>
-  create_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>): Promise<number>
+  create_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue | LineGuides>): Promise<number>
+  comparison_time_columns(name: string): Promise<number[]>
   time_trend_options(name: string): Promise<{ time_column: string | null; numeric_columns: number[] }>
   save_time_trend(name: string, columns: number[], parameters: Record<string, ParameterValue>, png: string): Promise<number>
   layout_options(): Promise<LayoutOptions>

@@ -10,6 +10,8 @@ import math
 import pandas as pd
 import numpy as np
 
+from distribution_plots import MENU as DISTRIBUTION_PLOTS
+from comparison_plots import MENU as COMPARISON_PLOTS, BUILDERS as COMPARISON_BUILDERS
 from worksheet_core import import_limits
 from worksheet_core.csv_import import csv_sample, detect_csv, preview_csv, read_csv, read_worksheet_csv
 from worksheet_core.table_export import atomic_output, save_frame
@@ -2394,7 +2396,11 @@ class Workspace:
             options['chart'] = chart_kinds[0]
         if method == 't_test':
             options = {'target': target, 'alpha': alpha, **options}
+        guides = options.pop('line_guides', {}) if method == 'line_wide' else {}
         result, blocks = self._analyze(name, method, columns, options, cancel=cancel, fit_index=fit_index)
+        if guides:
+            figure, data = self._guided_figure(result[2], guides)
+            result = figure, result[1], data
         # Legacy analyses commit after computation. The gallery keeps checking
         # cancellation until every image and the result record have been staged.
         if cancel is not None and cancel.is_set():
@@ -2476,9 +2482,16 @@ class Workspace:
                 if cancel is not None and cancel.is_set():
                     raise InterruptedError('分析已取消。')
                 response['figures'] = self._figure_choices(figures)
+            chart = None
+            if method in DISTRIBUTION_PLOTS or method in COMPARISON_PLOTS:
+                from distribution_plots import chart_payload
+
+                chart = chart_payload(result[2], 'comparison' if method in COMPARISON_PLOTS else 'distribution')
+            elif method == 'line_wide':
+                chart = self._editable_line_chart(result[2])
             response['result_index'] = self._record_result(
-                name, method, columns, blocks, parameters=options, png=plot, figures=figures,
-                cancel=cancel if figures is not None else None)
+                name, method, columns, blocks, parameters=options, png=plot, figures=figures, chart=chart,
+                cancel=cancel if figures is not None or chart is not None else None)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
             axes = [axis for axis in figure.axes if axis.name == '3d'] if figure is not None else []
             self._rotatable_plot = None
@@ -2529,6 +2542,7 @@ class Workspace:
             response['result_id'] = self._result_uid(record)
             response['figure_editable'] = self._figure_editable(record)
             response['chart_style'] = record.get('chart_style')
+            response.update(self._matrix_controls(record))
         if method == 'pca':
             from doe_predict import snapshot_id
 
@@ -2858,7 +2872,7 @@ class Workspace:
 
     def _figure_editable(self, record):
         chart = record.get('chart')
-        if isinstance(chart, dict) and chart.get('kind') in ('scatter', 'time_trend', 'line_axes', 'builder_scatter'):
+        if isinstance(chart, dict) and chart.get('kind') in ('scatter', 'time_trend', 'line_axes', 'builder_scatter', 'distribution', 'comparison'):
             return True
         if self._regression_fit is not None and self._regression_fit[0] is record:
             return True
@@ -2892,10 +2906,14 @@ class Workspace:
         chart = record.get('chart')
         # Editable line graphs display the standard PNG; the frozen vector
         # data is private to the renderer and never sent across the bridge.
-        interactive = chart if chart and chart.get('kind') not in ('line_axes', 'builder_scatter') else None
+        interactive = chart if chart and chart.get('kind') not in ('line_axes', 'builder_scatter', 'distribution', 'comparison') else None
+        if interactive and interactive['kind'] == 'time_trend' and interactive['data'].get('line_guides'):
+            from line_guides import interactive_guides
+
+            interactive = dict(interactive, data=interactive_guides(interactive['data']))
         return dict(title=record['title'], source=record['source_label'], png=image, chart=interactive,
                     result_id=self._result_uid(record),
-                    **figures, **self._prediction_context(record),
+                    **figures, **self._matrix_controls(record), **self._prediction_context(record),
                     discriminant_prediction=self._discriminant is not None and self._discriminant[2] is record,
                     regression=self._regression_controls(record),
                     pca_chart=self._pca_chart_controls(record),
@@ -3364,6 +3382,8 @@ class Workspace:
 
     def _style_target_uid(self, record, archived, expected=None):
         token = archived['id'] if archived is not None else self._layout_figure_uid(record)
+        if archived is None and record.get('chart', {}).get('kind') in ('distribution', 'comparison'):
+            token += ':' + str(record.get('_plot_revision', 0))
         if expected is not None and expected != token:
             raise ValueError('当前图形已更改，请重新打开图形选项。')
         return token
@@ -3376,6 +3396,13 @@ class Workspace:
         if isinstance(chart, dict):
             data = chart['data']
             style = dict(data.get('style') or {})
+            if chart['kind'] in ('distribution', 'comparison'):
+                return dict(mode='distribution', method=data['method'], figure_token=token,
+                            initial=dict(distribution_options=dict(data['options'])),
+                            can_fit=chart['kind'] == 'distribution' and len(data['values']) == 1 and not data['groups'],
+                            dated=False, series_names=[])
+            if 'line_guides' in data:
+                style['line_guides'] = data['line_guides']
             if chart['kind'] == 'line_axes':
                 style.setdefault('legend', data['options'].get('legend', True))
                 style.setdefault('grid', data['options'].get('grid', False))
@@ -3493,7 +3520,7 @@ class Workspace:
 
         import numpy as np
         import pandas as pd
-        from matplotlib import colormaps
+        from line_guides import trend_colors
         from matplotlib.dates import AutoDateLocator, ConciseDateFormatter, date2num
         from matplotlib.figure import Figure
 
@@ -3542,8 +3569,7 @@ class Workspace:
             x = pd.to_datetime(raw_x, unit='ms', utc=True).tz_convert(None)
         else:
             x = raw_x
-        colors = colormaps['turbo'](np.linspace(.08, .92, max(2, len(series))))
-        colors[:, :3] *= .7
+        colors = trend_colors(len(series))
         lines = []
         for index, (item, color) in enumerate(zip(series, colors)):
             line, = axes[item['axis']].plot(x, points[:, index + 1], label=item['name'], color=color)
@@ -3555,7 +3581,9 @@ class Workspace:
             locator = AutoDateLocator()
             main.xaxis.set_major_locator(locator)
             main.xaxis.set_major_formatter(ConciseDateFormatter(locator))
-        for label, ax in zip(axes_labels, axes):
+        for i, (label, ax) in enumerate(zip(axes_labels, axes)):
+            if data.get('line_guides') and len(axes) > 1:
+                label = f"Y{data.get('axis_ids', range(1, len(axes) + 1))[i]} · {label}"
             ax.set_ylabel(str(label))
             from chart_style import style_axes
             style_axes(ax)
@@ -3582,6 +3610,9 @@ class Workspace:
             main.set_xlabel(str(style['xlabel']))
         if 'grid' in style:
             main.grid(bool(style['grid']))
+        if data.get('line_guides'):
+            shared.pop('y_min', None)
+            shared.pop('y_max', None)
         apply_chart_style(figure, shared)
         series_styles = style.get('series_styles') or {}
         from project_results import matplotlib_line_style, matplotlib_marker
@@ -3595,8 +3626,17 @@ class Workspace:
                 if 'marker' in merged: line.set_marker(matplotlib_marker(merged['marker']))
                 if 'marker_size' in merged: line.set_markersize(merged['marker_size'])
                 if 'opacity' in merged: line.set_alpha(merged['opacity'])
+        if data.get('line_guides'):
+            from line_guides import draw_guides
+
+            ids = data.get('axis_ids', range(1, len(axes) + 1))
+            draw_guides(data, dict(zip(ids, axes)), lines)
+            main.set_ylim(style.get('y_min'), style.get('y_max'))
         if style.get('legend', data.get('legend', True)):
             main.legend(handles=lines)
+        from chart_style import apply_text_fonts
+
+        apply_text_fonts(figure)
         return figure
 
     @staticmethod
@@ -3733,7 +3773,7 @@ class Workspace:
                 pages.savefig(snapshot_figure(png))
         return str(filename)
 
-    def _analyze(self, name, method, columns, options, *, cancel=None, fit_index=None):
+    def _analyze(self, name, method, columns, options, *, cancel=None, fit_index=None, line_seed=None):
         blocks = []
         spec = analysis_catalog().get(method)
         if spec is None:
@@ -3898,6 +3938,10 @@ class Workspace:
                     raise ValueError('请选择其他工作表作为独立历史基线。')
                 parameters['baseline'] = self._frame(baseline) if baseline else None
             selected = [self._series(name, column) for column in columns]
+            if method in COMPARISON_PLOTS:
+                from comparison_plots import render_menu
+
+                return render_menu(self._frame(name), method, columns, parameters, blocks.append), blocks
             if 'run_frame' in spec:
                 if method == 'attribute_agreement' and cancel is not None:
                     parameters['cancel_event'] = cancel
@@ -3920,6 +3964,29 @@ class Workspace:
 
                 if method in advanced_spc_methods:
                     parameters['cancel'] = cancel
+            if method == 'line_wide':
+                from line_axes import freeze_line_bands, prepare_curves
+
+                figure, stats = spec['run'](selected, dict(parameters, seed=0), blocks.append)
+                ax = figure.axes[0]
+                # Only columns actually plotted are editable; a wholly empty
+                # column must not shift the original worksheet keys.
+                ys = [i for i, s in zip(columns[1:], selected[1:]) if str(s.name) in stats['groups']]
+                axis = dict(title=ax.get_ylabel(), min=parameters['y_min'], max=parameters['y_max'])
+                data = prepare_curves(self._frame(name), columns[0], ys, {'axes': {'1': axis}},
+                                      menu=True, options=parameters, wide_axes=ax)
+                bands = freeze_line_bands(ax, list(data['names']))
+                if bands:
+                    data['bands'] = bands
+                return (figure, stats, data), blocks
+            if method == 'line' and line_seed is not None:
+                # Seaborn bootstraps repeated X. The same draft must keep its
+                # confidence band on each redraw and on final acceptance.
+                parameters['seed'] = line_seed
+            if method in DISTRIBUTION_PLOTS:
+                from distribution_plots import freeze, render
+
+                return render(freeze(method, selected, parameters), blocks.append), blocks
             return spec['run'](selected, parameters, blocks.append), blocks
         raise ValueError(f'分析方法缺少执行入口：{method}')
 
@@ -4053,6 +4120,130 @@ class Workspace:
                 self._series(name, i)
         return dict(kind='builder_scatter', data=freeze_builder(frame, x, ys, group, options))
 
+    @staticmethod
+    def _guide_style(chart, style):
+        from line_axes import axis_settings
+        from project_results import validate_chart_style
+
+        data = dict(chart['data'])
+        if chart['kind'] == 'line_axes':
+            data['settings'] = axis_settings(style.pop('line_axes', data['settings']), data['names'],
+                                             logy=data['options'].get('logy', False))
+        return data, validate_chart_style(style)
+
+    def _guided_figure(self, data, specs, style=None):
+        import json
+
+        from line_axes import render_line
+        from line_guides import with_guides
+
+        data = with_guides(data, specs)
+        if data.get('line_guides'):
+            from project_results import MAX_CHART_BYTES
+
+            payload = dict(kind='line_axes' if 'runs' in data else 'time_trend',
+                           data={**data, 'style': style or {}})
+            if len(json.dumps(payload, ensure_ascii=False, allow_nan=False,
+                              separators=(',', ':')).encode('utf-8')) > MAX_CHART_BYTES:
+                raise ValueError('叠加辅助线后超过工程图形容量限制，请减少曲线或绘图点数。')
+        figure = (render_line(data, display=style) if 'runs' in data
+                  else self._trend_figure_from_encoded(data, style))
+        return figure, data
+
+    def preview_distribution(self, request, options):
+        """Render an isolated menu, builder or saved draft; never publish it."""
+        from distribution_plots import MENU, BUILDERS, render
+        from project_results import figure_png
+
+        mode = request.get('mode')
+        if mode == 'saved':
+            record = self._style_result(request['index'], request['result_id'])
+            self._style_target_uid(record, None, request['figure_token'])
+            if record.get('chart', {}).get('kind') == 'comparison':
+                from comparison_plots import render
+            elif record.get('chart', {}).get('kind') != 'distribution':
+                raise ValueError('当前图形不支持该选项。')
+            data = record['chart']['data']
+            figure = render(dict(data, options=data['options'] | options), lambda _: None)[0]
+        elif mode == 'builder' and request['method'] in (*BUILDERS, *COMPARISON_BUILDERS):
+            settings = dict(request['options'], distribution_options=options)
+            figure, _ = self._plot_builder_result(request['name'], request['rows'], request['method'][8:],
+                                                  request.get('x'), request['ys'], request['group'], settings)
+        elif mode == 'menu' and request['method'] in (*MENU, *COMPARISON_PLOTS):
+            result, _ = self._analyze(request['name'], request['method'], request['columns'], options)
+            figure = result[0]
+        else:
+            raise ValueError('无效的图形参数预览。')
+        return b64encode(figure_png(figure)).decode('ascii')
+
+    def _update_frozen_plot(self, index, record, style):
+        from distribution_plots import chart_payload, render
+        from project_results import MAX_RESULT_FIGURE_BYTES, figure_png, report_block
+
+        if set(style) != {'distribution_options'} or not isinstance(style['distribution_options'], dict):
+            raise ValueError('请检查图形参数。')
+        if record['chart']['kind'] == 'comparison':
+            from comparison_plots import render
+        data = record['chart']['data']
+        options = data['options'] | style['distribution_options']
+        updated = dict(data, options=options)
+        report = []
+        figure, _, _ = render(updated, report.append)
+        png = figure_png(figure)
+        if len(png) > MAX_RESULT_FIGURE_BYTES:
+            raise ValueError('工程附图超过单图容量限制。')
+        # Stage fitted tables, text, PNG and chart together. Nothing above mutates
+        # a live result, its original source identity or its linked layout.
+        parameters = record['parameters'] | {k: str(v) for k, v in options.items()}
+        blocks = [report_block(block, '\n') for block in report]
+        chart = chart_payload(updated, record['chart']['kind'])
+        record.update(chart=chart, png=png, blocks=blocks, parameters=parameters,
+                      _plot_revision=record.get('_plot_revision', 0) + 1)
+        self._refresh_layout_png(record, self._layout_figure_uid(record), png)
+        return self.result_snapshot(index, report_limit=100)
+
+    def preview_line_guides(self, request, specs):
+        from line_guides import guide_info
+        from project_results import figure_png
+
+        mode = request['mode']
+        style = figure = None
+        if mode == 'saved':
+            record = self._style_result(request['index'], request['result_id'])
+            self._style_target_uid(record, None, request['figure_token'])
+            chart = record.get('chart', {})
+            if chart.get('kind') not in ('time_trend', 'line_axes'):
+                raise ValueError('此结果没有可编辑的曲线数据。')
+            data, style = self._guide_style(chart, dict(request.get('style') or {}))
+        elif mode == 'trend':
+            from web_basic_plots import trend_chart_data
+
+            trend, _ = self._analyze(request['name'], 'time_trend', request['columns'], request['options'])
+            data = trend_chart_data(trend)
+            if not specs:
+                figure = self._analysis_figure('time_trend', trend, request['options'])
+        elif mode == 'builder':
+            figure, data = self._plot_builder_result(
+                request['name'], request.get('rows'), 'line', request['x'], request['ys'], request.get('group'),
+                dict(request['options'], line_guides=specs), guide_preview=True)
+        elif mode == 'line_wide':
+            (figure, _, data), _ = self._analyze(request['name'], mode, request['columns'], request['options'])
+        elif mode == 'line':
+            figure, data, _ = self._menu_line(request['name'], request['columns'], request['options'],
+                                              request['settings'], require_curves=True)
+        else:
+            raise ValueError('请选择时间序列图或折线图。')
+        if not data:
+            raise ValueError('当前图形没有可用的单图曲线。')
+        result = guide_info(data)
+        try:
+            if figure is None or specs:
+                figure, _ = self._guided_figure(data, specs, style)
+            result['png'] = b64encode(figure_png(figure)).decode('ascii')
+        except ValueError as error:
+            result['error'] = str(error)
+        return result
+
     def preview_scatter_trends(self, request, specs):
         from project_results import figure_png, validate_chart_style
 
@@ -4077,6 +4268,44 @@ class Workspace:
         figure, _, info = self._scatter_preview_figure(chart, specs, style=style, preview=True)
         return dict(**info, png=b64encode(figure_png(figure)).decode('ascii'))
 
+    def _matrix_controls(self, record):
+        chart = record.get('chart', {})
+        if chart.get('kind') != 'comparison' or 'cells' not in chart['data']:
+            return {}
+        data = chart['data']
+        return dict(matrix=dict(names=data['names'], cells=data['cells'],
+                                figure_token=self._style_target_uid(record, None)))
+
+    def create_matrix_scatter(self, index, result_id, figure_token, row, column):
+        from comparison_plots import matrix_scatter
+        from project_results import figure_png, MAX_RESULT_FIGURE_BYTES
+        from scatter_trends import check_size
+
+        record = self._style_result(index, result_id)
+        if not result_id or not figure_token or record.get('chart', {}).get('kind') != 'comparison':
+            raise ValueError('散点矩阵已更改，请重新选择。')
+        self._style_target_uid(record, None, figure_token)
+        parent = record['chart']['data']
+        data = matrix_scatter(parent, row, column)
+        if record['source'] is not None:
+            data['source'] = record['source']
+        chart = dict(kind='scatter', data=data)
+        check_size(chart)
+        png = figure_png(self._scatter_figure_from_encoded(data, {}))
+        if len(png) > MAX_RESULT_FIGURE_BYTES:
+            raise ValueError('工程附图超过单图容量限制。')
+        # The selected worksheet can be edited or gone. Inherit the original
+        # provenance, never use today's column labels or DataFrame identity.
+        x, y = data['x_label'], data['y_label']
+        mode = '完整行' if parent['method'] == 'scatter_matrix' else '逐对有效'
+        note = f"来自散点矩阵，X={x}，Y={y}；{mode} n={data['count']}。"
+        target = self._record_result(record['source'], 'scatter', [], [note], parameters={}, png=png, chart=chart)
+        child = self._result(target)
+        child.update(title=f'散点图 · {y} 对 {x}', source_label=record['source_label'], columns=[x, y])
+        if '_source_frame' in record:
+            child['_source_frame'] = record['_source_frame']
+        return target
+
     def create_scatter_result(self, name, x, y, group=None, options=None):
         from project_results import figure_png
 
@@ -4092,6 +4321,11 @@ class Workspace:
         return self._record_result(name, 'scatter', [x, y] + ([] if group is None else [group]), [],
                                    parameters=options, png=png,
                                    chart=dict(kind='scatter', data=chart))
+
+    def comparison_time_columns(self, name):
+        from comparison_plots import temporal_role
+
+        return [index for index, (_, column) in enumerate(self._frame(name).items()) if temporal_role(column)]
 
     def time_trend_options(self, name):
         from time_series import default_time_column, is_numeric_y_candidate
@@ -4120,10 +4354,15 @@ class Workspace:
         from web_basic_plots import trend_chart_data
 
         frame = self._frame(name)
+        options = dict(options)
+        specs = options.pop('line_guides', {})
         result, blocks = self._analyze(name, 'time_trend', columns, options)
         chart = trend_chart_data(result)
         chart.update(source=name, source_snapshot=snapshot_id(frame, {}))
-        figure = self._analysis_figure('time_trend', result, options)
+        if specs:
+            figure, chart = self._guided_figure(chart, specs)
+        else:
+            figure = self._analysis_figure('time_trend', result, options)
         png = figure_png(figure) if figure is not None else None
         return self._record_result(name, 'time_trend', columns, blocks, parameters=options, png=png,
                                    chart=dict(kind='time_trend', data=chart))
@@ -4133,39 +4372,29 @@ class Workspace:
 
         record = self._style_result(index, result_id)
         chart = record.get('chart')
+        if isinstance(chart, dict) and chart.get('kind') in ('distribution', 'comparison'):
+            self._style_target_uid(record, None, figure_token)
+            return self._update_frozen_plot(index, record, style)
         if not isinstance(chart, dict) or chart.get('kind') not in ('scatter', 'time_trend', 'line_axes', 'builder_scatter'):
             raise ValueError('此结果不是可编辑的交互图形。')
         self._style_target_uid(record, None, figure_token)
-        data = chart.get('data', {})
-        settings = None
-        if chart['kind'] == 'line_axes':
-            from line_axes import axis_settings, render_line
-
-            style = dict(style or {})
-            settings = axis_settings(style.pop('line_axes', data['settings']), data['names'],
-                                     logy=data['options'].get('logy', False))
-        scatter = chart['kind'] in ('scatter', 'builder_scatter')
-        if scatter:
+        data = chart['data']
+        style = dict(style or {})
+        if chart['kind'] in ('scatter', 'builder_scatter'):
             from scatter_trends import trend_settings
 
-            style = dict(style or {})
             specs = style.pop('trendlines', trend_settings(data))
-        clean = validate_chart_style(style)
-        rendered = None
-        if scatter:
+            clean = validate_chart_style(style)
             figure, updated, _ = self._scatter_preview_figure(chart, specs, style=clean)
-            rendered = figure_png(figure)
-        elif chart.get('kind') == 'time_trend':
-            rendered = figure_png(self._trend_figure_from_encoded(data, clean))
         else:
-            rendered = figure_png(render_line(data, settings, clean))
+            specs = style.pop('line_guides', data.get('line_guides', {}))
+            data, clean = self._guide_style(chart, style)
+            figure, updated = self._guided_figure(data, specs, clean)
+        rendered = figure_png(figure)
         if rendered is not None and len(rendered) > MAX_RESULT_FIGURE_BYTES:
             raise ValueError('工程附图超过单图容量限制。')
-        if scatter:
-            chart['data'] = updated
+        chart['data'] = updated
         chart['data']['style'] = clean
-        if settings is not None:
-            chart['data']['settings'] = settings
         record['chart_style'] = clean
         if rendered is not None:
             record['png'] = rendered
@@ -4200,14 +4429,13 @@ class Workspace:
         chart = dict(kind='line_axes', data=data)
         if len(json.dumps(chart, ensure_ascii=False, allow_nan=False,
                           separators=(',', ':')).encode('utf-8')) > MAX_CHART_BYTES:
-            if data['settings']['mode'] == 'single':
+            if data['settings']['mode'] == 'single' and not data.get('line_guides'):
                 return None  # Preserve the existing plain PNG path at unusual sizes.
             raise ValueError('可编辑折线图超过工程容量限制。')
         return chart
 
-    def create_line_result(self, name, columns, options, settings):
-        from line_axes import freeze_line_bands, prepare_curves, render_line
-        from project_results import figure_png
+    def _menu_line(self, name, columns, options, settings, *, require_curves):
+        from line_axes import freeze_line_bands, prepare_curves
 
         frame = self._frame(name)
         if not isinstance(settings, dict) or not isinstance(columns, list) or len(columns) < 2:
@@ -4219,31 +4447,43 @@ class Workspace:
         single = settings.get('mode') == 'single'
         x, *ys = columns
         group = ys.pop() if single and len(ys) == 2 else None
+        figure = None
         if single:
-            result, blocks = self._analyze(name, 'line', columns, options)
+            result, blocks = self._analyze(name, 'line', columns, options,
+                                           line_seed=0 if require_curves else None)
             figure = result[0]
             settings = {**settings, 'axes': {'1': dict(title=figure.axes[0].get_ylabel(),
                                                        min=options.get('y_min'), max=options.get('y_max'))}}
-        chart = None
         try:
-            data = prepare_curves(frame, x, ys, settings, menu=True, group=group, options=options)
+            data = prepare_curves(frame, x, ys, settings, menu=True, group=group, options=options,
+                                  menu_plot=result[2] if single else None)
         except (ValueError, TypeError, OverflowError, NotImplementedError):
-            if not single:
+            if not single or require_curves:
                 raise
+            return figure, None, blocks
+        if single:
+            bands = freeze_line_bands(figure.axes[0])
+            if bands:
+                data['bands'] = bands
         else:
-            if single:
-                bands = freeze_line_bands(figure.axes[0])
-                if bands:
-                    data['bands'] = bands
-            else:
-                figure = render_line(data)
-                blocks = [f"有效绘图点：{data['count']}"]
-            chart = self._editable_line_chart(data)
+            blocks = [f"有效绘图点：{data['count']}"]
+        return figure, data, blocks
+
+    def create_line_result(self, name, columns, options, settings):
+        from project_results import figure_png
+
+        options = dict(options)
+        specs = options.pop('line_guides', {})
+        figure, data, blocks = self._menu_line(name, columns, options, settings, require_curves=bool(specs))
+        if figure is None or specs:
+            figure, data = self._guided_figure(data, specs)
+        chart = self._editable_line_chart(data) if data else None
         return self._record_result(name, 'line', columns, blocks, parameters=options,
                                    png=figure_png(figure), chart=chart)
 
-    def _plot_builder_result(self, name, rows, kind, x, ys, group, options, *, freeze_single=True):
-        from line_axes import prepare_curves, render_line
+    def _plot_builder_result(self, name, rows, kind, x, ys, group, options, *, freeze_single=True,
+                             guide_preview=False, distribution_blocks=None):
+        from line_axes import prepare_curves
         from web_plot_builder import plot_builder
 
         if kind == 'scatter' and 'trendlines' in options:
@@ -4262,6 +4502,26 @@ class Workspace:
             self._series(name, index)
         opts = dict(options)
         settings = opts.pop('line_axes', None)
+        specs = opts.pop('line_guides', {})
+        if (specs or guide_preview) and settings is None:
+            raise ValueError('工艺线与移动平均仅适用于可编辑的单图折线。')
+        if ('builder_' + kind in COMPARISON_BUILDERS and opts.get('panels', 'none') == 'none'
+                and (group is None or opts.get('group_mean'))):
+            from comparison_plots import builder_data, render
+
+            data = builder_data(frame, kind, x, ys, group, opts, self._frame(name), rows[0] if rows else 0)
+            blocks = [] if distribution_blocks is None else distribution_blocks
+            return render(data, blocks.append)[0], data
+        if kind in ('hist', 'box') and opts.get('panels', 'none') == 'none':
+            from distribution_plots import freeze_builder, render
+
+            if x is not None or settings is not None:
+                raise ValueError('直方图和箱线图只接受数值列及适用分组。')
+            data = freeze_builder(frame, kind, ys, group, opts)
+            blocks = [] if distribution_blocks is None else distribution_blocks
+            return render(data, blocks.append)[0], data
+        if 'distribution_options' in opts:
+            raise ValueError('此图形模式不支持单图参数编辑。')
         if settings is None:
             return plot_builder(frame, kind, x, ys, group, **opts), None
         if (kind != 'line' or opts.get('panels', 'none') != 'none' or not isinstance(settings, dict)
@@ -4273,17 +4533,20 @@ class Workspace:
             settings = {**settings, 'axes': {'1': dict(title=opts.get('ylabel', ''),
                                                        min=opts.get('ymin'), max=opts.get('ymax'),
                                                        step=opts.get('ystep'))}}
-        figure = plot_builder(frame, kind, x, ys, group, **opts) if single else None
-        if single and not freeze_single:
+        plain = single and not specs
+        figure = plot_builder(frame, kind, x, ys, group, **opts) if plain else None
+        if plain and not freeze_single:
             return figure, None
         try:
             data = prepare_curves(frame, x, ys, settings, group=group, group2=opts.get('group2'),
                                   group_mean=opts.get('group_mean', False), options=opts)
         except (ValueError, TypeError, OverflowError, NotImplementedError):
-            if single:
+            if plain:
                 return figure, None
             raise
-        return figure if single else render_line(data), data
+        if plain or guide_preview:
+            return figure, data
+        return self._guided_figure(data, specs)
 
     def preview_plot_builder(self, name, rows, kind, x, ys, group, options):
         from project_results import figure_png
@@ -4298,19 +4561,26 @@ class Workspace:
             return self.save_plot_snapshot(name, 'plot_builder', columns, options, encoded)
         rows, x, ys, group = (request[key] for key in ('rows', 'x', 'ys', 'group'))
         settings = {key: value for key, value in options.items() if key not in ('rows', 'x', 'group', 'kind')}
-        figure, data = self._plot_builder_result(name, rows, options['kind'], x, ys, group, settings)
+        blocks = []
+        figure, data = self._plot_builder_result(name, rows, options['kind'], x, ys, group, settings,
+                                                 distribution_blocks=blocks)
         png = figure_png(figure)
         if len(png) > MAX_RESULT_FIGURE_BYTES:
             raise ValueError('工程附图超过单图容量限制。')
-        if options['kind'] == 'scatter' and data is not None:
+        if (options['kind'] in ('hist', 'box') or 'builder_' + options['kind'] in COMPARISON_BUILDERS) and data is not None:
+            from distribution_plots import chart_payload
+
+            chart = chart_payload(data, 'comparison' if data['method'] in COMPARISON_BUILDERS else 'distribution')
+            options = {k: v for k, v in options.items() if k != 'distribution_options'} | data['options']
+        elif options['kind'] == 'scatter' and data is not None:
             chart = dict(kind='builder_scatter', data=data)
         else:
             chart = self._editable_line_chart(data) if data is not None else None
         expected = [i for i in (x, *ys, group, settings.get('group2')) if i is not None]
         if columns != expected:
             raise ValueError('图形来源与所选绘图变量不一致。')
-        parameters = {key: value for key, value in options.items() if key not in ('line_axes', 'trendlines')}
-        return self._record_result(name, 'plot_builder', columns, [], parameters=parameters, png=png, chart=chart)
+        parameters = {key: value for key, value in options.items() if key not in ('line_axes', 'trendlines', 'line_guides')}
+        return self._record_result(name, 'plot_builder', columns, blocks, parameters=parameters, png=png, chart=chart)
 
     def save_scatter_snapshot(self, name, x, y, encoded, group=None, parameters=None):
         columns = [x, y] + ([] if group is None else [group])

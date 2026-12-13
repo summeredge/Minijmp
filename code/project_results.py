@@ -237,9 +237,9 @@ def snapshot_figure(png, figure=None):
     return figure
 
 
-def read_chart(chart, *, version=8):
+def read_chart(chart, *, version=11):
     """Validate the stored payload for an interactive ECharts result."""
-    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend", "line_axes", "builder_scatter"):
+    if not isinstance(chart, dict) or chart.get("kind") not in ("scatter", "time_trend", "line_axes", "builder_scatter", "distribution", "comparison"):
         raise ValueError("无效的交互图形结果。")
     data = chart.get("data")
     if not isinstance(data, dict) or type(data.get("count")) is not int or data["count"] < 0:
@@ -248,6 +248,23 @@ def read_chart(chart, *, version=8):
         raise ValueError("无效的交互图形来源。")
     if "style" in data:
         data["style"] = validate_chart_style(data["style"])
+    guided = "line_guides" in data or "guide_means" in data
+    if guided and (version < 9 or chart["kind"] not in ("time_trend", "line_axes")):
+        raise ValueError("当前工程版本或图形不支持工艺线和移动平均。")
+    if chart["kind"] == "comparison":
+        from comparison_plots import read_comparison
+
+        if version < 11:
+            raise ValueError("当前工程版本不支持可编辑柱条图、计数图或散点矩阵。")
+        read_comparison(data)
+        return chart
+    if chart["kind"] == "distribution":
+        from distribution_plots import read_distribution
+
+        if version < 10:
+            raise ValueError("当前工程版本不支持可编辑直方图和箱线图。")
+        read_distribution(data)
+        return chart
     if chart["kind"] == "builder_scatter" or (chart["kind"] == "scatter" and "trendlines" in data):
         from scatter_trends import read_scatter
 
@@ -262,8 +279,7 @@ def read_chart(chart, *, version=8):
         if version < 7:
             raise ValueError("当前工程版本不支持可编辑折线图。")
         read_line_chart(data)
-        return chart
-    if chart["kind"] == "scatter":
+    elif chart["kind"] == "scatter":
         if (not isinstance(data.get("x_label"), str) or not isinstance(data.get("y_label"), str)
                 or ("points" not in data and "groups" not in data)):
             raise ValueError("无效的散点图结果。")
@@ -289,7 +305,37 @@ def read_chart(chart, *, version=8):
                            for series in data["series"])
                 or any(type(data.get(key)) is not bool for key in ("dated", "legend", "grid"))):
             raise ValueError("无效的时间序列图结果。")
+        if 'axis_ids' in data:
+            ids = data['axis_ids']
+            if (not isinstance(ids, list) or len(ids) != len(data['axes'])
+                    or not all(type(i) is int and i > 0 for i in ids) or ids != sorted(set(ids))):
+                raise ValueError('无效的时间序列纵轴编号。')
+    if guided:
+        from line_guides import read_guides
+
+        read_guides(data)
     return chart
+
+
+def _restore_trend_axes(data, parameters):
+    """Legacy charts kept compact indices. Recover IDs only on a complete match."""
+    if 'axis_ids' in data or 'line_guides' in data or not parameters.get('assignments'):
+        return
+    try:
+        assigned = json.loads(parameters['assignments'])
+    except (ValueError, RecursionError):
+        return
+    series = data['series']
+    names = [s['name'] for s in series]
+    if not isinstance(assigned, dict) or set(assigned) != set(names) or len(assigned) != len(names):
+        return
+    maximum = {'单 Y 轴': 1, '双 Y 轴': 2}.get(parameters.get('mode'), len(names))
+    if not all(type(n) is int and 1 <= n <= maximum for n in assigned.values()):
+        return
+    ids = sorted(set(assigned.values()))
+    if (len(ids) == len(data['axes']) and all(ids[s['axis']] == assigned[s['name']] for s in series)
+            and ids != list(range(1, len(ids) + 1))):
+        data['axis_ids'] = ids
 
 
 def _check_result_figures(figures, content_key):
@@ -327,7 +373,7 @@ def write_results(archive, records, *, prefix="results", linked_result_ids=None)
     entries = []
     for i, record in enumerate(records, 1):
         metadata = {key: value for key, value in record.items()
-                    if key not in ("png", "chart", "figures", "_live_figure_id", "_source_frame")}
+                    if key not in ("png", "chart", "figures", "_live_figure_id", "_source_frame", "_plot_revision")}
         if linked_result_ids is not None and metadata.get('result_id') not in linked_result_ids:
             metadata.pop('result_id', None)
             metadata.pop('live_snapshot_id', None)
@@ -458,4 +504,6 @@ def read_results(archive, entries, paths, sheet_names, *, prefix="results", vers
                 # Projects saved before archived charts stored the payload
                 # inline; keep reading them unchanged.
                 read_chart(chart, version=version)
+            if chart['kind'] == 'time_trend':
+                _restore_trend_axes(chart['data'], parameters)
     return entries

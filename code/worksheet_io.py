@@ -721,6 +721,13 @@ def write_project_file(filename, data):
                        for chart in (record.get('chart', {}) for record in results)):
                     # 旧版不能重放通用散点图或显示已保存的拟合曲线，不应静默忽略。
                     manifest['version'] = 8
+                if any('line_guides' in record.get('chart', {}).get('data', {}) for record in results):
+                    # Older readers would silently hide process guides or discard them on edit.
+                    manifest['version'] = 9
+                if any(record.get('chart', {}).get('kind') == 'distribution' for record in results):
+                    manifest['version'] = 10
+                if any(record.get('chart', {}).get('kind') == 'comparison' for record in results):
+                    manifest['version'] = 11
                 content = json.dumps(manifest, ensure_ascii=False, allow_nan=False).encode('utf-8')
                 if len(content) > import_limits.MAX_METADATA_BYTES:
                     # Other metadata shares the manifest with index copies.
@@ -768,7 +775,7 @@ def read_project_file(filename):
                 raise ValueError('工程元数据超过 16 MiB 上限。')
             manifest = json.loads(archive.read('manifest.json'))
             if (not isinstance(manifest, dict) or manifest.get('format') != 'MiniJMP'
-                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4, 5, 6, 7, 8)
+                    or type(manifest.get('version')) is not int or manifest['version'] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
                     or ('layouts' in manifest and manifest['version'] < 3)
                     # Older writers stored archived charts while keeping v1–v3;
                     # the member path and capacity checks below still apply.

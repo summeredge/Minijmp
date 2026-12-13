@@ -10,7 +10,7 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
                  linewidth=1.5, marker='', linestyle='-', colormap='', markersize=5,
                  fontsize=10, rotate=0, showxlabels=True, showylabels=True, stacked=False, panels='none',
                  panel_columns=2, sharex=False, sharey=False, group2=None, group_mean=False,
-                 scatter_labels=None, defer_limits=False):
+                 scatter_labels=None, defer_limits=False, distribution=None):
     from chart_style import font_families
     from matplotlib.text import Text
     from worksheet_core.plot_data import dotplot, mesh_data
@@ -52,6 +52,10 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
     data.columns = [str(label) for label in data.columns]
     if not data.columns.is_unique:
         data.columns = [f'C{i + 1} · {label}' for i, label in enumerate(data.columns)]
+    if kind in ('bar', 'barh', 'scatter_matrix'):
+        from comparison_plots import check_measurements
+
+        check_measurements(data.iloc[:, i] for i in ys)
     if kind != 'venn':
         for index in ys:
             data.isetitem(index, pd.to_numeric(data.iloc[:, index], errors='coerce').replace([np.inf, -np.inf], np.nan))
@@ -72,8 +76,17 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
     if kind == 'scatter_matrix' and group is not None:
         raise ValueError('散点矩阵不支持分组。')
     group_keys = [data.columns[i] for i in (group, group2) if i is not None]
-    groups = ([(None, data)] if not group_keys or kind == 'radviz'
-              else data.groupby(group_keys, sort=False, dropna=False, observed=True))
+    if distribution is not None:
+        if kind not in ('hist', 'box') or panels != 'none':
+            raise ValueError('分布参数仅用于单图直方图和箱线图。')
+        groups = []
+    elif kind == 'line' and group_keys:
+        from line_axes import line_groups
+
+        groups = data.groupby(line_groups([data[key] for key in group_keys]), sort=False, dropna=False, observed=True)
+    else:
+        groups = ([(None, data)] if not group_keys or kind == 'radviz'
+                  else data.groupby(group_keys, sort=False, dropna=False, observed=True))
     if kind == 'scatter' and scatter_labels:
         # 冻结快照以组编号保存行归属，不将显示名相同的两个原始组混为一组。
         groups = [(scatter_labels[int(key[0])], part) for key, part in groups]
@@ -106,6 +119,12 @@ def plot_builder(frame, kind, x, ys, group, *, title='', xlabel='', ylabel='', b
         axes.append(ax)
         if caption is not None:
             ax.set_title(' · '.join(map(str, caption)) if isinstance(caption, tuple) else str(caption))
+    if distribution is not None:
+        from distribution_plots import draw_builder
+
+        draw_builder(axes[0], data, ylabels, group_keys[0] if group_keys else None, *distribution,
+                     hist=kind == 'hist', stacked=stacked, alpha=alpha,
+                     colormap=colormap, logx=logx, logy=logy, legend=legend)
     plot_jobs = ((ax, label, part, series) for ax, (_, parts, series) in zip(axes, jobs)
                  for label, part in parts)
     for ax, label, part, ylabels in plot_jobs:
