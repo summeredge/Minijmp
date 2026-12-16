@@ -142,8 +142,8 @@ jobs:
             dist/MiniJMP-${{ steps.meta.outputs.release }}-Release/SHA256SUMS-*.txt
             dist/MiniJMP-${{ steps.meta.outputs.release }}-Release/SBOM.*
             dist/MiniJMP-${{ steps.meta.outputs.release }}-Release/RUNTIME-CONTENTS.csv
-            dist/MiniJMP-${{ steps.meta.outputs.release }}/BUILD-INFO.txt
-            dist/MiniJMP-${{ steps.meta.outputs.release }}/SOURCE-CODE.txt
+            dist/MiniJMP-${{ steps.meta.outputs.release }}-Release/BUILD-INFO.txt
+            dist/MiniJMP-${{ steps.meta.outputs.release }}-Release/SOURCE-CODE.txt
             build/windows-pkg-${{ steps.meta.outputs.release }}/records/pyinstaller-build-*.txt
             build/windows-pkg-${{ steps.meta.outputs.release }}/records/build-inputs-*.txt
 

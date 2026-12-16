@@ -177,3 +177,11 @@ def test_v2_public_release_is_not_a_legacy_or_preview_build():
     assert '$WebPreview' not in script and "'--splash'" not in script
     assert "'MiniJMP · 工作区'" in script and "'--web-desktop'" in script
     assert 'tests/test_web_startup_splash.py' in text and 'node --test ' in text
+
+
+def test_public_upload_keeps_digest_checked_release_records_beside_sums():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    upload = text.split('      - name: Upload the candidate artifacts\n', 1)[1].split('\n  publish:', 1)[0]
+    for name in ('BUILD-INFO.txt', 'SOURCE-CODE.txt'):
+        assert f'dist/MiniJMP-${{{{ steps.meta.outputs.release }}}}-Release/{name}' in upload
+        assert f'dist/MiniJMP-${{{{ steps.meta.outputs.release }}}}/{name}' not in upload
