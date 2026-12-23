@@ -4697,6 +4697,7 @@ onMounted(async () => {
         </div>
       </div>
     </form>
+    <div class="dialog-resize" aria-hidden="true"></div>
   </dialog>
   <dialog ref="tableDialog" aria-labelledby="table-dialog-title">
     <form @submit.prevent="applyTableAction">

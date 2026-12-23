@@ -12,7 +12,20 @@ type DragState = {
   baseTop: number
 } | null
 
+type ResizeState = {
+  dialog: HTMLDialogElement
+  startX: number
+  startY: number
+  startW: number
+  startH: number
+  minW: number
+  minH: number
+  maxW: number
+  maxH: number
+} | null
+
 let drag: DragState = null
+let resizing: ResizeState = null
 let resizeObservation: ResizeObserver | undefined
 
 function resetPosition(dialog: HTMLDialogElement) {
@@ -20,6 +33,11 @@ function resetPosition(dialog: HTMLDialogElement) {
   dialog.style.removeProperty('--dialog-drag-left')
   dialog.style.removeProperty('--dialog-drag-top')
   dialog.removeAttribute('data-dialog-moved')
+  if (dialog.dataset.resized) {
+    dialog.style.removeProperty('width')
+    dialog.style.removeProperty('height')
+    delete dialog.dataset.resized
+  }
 }
 
 function clamp(dialog: HTMLDialogElement, left: number, top: number) {
@@ -40,6 +58,14 @@ function apply(dialog: HTMLDialogElement, left: number, top: number) {
 }
 
 function onMove(event: PointerEvent) {
+  if (resizing && String(event.pointerId) === resizing.dialog.dataset.resizePointer) {
+    const nextW = Math.min(resizing.maxW, Math.max(resizing.minW, resizing.startW + event.clientX - resizing.startX))
+    const nextH = Math.min(resizing.maxH, Math.max(resizing.minH, resizing.startH + event.clientY - resizing.startY))
+    resizing.dialog.style.width = `${nextW}px`
+    resizing.dialog.style.height = `${nextH}px`
+    event.preventDefault()
+    return
+  }
   if (!drag || String(event.pointerId) !== drag.dialog.dataset.dragPointer) return
   const dialog = drag.dialog
   const next = clamp(dialog, drag.baseLeft + event.clientX - drag.startX, drag.baseTop + event.clientY - drag.startY)
@@ -47,6 +73,13 @@ function onMove(event: PointerEvent) {
 }
 
 function onUp(event: PointerEvent) {
+  if (resizing && String(event.pointerId) === resizing.dialog.dataset.resizePointer) {
+    const dialog = resizing.dialog
+    try { dialog.releasePointerCapture(event.pointerId) } catch { /* already released */ }
+    resizing = null
+    delete dialog.dataset.resizePointer
+    return
+  }
   if (!drag || String(event.pointerId) !== drag.dialog.dataset.dragPointer) return
   const dialog = drag.dialog
   try { dialog.releasePointerCapture(event.pointerId) } catch { /* already released */ }
@@ -60,7 +93,33 @@ function isInteractive(target: EventTarget | null): boolean {
 }
 
 function onDown(event: PointerEvent) {
-  if (event.button !== 0 || !event.isPrimary || drag) return
+  if (event.button !== 0 || !event.isPrimary || drag || resizing) return
+  const handle = event.target instanceof HTMLElement ? event.target.closest('.dialog-resize') : null
+  if (handle) {
+    const dialog = handle.closest('dialog')
+    if (!dialog || !dialog.open) return
+    const rect = dialog.getBoundingClientRect()
+    dialog.dataset.resized = 'true'
+    dialog.dataset.resizePointer = String(event.pointerId)
+    dialog.style.width = `${rect.width}px`
+    dialog.style.height = `${rect.height}px`
+    apply(dialog, rect.left, rect.top)
+    resizing = {
+      dialog,
+      startX: event.clientX,
+      startY: event.clientY,
+      startW: rect.width,
+      startH: rect.height,
+      minW: Math.min(560, window.innerWidth * 0.94),
+      minH: 320,
+      maxW: Math.max(rect.width, Math.min(window.innerWidth * 0.96, window.innerWidth - rect.left)),
+      maxH: Math.max(rect.height, Math.min(window.innerHeight * 0.94, window.innerHeight - rect.top)),
+    }
+    try { dialog.setPointerCapture(event.pointerId) } catch { /* capture is best-effort */ }
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   const dialog = event.target instanceof HTMLElement ? event.target.closest('dialog') : null
   if (!dialog || !dialog.open || isInteractive(event.target)) return
   const title = dialog.querySelector('h2, .dialog-head, .dialog-title, legend')
@@ -113,6 +172,7 @@ export function installDialogDrag(): void {
     if (!dialog.open) {
       resetPosition(dialog)
       if (drag?.dialog === dialog) drag = null
+      if (resizing?.dialog === dialog) resizing = null
       return
     }
     // Freshly opened dialogs return to the centred default.
