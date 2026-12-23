@@ -1242,8 +1242,8 @@ class Desktop:
 
         return normalize_pi_path(resolve_config_path())
 
-    def _pi_connection_info(self, path, fields):
-        from pi_config import normalize_pi_path
+    def _pi_connection_info(self, path, fields, sdk=None, missing=False):
+        from pi_config import normalize_pi_path, read_sdk
 
         revision = None
         loaded = fields is not None
@@ -1253,9 +1253,14 @@ class Desktop:
             # reusable password digest, to the frontend.
             payload = repr((str(path), fields['server'], fields['user'], fields['password'])).encode('utf-8')
             revision = digest(self._pi_connection_token_key, payload, 'sha256').hex()
+        if sdk is None:
+            try:
+                sdk = read_sdk(path) if loaded else 'AF'
+            except (OSError, UnicodeError, ValueError):
+                sdk = 'AF'
         return dict(config_path=normalize_pi_path(path), loaded=loaded, exists=bool(fields['server']),
                     server=fields['server'], user=fields['user'], password_set=bool(fields['password']),
-                    connection_revision=revision)
+                    sdk=sdk, missing=missing, connection_revision=revision)
 
     @staticmethod
     def _expected_pi_config(configured):
@@ -1270,34 +1275,43 @@ class Desktop:
         return current
 
     def pi_config_info(self):
-        from pi_config import read_connection
+        from pi_config import read_connection, read_sdk
 
         with self._lock:
             path = self._expected_pi_config(None)
+            missing = False
             try:
                 fields = read_connection(path)
+                sdk = read_sdk(path)
+            except FileNotFoundError:
+                fields = None
+                sdk = 'AF'
+                missing = True
             except (OSError, UnicodeError, ValueError):
                 fields = None
-            return self._pi_connection_info(path, fields)
+                sdk = 'AF'
+            return self._pi_connection_info(path, fields, sdk, missing)
 
-    def save_pi_connection(self, server, user, password=None, config_path=None):
+    def save_pi_connection(self, server, user, password=None, config_path=None, sdk=None):
         from pi_config import read_connection, write_connection
 
         with self._lock:
             path = self._expected_pi_config(config_path)
             try:
                 previous = read_connection(path)
+            except FileNotFoundError:
+                previous = dict.fromkeys(('server', 'user', 'password'), '')
             except (OSError, UnicodeError, ValueError):
                 if config_path is not None:
                     raise ValueError('无法读取当前 PI 配置文件，请重新加载后再保存。') from None
                 previous = dict.fromkeys(('server', 'user', 'password'), '')
             fields = dict(server=server, user=user,
                           password=previous['password'] if not password else password)
-            written = write_connection(path, fields)
+            written = write_connection(path, fields, sdk=sdk)
             return self._pi_connection_info(path, written)
 
     def set_pi_config(self, config_path):
-        from pi_config import normalize_pi_path, read_connection
+        from pi_config import normalize_pi_path, read_connection, read_sdk
         from pi_reader import resolve_config_path, select_config_path
 
         with self._lock:
@@ -1307,11 +1321,18 @@ class Desktop:
             path = resolve_config_path(value)
             # A failed selection is not permitted to run on the previous file.
             select_config_path(path)
+            missing = False
             try:
                 fields = read_connection(path)
+                sdk = read_sdk(path)
+            except FileNotFoundError:
+                fields = None
+                sdk = 'AF'
+                missing = True
             except (OSError, UnicodeError, ValueError):
                 fields = None
-            return self._pi_connection_info(path, fields)
+                sdk = 'AF'
+            return self._pi_connection_info(path, fields, sdk, missing)
 
     def choose_pi_config(self):
         with self._lock:

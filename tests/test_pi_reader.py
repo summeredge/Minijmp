@@ -410,14 +410,17 @@ def test_pi_reader_top_level_error_output(tmp_path):
     """Compile only a temporary test executable; never touch release artifacts."""
     root = Path(__file__).resolve().parents[1]
     compiler = Path('C:/Windows/Microsoft.NET/Framework/v4.0.30319/csc.exe')
-    libraries = [root / 'PIReader' / f'OSIsoft.{name}.dll'
-                 for name in ('PISDK', 'PISDKCommon', 'PITimeServer')]
-    if not compiler.is_file() or not all(path.is_file() for path in libraries):
-        pytest.skip('Requires Windows C# compiler and local PI SDK reference assemblies')
+    af_sdk = Path('C:/Program Files (x86)/PIPC/AF/PublicAssemblies/4.0/OSIsoft.AFSDK.dll')
+    pi_sdk_dir = root / 'PIReader'
+    pi_sdk_dlls = [pi_sdk_dir / name for name in
+                   ('OSIsoft.PISDK.dll', 'OSIsoft.PISDKCommon.dll', 'OSIsoft.PITimeServer.dll')]
+    if not compiler.is_file() or not af_sdk.is_file() or not all(dll.is_file() for dll in pi_sdk_dlls):
+        pytest.skip('Requires Windows C# compiler and local PI AF Client (AF SDK)')
     executable = tmp_path / 'PIReader.exe'
     command = [str(compiler), '/nologo', '/platform:x86', f'/out:{executable}',
                '/reference:System.Web.Extensions.dll',
-               *[f'/reference:{path}' for path in libraries],
+               f'/reference:{af_sdk}',
+               *(f'/reference:{dll}' for dll in pi_sdk_dlls),
                str(root / 'PIReader' / 'Program.cs'),
                str(root / 'PIReader' / 'TimeExpressionParser.cs'),
                str(root / 'PIReader' / 'Properties' / 'AssemblyInfo.cs')]
@@ -428,7 +431,7 @@ def test_pi_reader_top_level_error_output(tmp_path):
     import verify_public_release
     assert verify_public_release.executable_problems(
         executable, verify_public_release.release_metadata.identifiers()['file:PIReader'], reader=True) == []
-    for library in libraries:
+    for library in pi_sdk_dlls:
         shutil.copyfile(library, tmp_path / library.name)
     secret = 'Fake-CSharp-Password-Only-For-Tests'
     for args in ([f'--UID=test;PWD={secret}', 'value'],

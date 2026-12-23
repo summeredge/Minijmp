@@ -6,7 +6,7 @@
     [ValidateSet('CurrentUser', 'LocalMachine')]
     [string]$CertificateStore = 'CurrentUser',
     [string]$PiSdkDirectory,
-    [string]$FrameworkReferenceDirectory,
+    [string]$AfSdkDirectory,
     [string]$SignToolPath
 )
 
@@ -138,22 +138,15 @@ if (!$GitOnly) {
             Add-Result 'BLOCKED' "缺少 PI SDK 编译引用：$name（$PiSdkDirectory）"
         }
     }
-    $msbuild = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\MSBuild.exe'
-    if (!(Test-Path -LiteralPath $msbuild -PathType Leaf)) { Add-Result 'BLOCKED' '缺少 .NET Framework MSBuild 工具。' }
-    else { Add-Result 'PASS' 'PIReader 将从源码编译；三个 PI SDK DLL 随运行包提供，源码包排除。' }
+    if (!$AfSdkDirectory) { $AfSdkDirectory = Join-Path ${env:ProgramFiles(x86)} 'PIPC\AF\PublicAssemblies\4.0' }
+    if (!(Test-Path -LiteralPath (Join-Path $AfSdkDirectory 'OSIsoft.AFSDK.dll') -PathType Leaf)) {
+        Add-Result 'BLOCKED' "缺少 AF SDK 编译引用：OSIsoft.AFSDK.dll（$AfSdkDirectory）"
+    }
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+    if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { Add-Result 'BLOCKED' '缺少 .NET Framework C# 编译器。' }
+    else { Add-Result 'PASS' 'PIReader 将从源码编译（默认 AF SDK，失败回退 PI SDK；Sdk=PI 可强制 PI SDK）；内部包随附三个 PI SDK DLL，AF SDK 由目标机 PI AF Client 提供，不随包分发。' }
     $frameworkRelease = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -Name Release -ErrorAction SilentlyContinue).Release
     if (!$frameworkRelease -or $frameworkRelease -lt 528040) { Add-Result 'BLOCKED' '编译 PIReader 需要 .NET Framework 4.8 或更高版本。' }
-    if (!$FrameworkReferenceDirectory) {
-        $FrameworkReferenceDirectory = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
-    }
-    foreach ($name in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Web.Extensions.dll')) {
-        if (!(Test-Path -LiteralPath (Join-Path $FrameworkReferenceDirectory $name) -PathType Leaf)) {
-            Add-Result 'BLOCKED' "缺少 .NET Framework 4.8 参考程序集：$name（$FrameworkReferenceDirectory）"
-        }
-    }
-    if (!(Test-Path -LiteralPath (Join-Path $FrameworkReferenceDirectory 'RedistList\FrameworkList.xml') -PathType Leaf)) {
-        Add-Result 'BLOCKED' '缺少 .NET Framework 4.8 参考程序集清单。'
-    }
 
     if ($InternalReview) {
         Add-Result 'WARNING' '内部送审模式：代码签名状态：暂未实施，企业审批及替代控制说明由申请人另行提供。'

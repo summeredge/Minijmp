@@ -364,15 +364,17 @@ textarea { resize: vertical; }
 
 .cluster-dialog { width: min(850px, 94vw); }
 .cluster-dialog .scatter { height: min(510px, 64vh); }
-.pi-import { width: min(640px, 94vw); }
+.pi-import { width: min(720px, 94vw); min-width: min(560px, 94vw); min-height: 320px;
+  max-width: 96vw; max-height: 94dvh; resize: both; }
 .pi-import form { gap: 7px; }
 .pi-config-row, .pi-search-row { display: flex; align-items: end; gap: 8px; }
 .pi-config-row label, .pi-search-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 .pi-config-row input, .pi-search-row input { flex: 1; min-width: 0; width: 100%; }
-.pi-connection { display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; gap: 8px; align-items: end; }
+.pi-connection { display: grid; grid-template-columns: 1.05fr .9fr .9fr 1.25fr auto; gap: 8px; align-items: end; }
 .pi-times { display: grid; grid-template-columns: 1fr 1fr 110px; gap: 8px; }
 .pi-connection label, .pi-times label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .pi-connection input, .pi-times input { flex: 1; min-width: 0; width: 100%; }
+.pi-connection select { flex: 1; min-width: 0; width: 100%; }
 .pi-selected-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 .pi-tags { border: 1px solid var(--line); border-radius: 4px; background: var(--paper); overflow: hidden; }
 .pi-tag-header, .pi-tag { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; }

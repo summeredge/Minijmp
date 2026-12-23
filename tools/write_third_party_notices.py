@@ -150,14 +150,18 @@ def generate(destination, public=False, plotly_pilot=False, web_preview=False):
         rows.append(f'- Microsoft WebView2 SDK {WEBVIEW2_SDK_VERSION} — BSD-3-Clause; see bundled LICENSE and NOTICE')
 
     if public:
-        pi_bundle = ('本公开候选包不包含 OSIsoft/AVEVA PI SDK 组件；'
-                     '包含自研 PIReader.exe；PI 功能需要目标电脑合法安装兼容的 PI SDK/PIPC，默认配置为 PIReader/config.txt。未实测企业 PI 连接。\n\n')
+        pi_bundle = ('本公开候选包不包含 OSIsoft/AVEVA SDK 组件；'
+                     '包含自研 PIReader.exe。PIReader 默认优先使用 PI AF SDK，失败自动回退 PI SDK；config.txt 设置 Sdk=PI 可强制 PI SDK；'
+                     'PI 功能需要目标电脑合法安装兼容的 PI AF Client（AF SDK）或 PI SDK/PIPC，默认配置为 PIReader/config.txt。未实测企业 PI 连接。\n\n')
         pireader_line = ('PIReader C# source and binary: copyright MiniJMP project maintainers; in-house, GPL-3.0-only; see LICENSE. '
                          'The public runtime reuses PIReader/PIReader.exe; see BUILD-INFO.txt for its version, digest and any recorded provenance.\n')
         sdk_line = ('OSIsoft/AVEVA PI SDK DLLs remain proprietary third-party components and are not distributed '
-                    'in this public candidate. Excluding DLLs does not establish compliance with all license requirements.\n\n')
+                    'in this public candidate. OSIsoft.AFSDK.dll is also not distributed. '
+                    'Excluding DLLs does not establish compliance with all license requirements.\n\n')
     else:
-        pi_bundle = ('MiniJMP V1.2 Windows 发布包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。\n\n')
+        pi_bundle = ('MiniJMP 内部 Windows 包随附三个 PI SDK 相关组件（OSIsoft.PISDK.dll、OSIsoft.PISDKCommon.dll、OSIsoft.PITimeServer.dll），用于支持 AF SDK 失败回退和强制 PI SDK 数据访问。'
+                     'PIReader 默认优先使用 PI AF SDK，失败自动回退 PI SDK；config.txt 设置 Sdk=PI 可强制 PI SDK。AF SDK 由目标机安装的 PI AF Client 提供，不随包分发。'
+                     'PI 数据导入功能须在已取得相应授权、安装并正确配置 PI AF Client（AF SDK）或 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。\n\n')
         pireader_line = ('PIReader C# source and binary: copyright MiniJMP project maintainers; in-house, GPL-3.0-only; see LICENSE. '
                          'The source-built runtime executable is PIReader/PIReader.exe.\n')
         sdk_line = ('OSIsoft/AVEVA PI SDK DLLs remain proprietary third-party components. Packaging does not verify '

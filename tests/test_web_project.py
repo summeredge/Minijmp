@@ -396,18 +396,33 @@ def test_web_pi_default_config_saves_connection_and_preserves_blank_password(
     assert info.pop('loaded') is True
     original_revision = info.pop('connection_revision')
     assert info == {'config_path': str(config), 'exists': True, 'server': 'pi.example',
-                    'user': 'operator', 'password_set': True}
+                    'user': 'operator', 'password_set': True, 'sdk': 'AF', 'missing': False}
     saved = desktop.save_pi_connection('new.example', 'next-user', '')
     assert saved.pop('loaded') is True
     assert saved.pop('connection_revision') != original_revision
     assert saved == {'config_path': str(config), 'exists': True, 'server': 'new.example',
-                     'user': 'next-user', 'password_set': True}
+                     'user': 'next-user', 'password_set': True, 'sdk': 'AF', 'missing': False}
     assert read_connection(config) == {'server': 'new.example', 'user': 'next-user',
                                        'password': 'secret'}
 
     desktop.save_pi_connection('final.example', 'final-user', 'new-password')
     assert read_connection(config) == {'server': 'final.example', 'user': 'final-user',
                                        'password': 'new-password'}
+
+
+def test_web_pi_sdk_switch_persists_and_is_reported(tmp_path, monkeypatch):
+    from pi_config import read_sdk
+
+    config = _pi_default_root(tmp_path, monkeypatch)
+    config.write_text('Server=pi.example\nUser=operator\nPassword=secret\n', encoding='utf-8')
+    desktop = Desktop(None)
+
+    saved = desktop.save_pi_connection('pi.example', 'operator', '', str(config), 'PI')
+    assert saved['sdk'] == 'PI'
+    assert read_sdk(config) == 'PI'
+    saved = desktop.save_pi_connection('pi.example', 'operator', '', str(config), 'AF')
+    assert saved['sdk'] == 'AF'
+    assert read_sdk(config) == 'AF'
 
 
 def test_web_pi_selected_config_is_used_for_info_save_search_read_and_import(
@@ -459,7 +474,7 @@ def test_web_pi_selected_config_is_used_for_info_save_search_read_and_import(
     assert saved.pop('loaded') is True
     assert saved.pop('connection_revision')
     assert saved == {'config_path': str(third), 'exists': True, 'server': 'third.example',
-                     'user': 'operator', 'password_set': True}
+                     'user': 'operator', 'password_set': True, 'sdk': 'AF', 'missing': False}
     assert read_connection(third)['password'] == 'old'
     desktop.read_pi('session-2', ['TAG.A'], '*-1h', '*', '5m')
     assert seen[-1] == ('read', ('TAG.A',), str(third))
@@ -514,10 +529,13 @@ def test_web_pi_actions_reject_unconfirmed_expected_path(tmp_path, monkeypatch):
     assert (config.read_bytes(), alternate.read_bytes()) == before
 
     missing = tmp_path / 'missing-config.txt'
-    assert desktop.set_pi_config(str(missing))['loaded'] is False
-    with pytest.raises(ValueError, match='无法读取'):
-        desktop.save_pi_connection('old.example', 'old-user', '', str(missing))
-    assert not missing.exists()
+    info = desktop.set_pi_config(str(missing))
+    assert info['loaded'] is False and info['missing'] is True
+    saved = desktop.save_pi_connection('old.example', 'old-user', '', str(missing))
+    assert saved['loaded'] is True and saved['exists'] is True and saved['missing'] is False
+    assert missing.exists()
+    from pi_config import read_connection
+    assert read_connection(missing) == {'server': 'old.example', 'user': 'old-user', 'password': ''}
 
 
 def test_web_pi_connection_revision_compares_effective_fields_only(tmp_path, monkeypatch):
@@ -795,7 +813,7 @@ def test_pi_config_choice_keeps_display_and_actions_on_one_path(tmp_path, monkey
     assert saved.pop('connection_revision')
     assert saved == {'config_path': str(invalid), 'exists': True,
                      'server': 'recovered.example', 'user': 'operator',
-                     'password_set': False}
+                     'password_set': False, 'sdk': 'AF', 'missing': False}
     assert desktop.pi_config_info()['config_path'] == str(invalid)
 
     valid = tmp_path / 'valid.txt'

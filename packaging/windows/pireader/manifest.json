@@ -1,11 +1,9 @@
 {
-  "version": "1.0.0.0",
-  "sha256": "3EEEA2BB6D747BD2731C2F405F2A1FECBDB6C0FAC672F659F1C26ECD2DDF23D0",
+  "version": "1.2.2.1",
+  "sha256": "B35062889840D76BBB6A71B8894E6CEF6E7D1D08DBA76797143D5234D7534B66",
   "provenance": {
-    "git_blob": "0eb622e9b9dbcd83d6e957e8aee10624269c34dc",
-    "packaging_commit": "785636091bd2bb4c1853f28d6ce283c0237421ed",
-    "same_blob_at_legacy_path_commit": "ca0571dcf9b322212624fbde9207a74bf33b995b",
     "ownership_and_license": "In-house PIReader source and binary; included under MiniJMP GPL v3 as confirmed by the project maintainer",
-    "source_build_and_field_validation": "Historical records incomplete; accepted for V1.3.0 without rebuilding; see docs/release/SOURCE-PROVENANCE.md"
+    "source_build": "Built 2026-12-22 from PIReader source for .NET Framework 4.8 x86 with csc.exe, the three PI SDK reference DLLs and OSIsoft.AFSDK.dll 4.0.0.0 (file version 3.1.0.1156). Default is AF SDK bulk interpolation with automatic fallback to PI SDK; config Sdk=PI forces PI SDK.",
+    "field_validation": "2026-12-22: 25 unique tags, 2026-12-19 11:00:00 to 2026-12-22 11:00:00, 1m interval; default AF SDK and Sdk=PI outputs matched on columns, timestamps, row count and values."
   }
 }

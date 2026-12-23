@@ -39,7 +39,7 @@ V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue �
 | 高级 SPC | EWMA、CUSUM、Nelson 八规则、多变量 Hotelling T²；保留原有 I-MR、Xbar-R/S、NP/P/C/U 等控制图。 |
 | 质量工具 | 帕累托图、运行图、因果（鱼骨）图、多变异图、属性一致性分析。 |
 | 绘图 | “通用绘图器”和独立图形入口；扩展条形、区域、矩阵、等值线、三维散点/曲面、气泡、边际、ECDF、区间、概率图等。 |
-| 工业数据 | 配合外部 PIReader/PI SDK，通过 Tag 或 Tag Mask 查询 PI 历史数据并导入当前工作表。 |
+| 工业数据 | 配合外部 PIReader（默认 AF SDK，失败回退 PI SDK），通过 Tag 或 Tag Mask 查询 PI 历史数据并导入当前工作表。 |
 | 工程与分析历史 | 保存和恢复多工作表工程、DOE 状态、分析报告、结构化结果及 Matplotlib 图形；可按工作表查找、重开和导出历史结果。 |
 | 多图布局 | 将不同工作表的已有 Matplotlib 图形快照排成网格，导出 PNG、PDF 或复制整页。布局可随工程保存，保留添加时的图形和实际源分辨率。含布局的工程使用 v3 格式，当前版本同时支持打开 v1/v2。 |
 | 数据与部署 | 分块导入大型 CSV、恢复 Excel 高精度数值、保护导出文件；提供 Windows 64 位 PyInstaller `onedir` 构建方案及内嵌图标。 |
@@ -74,9 +74,9 @@ npm --prefix web-ui run build
 
 ## PI 历史数据导入（可选）
 
-使用 **文件 → 导入 PI 数据**。程序固定从应用根目录的 `PIReader/PIReader.exe` 查询数据；默认使用应用根目录的 `PIReader/config.txt`，另行选择的配置文件仅当前运行期间有效。成功查询会新建并选中 PI 数据工作表，原工作表保留。公开 Windows 包提供固定 reader 和空白配置模板；企业内部构建从源码编译 PIReader，并随包提供三个指定 SDK DLL。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。公开 Git、源码 ZIP 和公开 Windows 包均排除三个专有 SDK DLL。
+使用 **文件 → 导入 PI 数据**。程序固定从应用根目录的 `PIReader/PIReader.exe` 查询数据；默认使用应用根目录的 `PIReader/config.txt`，另行选择的配置文件仅当前运行期间有效。成功查询会新建并选中 PI 数据工作表，原工作表保留。公开 Windows 包提供固定 reader 和空白配置模板；企业内部构建从源码编译 PIReader，并随包提供三个指定 PI SDK DLL。PIReader 默认优先使用 PI AF SDK（未写 `Sdk`、`Sdk=AF` 或 `Sdk=AUTO`），AF SDK 不可用或调用失败时自动回退到经典 PI SDK；导入界面的“取数引擎”下拉框可切换并保存 `Sdk=AF`/`Sdk=PI`，`Sdk=PI` 强制只使用 PI SDK。AF SDK 由目标机安装的 PI AF Client 提供，不随包分发。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI AF Client（AF SDK）或 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。公开 Git、源码 ZIP 和公开 Windows 包均排除 OSIsoft/AVEVA SDK DLL。
 
-详细操作、约束与错误处理见 [PI 数据导入文档](docs/PI-data-import.md)。普通统计功能不依赖 PI SDK。
+详细操作、约束与错误处理见 [PI 数据导入文档](docs/PI-data-import.md)。普通统计功能不依赖 PI SDK 或 AF SDK。
 
 ## 帮助与技术文档
 
@@ -99,4 +99,3 @@ npm --prefix web-ui run build
 ---
 
 **[GNU GPL v3 许可](LICENSE)** · **[原始项目](https://github.com/garrydu/Minijmp)** · **[当前二次开发仓库](https://github.com/summeredge/Minijmp)**
-

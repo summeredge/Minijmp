@@ -31,6 +31,7 @@ def test_public_runtime_archive_needs_its_core_files_only():
     ('MiniJMP-V1.2.1/PIReader/OSIsoft.PISDK.dll', 'proprietary PI SDK component'),
     ('MiniJMP-V1.2.1/PIReader/OSIsoft.PITimeServer.dll', 'proprietary PI SDK component'),
     ('MiniJMP-V1.2.1/PIReader/OSIsoft.PISDKCommon.dll', 'proprietary PI SDK component'),
+    ('MiniJMP-V1.2.1/PIReader/OSIsoft.AFSDK.dll', 'proprietary PI SDK component'),
     ('MiniJMP-V1.2.1/PIReader/company.ini', 'unexpected PIReader file'),
     ('MiniJMP-V1.2.1/config.txt', 'local PI settings'),
     ('MiniJMP-V1.2.1/SDK-COMPONENTS.json', 'proprietary SDK inventory'),
@@ -280,6 +281,9 @@ def test_public_notices_describe_source_built_reader(tmp_path, monkeypatch):
     assert 'PIReader/PIReader.exe' in text and 'PIReader/config.txt' in text
     assert 'GitHub Actions 自动构建' not in text
     assert 'PI 数据导入功能不可用' not in text
+    assert '默认优先使用 PI AF SDK' in text
+    assert 'Sdk=PI' in text
+    assert 'OSIsoft.AFSDK.dll is also not distributed' in text
     assert 'Excluding DLLs does not establish compliance' in text
 
 @pytest.mark.parametrize('fault, expected', [

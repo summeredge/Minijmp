@@ -130,7 +130,10 @@ def test_release_builds_pireader_and_excludes_sdk_binaries():
     assert "Copy-Item -LiteralPath (Join-Path $piSource 'PIReader.exe')" not in script
     assert "Copy-Item -LiteralPath $compiledReader -Destination (Join-Path $piTarget 'PIReader.exe')" in script
     assert '$piDllNames' not in script
-    assert 'three proprietary OSIsoft DLLs are distributed in PIReader/' in script
+    assert 'three proprietary OSIsoft PI SDK DLLs are distributed in PIReader/' in script
+    assert 'Copy-Item -LiteralPath $sdkInput -Destination $sdkOutput' in script
+    assert 'SDK-COMPONENTS.json' in script
+    assert 'no OSIsoft/AVEVA SDK DLLs bundled' in script
     import runpy
     SOURCE_SKIP_PATHS = runpy.run_path(str(ROOT / 'tools/make_zip.py'))['SOURCE_SKIP_PATHS']
     assert {'PIReader/PIReader.exe', 'PIReader/OSIsoft.PISDK.dll',
@@ -254,6 +257,10 @@ def test_third_party_notice_generator_copies_dependency_licenses(tmp_path):
     assert 'PIReader C# source and binary: copyright MiniJMP project maintainers; in-house, GPL-3.0-only' in notice
     assert 'PI adapter (code/pi_reader.py)' in notice
     assert 'OSIsoft/AVEVA PI SDK DLLs remain proprietary third-party components' in notice
+    assert '默认优先使用 PI AF SDK' in notice
+    assert 'Sdk=PI' in notice
+    assert '随附三个 PI SDK 相关组件' in notice
+    assert '不随包分发' in notice
     assert 'excluded from both release archives' not in notice
     licenses = destination / 'THIRD-PARTY-LICENSES'
     for name in ('Carbon-Icons-Apache-2.0.txt', 'Tabler-Icons-MIT.txt'):

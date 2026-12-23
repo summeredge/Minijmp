@@ -193,7 +193,7 @@ export type FormulaItem = { column: string; expression: string; stale: boolean; 
   warning: string; sources: string[] }
 export type FormulaInfo = { auto: boolean; items: FormulaItem[] }
 export type PiConfigInfo = { config_path: string; loaded: boolean; exists: boolean; server: string; user: string;
-  password_set: boolean; connection_revision: string | null }
+  password_set: boolean; sdk: string; missing: boolean; connection_revision: string | null }
 export type LayoutSettings = {
   name: string; title: string; width: number; height: number; margin: number
   gap_x: number; gap_y: number; background: string; numbered: boolean; rows: number; columns: number
@@ -527,7 +527,7 @@ export interface DesktopApi {
   export_chart_image(encoded: string): Promise<boolean>
   pi_config(): Promise<string>
   pi_config_info(): Promise<PiConfigInfo>
-  save_pi_connection(server: string, user: string, password: string, configPath?: string): Promise<PiConfigInfo>
+  save_pi_connection(server: string, user: string, password: string, configPath?: string, sdk?: string): Promise<PiConfigInfo>
   set_pi_config(configPath: string): Promise<PiConfigInfo>
   choose_pi_config(): Promise<string | null>
   import_pi(tags: string[], start: string, end: string, interval: string): Promise<Dataset[]>

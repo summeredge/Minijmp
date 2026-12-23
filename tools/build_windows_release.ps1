@@ -12,7 +12,7 @@
     [ValidateSet('CurrentUser', 'LocalMachine')]
     [string]$CertificateStore = 'CurrentUser',
     [string]$PiSdkDirectory,
-    [string]$FrameworkReferenceDirectory,
+    [string]$AfSdkDirectory,
     [string]$SignToolPath
 )
 
@@ -71,12 +71,11 @@ if ($isPublicPackage) {
 } else {
 if (!$PiSdkDirectory) { $PiSdkDirectory = Join-Path $root 'PIReader' }
 $piSdkNames = @('OSIsoft.PISDK.dll', 'OSIsoft.PISDKCommon.dll', 'OSIsoft.PITimeServer.dll')
-if (!$FrameworkReferenceDirectory) {
-    $FrameworkReferenceDirectory = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
-}
-$msbuild = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\MSBuild.exe'
-if (!(Test-Path -LiteralPath $msbuild -PathType Leaf)) {
-    throw 'The .NET Framework MSBuild tool was not found.'
+if (!$AfSdkDirectory) { $AfSdkDirectory = Join-Path ${env:ProgramFiles(x86)} 'PIPC\AF\PublicAssemblies\4.0' }
+$afSdkName = 'OSIsoft.AFSDK.dll'
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+if (!(Test-Path -LiteralPath $csc -PathType Leaf)) {
+    throw 'The .NET Framework C# compiler was not found.'
 }
 $frameworkRelease = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -Name Release -ErrorAction SilentlyContinue).Release
 if (!$frameworkRelease -or $frameworkRelease -lt 528040) {
@@ -87,18 +86,11 @@ foreach ($sdkName in $piSdkNames) {
         throw "PI SDK build reference missing: $sdkName in $PiSdkDirectory. Supply legally authorized build references. Do not upload proprietary DLLs without company authorization."
     }
 }
-foreach ($frameworkName in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Web.Extensions.dll')) {
-    if (!(Test-Path -LiteralPath (Join-Path $FrameworkReferenceDirectory $frameworkName) -PathType Leaf)) {
-        throw ".NET Framework 4.8 reference assembly missing: $frameworkName in $FrameworkReferenceDirectory"
-    }
-}
-$FrameworkReferenceDirectory = (Resolve-Path -LiteralPath $FrameworkReferenceDirectory).Path
-if ((Split-Path -Leaf $FrameworkReferenceDirectory) -ne 'v4.8' -or
-    (Split-Path -Leaf (Split-Path -Parent $FrameworkReferenceDirectory)) -ne '.NETFramework' -or
-    !(Test-Path -LiteralPath (Join-Path $FrameworkReferenceDirectory 'RedistList\FrameworkList.xml') -PathType Leaf)) {
-    throw 'FrameworkReferenceDirectory must be a complete .NETFramework/v4.8 reference assembly directory.'
+if (!(Test-Path -LiteralPath (Join-Path $AfSdkDirectory $afSdkName) -PathType Leaf)) {
+    throw "AF SDK build reference missing: $afSdkName in $AfSdkDirectory. Install PI AF Client or supply OSIsoft.AFSDK.dll under its license."
 }
 $PiSdkDirectory = (Resolve-Path -LiteralPath $PiSdkDirectory).Path
+$AfSdkDirectory = (Resolve-Path -LiteralPath $AfSdkDirectory).Path
 $piSdkBuildInputs = foreach ($sdkName in $piSdkNames) {
     $sdkPath = Join-Path $PiSdkDirectory $sdkName
     $assemblyVersion = [Reflection.AssemblyName]::GetAssemblyName($sdkPath).Version
@@ -107,6 +99,12 @@ $piSdkBuildInputs = foreach ($sdkName in $piSdkNames) {
     $sha256 = (Get-FileHash -LiteralPath $sdkPath -Algorithm SHA256).Hash
     "$sdkName (AssemblyVersion=$assemblyVersion; FileVersion=$fileVersion; SHA256=$sha256)"
 }
+$afSdkPath = Join-Path $AfSdkDirectory $afSdkName
+$afAssemblyVersion = [Reflection.AssemblyName]::GetAssemblyName($afSdkPath).Version
+$afFile = Get-Item -LiteralPath $afSdkPath
+$afFileVersion = $afFile.VersionInfo.FileVersion
+$afSha256 = (Get-FileHash -LiteralPath $afSdkPath -Algorithm SHA256).Hash
+$afSdkBuildInput = "$afSdkName (AssemblyVersion=$afAssemblyVersion; FileVersion=$afFileVersion; SHA256=$afSha256)"
 
 }
 
@@ -293,16 +291,15 @@ Write-Output 'Building PIReader from project source...'
 $piBuild = Join-Path $buildRoot 'pireader'
 New-Item -ItemType Directory -Path $piBuild | Out-Null
 $compiledReader = Join-Path $piBuild 'PIReader.exe'
-$frameworkRoot = (Split-Path -Parent (Split-Path -Parent $FrameworkReferenceDirectory)) + '/'
-$piIntermediate = (Join-Path $buildRoot 'pireader-obj') + '/'
-# A forward trailing slash also survives Windows PowerShell 5.1 argument quoting.
-$readerArgs = @(
-    (Join-Path $root 'PIReader\PIReader.csproj'),
-    '/nologo', '/t:Build', '/p:Configuration=Release', '/p:Platform=AnyCPU',
-    "/p:TargetFrameworkRootPath=$frameworkRoot", "/p:ReferencePath=$PiSdkDirectory",
-    "/p:OutputPath=$piBuild/", "/p:IntermediateOutputPath=$piIntermediate", '/verbosity:minimal'
-)
-& $msbuild @readerArgs *>> $buildLog
+$readerSources = @('TimeExpressionParser.cs', 'Program.cs', 'Properties\AssemblyInfo.cs') |
+    ForEach-Object { Join-Path $root ('PIReader\' + $_) }
+$readerReferences = @("/reference:$afSdkPath")
+foreach ($sdkName in $piSdkNames) {
+    $readerReferences += "/reference:$(Join-Path $PiSdkDirectory $sdkName)"
+}
+$readerArgs = @('/nologo', '/platform:x86', '/optimize+') + $readerReferences +
+    @('/reference:System.Web.Extensions.dll', "/out:$compiledReader") + $readerSources
+& $csc @readerArgs *>> $buildLog
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $compiledReader -PathType Leaf)) {
     throw "Compiling PIReader from source failed; see $buildLog"
 }
@@ -352,7 +349,7 @@ Copy-Item -LiteralPath $rawApp -Destination $releaseDir -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $releaseDir 'LICENSE')
 $usageText = (Get-Content -LiteralPath (Join-Path $root 'packaging\windows\USAGE.txt') -Raw -Encoding utf8).TrimEnd()
 if ($isPublicPackage) {
-    $usageText += $nl + $nl + '本公开候选包包含自研 PIReader.exe，不提供三个 OSIsoft 专有 SDK DLL；使用 PI 需要目标电脑合法安装兼容的 PI SDK/PIPC。默认配置为 PIReader/config.txt。PIReader 版本和摘要见 BUILD-INFO.txt。'
+    $usageText += $nl + $nl + '本公开候选包包含自研 PIReader.exe，不提供 OSIsoft/AVEVA SDK DLL。PIReader 默认优先使用 AF SDK，失败自动回退 PI SDK；config.txt 设置 Sdk=PI 可强制 PI SDK，导入界面可切换取数引擎。使用 PI 需要目标电脑合法安装兼容的 PI AF Client（AF SDK）或 PI SDK/PIPC。默认配置为 PIReader/config.txt。PIReader 版本和摘要见 BUILD-INFO.txt。'
 }
 Copy-Item -LiteralPath $license -Destination (Join-Path $releaseDir 'WEB-THIRD-PARTY-LICENSES.md')
 Copy-Item -LiteralPath (Join-Path $webDir 'node_modules\echarts\NOTICE') -Destination (Join-Path $releaseDir 'ECHARTS-NOTICE.txt')
@@ -439,9 +436,9 @@ $treeState = if ($branch -eq 'source bundle') {
     'Working tree was clean; build inputs matched Git HEAD.'
 }
 $piBundlingNote = if ($isPublicPackage) {
-    'Public candidate: PIReader/PIReader.exe reused from the fixed verified input; no OSIsoft SDK DLLs bundled. Default config: PIReader/config.txt. Target machine requires legally installed compatible PI SDK/PIPC; see BUILD-INFO.txt for the PIReader version and digest.'
+    'Public candidate: PIReader/PIReader.exe reused from the fixed verified input; no OSIsoft/AVEVA SDK DLLs bundled. PIReader prefers AF SDK by default and falls back to PI SDK; Sdk=PI in config.txt forces PI SDK, and the import dialog can switch engines. Default config: PIReader/config.txt. Target machine requires a legally installed compatible PI AF Client (AF SDK) or PI SDK/PIPC; see BUILD-INFO.txt for the PIReader version and digest.'
 } else {
-    'MiniJMP 内部 Windows 包随附三个 PI SDK 相关组件，用于支持 PI 数据访问。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。'
+    'MiniJMP 内部 Windows 包随附三个 PI SDK 相关组件，用于支持 AF SDK 失败回退和强制 PI SDK 数据访问。PIReader 默认优先使用 AF SDK，失败自动回退 PI SDK；config.txt 设置 Sdk=PI 可强制 PI SDK，导入界面可切换取数引擎。AF SDK 由目标机安装的 PI AF Client 提供，不随包分发。PI 数据导入功能须在已取得相应授权、安装并正确配置 PI AF Client（AF SDK）或 PI SDK/PIPC 运行环境，且具有 PI Server 访问权限的企业办公终端上使用。随包组件不构成完整的 PI System 运行环境，也不代表授予额外的软件使用或再分发许可。'
 }
 $buildInfoLines = @(
     "MiniJMP $productVersion Windows x64",
@@ -462,8 +459,9 @@ $buildInfoLines = @(
 if (!$isPublicPackage) {
     $buildInfoLines += @(
         ("PI SDK build references and bundled proprietary runtime files: " + ($piSdkBuildInputs -join '; ')),
-        'PIReader: built from project source for .NET Framework 4.8, x86; three proprietary OSIsoft DLLs are distributed in PIReader/.',
-        'The DLLs do not include or register the full PI SDK/PIPC runtime. Target-machine runtime, licensing and PI Server connectivity were not verified.'
+        ("AF SDK build reference (default runtime, PI SDK fallback): " + $afSdkBuildInput),
+        'PIReader: built from project source for .NET Framework 4.8, x86; prefers AF SDK by default and falls back to PI SDK, while Sdk=PI forces PI SDK; three proprietary OSIsoft PI SDK DLLs are distributed in PIReader/ for fallback or forced PI SDK mode.',
+        'AF SDK is not bundled: the target machine must have a compatible PI AF Client (AF SDK) installed for the default path. The bundled DLLs do not include or register the full PI SDK/PIPC runtime. Target-machine runtime, licensing and PI Server connectivity were not verified.'
     )
 } else {
     $buildInfoLines += @(
@@ -502,7 +500,7 @@ Set-Content -LiteralPath (Join-Path $releaseDir 'BUILD-INFO.txt') -Value $buildI
     "Corresponding source archive: MiniJMP-$artifactVersion-Source.zip",
     "Base Git HEAD: $head",
     'Repository: https://github.com/summeredge/Minijmp',
-    'The source ZIP contains the corresponding source files and build scripts; it omits .git, OSIsoft PI SDK assemblies and real PI connection settings.',
+    'The source ZIP contains the corresponding source files and build scripts; it omits .git, OSIsoft/AVEVA PI SDK/AF SDK assemblies and real PI connection settings.',
     'WebView2 build prerequisites and the separate PIReader inputs are listed in PACKAGING.md and SOURCE-BUNDLE-INFO.txt.'
 ) -join $nl | Set-Content -LiteralPath (Join-Path $releaseDir 'SOURCE-CODE.txt') -Encoding utf8
 
@@ -541,7 +539,7 @@ try {
         "Working tree: $treeState",
         'This archive contains the MiniJMP and PIReader project sources. The public PIReader binary input and any recorded provenance are described in packaging/windows/pireader/manifest.json.',
         'SOURCE-MANIFEST.txt lists every staged file except the manifest itself, with its SHA256 at packaging time.',
-        'The source ZIP omits .git and OSIsoft PI SDK assemblies; the corresponding SDK and .NET Framework 4.8 build tools must be supplied under their applicable licenses to rebuild PIReader.',
+        'The source ZIP omits .git and OSIsoft/AVEVA PI SDK/AF SDK assemblies; a compatible PI AF Client (AF SDK, default) or PI SDK/PIPC (fallback/forced PI) and .NET Framework 4.8 build tools must be supplied under their applicable licenses to rebuild PIReader.',
         'Repository origin: https://github.com/summeredge/Minijmp'
     ) -join $nl
     Set-Content -LiteralPath (Join-Path $sourceStage 'SOURCE-BUNDLE-INFO.txt') -Value $sourceInfo -Encoding utf8

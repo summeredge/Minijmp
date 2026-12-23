@@ -37,7 +37,7 @@ The software is provided “as is,” without express or implied warranties. Min
 | Advanced SPC | EWMA, CUSUM, the eight Nelson rules, and multivariate Hotelling's T², alongside the existing I-MR, Xbar-R/S, NP/P/C/U, and other control charts. |
 | Quality tools | Pareto charts, run charts, cause-and-effect (fishbone) diagrams, multi-vari charts, and attribute agreement analysis. |
 | Plotting | A general-purpose plot builder and standalone plotting entry points; extended bar, area, matrix, contour, 3D scatter/surface, bubble, marginal, ECDF, interval, and probability plots, among others. |
-| Industrial data | Querying PI historical data by Tag or Tag Mask through the external PIReader/PI SDK, then importing it into the current worksheet. |
+| Industrial data | Querying PI historical data by Tag or Tag Mask through the external PIReader (PI AF SDK by default, falling back to PI SDK), then importing it into the current worksheet. |
 | Data and deployment | Improved CSV/Excel result export and protection against failed overwrites; a Windows 64-bit PyInstaller `onedir` build workflow with an embedded icon. |
 
 Statistical methods, defaults, and applicability conditions can differ across software. These features do not imply that every option or numerical result matches Minitab or JMP. Some methods are approximate or depend on specific assumptions; see the corresponding help for details.
@@ -70,9 +70,9 @@ Enterprise Defender, TsdEncrypt/DLP transparent encryption, and other security p
 
 ## Optional PI Historical Data Import
 
-Choose **File → Import PI Data**. The application always runs `PIReader/PIReader.exe` from its application folder; the dialog selects only `config.txt`, and Windows remembers a valid configuration path. A successful query creates and selects a new PI worksheet while keeping existing worksheets. A public Windows package includes the fixed reader and a blank configuration template but excludes the proprietary PI SDK DLLs; internal builds may include three SDK files. The local machine still requires a compatible **PI SDK/PIPC runtime** and permission to access the server. Enter a Tag or Tag Mask, historical time range, and sampling interval.
+Choose **File → Import PI Data**. The application always runs `PIReader/PIReader.exe` from its application folder; the dialog selects only `config.txt`, and Windows remembers a valid configuration path. A successful query creates and selects a new PI worksheet while keeping existing worksheets. A public Windows package includes the fixed reader and a blank configuration template but excludes the proprietary OSIsoft/AVEVA SDK DLLs; internal builds bundle three PI SDK DLLs. PIReader prefers **PI AF SDK** by default (no `Sdk` key, `Sdk=AF`, or `Sdk=AUTO`) and automatically falls back to the classic **PI SDK** if AF SDK is unavailable or fails; `Sdk=PI` forces PI SDK only. The “取数引擎” selector in the import dialog switches and saves `Sdk=AF`/`Sdk=PI`. AF SDK must be provided by a compatible **PI AF Client** installed on the local machine and is not bundled; the fallback/forced PI SDK mode requires a compatible **PI SDK/PIPC** runtime. Server access permission is also required. Enter a Tag or Tag Mask, historical time range, and sampling interval.
 
-For operating instructions, constraints, and error handling, see the [PI data import guide](docs/PI-data-import.md). Ordinary statistical features do not depend on the PI SDK.
+For operating instructions, constraints, and error handling, see the [PI data import guide](docs/PI-data-import.md). Ordinary statistical features do not depend on PI SDK or AF SDK.
 
 ## Help and Technical Documentation
 

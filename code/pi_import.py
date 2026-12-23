@@ -11,7 +11,14 @@ from tkinter.scrolledtext import ScrolledText
 import pandas as pd
 
 import pi_reader
-from pi_config import normalize_pi_path, read_connection, write_connection
+from pi_config import normalize_pi_path, read_connection, read_sdk, write_connection
+
+
+SDK_LABELS = {
+    'AF': 'AF SDK（默认，失败回退 PI SDK）',
+    'PI': 'PI SDK',
+}
+SDK_VALUES = {label: value for value, label in SDK_LABELS.items()}
 
 
 def query_size(tags, start, end, interval):
@@ -72,6 +79,7 @@ class PIImportDialog(tk.Toplevel):
         self.connection_fields = {}
         self._connection_path = None
         self._connection_rejected = False
+        self._connection_missing = False
         self._connection_values = {}
         for column, (key, label) in enumerate([('server', 'PI Server'), ('user', '用户'), ('password', '密码')]):
             field = self.connection_fields[key] = tk.StringVar()
@@ -84,6 +92,15 @@ class PIImportDialog(tk.Toplevel):
         save = ttk.Button(body, text='保存配置', command=self.write_config)
         save.grid(row=1, column=2, sticky='ew', padx=(8, 0))
         self._config_controls.append(save)
+        ttk.Label(connection, text='取数引擎').grid(
+            row=1, column=0, sticky='w', padx=(0, 8), pady=(6, 0))
+        self.sdk = tk.StringVar(value=SDK_LABELS['AF'])
+        sdk_box = ttk.Combobox(
+            connection, textvariable=self.sdk, values=tuple(SDK_LABELS.values()),
+            state='readonly', width=30)
+        sdk_box.grid(row=1, column=1, columnspan=5, sticky='w', pady=(6, 0))
+        self._config_controls.append(sdk_box)
+        self._sdk_value = 'AF'
 
         ttk.Label(body, text='Tag 搜索').grid(row=2, column=0, sticky='w')
         search_entry = ttk.Entry(body, textvariable=self.mask)
@@ -116,7 +133,7 @@ class PIImportDialog(tk.Toplevel):
         self.results.configure(yscrollcommand=scrollbar.set)
         self.results.bind('<Button-1>', self.toggle_tag)
         self.results.bind('<space>', self.toggle_tag)
-        ttk.Label(body, text='待导入 Tag（每行一个，最多 20 个）').grid(row=6, column=0, columnspan=3, sticky='w', pady=(10, 4))
+        ttk.Label(body, text='待导入 Tag（每行一个，最多 30 个）').grid(row=6, column=0, columnspan=3, sticky='w', pady=(10, 4))
         self.tags = ScrolledText(body, height=8, width=65, wrap='none')
         self.tags.grid(row=7, column=0, columnspan=3, sticky='nsew')
         footer = ttk.Frame(body)
@@ -144,10 +161,13 @@ class PIImportDialog(tk.Toplevel):
 
     def _reject_config(self, reason):
         self._connection_rejected = True
+        self._connection_missing = False
         # Keep the rejected path as a draft so a click following FocusOut
         # cannot use the old connection. Do not display the old fields as its own.
         for field in self.connection_fields.values():
             field.set('')
+        self.sdk.set(SDK_LABELS['AF'])
+        self._sdk_value = 'AF'
         kept = (f'上一有效配置（未切换）：{Path(self._connection_path).absolute()}。'
                 if self._connection_path is not None else '尚未加载有效配置。')
         self.set_status(f'{reason} {kept} 请确认路径后重试。')
@@ -161,15 +181,34 @@ class PIImportDialog(tk.Toplevel):
             return self._reject_config('请先选择 PI 配置文件。')
         try:
             fields = read_connection(candidate)
+            sdk = read_sdk(candidate)
+        except FileNotFoundError:
+            self._connection_rejected = False
+            self._connection_missing = True
+            self._connection_path = candidate
+            self._connection_values = dict.fromkeys(self.connection_fields, '')
+            pi_reader.select_config_path(candidate)
+            for field in self.connection_fields.values():
+                field.set('')
+            self.sdk.set(SDK_LABELS['AF'])
+            self._sdk_value = 'AF'
+            self.results.delete(*self.results.get_children())
+            self.set_status(
+                f'PI 配置文件不存在：{Path(candidate).absolute()}。'
+                '请填写连接参数后点击「保存配置」。')
+            return True
         except (OSError, UnicodeError, ValueError):
             return self._reject_config(f'无法读取 PI 配置文件，未启用：{Path(candidate).absolute()}。')
         self._connection_rejected = False
+        self._connection_missing = False
         self._connection_path = candidate
         self._connection_values = fields
         # The displayed, readable path is the one search and reading use.
         pi_reader.select_config_path(candidate)
         for key, field in self.connection_fields.items():
             field.set(fields[key])
+        self.sdk.set(SDK_LABELS[sdk])
+        self._sdk_value = sdk
         self.results.delete(*self.results.get_children())
         self.set_status('已加载 PI 配置。')
         return True
@@ -182,16 +221,19 @@ class PIImportDialog(tk.Toplevel):
             self.refresh_connection()
             return
         fields = {key: field.get().strip() for key, field in self.connection_fields.items()}
+        sdk = SDK_VALUES.get(self.sdk.get(), 'AF')
         try:
-            write_connection(candidate, fields)
+            write_connection(candidate, fields, sdk=sdk)
         except (OSError, UnicodeError, ValueError, subprocess.SubprocessError):
             self.set_status('无法保存 PI 配置文件，请检查文件编码和写入权限。')
         else:
             if fields['server'] != self._connection_values['server']:
                 self.results.delete(*self.results.get_children())
             self._connection_values = fields
+            self._connection_missing = False
             for key, field in self.connection_fields.items():
                 field.set(fields[key])
+            self._sdk_value = sdk
             self.set_status('PI 配置已保存。')
 
     def browse(self, variable, pattern):
@@ -210,10 +252,18 @@ class PIImportDialog(tk.Toplevel):
         if candidate != self._connection_path or self._connection_rejected:
             if not self.refresh_connection():
                 return None
+        if self._connection_missing:
+            self.set_status(
+                f'PI 配置文件不存在：{Path(self._connection_path).absolute()}。'
+                '请填写连接参数后点击「保存配置」。')
+            return None
         if self._connection_path is not None and any(
                 field.get() != self._connection_values[key]
                 for key, field in self.connection_fields.items()):
             self.set_status('连接参数有未保存的修改，请先点击「保存配置」。')
+            return None
+        if SDK_VALUES.get(self.sdk.get(), 'AF') != self._sdk_value:
+            self.set_status('取数引擎有未保存的修改，请先点击「保存配置」。')
             return None
         paths = self.paths()
         return paths if paths['config_path'] == self._connection_path else None

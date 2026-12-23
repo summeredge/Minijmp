@@ -1080,12 +1080,14 @@ const configPath = ref('')
 const piConfigInfo = shallowRef<PiConfigInfo>()
 const piConfigConfirmed = ref(false)
 let piConfigEdit = 0
-const piConfigEditable = computed(() => piConfigConfirmed.value && piConfigInfo.value?.loaded
+const piConfigEditable = computed(() => piConfigConfirmed.value
+  && (piConfigInfo.value?.loaded || piConfigInfo.value?.missing)
   && configPath.value.trim() === piConfigInfo.value.config_path)
 const piConfigQueryable = computed(() => piConfigEditable.value && piConfigInfo.value?.exists)
 const piServer = ref('')
 const piUser = ref('')
 const piPassword = ref('')
+const piSdk = ref('AF')
 const tags = ref('')
 const start = ref('*-1d')
 const end = ref('*')
@@ -3334,12 +3336,14 @@ function showPiConfig(info: PiConfigInfo, keepDraft = false) {
     piServer.value = info.server
     piUser.value = info.user
     piPassword.value = ''
+    piSdk.value = info.sdk === 'PI' ? 'PI' : 'AF'
   }
   if (changed) {
     foundTags.value = []
     checkedTags.value = []
   }
-  tagStatus.value = !info.loaded ? '无法读取 PI 配置文件，请检查路径后重试。'
+  tagStatus.value = info.missing ? 'PI 配置文件不存在，请填写连接信息后保存。'
+    : !info.loaded ? '无法读取 PI 配置文件，请检查路径后重试。'
     : info.exists ? '已加载 PI 配置。' : '已读取配置文件，请先填写并保存 PI Server。'
 }
 
@@ -3414,7 +3418,7 @@ function activePiPath(forQuery = false) {
   const ready = forQuery ? piConfigQueryable.value : piConfigEditable.value
   if (ready) return piConfigInfo.value?.config_path
   tagStatus.value = !configPath.value.trim() ? '请先选择 PI 配置文件。'
-    : '请先加载有效的 PI 配置文件；查询前须保存 PI Server。'
+    : '请先加载有效的 PI 配置文件并保存 PI Server。'
   return undefined
 }
 
@@ -3423,9 +3427,9 @@ function savePiConnection() {
   const path = activePiPath()
   if (!path) return
   const edit = piConfigEdit
-  const [server, user, password] = [piServer.value, piUser.value, piPassword.value]
+  const [server, user, password, sdk] = [piServer.value, piUser.value, piPassword.value, piSdk.value]
   void action('正在保存 PI 配置…', async () => {
-    const info = await (await desktop()).save_pi_connection(server, user, password, path)
+    const info = await (await desktop()).save_pi_connection(server, user, password, path, sdk)
     if (edit !== piConfigEdit || (!pi.value?.open && !settings.value?.open)) return
     showPiConfig(info)
     notice.value = 'PI 配置已保存'
@@ -3444,7 +3448,7 @@ function normalizePiTags(values: string[]) {
     }
   }
   if (!normalized.length) throw new Error('请至少提供一个位号')
-  if (normalized.length > 20) throw new Error('位号数量不能超过20个')
+  if (normalized.length > 30) throw new Error('位号数量不能超过30个')
   return normalized
 }
 
@@ -3487,7 +3491,8 @@ function addCheckedTags() {
 
 function piConnectionDirty() {
   return Boolean(piConfigInfo.value) && (piServer.value !== piConfigInfo.value!.server
-    || piUser.value !== piConfigInfo.value!.user || Boolean(piPassword.value))
+    || piUser.value !== piConfigInfo.value!.user || Boolean(piPassword.value)
+    || piSdk.value !== (piConfigInfo.value!.sdk === 'PI' ? 'PI' : 'AF'))
 }
 
 async function searchPi() {
@@ -4624,6 +4629,10 @@ onMounted(async () => {
         <label>用户<input :value="piConfigEditable ? piUser : ''" @input="piUser = ($event.target as HTMLInputElement).value" :disabled="!!busy || !piConfigEditable"></label>
         <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off" :disabled="!!busy || !piConfigEditable"
           :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+        <label>取数引擎<select v-model="piSdk" :disabled="!!busy || !piConfigEditable">
+          <option value="AF">AF SDK（默认，失败回退 PI SDK）</option>
+          <option value="PI">PI SDK</option>
+        </select></label>
       </div>
       <p v-if="tagStatus" role="status">{{ tagStatus }}</p>
       <div class="dialog-actions">
@@ -4647,6 +4656,10 @@ onMounted(async () => {
         <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off"
           :disabled="!!busy || piBusy || !piConfigEditable"
           :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
+        <label>取数引擎<select v-model="piSdk" :disabled="!!busy || piBusy || !piConfigEditable">
+          <option value="AF">AF SDK（默认）</option>
+          <option value="PI">PI SDK</option>
+        </select></label>
         <button type="button" :disabled="!!busy || piBusy || !piConfigEditable || !piServer.trim()" @click="savePiConnection">保存配置</button>
       </div>
       <div class="pi-search-row">
@@ -4673,7 +4686,7 @@ onMounted(async () => {
           </label>
         </div>
       </div>
-      <label class="pi-batch">待导入 Tag（每行一个，最多 20 个）
+      <label class="pi-batch">待导入 Tag（每行一个，最多 30 个）
         <textarea v-model="tags" rows="8"></textarea>
       </label>
       <div class="pi-footer">

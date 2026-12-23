@@ -116,7 +116,8 @@ def test_public_build_requires_fixed_reader_and_no_sdk_settings():
     script = (ROOT / 'tools/build_windows_release.ps1').read_text(encoding='utf-8-sig')
     assert '--check-reader-input' in script
     build = step('Build the public candidate')
-    assert '-PiSdkDirectory' not in build and '-FrameworkReferenceDirectory' not in build
+    assert '-PiSdkDirectory' not in build and '-AfSdkDirectory' not in build
+    assert '-FrameworkReferenceDirectory' not in build
     text = WORKFLOW.read_text(encoding='utf-8')
     assert 'runs-on: windows-2022' in text
     assert not any(name in text for name in ('MINIJMP_BUILD_RUNNER', 'MINIJMP_PI_SDK_DIRECTORY',

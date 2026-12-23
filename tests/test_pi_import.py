@@ -88,7 +88,7 @@ def test_new_process_returns_to_default_config(
         restarted.cancel()
 
 
-def test_manual_paths_apply_to_session_and_missing_files_are_reported(
+def test_manual_paths_apply_to_session_and_missing_files_can_be_created(
         tk_root, tmp_path, monkeypatch, default_pi_config):
     config = tmp_path / 'config.txt'
     config.write_text('Server=manual.example\n', encoding='utf-8')
@@ -97,14 +97,18 @@ def test_manual_paths_apply_to_session_and_missing_files_are_reported(
         window.config.set(config.as_posix())
         assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(config)}
         assert pi_import.normalize_pi_path(window.config.get()) == pi_import.normalize_pi_path(config)
-        missing = tmp_path / 'missing.exe'
+        missing = tmp_path / 'missing.txt'
         window.config.set(str(missing))
-        window.query_paths()
-        assert '无法读取 PI 配置文件' in window.status.get() or '无法读取 PI 配置文件' in window.status_view.get()
-        assert window._connection_path == pi_import.normalize_pi_path(config)
-        # An unreadable choice cannot be used, so the last loaded file stays.
-        assert pi_reader.resolve_config_path() == config.resolve()
+        assert window.query_paths() is None
+        assert 'PI 配置文件不存在' in window.status.get()
+        assert window._connection_path == pi_import.normalize_pi_path(missing)
+        assert pi_reader.resolve_config_path() == missing.resolve()
         assert window.paths()['config_path'] == pi_import.normalize_pi_path(missing)
+        window.connection_fields['server'].set('new.example')
+        window.write_config()
+        assert missing.exists()
+        assert pi_import.read_connection(missing)['server'] == 'new.example'
+        assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(missing)}
     finally:
         window.cancel()
 
@@ -449,6 +453,28 @@ def test_unsaved_connection_blocks_both_query_routes(tk_root, monkeypatch, field
         window.destroy()
 
 
+def test_sdk_switch_is_saved_and_unsaved_switch_blocks_query(tk_root, monkeypatch, tmp_path):
+    config = tmp_path / 'config.txt'
+    config.write_text('Server=pi.example\nUser=operator\nPassword=secret\n', encoding='utf-8')
+    pi_reader.select_config_path(config)
+    window = PIImportDialog(tk_root)
+    try:
+        assert window.sdk.get() == pi_import.SDK_LABELS['AF']
+        window.sdk.set(pi_import.SDK_LABELS['PI'])
+        run = Mock()
+        monkeypatch.setattr(window, 'run', run)
+        window.tags.insert('1.0', 'A')
+        window.query()
+        assert '取数引擎' in window.status.get()
+        run.assert_not_called()
+        window.write_config()
+        from pi_config import read_sdk
+        assert read_sdk(config) == 'PI'
+        assert window.query_paths() == {'config_path': pi_import.normalize_pi_path(config)}
+    finally:
+        window.destroy()
+
+
 def test_unreadable_config_can_be_retried_and_clears_only_search_results(
         tk_root, tmp_path, monkeypatch):
     window = PIImportDialog(tk_root)
@@ -515,7 +541,8 @@ def test_rejected_path_focus_out_never_runs_following_action(tk_root, tmp_path, 
     window = PIImportDialog(tk_root)
     try:
         original = pi_import.Path(window.config.get())
-        invalid = tmp_path / 'missing-config.txt'
+        invalid = tmp_path / 'unreadable-config.txt'
+        invalid.write_bytes(b'\xff')
         before = original.read_bytes()
         run = Mock()
         monkeypatch.setattr(window, 'run', run)
@@ -525,7 +552,7 @@ def test_rejected_path_focus_out_never_runs_following_action(tk_root, tmp_path, 
             operation()
         assert str(invalid) in window.status.get() and str(original) in window.status.get()
         assert window.config.get() == str(invalid)
-        assert original.read_bytes() == before and not invalid.exists()
+        assert original.read_bytes() == before
         assert pi_reader.resolve_config_path() == original
         run.assert_not_called()
         window.config.set(str(original))
@@ -552,9 +579,9 @@ def test_search_selection_and_validation(tk_root, monkeypatch):
         window.add_tags()
         assert window.tags.get('1.0', 'end').strip().splitlines() == ['b', 'A']
         window.tags.delete('1.0', 'end')
-        window.tags.insert('1.0', '\n'.join(f'T{i}' for i in range(21)))
+        window.tags.insert('1.0', '\n'.join(f'T{i}' for i in range(31)))
         window.query()
-        assert '20' in window.status_view.get() and not window.busy
+        assert '30' in window.status_view.get() and not window.busy
         assert search.call_args.args == ('FIC*',)
     finally:
         window.cancel()

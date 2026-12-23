@@ -307,11 +307,15 @@ def test_release_uses_only_clean_pireader_templates():
     assert "'PIReader/config.example.txt'" in precheck
     assert "'PIReader/tags.example.txt'" in precheck
     assert "'PIReader\\PIReader.csproj'" in script
-    assert '/p:TargetFrameworkRootPath=' in script and '/p:ReferencePath=' in script
-    assert 'FrameworkReferenceDirectory' in script and 'FrameworkReferenceDirectory' in precheck
+    assert '/reference:$afSdkPath' in script
+    assert '$PiSdkDirectory' in script and '$PiSdkDirectory' in precheck
+    assert '$AfSdkDirectory' in script and '$AfSdkDirectory' in precheck
     assert '[Reflection.AssemblyName]::GetAssemblyName($sdkPath).Version' in script
     assert 'Get-FileHash -LiteralPath $sdkPath -Algorithm SHA256' in script
     assert 'PI SDK build references and bundled proprietary runtime files' in script
+    assert 'AF SDK build reference' in script
+    assert 'PI SDK build reference missing:' in script
+    assert 'AF SDK build reference missing:' in script
     assert "PIReader\\Program.cs" in script and "PIReader\\TimeExpressionParser.cs" in script
     assert "Copy-Item -LiteralPath $compiledReader" in script
     sign = script.index("'tools\\sign_minijmp_executables.ps1') @signArgs")
@@ -339,11 +343,16 @@ def test_pireader_project_identity_matches_release_version():
     assert f'AssemblyInformationalVersion("{versions["product:PIReader"]}")' in assembly
 
 
-def test_packaging_describes_bundled_proprietary_sdk():
+def test_packaging_describes_dual_pi_and_af_sdk():
     usage = (ROOT / 'packaging' / 'windows' / 'USAGE.txt').read_text(encoding='utf-8')
     notice = (ROOT / 'packaging' / 'windows' / 'PI-SDK-NOTICE.txt').read_text(encoding='utf-8')
+    assert 'PIReader 默认优先使用 PI AF SDK' in usage
+    assert 'Sdk=PI' in usage
     assert '随附三个 PI SDK 相关组件' in usage
+    assert 'PIReader 默认优先使用 PI AF SDK' in notice
+    assert 'Sdk=PI' in notice
     assert '随附三个 PI SDK 相关组件' in notice
+    assert 'AF SDK 由目标机安装的 PI AF Client 提供，不随包分发' in notice
 
 
 def test_release_bundles_documented_safe_sample_projects_and_keeps_legacy_sources():
@@ -467,13 +476,16 @@ def test_version_identifiers_and_build_info_agree():
     assert '[switch]$UnreleasedCandidate' in script
     assert 'none (unreleased candidate)' in script
     assert 'PIReader: built from project source' in script
-    assert 'PI SDK/PIPC runtime' in script
+    assert 'PI AF Client（AF SDK）' in script
+    assert 'PIReader 默认优先使用 AF SDK' in script
+    assert 'Sdk=PI' in script
     assert "'--hidden-import', 'pyarrow.parquet'" in script
     assert "names=['numpy','scipy','pandas','pyarrow'" in script
     version_info = (ROOT / 'packaging' / 'windows' / 'version_info.txt').read_text(encoding='utf-8')
     assert "StringStruct('Comments', 'MiniJMP V2.0 source baseline')" in version_info
     usage = (ROOT / 'packaging' / 'windows' / 'USAGE.txt').read_text(encoding='utf-8')
-    assert '随附三个 PI SDK 相关组件' in usage
+    assert 'PIReader 默认优先使用 PI AF SDK' in usage
+    assert 'Sdk=PI' in usage
     assert '许可和再分发授权不因打包或代码签名而改变' in usage
     assert 'HDF5 暂不可导入' in usage
 
@@ -594,8 +606,14 @@ def test_internal_review_mode_preserves_formal_signature_gate_and_sdk_hash_check
     assert 'if ($InternalReview)' in script
     assert 'Formal release requires valid, trusted Authenticode' in script
     assert 'Internal review expects an unsigned source-built executable' in script
+    assert 'PI SDK build references and bundled proprietary runtime files' in script
+    assert 'AF SDK build reference' in script
     assert 'Copy-Item -LiteralPath $sdkInput -Destination $sdkOutput' in script
     assert 'PI SDK copy hash mismatch' in script
+    assert 'SDK-COMPONENTS.json' in script
+    assert 'AF SDK is not bundled' in script
+    assert not any('Copy-Item' in line and ('OSIsoft.' in line or 'afSdk' in line)
+                   for line in script.splitlines())
     assert 'Build mode: $buildMode' in script
 
 

@@ -2,10 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Text;
 using System.Web.Script.Serialization;
+using OSIsoft.AF.Asset;
+using OSIsoft.AF.PI;
+using OSIsoft.AF.Search;
+using OSIsoft.AF.Time;
 using PISDK;
 using PITimeServer;
+using PIPoint = PISDK.PIPoint;
+using AFPIPoint = OSIsoft.AF.PI.PIPoint;
 
 namespace PIReader
 {
@@ -224,6 +231,31 @@ namespace PIReader
             }
 
             GetBlockDays(config);
+            UseAfSdk(config);
+        }
+
+        public static bool UseAfSdk(IDictionary<string, string> config)
+        {
+            string value;
+            if (!config.TryGetValue("Sdk", out value) || string.IsNullOrWhiteSpace(value))
+            {
+                return true;
+            }
+
+            var normalized = value.Trim();
+            if (string.Equals(normalized, "PI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(normalized, "PISDK", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (string.Equals(normalized, "AF", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(normalized, "AFSDK", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(normalized, "AUTO", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            throw new FormatException("PI config Sdk must be PI or AF.");
         }
 
         public static int GetBlockDays(IDictionary<string, string> config)
@@ -568,6 +600,202 @@ namespace PIReader
         }
     }
 
+    internal sealed class AfSdkReader : IDisposable
+    {
+        private const int PointsPerPage = 100;
+        private readonly PIServer _server;
+        private readonly TimeSpan _interval;
+        private readonly int _blockDays;
+
+        public AfSdkReader(IDictionary<string, string> config, string interval, int blockDays)
+        {
+            _interval = ParseInterval(interval);
+            _blockDays = blockDays;
+            var servers = new PIServers();
+            _server = servers[config["Server"]];
+            var user = config["User"];
+            var password = config["Password"];
+            if (string.IsNullOrEmpty(user) && string.IsNullOrEmpty(password))
+            {
+                _server.Connect(true);
+            }
+            else
+            {
+                _server.Connect(new NetworkCredential(user, password));
+            }
+        }
+
+        public Dictionary<string, object> Search(string mask, int maxResults)
+        {
+            var query = new PIPointQuery("Tag", AFSearchOperator.Equal, mask.Trim());
+            var points = AFPIPoint.FindPIPoints(_server, new[] { query }, null);
+            var names = new List<string>();
+            foreach (var point in points)
+            {
+                names.Add(point.Name);
+            }
+
+            return ReaderProtocol.BuildSearchResponse(names, maxResults);
+        }
+
+        public void ResolveTimeRange(
+            string startTimeText,
+            string endTimeText,
+            out DateTime startTime,
+            out DateTime endTime)
+        {
+            var currentTime = GetCurrentServerTime();
+            startTime = TimeExpressionParser.Parse(startTimeText, () => currentTime);
+            endTime = TimeExpressionParser.Parse(endTimeText, () => currentTime);
+            if (endTime <= startTime)
+            {
+                throw new ArgumentException("End time must be later than start time.");
+            }
+        }
+
+        public Dictionary<string, List<PiSample>> ReadAll(IList<string> tags, DateTime startTime, DateTime endTime)
+        {
+            if (endTime <= startTime)
+            {
+                throw new ArgumentException("End time must be later than start time.");
+            }
+
+            var pointsByName = new Dictionary<string, AFPIPoint>(StringComparer.OrdinalIgnoreCase);
+            foreach (var point in AFPIPoint.FindPIPoints(_server, tags, null))
+            {
+                pointsByName[point.Name] = point;
+            }
+
+            var points = new List<AFPIPoint>(tags.Count);
+            foreach (var tag in tags)
+            {
+                AFPIPoint point;
+                if (!pointsByName.TryGetValue(tag, out point))
+                {
+                    throw new ArgumentException("PI point not found: " + tag);
+                }
+
+                points.Add(point);
+            }
+
+            var samplesByTag = new Dictionary<string, List<PiSample>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var point in points)
+            {
+                samplesByTag[point.Name] = new List<PiSample>();
+            }
+
+            var pointList = new PIPointList(points);
+            var interval = new AFTimeSpan(_interval);
+            var blockStart = startTime;
+            while (blockStart < endTime)
+            {
+                DateTime blockEnd;
+                try
+                {
+                    blockEnd = blockStart.AddDays(_blockDays);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    blockEnd = endTime;
+                }
+
+                if (blockEnd > endTime)
+                {
+                    blockEnd = endTime;
+                }
+
+                var range = new AFTimeRange(ToAfTime(blockStart), ToAfTime(blockEnd));
+                var paging = new PIPagingConfiguration(PIPageType.TagCount, PointsPerPage);
+                var results = pointList.InterpolatedValues(range, interval, string.Empty, false, paging);
+                var index = 0;
+                foreach (AFValues values in results)
+                {
+                    var point = values.PIPoint ?? points[index];
+                    var samples = samplesByTag[point.Name];
+                    foreach (AFValue value in values)
+                    {
+                        var timestamp = FormatTimestamp(value);
+                        if (samples.Count == 0 || samples[samples.Count - 1].Timestamp != timestamp)
+                        {
+                            samples.Add(new PiSample(timestamp, ReaderProtocol.NormalizeValue(value.Value)));
+                        }
+                    }
+
+                    index++;
+                }
+
+                blockStart = blockEnd;
+            }
+
+            return samplesByTag;
+        }
+
+        private DateTime GetCurrentServerTime()
+        {
+            try
+            {
+                return _server.ServerTime.LocalTime;
+            }
+            catch (Exception)
+            {
+                return DateTime.Now;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_server != null)
+            {
+                try
+                {
+                    _server.Disconnect();
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        private static string FormatTimestamp(AFValue value)
+        {
+            return value.Timestamp.LocalTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        private static AFTime ToAfTime(DateTime value)
+        {
+            // new AFTime(DateTime) treats local wall-clock time as UTC; parse the formatted text instead.
+            return new AFTime(value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        }
+
+        private static TimeSpan ParseInterval(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                throw new FormatException("PI interval must not be empty.");
+            }
+
+            var normalized = text.Trim().ToLowerInvariant();
+            double amount;
+            if (normalized.Length < 2 ||
+                !double.TryParse(normalized.Substring(0, normalized.Length - 1),
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out amount) ||
+                amount <= 0 || double.IsNaN(amount) || double.IsInfinity(amount))
+            {
+                throw new FormatException("Unsupported PI interval: " + text);
+            }
+
+            switch (normalized[normalized.Length - 1])
+            {
+                case 's': return TimeSpan.FromSeconds(amount);
+                case 'm': return TimeSpan.FromMinutes(amount);
+                case 'h': return TimeSpan.FromHours(amount);
+                case 'd': return TimeSpan.FromDays(amount);
+                case 'w': return TimeSpan.FromDays(amount * 7.0);
+                default: throw new FormatException("Unsupported PI interval: " + text);
+            }
+        }
+    }
+
     internal static class Program
     {
         private static int Main(string[] args)
@@ -586,6 +814,19 @@ namespace PIReader
                 var options = ReaderOptions.Parse(args);
                 var config = ReaderProtocol.ReadConfig(options.ConfigPath);
                 ReaderProtocol.ValidateConfig(config);
+                if (ReaderProtocol.UseAfSdk(config))
+                {
+                    try
+                    {
+                        return RunReadAf(options, config);
+                    }
+                    catch (Exception)
+                    {
+                        // AF SDK may be unavailable or fail at runtime; keep the
+                        // classic PI SDK path as the compatibility fallback.
+                    }
+                }
+
                 var tags = ReaderProtocol.ReadTags(options.TagsPath);
                 var blockDays = ReaderProtocol.GetBlockDays(config);
                 var samplesByTag = new Dictionary<string, List<PiSample>>(StringComparer.OrdinalIgnoreCase);
@@ -618,8 +859,53 @@ namespace PIReader
         {
             var config = ReaderProtocol.ReadConfig(options.ConfigPath);
             ReaderProtocol.ValidateConfig(config);
+            if (ReaderProtocol.UseAfSdk(config))
+            {
+                try
+                {
+                    return SearchWithAf(options, config);
+                }
+                catch (Exception)
+                {
+                    // Fall through to the classic PI SDK search.
+                }
+            }
+
             Dictionary<string, object> response;
             using (var reader = new PiSdkReader(
+                config,
+                config["Interval"],
+                ReaderProtocol.GetBlockDays(config)))
+            {
+                response = reader.Search(options.Mask, SearchOptions.DefaultMaxResults);
+            }
+
+            Console.Out.Write(ReaderProtocol.Serialize(response));
+            return 0;
+        }
+
+        private static int RunReadAf(ReaderOptions options, Dictionary<string, string> config)
+        {
+            var tags = ReaderProtocol.ReadTags(options.TagsPath);
+            var blockDays = ReaderProtocol.GetBlockDays(config);
+            Dictionary<string, List<PiSample>> samplesByTag;
+            using (var reader = new AfSdkReader(config, options.Interval, blockDays))
+            {
+                DateTime startTime;
+                DateTime endTime;
+                reader.ResolveTimeRange(options.StartTime, options.EndTime, out startTime, out endTime);
+                samplesByTag = reader.ReadAll(tags, startTime, endTime);
+            }
+
+            var response = ReaderProtocol.BuildResponse(tags, samplesByTag);
+            Console.Out.Write(ReaderProtocol.Serialize(response));
+            return 0;
+        }
+
+        private static int SearchWithAf(SearchOptions options, Dictionary<string, string> config)
+        {
+            Dictionary<string, object> response;
+            using (var reader = new AfSdkReader(
                 config,
                 config["Interval"],
                 ReaderProtocol.GetBlockDays(config)))

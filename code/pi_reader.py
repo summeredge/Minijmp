@@ -16,7 +16,7 @@ import pandas as pd
 _CONFIG_ENV = "PI_CONFIG"
 _PI_READER_EXE = "PIReader.exe"
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
-MAX_TAGS = 20
+MAX_TAGS = 30
 INTERVAL_OPTIONS = ("1m", "5m", "10m", "30m", "1h")
 PI_READER_TIMEOUT_SECONDS = 300
 
