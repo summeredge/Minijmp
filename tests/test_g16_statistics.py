@@ -25,7 +25,7 @@ BEFORE = '38b907f0dcf62f234561838f3cca93ad0a8545ef'
 @pytest.fixture(scope='module')
 def old():
     modules = {}
-    for name in ('linear_fit', 'chi_sq', 'nonpara_cor', 'fit_dialog', 'binomial',
+    for name in ('linear_fit', 'chi_sq', 'nonpara_cor', 'binomial',
                  'proportion_test', 'dist_fit', 'two_way_anova', 'GRR'):
         source = read_source_baseline(BEFORE, f'code/{name}.py')
         module = types.ModuleType('g16_before_' + name)
@@ -198,25 +198,6 @@ def test_f02_scalar_ties_constants_small_and_nonfinite(old, x, y):
     import nonpara_cor
     same_call(nonpara_cor.hoeffding, old.nonpara_cor.hoeffding, x, y, print_out=True)
     equal(nonpara_cor.hoeffd_example(x, y), old.nonpara_cor.hoeffd_example(x, y))
-
-
-@pytest.mark.parametrize('method', ['spearman', 'kendall', 'hoeffding'])
-def test_f02_matrix_values_reports_and_unordered_pairs(old, monkeypatch, method):
-    import fit_dialog
-    import nonpara_cor
-    data = [[1., 1., 2., 2., 3., 4.], [1., 4., 2., 5., 3., 2.], [3.] * 6]
-    before, after = [], []
-    func = getattr(nonpara_cor, method)
-    old.fit_dialog.print_multi_col_tables(data, ['甲', '乙', '丙'], func,
-        print_port=before.append, name=method)
-    spy = Mock(wraps=func)
-    fit_dialog.print_multi_col_tables(data, ['甲', '乙', '丙'], spy,
-        print_port=after.append, name=method)
-    assert spy.call_count == 6  # Includes real diagonal evaluations for constant inputs.
-    assert list(map(str, after)) == list(map(str, before))
-    for a, b in zip(after, before):
-        if hasattr(a, 'values'):
-            equal(a.values, b.values)
 
 
 @pytest.mark.parametrize('reverse', [False, True])

@@ -4,8 +4,6 @@ import pytest
 from scipy.stats import chi2
 
 from factor_analysis import fit_factors
-from factor_dialog import FactorDialog
-from MiniJMP import Minijmp
 
 
 def known_population():
@@ -67,42 +65,6 @@ def test_heywood_solution_is_rejected():
     frame = pd.DataFrame(np.sqrt(99) * q @ np.linalg.cholesky(correlation).T)
     with pytest.raises(ValueError, match='Heywood'):
         fit_factors(frame, frame.columns, 1)
-
-
-@pytest.mark.parametrize('method', ['主轴因子法', '最大似然因子法'])
-def test_factor_dialog(tk_root, monkeypatch, method):
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    def fail_dialog(title, text, **kwargs):
-        pytest.fail(text)
-
-    monkeypatch.setattr('factor_dialog.messagebox.showerror', fail_dialog)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    frame, _, _ = known_population()
-    frame.loc[120] = np.nan
-    frame.index = [3] * len(frame)
-    table.model.df = frame
-    try:
-        dialog = FactorDialog(table, frame, app)
-        dialog.columns.selection_set(0, 'end')
-        dialog.method.set(method)
-        dialog.run_button.invoke()
-        assert dialog.result is not None
-        assert len(table.pf.fig.axes) == 5
-        record = app.project_results[-1]
-        assert record['title'] == '因子分析'
-        assert len(record['blocks']) == 9
-        assert record['png'].startswith(b'\x89PNG')
-        dialog.store_button.invoke()
-        actual = table.model.df[['因子1得分', '因子2得分']]
-        np.testing.assert_allclose(actual.iloc[:-1], dialog.result.scores)
-        assert actual.iloc[-1].isna().all()
-        assert actual.index.tolist() == [3] * len(frame)
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
 
 
 def test_principal_axis_fixed_point_reports_nonconvergence(monkeypatch):

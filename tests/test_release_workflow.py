@@ -28,7 +28,7 @@ def test_checkout_commit_validation(tmp_path, scenario):
     repo = tmp_path / 'repo'
     repo.mkdir()
     for name in ('tools/release_metadata.py', 'tools/build_windows_release.ps1',
-                 'packaging/windows/version_info.txt', 'code/modified_app.py', 'README.md',
+                 'packaging/windows/version_info.txt', 'README.md',
                  'PIReader/Properties/AssemblyInfo.cs', 'packaging/windows/USAGE.txt', 'CHANGES'):
         target = repo / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -44,9 +44,9 @@ def test_checkout_commit_validation(tmp_path, scenario):
     git('commit', '--allow-empty', '-m', 'initial main')
     base = git('rev-parse', 'HEAD')
     if scenario == 'identifier_mismatch':
-        about = repo / 'code/modified_app.py'
+        about = repo / 'README.md'
         source = about.read_text(encoding='utf-8')
-        source, count = re.subn(r'版本 V[0-9.]+', '版本 V999.0', source)
+        source, count = re.subn(r'当前版本：V[0-9.]+', '当前版本：V999.0', source)
         assert count == 1
         about.write_text(source, encoding='utf-8')
     git('add', '.')

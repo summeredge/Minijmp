@@ -1720,7 +1720,7 @@ class Workspace:
             record = self._unfiltered_record(name)
         meta = record.get('meta', {})
         if meta.get('doe') or meta.get('mixture'):
-            raise ValueError('此表含 DOE 设计，请使用 Tk 工作表编辑。')
+            raise ValueError('此表含 DOE 设计，不支持此编辑操作。')
         return record
 
     def _replace_frame(self, name, record, updated, meta=None, *, preserve_filter=False):
@@ -2379,6 +2379,16 @@ class Workspace:
         return read_pi_data(tags, start, end, interval, config_path=config_path)
 
     def commit_pi(self, frame):
+        if frame.empty:
+            raise ValueError('查询结果为空，请检查 Tag 和时间范围。')
+        if isinstance(frame.index, pd.DatetimeIndex) and frame.index.name == 'Timestamp':
+            # PIReader returns timestamps as an index; worksheets expose columns only.
+            column = 'Timestamp'
+            suffix = 1
+            while column in frame.columns:
+                column = f'Timestamp (time {suffix})'
+                suffix += 1
+            frame = frame.reset_index(names=column)
         return self._add({'PI 数据': frame})
 
     def import_pi(self, tags, start, end, interval='1m', config_path=None):

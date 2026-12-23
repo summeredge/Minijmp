@@ -1,4 +1,4 @@
-"""时间序列结果图；不拟合、不补值，也不创建 Tk 窗口。
+"""时间序列结果图；不拟合、不补值，也不创建图形窗口。
 
 返回 {'axes': [...], 'connections': [...]}；GUI 重绘前应 mpl_disconnect
 所有 connections。on_pick 接收原工作表行号或聚合观测的 source_rows 列表，

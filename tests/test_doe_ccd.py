@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from doe_ccd import create_ccd, validate_ccd
-from doe_dialog import ccd_number
 from doe_core import DesignSpec, FactorSpec, restore_design_result, worksheet_metadata
 
 
@@ -119,6 +118,17 @@ def test_actual_levels_follow_coded_conversion():
                                    ((factor.high-factor.low)/2), coded, atol=1e-15)
 
 
+def test_ccc_axis_that_rounds_to_an_endpoint_is_rejected():
+    spec = DesignSpec('narrow-ccc', (
+        FactorSpec('A', 'A', 1.0, 1.0000000000000004),
+        FactorSpec('B', 'B', -1, 1)), ('Y',), seed=1,
+        design_type='central_composite', ccd_alpha=2**.5,
+        ccd_center_points=5, ccd_axial_points=4)
+    with pytest.raises(ValueError, match='CCC 轴点舍入后未超出'):
+        create_ccd(spec)
+    assert len(create_ccd(replace(spec, ccd_alpha=1))[0]) == 13
+
+
 @pytest.mark.parametrize('low_text, high_text', [
     ('0.1', '0.2'), ('0.2', '0.4'), ('1.1', '2.3'),
     ('65.3', '68.3'), ('65.5', '68.3'), ('-0.1', '0.3'),
@@ -126,7 +136,7 @@ def test_actual_levels_follow_coded_conversion():
 ])
 @pytest.mark.parametrize('face', [True, False])
 def test_decimal_levels_keep_ccd_points_distinct_and_coded(low_text, high_text, face):
-    low, high = ccd_number(low_text), ccd_number(high_text)
+    low, high = float(low_text), float(high_text)
     factors = (FactorSpec('A', 'A', low, high), FactorSpec('B', 'B', -2, 2))
     alpha = 1 if face else (2**2)**.25
     spec = DesignSpec('decimal-ccd', factors, ('Y',), seed=7,
@@ -170,41 +180,3 @@ def test_decimal_levels_keep_ccd_points_distinct_and_coded(low_text, high_text, 
     for factor in factors:
         values = frame[f'设定_{factor.factor_id}'].tolist()
         assert len(set(values)) >= 3
-
-
-@pytest.mark.parametrize('text', ['NaN', 'Infinity', '-Infinity', '1e309', '1e-999', 'not-a-number'])
-def test_ccd_number_rejects_nonfinite_or_underflowing_input(text):
-    with pytest.raises(ValueError):
-        ccd_number(text)
-
-
-def test_ccd_number_preserves_large_integer_and_rejects_float_collisions():
-    large = 2**60 + 1
-    assert ccd_number(str(large)) == large
-    assert ccd_number(f'{large}.0') == float(2**60)
-    assert ccd_number('9007199254740993.0') == float(2**53)
-    with pytest.raises(ValueError, match='low 必须小于 high'):
-        FactorSpec('A', 'A', ccd_number('1.0'), ccd_number('1.0000000000000001'))
-    spec = DesignSpec('narrow-ccd', (
-        FactorSpec('A', 'A', ccd_number('1.0'), ccd_number('1.0000000000000002')),
-        FactorSpec('B', 'B', -1, 1)), ('Y',), seed=1,
-        design_type='central_composite', ccd_alpha=1,
-        ccd_center_points=5, ccd_axial_points=4)
-    with pytest.raises(ValueError, match='中心点'):
-        create_ccd(spec)
-
-    coarse_center = replace(spec, factors=(
-        FactorSpec('A', 'A', 1.0, 1.0000000000000007), spec.factors[1]))
-    with pytest.raises(ValueError, match='中心点'):
-        create_ccd(coarse_center)
-
-
-def test_ccc_axis_that_rounds_to_an_endpoint_is_rejected():
-    spec = DesignSpec('narrow-ccc', (
-        FactorSpec('A', 'A', 1.0, 1.0000000000000004),
-        FactorSpec('B', 'B', -1, 1)), ('Y',), seed=1,
-        design_type='central_composite', ccd_alpha=2**.5,
-        ccd_center_points=5, ccd_axial_points=4)
-    with pytest.raises(ValueError, match='CCC 轴点舍入后未超出'):
-        create_ccd(spec)
-    assert len(create_ccd(replace(spec, ccd_alpha=1))[0]) == 13

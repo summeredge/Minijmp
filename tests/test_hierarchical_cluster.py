@@ -2,8 +2,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from MiniJMP import Minijmp
-from hierarchical_dialog import HierarchicalDialog
 from multivariate_cluster import hierarchical_cluster
 
 
@@ -45,35 +43,6 @@ def test_scaling_ties_and_restrictions():
     with pytest.raises(ValueError, match='常数'):
         hierarchical_cluster(frame, frame.columns, mode='variables',
                              metric='pearson', method='single', clusters=2)
-
-
-@pytest.mark.parametrize('mode', ['observations', 'variables'])
-def test_hierarchical_dialog(tk_root, monkeypatch, mode):
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    table.model.df = pd.DataFrame({'x': [1, 2, 10, 11, np.nan],
-                                  'y': [3, 4, 10, 11, 1]}, index=[8, 8, 3, 6, 2])
-    try:
-        dialog = HierarchicalDialog(table, table.model.df, app, mode)
-        dialog.columns.selection_set(0, 'end')
-        dialog.run_button.invoke()
-        assert dialog.result is not None
-        record = app.project_results[-1]
-        assert record['title'] == dialog.title
-        assert len(record['blocks']) >= 5
-        assert record['png'].startswith(b'\x89PNG')
-        if mode == 'observations':
-            dialog.store_button.invoke()
-            actual = table.model.df['聚类编号']
-            assert actual.iloc[:4].tolist() == dialog.result.labels.tolist()
-            assert pd.isna(actual.iloc[4])
-            assert actual.index.tolist() == [8, 8, 3, 6, 2]
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
 
 
 @pytest.mark.parametrize('method, metric', [

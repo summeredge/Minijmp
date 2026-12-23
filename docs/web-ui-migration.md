@@ -1,5 +1,7 @@
 # MiniJMP V2.0 迁移基线
 
+本文记录各阶段的实测结果。早期 `tools/smoke_web_ui.py` 的长流程针对迁移时的工具栏和菜单，不能作为现行菜单的验收结果。当前工作区交互检查见 `tools/verify_ux_behavior.py`，发布包窗口启动检查见 `tools/smoke_launch.py`。
+
 ## Phase 1
 
 2026-12-06 在原工作目录核查。正式版为 `v1.4.4`，当前通过 V1.5 增量对标的开发基线为 `62e7d35`（本地 main）。现有 `next/web-ui` 已基于该提交，分支上的 `97efd76` 保留原有文档、CI 和清理工作。启动时工作区干净。

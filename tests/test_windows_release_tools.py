@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-import pi_import
 import pi_reader
 
 
@@ -262,39 +261,6 @@ def test_smoke_launch_scans_windows_for_started_process(monkeypatch):
     assert pids == [456]
 
 
-@pytest.mark.skipif(sys.platform != 'win32', reason='Windows windows')
-def test_smoke_launch_real_owned_and_unrelated_windows(tk_root):
-    tk_root.title('MiniJMP unrelated')
-    tk_root.deiconify()
-    tk_root.update()
-    process = subprocess.Popen([sys.executable, '-c',
-        "import tkinter as tk; w=tk.Tk(); w.title('MiniJMP child'); w.mainloop()"])
-    try:
-        found, _, _ = smoke_launch.wait_for_window(process, 20)
-        assert found == ['MiniJMP child']
-        assert 'MiniJMP unrelated' not in smoke_launch.window_titles(process.pid)
-    finally:
-        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                       capture_output=True, check=False)
-        process.wait(timeout=10)
-        tk_root.withdraw()
-
-
-@pytest.mark.skipif(sys.platform != 'win32', reason='Windows windows')
-def test_smoke_launch_real_unrelated_window_cannot_pass(tk_root):
-    tk_root.title('MiniJMP unrelated')
-    tk_root.deiconify()
-    tk_root.update()
-    process = subprocess.Popen([sys._base_executable, '-c', 'import time; time.sleep(10)'])
-    try:
-        found, _, _ = smoke_launch.wait_for_window(process, 2)
-        assert found == []
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
-        tk_root.withdraw()
-
-
 def test_release_uses_only_clean_pireader_templates():
     script = (ROOT / 'tools' / 'build_windows_release.ps1').read_text(encoding='utf-8')
     precheck = (ROOT / 'tools' / 'check_windows_release_ready.ps1').read_text(encoding='utf-8')
@@ -356,7 +322,7 @@ def test_packaging_describes_dual_pi_and_af_sdk():
 
 
 def test_release_bundles_documented_safe_sample_projects_and_keeps_legacy_sources():
-    from worksheets import read_project_file
+    from worksheet_io import read_project_file
 
     script = (ROOT / 'tools' / 'build_windows_release.ps1').read_text(encoding='utf-8')
     precheck = (ROOT / 'tools' / 'check_windows_release_ready.ps1').read_text(encoding='utf-8')
@@ -488,28 +454,6 @@ def test_version_identifiers_and_build_info_agree():
     assert 'Sdk=PI' in usage
     assert '许可和再分发授权不因打包或代码签名而改变' in usage
     assert 'HDF5 暂不可导入' in usage
-
-
-def test_pireader_paths_resolve_beside_frozen_exe(monkeypatch, tmp_path, tk_root):
-    install = tmp_path / 'MiniJMP-V0.1-beta2'
-    (install / 'PIReader').mkdir(parents=True)
-    internal = install / '_internal' / 'code'
-    internal.mkdir(parents=True)
-    (install / 'PIReader' / 'PIReader.exe').write_bytes(b'MZ')
-    (install / 'PIReader' / 'config.txt').write_text('Server=1\n', encoding='utf-8')
-
-    monkeypatch.setattr(pi_reader, '_session_config_path', None)
-    monkeypatch.setenv('PI_READER_EXE', str(tmp_path / 'env-rogue.exe'))
-    monkeypatch.delenv('PI_CONFIG', raising=False)
-    monkeypatch.setattr(pi_import, '__file__', str(internal / 'pi_import.py'))
-    monkeypatch.setattr(pi_reader, 'application_root', lambda: install)
-    window = pi_import.PIImportDialog(tk_root)
-    try:
-        assert window.config.get() == pi_import.normalize_pi_path(install / 'PIReader' / 'config.txt')
-        assert pi_reader._executable_path() == (install / 'PIReader' / 'PIReader.exe').resolve()
-        assert set(window.paths()) == {'config_path'}
-    finally:
-        window.cancel()
 
 
 def test_powershell_scripts_parse_and_avoid_bulk_deletion():

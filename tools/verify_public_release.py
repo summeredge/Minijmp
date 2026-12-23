@@ -26,7 +26,7 @@ PI_RECORD = 'packaging/windows/pireader/manifest.json'
 PI_INPUT = 'packaging/windows/pireader/PIReader.exe'
 CLEAN_CONFIG = 'Server=\nUser=\nPassword=\nInterval=5m\nBlockDays=7'
 SOURCE_FILES = (PI_RECORD, 'start.py', 'LICENSE', 'PACKAGING.md', 'SOURCE-MANIFEST.txt',
-                'code/help.json', 'tools/build_windows_release.ps1', 'tools/make_zip.py',
+                'help/index.html', 'help/help-map.json', 'tools/build_windows_release.ps1', 'tools/make_zip.py',
                 'packaging/windows/version_info.txt', 'packaging/windows/requirements-py311.lock',
                 '.github/workflows/release.yml', 'PIReader/config.example.txt',
                 'PIReader/tags.example.txt', *(f'PIReader/{name}' for name in PI_SOURCES))
@@ -77,7 +77,12 @@ def archive_problems(names, root, kind, *, web_preview=False):
             problems.append(f'proprietary PI SDK component in the archive: {name}')
         elif base == 'SDK-COMPONENTS.json':
             problems.append(f'proprietary SDK inventory in the archive: {name}')
-        elif web_preview and kind == 'runtime' and (
+        elif kind == 'source' and (relative.startswith('code/pandastable_local/') or
+                relative in ('code/MiniJMP.py', 'code/modified_app.py', 'code/modified_table.py',
+                             'packaging/windows_entrypoint.py', 'code/help.json', 'code/freeze.py') or
+                relative.startswith('code/') and base.endswith('_dialog.py')):
+            problems.append(f'retired GUI source in the Web archive: {name}')
+        elif kind == 'runtime' and (
             {'_tcl_data', '_tk_data', 'pandastable_local', 'pandastable'}.intersection(parts)
             or base.lower().startswith(('_tkinter.', 'tcl86', 'tk86'))
         ):

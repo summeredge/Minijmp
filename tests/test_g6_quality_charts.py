@@ -15,9 +15,7 @@ from PIL import Image
 
 import control_chart as cc
 import cpk_plot as capability
-import ctrlchart_dialog as controls
 import grr_plot as grr
-import qc_dialog as quality
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -206,58 +204,6 @@ def test_limit_line_keeps_scalar_and_variable_coordinates(values, x, y):
     np.testing.assert_array_equal(before, after)
 
 
-@pytest.mark.parametrize('kind,options', [
-    ('x_mR', {}), ('x_mR', {'one_chart': True}),
-    ('x_mR', {'chart_two_only': True}),
-    ('XBAR_R', {}), ('XBAR_S', {}),
-    ('XBAR_R', {'pooled': True}), ('XBAR_S', {'sigma': 1.5}),
-])
-@pytest.mark.parametrize('gui', [False, True])
-def test_control_chart_direct_and_gui_preserve_limits_and_observations(kind, options, gui):
-    data = [1., 3., 2., 5.] if kind == 'x_mR' else [[1., 3.], [2., 4., 5.], [3., 6.]]
-    single = options.get('one_chart') or options.get('chart_two_only')
-    fig = plt.figure()
-    axes = [fig.subplots()] if single else list(fig.subplots(2))
-    kw = dict(options, plot_type=kind, fig=fig,
-              ax=axes[0] if single else None, axs=None if single else axes,
-              all_SD_lines=False, xLabels=['a', 'b', 'c', 'd'][:len(data)])
-    if gui:
-        dialog = SimpleNamespace(remember_columns=Mock(),
-            get_data=lambda: (data, kw['xLabels'], fig, kw['ax'], kw['axs']),
-            plot_type=kind, one_chart=bool(options.get('one_chart')),
-            chart_two_only=bool(options.get('chart_two_only')),
-            mean=var(''), sigma=var(options.get('sigma', '')), mr_range=var(2),
-            pooled=var(options.get('pooled', False)), all_lines=var(False),
-            xlabel=var('批次'), xvar=var('测量'), y1label=var(''), y2label=var(''),
-            max_x_labels=var(25), y1ref=var(''), y2ref=var(''),
-            error=Mock(), app=SimpleNamespace(print=Mock()))
-        assert controls.IMRDialog.apply(dialog) is None
-        dialog.error.assert_not_called()
-    else:
-        result = cc.x_plot(data, **kw)
-    calculate = cc.x_mR if kind == 'x_mR' else cc.xBar_R if kind == 'XBAR_R' else cc.xBar_S
-    expected = calculate(data, 2) if kind == 'x_mR' else calculate(
-        data, pooled=options.get('pooled', False), sigma=options.get('sigma'))
-    if not gui:
-        assert result == {name: expected[name] for name in result}
-    indexes = [2] if options.get('chart_two_only') else [1] if single else [1, 2]
-    for ax, index in zip(axes, indexes):
-        np.testing.assert_array_equal(ax.lines[0].get_xdata(), expected['X'])
-        np.testing.assert_array_equal(ax.lines[0].get_ydata(), expected[f'Y{index}'])
-        assert [line.get_label() for line in ax.lines[1:]] == ['CL', 'UCL', 'LCL']
-        assert [line.get_linestyle() for line in ax.lines[1:]] == ['-', '--', '--']
-        for line, name, key in zip(ax.lines[1:], ['CL', 'UCL', 'LCL'], ['bar', 'ucl', 'lcl']):
-            values = expected[f'{key}{index}']
-            if isinstance(values, list) and len(set(values)) != 1:
-                np.testing.assert_array_equal(line.get_ydata(), np.repeat(values, 2))
-            else:
-                value = values[0] if isinstance(values, list) else values
-                np.testing.assert_array_equal(line.get_ydata(), [value, value])
-            assert any(text.get_text().startswith(name + ' = ') for text in ax.texts)
-    if len(axes) == 2:
-        assert not axes[0].get_xticklabels()
-
-
 def test_auxiliary_lines_keep_values_and_differ_from_control_limits():
     fig, ax = plt.subplots()
     cc.x_plot([1., 3., 2., 5.], ax=ax, one_chart=True)
@@ -362,22 +308,6 @@ def test_attribute_charts_preserve_step_coordinates_and_have_named_limits(kind, 
     assert ax.get_legend().get_window_extent().x0 > ax.get_window_extent().x1
 
 
-@pytest.mark.parametrize('dialog_type,kind,n', [
-    (controls.NPDialog, 'NP', 100), (controls.PDialog, 'P', [100, 200, 80]),
-    (controls.CDialog, 'C', 1), (controls.UDialog, 'U', [100, 200, 80]),
-])
-def test_attribute_dialog_reuses_actual_plot(dialog_type, kind, n):
-    fig, ax = plt.subplots()
-    data = [.02, .04, .03] if kind in ('P', 'NP') else [3., 4., 5.]
-    dialog = SimpleNamespace(remember_columns=Mock(), get_data=lambda: (data, ['a', 'b', 'c'], fig, ax, n),
-        plot_type=kind, y1label=var(''), xvar=var('缺陷'), xlabel=var(''),
-        xlabelID=var('批次'), max_x_labels=var(25), y1ref=var(''),
-        app=SimpleNamespace(print=Mock()))
-    assert dialog_type.apply(dialog) is None
-    assert ax.get_xlabel() == '批次'
-    assert [line.get_label() for line in ax.lines[1:]] == ['CL', 'UCL', 'LCL']
-
-
 @pytest.mark.parametrize('within,legend,spec', [
     (True, True, True), (False, True, True), (True, False, False),
 ])
@@ -403,23 +333,6 @@ def test_capability_curves_specifications_and_visibility(within, legend, spec):
         assert not ax.texts
 
 
-@pytest.mark.parametrize('grouped', [False, True])
-def test_capability_dialog_uses_same_specification_plot(grouped):
-    fig = plt.figure()
-    dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({'测量': [1., 3., 2., 5.]}),
-        xvar=var('测量'), lsl=var(0.), target=var(4.), usl=var(8.), alpha=var(.05),
-        xlabel=var(''), show_legend=var(True), show_within=var(True), show_spec=var(True),
-        app=SimpleNamespace(showPlotViewer=lambda: SimpleNamespace(fig=fig), print=Mock()),
-        error=Mock(), mvar=var('Size'), subsize=var(2), subm=var('Unbiased Std Dev'))
-    assert (quality.CpkSubDialog if grouped else quality.CpkDialog).apply(dialog) is None
-    dialog.error.assert_not_called()
-    chart = fig.axes[0]
-    assert chart.get_xlabel() == '测量'
-    assert [text.get_text() for text in chart.texts] == ['Target', 'USL', 'LSL']
-    for line, value in zip(chart.lines[-3:], [4, 8, 0]):
-        np.testing.assert_array_equal(line.get_xdata(), [value, value])
-
-
 @pytest.mark.parametrize('operators', [False, True])
 def test_grr_keeps_measurements_part_order_and_readable_labels(operators):
     fig, ax = plt.subplots()
@@ -439,22 +352,6 @@ def test_grr_keeps_measurements_part_order_and_readable_labels(operators):
         assert [child.get_ylim() for child in axes] == [(8.9, 22.1), (8.9, 22.1)]
         fig.canvas.draw()
         assert axes[0].get_window_extent().x1 < axes[1].get_window_extent().x0
-
-
-@pytest.mark.parametrize('operators', [False, True])
-def test_grr_dialog_passes_measurement_label_and_operator_facets(operators, monkeypatch):
-    monkeypatch.setattr(quality, 'grr_master', Mock())
-    fig = plt.figure()
-    dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({'测量': [10., 20., 21., 11.],
-        '部件': ['a', 'b', 'b', 'a'], '操作员': ['one', 'one', 'two', 'two']}),
-        xvar=var('测量'), yvar=var('部件'), ovar=var('操作员' if operators else ''),
-        alpha=var(.05), hist_std=var(''), spec_gap=var(''), mvar=var('ANOVA'),
-        inter=var(True), ylabel=var(''),
-        app=SimpleNamespace(showPlotViewer=lambda: SimpleNamespace(fig=fig), print=Mock()))
-    assert quality.GRRDialog.apply(dialog) is None
-    ax = fig.axes[0]
-    assert (ax.child_axes[0] if operators else ax).get_ylabel() == '测量'
-    assert len(ax.child_axes) == (2 if operators else 0)
 
 
 @pytest.mark.parametrize('kind', ['I', 'IMR', 'P', 'NP', 'C', 'U', 'CPK', 'HIST', 'GRR'])

@@ -1,4 +1,4 @@
-"""Web adapters for quality analyses that already have a Tk entry point."""
+"""Web adapters for quality analyses."""
 
 from collections.abc import Callable
 

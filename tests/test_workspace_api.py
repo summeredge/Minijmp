@@ -4119,3 +4119,28 @@ def test_workspace_doe_variability_reuses_core_fit_and_plot(tmp_path, mode):
     assert [block['title'] for block in report['report'] if block['kind'] == 'table'] == [
         '摘要', '拟合', '主效应检验']
     assert report['png'].startswith('iVBORw0KGgo')
+
+
+def test_stem_signed_decimal_duplicates_and_range():
+    from stat_plot_data import stem_leaf
+    text = stem_leaf([-12.3, -1.2, -.2, 0., .2, 1.2, 1.2, 12.3], '-1')
+    assert 'N = 8' in text and '叶单位 = 0.1' in text
+    for row in ['-12 | 3', '-1 | 2', '-0 | 2', '0 | 0 2', '1 | 2 2', '12 | 3']:
+        assert row in text
+    assert '0 | 9' in stem_leaf([.999], '-1')
+    with pytest.raises(ValueError, match='范围过大'):
+        stem_leaf([0., 1e20], '0')
+    with pytest.raises(ValueError):
+        stem_leaf([1.], '1.5')
+
+
+@pytest.mark.parametrize('value,exponent,expected', [
+    (9007199254740993, '0', '900719925474099 | 3'),
+    ('0.99999999999999999', '-2', '9 | 9'),
+])
+def test_web_stem_preserves_decimal_leaf(value, exponent, expected):
+    import pandas as pd
+    api = Workspace()
+    name, = api._add({'Stem': pd.DataFrame({'x': [value]})})
+    result = api.analyze(name, 'plot_stem', [0], parameters={'exponent': exponent})
+    assert expected in result['statistics']['report']

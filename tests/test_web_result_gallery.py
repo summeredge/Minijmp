@@ -177,25 +177,6 @@ def test_desktop_gallery_lazy_fetch_and_selected_export(gallery_workspace, monke
     assert filename.read_bytes() == primary
 
 
-def test_tk_rejects_gallery_project_before_edit_or_replace(gallery_workspace, monkeypatch, tmp_path):
-    from worksheets import Worksheets, messagebox
-
-    gallery_workspace.analyze('Training', 'regression_ols', [2, 0, 1], remember=True,
-                              chart_kinds=['observed', 'qq'])
-    path = tmp_path / 'web-gallery.dexpl'
-    gallery_workspace.save_project(path)
-    prompts = []
-    monkeypatch.setattr(messagebox, 'showerror', lambda *args, **_kwargs: prompts.append(args))
-
-    class ExistingProject:
-        main = None
-        def _confirm_discard(self):
-            pytest.fail('v5 is rejected before prompting or replacing the existing project')
-
-    assert not Worksheets.load_file(ExistingProject(), path)
-    assert len(prompts) == 1 and 'MiniJMP Web' in prompts[0][1]
-
-
 def test_gallery_and_style_extensions(gallery_workspace, tmp_path):
     workspace = gallery_workspace
     workspace._add({'Binary': pd.DataFrame({'x': range(1, 11), 'z': [2, 1, 4, 5, 2, 3, 6, 2, 8, 2], 'b': [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]})})

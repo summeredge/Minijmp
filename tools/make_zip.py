@@ -16,12 +16,13 @@ SKIP_SUFFIXES = {'.pyc', '.pyo'}
 DLP_HEADER = b'%TSD-Header-'
 
 # Corresponding-source inputs; the release ships the whole tree of these paths.
-SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'user_config', 'packaging',
+SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'web-ui', 'packaging',
                'PIReader', 'tests', 'tools', 'docs', '.github')
 SOURCE_FILES = ('.gitignore', 'LICENSE', 'README.md', 'CHANGES', 'AGENTS.md', 'CODING_STANDARDS.md',
                 'CONTRIBUTING.md', 'requirements.txt', 'start.py', 'setup_env.bat',
                 'win_start.bat', 'win_start_no_cmd_win.vbs', 'PACKAGING.md')
 WEB_SOURCE_FILES = ('start_web.py', 'start_mcp.py', 'requirements-web.txt', 'requirements-mcp.txt')
+SOURCE_FILES += WEB_SOURCE_FILES
 SOURCE_SKIP_SUFFIXES = {'.log', '.tmp', '.bak', '.orig', '.swp'}
 SOURCE_SKIP_NAMES = {'.DS_Store', 'Thumbs.db', 'local_settings.py'}
 SOURCE_SKIP_PATHS = {
@@ -221,11 +222,7 @@ def main(argv=None):
         elif args.command == 'manifest':
             print(f'MANIFESTED={write_manifest(args.path, args.destination)}')
         else:
-            if args.web_preview:
-                staged = stage_source(args.root, args.destination, (*SOURCE_DIRS, 'web-ui'),
-                                      (*SOURCE_FILES, *WEB_SOURCE_FILES))
-            else:
-                staged = stage_source(args.root, args.destination)
+            staged = stage_source(args.root, args.destination)
             print(f'STAGED={len(staged)}')
     except (OSError, ValueError, RuntimeError, KeyError) as error:
         print(f'ERROR: {error}', file=sys.stderr)

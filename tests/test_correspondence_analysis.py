@@ -4,8 +4,6 @@ import pytest
 from scipy.stats import chi2_contingency
 
 from correspondence_analysis import correspondence_categories, correspondence_table, multiple_correspondence
-from correspondence_dialog import CorrespondenceDialog
-from MiniJMP import Minijmp
 
 
 def reference_ca(counts):
@@ -77,56 +75,6 @@ def test_mca_indicator_and_burt_eigenvalues():
     np.testing.assert_allclose(r.row_principal, indicator @ r.column_standard/3, atol=1e-14)
 
 
-@pytest.mark.parametrize('mode', ['ca-categories','ca-table','mca'])
-def test_correspondence_dialog(tk_root, monkeypatch, mode):
-    monkeypatch.setattr(Minijmp,'start_logging',lambda self: None)
-    def unexpected_error(title, text, **kwargs):
-        pytest.fail(text)
-    monkeypatch.setattr('correspondence_dialog.messagebox.showerror', unexpected_error)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    frame = (pd.DataFrame({'行名':['A','B','C'], '甲':[10,4,3], '乙':[2,9,4], '丙':[3,7,10]})
-             if mode == 'ca-table' else
-             pd.DataFrame({'a': list('AABB'), 'b': ['行标签', '行标签', '行标签', 'x']})
-             if mode == 'ca-categories' else classification_frame())
-    table.model.df = frame
-    try:
-        dialog = CorrespondenceDialog(table, frame, app, mode.split('-')[0])
-        if mode == 'ca-table':
-            dialog.input.current(1)
-            dialog.update_columns()
-            dialog.labels.current(1)
-        dialog.columns.selection_set(0,1 if mode == 'ca-categories' else 'end')
-        dialog.run_button.invoke()
-        assert dialog.result is not None
-        assert len(table.pf.fig.axes) == (2 if mode == 'mca' else 4)
-        if mode == 'ca-table':
-            assert dialog.result.frequencies.index.tolist() == ['A','B','C']
-        result = app.project_results[-1]
-        assert result['title'] == dialog.title
-        assert len(result['blocks']) == (4 if mode == 'mca' else 5)
-        assert result['png'].startswith(b'\x89PNG')
-        if mode == 'ca-categories':
-            assert result['blocks'][1]['headers'] == ['行标签', '行标签 (2)', 'x']
-            assert dialog.result.frequencies.columns.tolist() == ['行标签', 'x']
-            viewer, output = table.pf, table.tOut
-            def broken_report(*args):
-                raise ValueError('报告构造失败')
-            errors = []
-            monkeypatch.setattr(dialog, 'report', broken_report)
-            monkeypatch.setattr('correspondence_dialog.messagebox.showerror',
-                                lambda title, detail, **kw: errors.append(detail))
-            dialog.run_button.invoke()
-            assert errors == ['报告构造失败']
-            assert table.pf is viewer and table.tOut is output
-            assert app.project_results == [result]
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
-
-
 def test_numeric_categories_and_display_collisions():
     frame = pd.DataFrame({'a': pd.array([0, 0, 1, 1, None, 1], dtype='Int64'),
                           'b': [2., 2., 2., 3., 3., np.inf]})
@@ -140,55 +88,3 @@ def test_numeric_categories_and_display_collisions():
     from correspondence_report import _frequency_headers
     headers = _frequency_headers(['行标签 (2)', '行标签', 1, '1', '1 (2)'])
     assert headers == ['行标签', '行标签 (2)', '行标签 (3)', '1', '1 (2)', '1 (2) (2)']
-
-
-def test_mca_large_report_save_restore_and_full_csv(tk_root, monkeypatch, tmp_path):
-    import csv
-    from worksheets import read_project_file, write_project_file
-
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    rng = np.random.default_rng(17)
-    frame = pd.DataFrame({name: rng.integers(0, 80, size=1500).astype(str)
-                          for name in ['a', 'b']})
-    table.model.df = frame
-    try:
-        dialog = CorrespondenceDialog(table, frame, app, 'mca')
-        dialog.columns.selection_set(0, 'end')
-        dialog.run_button.invoke()
-        result = dialog.result
-        assert result.row_principal.shape == (1500, 158)
-        assert result.column_principal.shape == (160, 158)
-        record, = app.project_results
-        summary, inertia, individuals, categories = record['blocks']
-        assert '前 5/158 维、前 100/1500 个体' in summary['text']
-        assert len(inertia['values']) == 158
-        assert len(individuals['values']) == 100 and len(individuals['headers']) == 17
-        assert len(categories['values']) == 160
-
-        path = tmp_path / 'mca.dexpl'
-        name = next(iter(app.sheets))
-        write_project_file(path, {name: {'table': frame}, 'meta': {'results': [record]}})
-        restored = read_project_file(path)
-        pd.testing.assert_frame_equal(restored[name]['table'], frame)
-        assert restored['meta']['results'] == [record]
-
-        filename = tmp_path / '完整明细.csv'
-        monkeypatch.setattr('correspondence_dialog.filedialog.asksaveasfilename', lambda **kw: filename)
-        dialog.export_button.invoke()
-        with filename.open(encoding='utf-8-sig', newline='') as stream:
-            reader = csv.reader(stream)
-            next(reader)
-            for _ in range(158):
-                row = next(reader)
-            assert row[:6] == ['个体', '1', '', '', row[4], '158']
-            assert sum(1 for _ in reader) + 158 == (1500 + 160) * 158
-            np.testing.assert_array_equal(list(map(float, row[6:])),
-                                          [result.row_principal[0, -1], result.row_standard[0, -1],
-                                           result.row_contribution[0, -1], result.row_cos2[0, -1]])
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()

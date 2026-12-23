@@ -555,7 +555,7 @@ def test_web_pi_connection_revision_compares_effective_fields_only(tmp_path, mon
 def test_pi_path_choice_is_not_persisted_anywhere():
     root = Path(__file__).resolve().parents[1]
     for path in [root / 'code' / name for name in (
-            'pi_config.py', 'pi_import.py', 'pi_reader.py')] + [root / 'start_web.py']:
+            'pi_config.py', 'pi_reader.py')] + [root / 'start_web.py']:
         source = path.read_text(encoding='utf-8')
         for banned in ('winreg', 'HKCU', 'Software\\MiniJMP', 'pi_import_paths'):
             assert banned not in source, f'{path.name} still mentions {banned}'
@@ -598,6 +598,20 @@ def test_web_pi_import_commits_only_after_confirmation(monkeypatch):
     assert calls == [(['TAG.A'], '*-1h', '*', '5m', str(resolve_config_path()))]
     assert desktop.import_pi(['TAG.A'], '*-1h', '*', '5m')
     assert calls[-1] == (['TAG.A'], '*-1h', '*', '5m', str(resolve_config_path()))
+
+
+def test_empty_pi_commit_leaves_workspace_clean_and_consumes_pending_request(monkeypatch):
+    from pi_reader import _read_reader_json
+
+    empty = _read_reader_json({'columns': ['Timestamp', 'F'], 'data': []})
+    monkeypatch.setattr('pi_reader.read_pi_data', lambda *args, **kwargs: empty)
+    desktop = Desktop(None)
+    assert desktop.read_pi('empty', ['F'], '*-1h', '*', '1m')
+    with pytest.raises(ValueError, match='查询结果为空'):
+        desktop.commit_pi('empty')
+    assert desktop.datasets() == []
+    assert not desktop._dirty
+    assert desktop.commit_pi('empty') is None
 
 
 def test_web_pi_import_cancel_discards_late_workspace_result(monkeypatch):

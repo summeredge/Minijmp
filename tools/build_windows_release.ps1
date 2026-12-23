@@ -189,7 +189,7 @@ $required = @(
     'packaging\windows\PI-SDK-NOTICE.txt',
     'packaging\windows\USAGE.txt', 'packaging\windows\version_info.txt',
     'packaging\windows\splash.png',
-    'icon\icon_big.ico', 'code\help.json', 'help', 'user_config\default.conf'
+    'icon\icon_big.ico', 'help\index.html', 'help\help-map.json'
 )
 foreach ($item in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $root $item))) {
@@ -241,9 +241,7 @@ $pyinstallerArgs = @(
     '--hidden-import', 'openpyxl', '--hidden-import', 'xlrd', '--hidden-import', 'pyarrow.parquet',
     # appdirs uses its ctypes path lookup without optional Python COM automation.
     '--exclude-module', 'win32com', '--exclude-module', 'pythoncom',
-    '--add-data', ((Join-Path $root 'code\help.json') + ':.' ),
     '--add-data', ((Join-Path $root 'help') + ':help'),
-    '--add-data', ((Join-Path $root 'user_config\default.conf') + ':user_config'),
     '--add-data', ((Join-Path $root 'sample_data\coatings.csv') + ':sample_data'),
     '--add-data', ((Join-Path $root 'sample_data\Gasket.xlsx') + ':sample_data'),
     '--add-data', ((Join-Path $root 'sample_data\ctrl_chart_test.dexpl') + ':sample_data'),

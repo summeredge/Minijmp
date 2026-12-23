@@ -8,12 +8,12 @@ MiniJMP 是使用 Python 开发的桌面统计分析软件，提供电子表格�
 
 **当前版本：V2.0；产品版本标识：** `v2.0.0`。本文根据本仓库 **2026 年 12 月**的源码整理；截图可能来自原项目，具体界面以当前版本为准。
 
-V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue 界面、PI 导入入口和离线帮助。旧 Tk 入口仅保留在源码中用于历史兼容和回归。迁移记录见 [Web UI 迁移](docs/web-ui-migration.md)。
+V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue 界面、PI 导入入口和离线帮助。源码和发布包均只保留 Web 工作区。迁移记录见 [Web UI 迁移](docs/web-ui-migration.md)。
 
 ## 原始项目、版权与许可证
 
 - **原始项目：** [garrydu/Minijmp](https://github.com/garrydu/Minijmp)，作者 **G.Du**，保留原始署名 `Copyright (C) G.Du 2024-`。
-- **基础表格组件：** [PandasTable](https://github.com/dmnfarrell/pandastable) / DataExplore，作者 **Damien Farrell**，保留适用的上游版权与许可信息（程序“关于”页注明 `Copyright (C) Damien Farrell 2014-`）。
+- **工作表处理代码来源（不含上游 GUI）：** [PandasTable](https://github.com/dmnfarrell/pandastable) / DataExplore，作者 **Damien Farrell**，保留适用的上游版权与许可信息（程序“关于”页注明 `Copyright (C) Damien Farrell 2014-`）。
 - **二次开发项目：** [summeredge/Minijmp](https://github.com/summeredge/Minijmp)。本仓库自 2026 年 10 月起对界面、统计模块、数据操作、绘图和工业数据接入进行修改；这些变更由本仓库维护者负责，不代表原作者为其结果背书。
 - **许可协议：** 本项目延续 **GNU GPL v3** 开源许可，完整文本见 [LICENSE](LICENSE)。分发修改版时，应保留适用的原版权及第三方声明、标明修改，并遵守 GPL 对许可证及相应源代码提供的要求。
 
@@ -64,7 +64,7 @@ npm --prefix web-ui run build
 .\.venv\Scripts\python.exe start_web.py
 ~~~
 
-已具备锁定依赖的 `.venv` 无需重复创建；构建前端使用 Node.js 24，运行桌面需要系统预装 Microsoft Edge WebView2 Runtime。旧 Tk 入口 `start.py` 不用于构建 V2.0 发布包。本地 MCP Server 使用 `start_mcp.py`，配置见 [MCP 使用说明](docs/minijmp-mcp.md)。
+已具备锁定依赖的 `.venv` 无需重复创建；构建前端使用 Node.js 24，运行桌面需要系统预装 Microsoft Edge WebView2 Runtime。兼容命令 `python start.py` 启动同一个 Web 工作区。本地 MCP Server 使用 `start_mcp.py`，配置见 [MCP 使用说明](docs/minijmp-mcp.md)。
 
 ### Windows 打包程序
 

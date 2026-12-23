@@ -17,7 +17,7 @@ _CONFIG_ENV = "PI_CONFIG"
 _PI_READER_EXE = "PIReader.exe"
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 MAX_TAGS = 30
-INTERVAL_OPTIONS = ("1m", "5m", "10m", "30m", "1h")
+INTERVAL_OPTIONS = ("30s", "1m", "5m", "10m", "30m", "1h")
 PI_READER_TIMEOUT_SECONDS = 300
 
 # A config picked in either UI lives only in this process. Nothing about the
@@ -57,12 +57,21 @@ def application_root():
     return Path(__file__).resolve().parent.parent
 
 
+def interval_seconds(interval):
+    match = re.fullmatch(r"([0-9]{1,12})([smhdw])", interval.strip().lower())
+    if match:
+        seconds = int(match[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[match[2]]
+        if 0 < seconds <= 922337203685:  # TimeSpan.MaxValue in whole seconds
+            return seconds
+    raise ValueError("采样间隔请输入正整数和单位 s、m、h、d 或 w，例如 45s")
+
+
 def read_pi_data(tags, start_time, end_time, interval="1m", *, config_path=None) -> pd.DataFrame:
     """Return PI historical data as a pandas DataFrame."""
 
     normalized_tags = normalize_tags(tags)
-    if interval not in INTERVAL_OPTIONS:
-        raise ValueError(f"采样间隔必须是以下选项之一：{', '.join(INTERVAL_OPTIONS)}")
+    interval = interval.strip().lower()
+    interval_seconds(interval)
     start = _format_time(start_time, "开始时间")
     end = _format_time(end_time, "结束时间")
     if not start.startswith("*") and not end.startswith("*") and end <= start:

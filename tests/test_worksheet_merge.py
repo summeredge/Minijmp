@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import worksheet_merge_dialog as worksheet_merge
 from worksheet_merge import merge_worksheets
 
 
@@ -88,56 +87,8 @@ def test_merge_preflight_includes_existing_project_cells():
                          existing_cells=10_000_000)
 
 
-def test_merge_dialog_rejects_oversized_preview(tk_root, monkeypatch):
-    left = pd.DataFrame({"key": [1] * 1500, "left": range(1500)})
-    right = pd.DataFrame({"key": [1] * 1500, "right": range(1500)})
-    app = SimpleNamespace(main=tk_root, sheets={"left": left, "right": right},
-                          _full_frame=lambda table: table, addSheet=Mock())
-    errors = Mock()
-    monkeypatch.setattr(worksheet_merge.messagebox, "showerror", errors)
-    dialog = worksheet_merge.WorksheetMergeDialog(app)
-    try:
-        dialog.key_boxes[0].selection_set(0)
-        dialog.key_boxes[1].selection_set(0)
-        dialog.preview()
-
-        assert dialog.preview_frame is None
-        assert str(dialog.confirm_button.cget("state")) == "disabled"
-        errors.assert_called_once()
-        app.addSheet.assert_not_called()
-    finally:
-        dialog.main.destroy()
-
-
-def test_merge_dialog_rechecks_project_budget_before_confirm(tk_root, monkeypatch):
-    left = pd.DataFrame({"key": [1], "left": [10]})
-    right = pd.DataFrame({"key": [1], "right": [20]})
-    app = SimpleNamespace(main=tk_root, sheets={"left": left, "right": right},
-                          _full_frame=lambda table: table, addSheet=Mock())
-    errors = Mock()
-    monkeypatch.setattr(worksheet_merge.messagebox, "showerror", errors)
-    dialog = worksheet_merge.WorksheetMergeDialog(app)
-    try:
-        dialog.key_boxes[0].selection_set(0)
-        dialog.key_boxes[1].selection_set(0)
-        dialog.preview()
-        assert dialog.preview_frame is not None
-
-        rows = np.zeros(2_000_000, dtype=np.int8)
-        app.sheets["capacity"] = pd.DataFrame({
-            index: pd.arrays.SparseArray(rows) for index in range(5)
-        })
-        dialog.confirm()
-
-        assert dialog.main.winfo_exists()
-        errors.assert_called_once()
-        app.addSheet.assert_not_called()
-    finally:
-        dialog.main.destroy()
-
-
 def test_legacy_combine_rejects_large_null_key_expansion(monkeypatch):
-    from pandastable_local import import_limits
+    from worksheet_core import import_limits
     from worksheet_merge import combine_tables
 
     left = pd.DataFrame({'key': [None] * 12, 'left': range(12)})

@@ -7,7 +7,6 @@ from doe_core import (DesignSpec, FactorSpec, _fingerprint, restore_design_resul
                       validate_worksheet_metadata)
 from doe_taguchi import create_taguchi
 from doe_taguchi_arrays import ARRAYS
-from test_csv_import import csv_app
 
 
 def factor(factor_id, levels):
@@ -106,32 +105,6 @@ def test_e_only_schema_v5_shape_remains_readable():
     assert restored.taguchi is None
 
 
-def test_taguchi_dexpl_save_reopen_copy(csv_app, tmp_path, monkeypatch):
-    app, error = csv_app
-    monkeypatch.setattr("worksheets.messagebox.askyesnocancel", lambda *a, **k: False)
-    monkeypatch.setattr("worksheets.messagebox.askyesno", lambda *a, **k: True)
-    spec = spec_for("L9(3^4)", 4)
-    frame, metadata = create_taguchi(spec, replicates=2)
-    frame["响应_Y"] = [float(index) for index in range(len(frame))]
-    app.addSheet("Taguchi", frame, {"doe": metadata})
-    table = app.getCurrentTable()
-    path = tmp_path / "taguchi.dexpl"
-    assert app._save_project(path)
-    assert app.load_file(path)
-    name = next(sheet for sheet, item in app.sheets.items()
-                if item.doe_metadata
-                and item.doe_metadata["design"]["design_type"] == "taguchi")
-    app.nb.select(app.sheetframes[name])
-    reopened = app.getCurrentTable()
-    design = restore_design_result(reopened.model.df, reopened.doe_metadata)
-    assert len(design.runs) == 18
-    assert design.spec.taguchi["array_id"] == "L9(3^4)"
-    copied = app.copySheet()
-    assert copied.doe_metadata == reopened.doe_metadata
-    assert copied.model.df.equals(reopened.model.df)
-
-
-
 def dynamic_spec(replicates=1):
     factors = (factor("A", ("低", "高")), factor("B", ("低", "高")),
                FactorSpec("S", "S", None, None, factor_type="categorical",
@@ -154,100 +127,6 @@ def noise_spec():
                                "noise_array_id": "L4(2^3)",
                                "noise_matrix_sha256": ARRAYS["L4(2^3)"].sha256,
                                "noise_columns": {"N": 2}, "signal_factor": None})
-
-
-@pytest.mark.parametrize("spec_factory,expected_kind,signal_levels", [
-    (lambda: spec_for("L8(2^7)", 4), "static", None),
-    (lambda: spec_for("L9(3^4)", 4), "static", None),
-    (lambda: spec_for("L18(2^1 3^7)", 7), "static", None),
-    (lambda: spec_for("L16(4^5)", 5), "static", None),
-    (lambda: spec_for("L25(5^6)", 6), "static", None),
-    (lambda: spec_for("L36(2^11 3^12)", 4), "static", None),
-    (lambda: spec_for("L8(4^1 2^4)", 5), "static", None),
-    (lambda: spec_for("L16(4^1 2^12)", 13), "static", None),
-    (dynamic_spec, "dynamic", (1.0, 2.0, 3.0)),
-])
-def test_dexpl_roundtrip_covers_every_array_family(
-        spec_factory, expected_kind, signal_levels, csv_app, tmp_path, monkeypatch):
-    app, _ = csv_app
-    monkeypatch.setattr("worksheets.messagebox.askyesnocancel", lambda *a, **k: False)
-    monkeypatch.setattr("worksheets.messagebox.askyesno", lambda *a, **k: True)
-    spec = spec_factory()
-    frame, metadata = create_taguchi(spec)
-    frame["响应_Y"] = [float(index) + 1 for index in range(len(frame))]
-    app.addSheet("Taguchi", frame, {"doe": metadata})
-    path = tmp_path / f"{metadata['design']['taguchi']['array_id']}.dexpl"
-    assert app._save_project(path)
-    assert app.load_file(path)
-    name = next(sheet for sheet, item in app.sheets.items()
-                if item.doe_metadata
-                and item.doe_metadata["design"]["design_type"] == "taguchi")
-    app.nb.select(app.sheetframes[name])
-    reopened = app.getCurrentTable()
-    design = restore_design_result(reopened.model.df, reopened.doe_metadata)
-    assert design.spec.taguchi["kind"] == expected_kind
-    assert design.spec.taguchi["array_id"] == spec.taguchi["array_id"]
-    assert design.spec.taguchi["matrix_sha256"] == spec.taguchi["matrix_sha256"]
-    assert [run.responses["Y"] for run in design.runs] == [
-        float(index) + 1 for index in range(len(frame))]
-    if signal_levels is not None:
-        assert {run.settings["S"] for run in design.runs} == set(signal_levels)
-    copied = app.copySheet()
-    assert copied.doe_metadata == reopened.doe_metadata
-    again = restore_design_result(copied.model.df, copied.doe_metadata)
-    assert len(again.runs) == len(design.runs)
-
-
-def test_dynamic_dexpl_recomputes_slope_and_sn_after_reopen(csv_app, tmp_path,
-                                                            monkeypatch):
-    app, _ = csv_app
-    monkeypatch.setattr("worksheets.messagebox.askyesnocancel", lambda *a, **k: False)
-    monkeypatch.setattr("worksheets.messagebox.askyesno", lambda *a, **k: True)
-    spec = dynamic_spec()
-    frame, metadata = create_taguchi(spec)
-    design = restore_design_result(frame, metadata)
-    values = {run.run_id: 1.0 + (2.0 if run.settings["A"] == "低" else 5.0)
-              * run.settings["S"] + (0.3 if int(run.settings["S"]) % 2 else -0.2)
-              for run in design.runs}
-    frame["响应_Y"] = [values[run_id] for run_id in frame["运行ID"]]
-    app.addSheet("Taguchi", frame, {"doe": metadata})
-    path = tmp_path / "dynamic.dexpl"
-    assert app._save_project(path)
-    assert app.load_file(path)
-    name = next(sheet for sheet, item in app.sheets.items()
-                if item.doe_metadata
-                and item.doe_metadata["design"]["design_type"] == "taguchi")
-    app.nb.select(app.sheetframes[name])
-    reopened = app.getCurrentTable()
-    from doe_taguchi_analysis import analyze_dynamic
-    result = analyze_dynamic(reopened.model.df, reopened.doe_metadata, "Y")
-    slopes = {row["settings"]["A"]: row["slope"] for row in result["combinations"]}
-    assert slopes["低"] == pytest.approx(2.0, abs=1e-9)
-    assert slopes["高"] == pytest.approx(5.0, abs=1e-9)
-    assert all(row["df"] == 1 for row in result["combinations"])
-
-
-def test_noise_factor_dexpl_keeps_inner_outer_mapping(csv_app, tmp_path, monkeypatch):
-    app, _ = csv_app
-    monkeypatch.setattr("worksheets.messagebox.askyesnocancel", lambda *a, **k: False)
-    monkeypatch.setattr("worksheets.messagebox.askyesno", lambda *a, **k: True)
-    spec = noise_spec()
-    frame, metadata = create_taguchi(spec, replicates=2)
-    frame["响应_Y"] = [float(index) for index in range(len(frame))]
-    app.addSheet("Taguchi", frame, {"doe": metadata})
-    path = tmp_path / "noise.dexpl"
-    assert app._save_project(path)
-    assert app.load_file(path)
-    name = next(sheet for sheet, item in app.sheets.items()
-                if item.doe_metadata
-                and item.doe_metadata["design"]["design_type"] == "taguchi")
-    app.nb.select(app.sheetframes[name])
-    reopened = app.getCurrentTable()
-    design = restore_design_result(reopened.model.df, reopened.doe_metadata)
-    assert design.spec.taguchi["noise_array_id"] == "L4(2^3)"
-    assert dict(design.spec.taguchi["noise_columns"]) == {"N": 2}
-    assert len({run.control_run_id for run in design.runs}) == 4
-    assert len(design.runs) == 16
 
 
 def test_response_change_invalidates_cached_sn_but_keeps_original_runs():

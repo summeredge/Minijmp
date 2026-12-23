@@ -1,5 +1,4 @@
 """TimePrep 组合基准、采样边界及 MiniJMP 真实菜单流程。"""
-from test_menu_localization import pulldown
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,8 +7,6 @@ from pandas.testing import assert_frame_equal
 from describe import describe
 from industrial_filter import EWM, FIRST_ORDER_LOWPASS, MOVING_AVERAGE, filter_column
 from industrial_time import ProcessConfig, VariableConfig, inspect_time, process_data, timestamps, to_datetime
-from industrial_time_dialog import CHECK, CLEAN, PREPROCESS, IndustrialTimeDialog
-from test_csv_import import csv_app
 
 
 def test_timeprep_combined_reference():
@@ -146,7 +143,7 @@ def test_infinities_are_interpolated_then_restored_to_missing(method):
 def test_capacity_includes_time_columns_states_and_filter_pairs(rule, limit, aggregation, monkeypatch):
     source = pd.DataFrame({'A': [1, 2], 'B': [3, 4], '模式': ['开', '关']},
                           index=pd.to_datetime(['2026-11-29 00:00:59', '2026-11-29 00:01:00']))
-    monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', limit)
+    monkeypatch.setattr('worksheet_core.import_limits.MAX_CELLS', limit)
 
     def must_not_allocate(*args, **kwargs):
         pytest.fail('超限检查应先于重采样和滤波')
@@ -165,7 +162,7 @@ def test_calendar_grid_capacity_before_aggregation(monkeypatch):
     result = process_data(source, None, config).frame
     assert result['模式'].tolist() == ['开', '关']
     assert result['时间'].dt.day.tolist() == [31, 28]
-    monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', 3)
+    monkeypatch.setattr('worksheet_core.import_limits.MAX_CELLS', 3)
     groups_type = type(source.resample('1ME'))
 
     def must_not_aggregate(*args, **kwargs):
@@ -226,127 +223,3 @@ def test_numeric_timestamp_and_incompatible_tick_are_rejected():
     with pytest.raises(ValueError, match='1ns.*精度 us 不兼容'):
         process_data(source, None, ProcessConfig('1ns'))
     assert process_data(source, None, ProcessConfig('1us')).frame['A'].tolist() == [1, 2]
-
-
-def test_menu_preview_write_save_reopen_export(csv_app, monkeypatch, tmp_path):
-    from stat_table import StatTable
-
-    app, error = csv_app
-    source = industrial_frame()
-    monkeypatch.setattr('worksheets.messagebox.askyesnocancel', lambda *a, **k: False)
-    table = app.addSheet('工业数据', source.copy(deep=True))
-    menu = pulldown(app, '数据')
-    entries = {menu.entrycget(i, 'label').strip(): i for i in range(menu.index('end') + 1)
-               if menu.type(i) == 'command'}
-
-    def open_dialog(label):
-        if label == CLEAN:
-            clean_menu = pulldown(app, '数据 → 数据清洗')
-            clean_menu.invoke(0)
-        else:
-            menu.invoke(entries[label])
-        return next(widget for widget in app.main.winfo_children()
-                    if isinstance(widget, IndustrialTimeDialog))
-
-    dialog = open_dialog(CHECK)
-    assert dialog.time.current() == 0
-    assert '乱序：有' in dialog.summary.get('1.0', 'end')
-    dialog.destroy()
-    dialog = open_dialog(CLEAN)
-    assert '不可转数值或非有限 1' in dialog.summary.get('1.0', 'end')
-    dialog.destroy()
-    dialog = open_dialog(PREPROCESS)
-    assert dialog.rule.get() == '不重采样'
-    dialog.time.current(0)
-    dialog._change_time()
-    dialog.rule.set('1min')
-    assert not dialog._process().pairs
-    dialog.rule.set('不重采样')
-    dialog.variables.selection_set('0', '1')
-    dialog.method.current(1)
-    dialog._default_parameter()
-    dialog._apply()
-    dialog.variables.selection_set('1')
-    dialog.method.current(3)
-    dialog._default_parameter()
-    dialog._apply()
-    assert set(dialog._process().pairs) == {'A', 'A_raw'}
-    dialog.rule.set('1min')
-    dialog.variables.selection_set('0')
-    dialog.preview()
-    assert len(dialog.figure.axes[0].lines) == 2
-    assert '忽略非数值列：模式' in dialog.summary.get('1.0', 'end')
-    monkeypatch.setattr('industrial_time_dialog.messagebox.askokcancel', lambda *a, **k: True)
-    with monkeypatch.context() as patch:
-        def must_not_recompute(*args, **kwargs):
-            pytest.fail('来源与参数一致时写表应复用预览')
-
-        patch.setattr('industrial_time_dialog.process_data', must_not_recompute)
-        dialog.write()
-    assert_frame_equal(table.model.df, source)
-    result = app.table.model.df.copy()
-    assert result.columns.tolist() == ['采集时间', 'A_raw_2', 'A_filtered', 'A_raw_raw', 'A_raw_filtered']
-    assert result['A_filtered'].isna().tolist() == [False, True, False, True, False, False]
-    stats = describe(result['A_filtered'])
-    app.print('\n---- 滤波后描述性统计 ----')
-    app.print(StatTable(title='统计表', headers=['N'], values=[(stats['N'],)]))
-    project = tmp_path / '工业项目.dexpl'
-    assert app._save_project(project), error.call_args
-    assert app.new_file()
-    assert app.load_file(project)
-    assert_frame_equal(app.table.model.df, result)
-    original = app.sheets['工业数据'].model.df
-    assert_frame_equal(original, source)
-    assert [type(value) for value in original['A']] == [type(value) for value in source['A']]
-    assert app.project_results[-1]['title'] == '滤波后描述性统计'
-    assert app.project_results[-1]['source'] == app.getCurrentSheet()
-    assert describe(app.table.model.df['A_filtered'])['N'] == 4
-    for extension, reader in [('csv', pd.read_csv), ('xlsx', pd.read_excel)]:
-        target = tmp_path / f'趋势.{extension}'
-        monkeypatch.setattr('worksheets.filedialog.asksaveasfilename', lambda **kw: str(target))
-        app.export_sheet()
-        exported = reader(target)
-        np.testing.assert_allclose(exported['A_filtered'], result['A_filtered'], equal_nan=True)
-    error.assert_not_called()
-
-
-def test_write_checks_full_project_capacity_and_offers_export(csv_app, monkeypatch, tmp_path):
-    app, error = csv_app
-    monkeypatch.setattr('worksheets.messagebox.askyesnocancel', lambda *a, **kw: False)
-    source = app.addSheet('输入', pd.DataFrame({'Time': pd.date_range('2026-11-29', periods=3, freq='min'),
-                                             '结果': [9007199254740993, 2, 3]}))
-    names = list(app.sheets)
-    existing_sheet = app.sheets[names[0]]
-    existing_sheet.dataframe = existing_sheet.model.df.copy()
-    existing_sheet.model.df = existing_sheet.model.df.iloc[:0].copy()
-    existing_sheet.filtered = True
-    cap = existing_sheet.dataframe.size + source.model.df.size
-    monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', cap)
-    path = tmp_path / '结果.csv'
-    monkeypatch.setattr('industrial_time_dialog.filedialog.asksaveasfilename', lambda **kw: str(path))
-    monkeypatch.setattr('industrial_time_dialog.messagebox.askyesno', lambda *a, **kw: True)
-    dialog = IndustrialTimeDialog(app, PREPROCESS)
-    try:
-        dialog.rule.set('1min')
-        dialog.aggregation.current(6)
-        dialog.variables.selection_set('0')
-        dialog.preview()
-        assert not path.exists()
-        source.model.df.loc[1, '结果'] = 7
-        dialog.write()
-        assert '工程将超出保存容量' in dialog.summary.get('1.0', 'end')
-        assert list(app.sheets) == names
-        assert pd.read_csv(path)['结果'].tolist() == [9007199254740993, 7, 3]
-        assert app._save_project(tmp_path / '原工程.dexpl'), error.call_args
-        monkeypatch.setattr('pandastable_local.import_limits.MAX_CELLS', cap + 6)
-        monkeypatch.setattr('industrial_time_dialog.messagebox.askokcancel', lambda *a, **kw: True)
-        dialog.write()
-        result = app.table.model.df['结果']
-        assert str(result.dtype) == 'Int64'
-        project = tmp_path / '含结果.dexpl'
-        assert app._save_project(project), error.call_args
-        assert app.new_file() and app.load_file(project)
-        pd.testing.assert_series_equal(app.table.model.df['结果'], result, check_exact=True)
-    finally:
-        if dialog.winfo_exists():
-            dialog.destroy()

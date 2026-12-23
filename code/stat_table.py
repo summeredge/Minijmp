@@ -3,8 +3,6 @@ import math
 from numbers import Real
 from worksheet_core.table_export import atomic_output
 
-RESULT_BACKGROUND = '#FFFFFF'
-LABEL_CELL_LIMIT = 1000
 PNG_MAX_SIDE = 32768
 PNG_MAX_PIXELS = 32_000_000  # Pillow RGB 约 4 B/像素；预留编码副本后约 256 MiB。
 
@@ -176,11 +174,3 @@ def export_png(table, filename):
             image.save(temporary, format='PNG')
     finally:
         image.close()
-
-
-def __getattr__(name):
-    if name in {'TableBlock', 'configure_result_styles', 'filedialog', 'messagebox'}:
-        import stat_table_view
-
-        return getattr(stat_table_view, name)
-    raise AttributeError(name)

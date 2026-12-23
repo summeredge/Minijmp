@@ -1,4 +1,3 @@
-from test_menu_localization import pulldown
 
 from math import exp, factorial, log, sqrt
 
@@ -8,9 +7,6 @@ import pytest
 
 from capability import analyze_poisson_capability
 from capability_plots import plot_poisson_capability
-from test_capability_dialog import dispose
-
-
 @pytest.mark.parametrize('sizes, total, dpu, cumulative', [
     (2.5, 10, [0.4, 1.6, 0.8, 0], [0.4, 1, 7 / 7.5, 0.7]),
     ([2.5, 1, 4, 10], 17.5, [0.4, 4, 0.5, 0], [0.4, 5 / 3.5, 7 / 7.5, 0.4]),
@@ -92,54 +88,3 @@ def test_plot_values_and_diagnostics(sizes):
         assert diagnostic.get_title() == '缺陷率与检验单位数'
         assert points[:, 0].tolist() == sizes
         assert points[:, 1].tolist() == [0, 0, 24]
-
-
-def test_poisson_menu_workflow(tk_root, monkeypatch):
-    from MiniJMP import Minijmp
-
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    app = Minijmp(parent=tk_root)
-    source = app.addSheet('泊松来源', pd.DataFrame({'缺陷': [0, 0, 24], '小时 ': [2, 3, 1]}))
-    try:
-        menu = pulldown(app, '质量 → 过程能力分析')
-        index = next(i for i in range(menu.index('end') + 1)
-                     if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == '泊松过程能力')
-        menu.invoke(index)
-        dialog = next(child for child in source.winfo_children()
-                      if hasattr(child, 'title') and child.title() == '泊松过程能力')
-        app.addSheet('另一表', pd.DataFrame({'无关': [1]}))
-        source.model.df.iloc[2, 0] = 0
-        controls, actions, status, notebook = dialog.winfo_children()
-        options = [w for w in controls.winfo_children() if w.winfo_class() in ('TCombobox', 'TEntry')]
-        options[0].current(0)
-        options[1].current(2)
-        options[4].insert(0, '3.5')
-        run = actions.winfo_children()[0]
-        run.invoke()
-        tk_root.update()
-        assert [notebook.tab(tab, 'text') for tab in notebook.tabs()] == [
-            '泊松能力统计', '子组明细', '稳定性与诊断图'], status.cget('text')
-        report, detail, graph = [dialog.nametowidget(tab) for tab in notebook.tabs()]
-        tree = report.winfo_children()[0].tree
-        assert tree.item(tree.get_children()[0], 'values')[1] == '4'
-        assert tree.item(tree.get_children()[-1], 'values')[1] == '0.5'
-        details = detail.winfo_children()[0].tree
-        assert details.item(details.get_children()[-1], 'values') == ('3', '24', '1', '24', '4')
-        assert '小时' in status.cget('text')
-        assert '请先调查过程稳定性' in status.cget('text')
-        notebook.select(graph)
-        tk_root.update()
-        canvas = next(w for w in graph.winfo_children() if w.winfo_class() == 'Canvas')
-        assert canvas.winfo_ismapped() and canvas.find_all()
-
-        options[1].current(0)
-        options[2].insert(0, '0')
-        run.invoke()
-        assert not notebook.tabs()
-        assert '第 1 行' in status.cget('text')
-        options[2].delete(0, 'end')
-        options[2].insert(0, '1.5')
-        run.invoke()
-        assert len(notebook.tabs()) == 3
-    finally:
-        dispose(app)

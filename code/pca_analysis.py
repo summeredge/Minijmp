@@ -1,4 +1,4 @@
-"""独立于 Tk 的 PCA 计算接口，不修改传入工作表。
+"""独立的 PCA 计算接口，不修改传入工作表。
 
 fit_pca(df, columns, n_components=None, scaling='autoscale', variance=.95,
         cv_folds=0, missing='error', cancel=None) -> PCAModel。

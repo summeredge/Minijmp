@@ -1,4 +1,4 @@
-"""Worksheet computations shared by Tk, Web and MCP."""
+"""Worksheet computations shared by Web and MCP."""
 import numpy as np
 import pandas as pd
 from scipy import stats

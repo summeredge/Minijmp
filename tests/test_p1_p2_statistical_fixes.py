@@ -14,7 +14,6 @@ from scipy import stats
 from source_baselines import read_source_baseline, normalize_p1_numeric
 
 import control_chart as spc
-import ctrlchart_dialog as dialogs
 import utilities
 import proportion_test as prop
 
@@ -70,14 +69,6 @@ def var(value):
     return SimpleNamespace(get=lambda: value)
 
 
-def u_input(df, labels=''):
-    fig = Figure()
-    ax = fig.subplots()
-    dialog = SimpleNamespace(df=df, xvar=var('count'), N=var('units'), xlabelID=var(labels),
-                             get_axs=lambda: (fig, ax, None))
-    return dialogs.UDialog.get_data(dialog)
-
-
 def chart(function, **kwargs):
     fig = Figure()
     ax = fig.subplots()
@@ -97,34 +88,6 @@ def assert_spc_report_matches_legacy_body(old, new):
 @pytest.fixture(autouse=True)
 def no_show(monkeypatch):
     monkeypatch.setattr(spc.plt, 'show', Mock())
-
-
-@pytest.mark.parametrize('counts,units', [([1], [10]), ([1, 0, 4], [10, 20, 5])])
-def test_u_raw_counts_with_and_without_labels(counts, units):
-    df = pd.DataFrame({'count': counts, 'units': units, 'ID': list('ABC')[:len(counts)]})
-    outputs = []
-    for label in ['', 'ID']:
-        data, labels, fig, ax, n = u_input(df, label)
-        assert data == counts
-        assert n == units
-        assert labels == (df.ID.tolist() if label else list(range(1, len(counts)+1)))
-        assert spc.cu_plot(c=data, n=n, fig=fig, ax=ax) is None
-        outputs.append([line.get_ydata() for line in ax.lines])
-    for a, b in zip(*outputs):
-        np.testing.assert_array_equal(a, b)
-    np.testing.assert_array_equal(outputs[0][0], np.array(counts)/units)
-    assert outputs[0][1][0] == sum(counts)/sum(units)
-
-
-@pytest.mark.parametrize('label', ['', 'ID'])
-def test_u_paired_cleaning_order_and_invalid_columns(label):
-    df = pd.DataFrame({'count': [4, None, 0, 'bad', 1, 9],
-                       'units': [5, 10, 20, 4, None, 'bad'], 'ID': list('FEDCBA')})
-    data, labels, _, _, n = u_input(df, label)
-    assert data == [4., 0.] and n == [5., 20.]
-    assert labels == (['F', 'D'] if label else [1, 2])
-    with pytest.raises(KeyError):
-        u_input(df.drop(columns='units'), label)
 
 
 @pytest.mark.parametrize('C,n', [(True, 1), (False, [10, 20, 5])])
@@ -203,11 +166,6 @@ def test_pearson_nonperfect_unchanged(y, alpha):
     assert result['N'] == old['N']
     assert result['ellipse'] == pytest.approx(old['ellipse'], rel=1e-12, abs=1e-14)
 
-
-def test_p1_old_patterns_removed():
-    assert 'data.append(float(i) / float(k))' not in inspect.getsource(dialogs.UDialog.get_data)
-    assert 'cdf(max(e1 - 1, 0))' not in inspect.getsource(prop.prop_2sample)
-    assert 'r_z = 10000' not in inspect.getsource(utilities.pearson_correlation)
 
 @pytest.mark.parametrize('NP,n', [(False,100), (False,[50,100,80]), (True,100), (True,[100,100,100]), (True,[50,100,80])])
 @pytest.mark.parametrize('p', [[.1,.2,.05], [0.,0.,0.], [1.,.5,1.]])
@@ -295,50 +253,12 @@ def test_blaker_interval_coverage(n):
             assert coverage>=1-alpha-1e-6
 
 
-
-def test_p2_old_patterns_removed():
-    from pandastable_local.plotting import PlotViewer
-    assert 'nlist[0]' not in inspect.getsource(spc.p_np_plot)
-    assert "errors='ignore'" not in inspect.getsource(PlotViewer._checkNumeric)
-    source=ast.parse(inspect.getsource(prop.p_blaker))
-    for call in ast.walk(source):
-        if isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id in {'max','min'}:
-            assert any(kw.arg=='default' for kw in call.keywords)
-
-
 def test_pearson_roundoff_is_clipped():
     x=[2/7+i*.13 for i in range(5)]
     y=[-3*i+.1 for i in x]
     result=utilities.pearson_correlation(x,y,print_out=False)
     assert result['r']==result['r_l']==result['r_u']==-1
     assert result['p']==0 and np.isfinite(result['cov'])
-
-
-@pytest.mark.parametrize('name',['LinearFitDialog','CorrelationDialog','MCorDialog'])
-def test_real_pearson_dialog_consumers_use_correct_interval(name,monkeypatch):
-    import fit_dialog
-    x=[1.,2.,3.,4.,5.]; y=[-v for v in x]
-    lines=[]; viewer=SimpleNamespace(fig=Figure())
-    flags=dict(linear=False,ortho=False,ellipse=True,red_ellipse=False,
-               show_CI=False,show_PI=False,ortho_resid=False,ortho_ratio=1,
-               scatter=True,alpha=.05,cor_p=True,cor_s=False,cor_k=False,cor_h=False,
-               ylabel_0deg=False,xlabel_45deg=False,xtick_45deg=False)
-    dialog=SimpleNamespace(remember_columns=Mock(), **{k:var(v) for k,v in flags.items()},df=pd.DataFrame({'X':x,'Y':y}),
-        grpcols=['X','Y'],xvar=var('X'),yvar=var('Y'),get_plot_settings=Mock(),
-        xlabel='X',ylabel='Y',x_min=None,x_max=None,y_min=None,y_max=None,ax_margin=var(.1) if name=='MCorDialog' else .1,
-        show_legend=False,grid=False,error=Mock(),
-        app=SimpleNamespace(print=lines.append,showPlotViewer=lambda **kwargs:viewer))
-    target='multi_fit' if name=='MCorDialog' else 'fit_plot'
-    original=getattr(fit_dialog,target)
-    captured=[]
-    def run(*args,**kwargs):
-        result=original(*args,**kwargs);captured.append(result);return result
-    monkeypatch.setattr(fit_dialog,target,run)
-    getattr(fit_dialog,name).apply(dialog)
-    result=captured[0]['pearson'][0][1] if name=='MCorDialog' else captured[0]['Pearson']
-    assert (result['r'],result['r_l'],result['r_u'])==(-1,-1,-1)
-    assert 'Pearson' in '\n'.join(lines)
-    dialog.error.assert_not_called()
 
 
 @pytest.mark.parametrize('name',['multi_fit','multi_fit_orig'])
@@ -350,37 +270,6 @@ def test_both_pearson_matrix_consumers(name):
     result=getattr(linear_plot,name)(data,['X','Y'],fig=fig,ellipse=False,print_out=True,print_port=lines.append,**options)
     assert result['pearson'][0][1]['r_l']==result['pearson'][0][1]['r_u']==-1
     assert 'Pearson 相关系数矩阵' in '\n'.join(lines)
-
-
-@pytest.mark.parametrize('summarized',[False,True])
-def test_fisher_real_dialog_reports_correct_zero_tail(summarized):
-    import sample_test_dialog
-    fields=dict(xvar='X',yvar='Y',event_name='1',event_name2='1',alpha=.05,
-                event_cnt=0 if summarized else '',ttl_cnt=10 if summarized else '',
-                event_cnt2=5 if summarized else '',ttl_cnt2=10 if summarized else '')
-    lines=[]
-    dialog=SimpleNamespace(**{k:var(v) for k,v in fields.items()},
-        df=pd.DataFrame({'X':[0]*10,'Y':[1]*5+[0]*5}),app=SimpleNamespace(print=lines.append))
-    sample_test_dialog.Prop2SDialog.apply(dialog)
-    row=next(line for line in '\n'.join(lines).splitlines() if line.startswith('| Fisher'))
-    assert row.split('|')[-2].strip()=='1.000'
-
-
-def test_legacy_conversion_against_actual_pandas2_fixture(monkeypatch):
-    import json
-    from pandastable_local.plotting import PlotViewer
-    baseline=json.loads((ROOT/'tests/fixtures/pandas2_numeric_baseline.json').read_text())
-    original=pd.DataFrame.apply
-    outputs=[]
-    def capture(frame,*args,**kwargs):
-        result=original(frame,*args,**kwargs);outputs.append(result);return result
-    monkeypatch.setattr(pd.DataFrame,'apply',capture)
-    for case in baseline['cases']:
-        frame=pd.DataFrame({'value':pd.Series(case['input'],dtype=object)})
-        assert PlotViewer._checkNumeric(SimpleNamespace(),frame) is None
-        expected=pd.Series(case['output'],name='value',dtype=case['dtype'])
-        pd.testing.assert_series_equal(outputs[-1]['value'],expected)
-    assert PlotViewer._checkNumeric(SimpleNamespace(),pd.DataFrame()) is False
 
 
 @pytest.mark.parametrize('events',[3,8,14])

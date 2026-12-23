@@ -226,8 +226,6 @@ def test_confirmed_wrong_explanations_removed_from_sources():
         'chi_sq.py': ['H0 s==s0, H1 s>s0', 'valid for any continuous distribution', 'confidence the population SD lower'],
         'proportion_test.py': ['Clopper-Pearson Exact p-value'],
         'nonpara_cor.py': ['which means no monotonic relationship', 'which means no monotonic association'],
-        'plots.py': ["print(self.figsize)", "print('plot close')"],
-        'txt_output.py': ["print('txt win close')"],
     }
     for name, snippets in banned.items():
         source = (root / name).read_text(encoding='utf-8')

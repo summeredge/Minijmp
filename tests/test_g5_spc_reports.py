@@ -13,10 +13,6 @@ import matplotlib
 from matplotlib.figure import Figure
 
 import control_chart as spc
-import ctrlchart_dialog as dialogs
-import txt_output
-from test_g1_text_output import viewer
-from test_dialog_translation import widgets
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -270,74 +266,6 @@ def test_anomaly_report_keeps_text_source_labels(report):
     assert any('批次' in row[2] for row in anomaly.display)
 
 
-DIALOG_CASES = [
-    (dialogs.IMRDialog, 'I-MR'), (dialogs.IDialog, 'I'), (dialogs.MRDialog, 'MR'),
-    (dialogs.XBRDialog, 'Xbar-R'), (dialogs.XBSDialog, 'Xbar-S'),
-    (dialogs.PDialog, 'P'), (dialogs.NPDialog, 'NP'),
-    (dialogs.CDialog, 'C'), (dialogs.UDialog, 'U'),
-]
-
-
-@pytest.mark.parametrize('cls,title', DIALOG_CASES)
-@pytest.mark.parametrize('with_ids', [False, True])
-def test_real_dialog_get_data_and_confirm_reach_each_report(tk_root, report, monkeypatch, cls, title, with_ids):
-    tables, lines = report
-    df = pd.DataFrame({'测量': [1., 3., None, 2., 4., 3.],
-                       '批次': ['甲', '甲', '乙', '乙', '丙', '丙'],
-                       '数量': [10., 12., 11., 10., 12., 10.]})
-    figures = []
-    def show_plot():
-        fig = Figure()
-        figures.append(fig)
-        return SimpleNamespace(fig=fig)
-    app = SimpleNamespace(print=lines.append, showPlotViewer=show_plot,
-                          dialog_help_msg=lambda **kwargs: '')
-    dialog = cls(tk_root, df=df, app=app, title='控制图')
-    errors = []
-    original = tk_root.report_callback_exception
-    tk_root.report_callback_exception = lambda *args: errors.append(args)
-    monkeypatch.setattr(dialog, 'error', Mock())
-    try:
-        dialog.xvar.set('测量')
-        if with_ids:
-            dialog.xlabelID.set('批次')
-        if cls in {dialogs.XBRDialog, dialogs.XBSDialog}:
-            # 保留原有分组逻辑，使用有效子组；缺失值清洗由其他入口覆盖。
-            dialog.df = df.fillna({'测量': 1.})
-            dialog.gid.set('批次')
-        elif cls is dialogs.NPDialog:
-            dialog.N.set(100)
-        elif cls in {dialogs.PDialog, dialogs.UDialog}:
-            dialog.N.set('数量')
-        confirm = next(w for w in widgets(dialog.main)
-                       if 'text' in w.keys() and str(w.cget('text')) == '确定')
-        confirm.invoke()
-        assert errors == []
-        dialog.error.assert_not_called()
-        assert len(figures) == 1
-        assert_report(lines, title)
-        text = '\n'.join(lines)
-        if title in {'I-MR', 'I', 'MR', 'Xbar-R', 'Xbar-S', 'P', 'NP', 'C', 'U'}:
-            assert '已检查特殊原因规则' in text
-        else:
-            assert '当前实现未执行特殊原因规则判定' in text
-        assert len(tables) == (3 if title in {'I-MR', 'Xbar-R', 'Xbar-S'} else 2)
-        expected_panels = 2 if title in {'I-MR', 'Xbar-R', 'Xbar-S'} else 1
-        assert len(figures[0].axes) == expected_panels
-        assert all(axis.lines for axis in figures[0].axes)
-        if with_ids:
-            assert tables[1].rows[0][1] == '甲'
-        if title in {'I', 'MR', 'I-MR', 'P', 'NP', 'C', 'U'}:
-            assert len(tables[1].rows) == 5
-        if title == 'U':
-            # 两条入口都传原始缺陷数，仅由 cu_plot 按单位数归一化。
-            assert tables[1].rows[0][3] == '0.1'
-    finally:
-        tk_root.report_callback_exception = original
-        if dialog.main.winfo_exists():
-            dialog.quit()
-
-
 @pytest.mark.parametrize('function,kwargs,panel,last_value', [
     (spc.p_np_plot, {'p': [.6] * 8 + [.9], 'n': 100, 'bar1': .5,
                      'lcl1': .2, 'ucl1': .7}, 'P', .9),
@@ -407,38 +335,3 @@ def test_attribute_test1_does_not_flag_points_on_actual_limits(function, kwargs)
 def test_attribute_rules_keep_zero_counts_as_valid(function, kwargs):
     fig = Figure()
     assert function(**kwargs, fig=fig, ax=fig.subplots(), detect_rules=True) == []
-
-
-def test_spc_report_in_real_output_window_aligns_scrolls_copies_and_saves(viewer, report, tmp_path, monkeypatch):
-    tables, lines = report
-    fig = Figure()
-    spc.x_plot([[1, 2], [3, 4, 5], [2, 3]], plot_type='XBAR_S', fig=fig, axs=fig.subplots(2),
-               xLabels=['批次甲', '批次乙', '批次丙'], print_out=True, print_port=lines.append)
-    for title, function, options in [('P', spc.p_np_plot, {'p': [.01, .02, .03], 'n': [100, 120, 80]}),
-                                      ('U', spc.cu_plot, {'c': [1, 2, 3], 'n': [2, 4, 8]})]:
-        other = Figure()
-        function(**options, fig=other, ax=other.subplots(), print_out=True, print_port=lines.append)
-    for table in tables:
-        positions = [[viewer.output_font.measure(line[:i]) for i, c in enumerate(line) if c == '|']
-                     for line in str(table).splitlines() if '|' in line]
-        assert all(row == positions[0] for row in positions)
-    content = '\n'.join(lines) + '\n'
-    viewer.main.geometry('480x320')
-    viewer.add_txt(content)
-    viewer.main.update()
-    assert viewer.T.xview()[1] < 1 and viewer.T.yview()[1] < 1
-    viewer.T.xview_moveto(.5)
-    assert viewer.T.xview()[0] > 0
-    assert viewer.ctrlfr.winfo_ismapped()
-    viewer.select_all()
-    copied = []
-    def copy(event):
-        copied.append(viewer.T.get('sel.first', 'sel.last'))
-        return 'break'
-    viewer.T.bind('<<Copy>>', copy)
-    next(w for w in widgets(viewer.ctrlfr) if 'text' in w.keys() and str(w.cget('text')) == '复制').invoke()
-    assert copied == [content]
-    target = tmp_path / '控制图报告.txt'
-    monkeypatch.setattr(txt_output.filedialog, 'asksaveasfilename', lambda **kwargs: str(target))
-    viewer.save()
-    assert target.read_text(encoding='utf-8') == content

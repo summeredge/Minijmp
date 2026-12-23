@@ -1,4 +1,4 @@
-"""纯计算时间序列 API；不导入 Tk/绘图库，不修改工作表，不自动排序或填补。
+"""纯计算时间序列 API；不依赖绘图库，不修改工作表，不自动排序或填补。
 
 analyze_time_series(df, y, time=None, other=None, interval='1s', missing='error',
     duplicates='error', irregular='error', lags=20, period=None,

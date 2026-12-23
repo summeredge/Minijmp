@@ -12,10 +12,7 @@ from matplotlib.figure import Figure
 from scipy import stats
 from scipy.special import gammaln
 
-import basic_dialogs
 import dist_fit
-import sb_hist_dialog
-from test_g1_text_output import viewer
 
 
 DATA = [1., 2., 3., 4., 2., 12., 3., 12., 3., 2., 40., 3., 2.]
@@ -385,110 +382,6 @@ def test_shared_table_missing_cells_are_not_invented(tables):
 
 def variable(value):
     return SimpleNamespace(get=lambda: value)
-
-
-def test_fit_dialog_apply_cleans_selected_data_and_routes_actual_reports(monkeypatch, tables):
-    lines = []
-    calls = Mock(wraps=dist_fit.compare_dist)
-    monkeypatch.setattr(basic_dialogs, 'compare_dist', calls)
-    column = '很长的中文测量变量名称 Mixed ASCII'
-    frame = pd.DataFrame({column: [*DATA, 'bad', None, np.nan, '5']})
-    original = frame.copy(deep=True)
-    selected = ['Gamma', 'Lognormal', 'Weibull']
-    dialog = SimpleNamespace(remember_columns=Mock(), df=frame, xvar=variable(column), dists=[case[0] for case in CASES],
-        picks={case[0]: variable(case[0] in selected) for case in CASES},
-        app=SimpleNamespace(print=lines.append))
-    assert basic_dialogs.FitDistDialog.apply(dialog) is None
-    from stat_table import StatTable
-    assert sum(isinstance(line, StatTable) for line in lines) == 12
-    assert calls.call_args.args == ([*DATA, 5.],)
-    assert calls.call_args.kwargs == dict(print_out=True, print_port=lines.append, selected=selected)
-    pd.testing.assert_frame_equal(frame, original)
-    expected = dist_fit.compare_dist([*DATA, 5.], selected=selected, print_out=False)
-    assert tables[-1].rows == [[r[0], *formatted([r[1][1], r[-1], r[1][2], r[1][0]])] for r in expected]
-    assert '样本量 N = 14' in lines
-    assert column in '\n'.join(lines)
-
-
-@pytest.mark.parametrize('fit_enabled, distribution, failed', [
-    (False, 'Lognormal', False), (True, 'Lognormal', False), (True, 'Gamma', True)])
-def test_histogram_apply_uses_same_frozen_rv_and_curve_without_changing_source(monkeypatch, fit_enabled, distribution, failed):
-    comparison = Mock(wraps=dist_fit.compare_dist)
-    plotting = Mock(wraps=sb_hist_dialog.histo_n_fit)
-    monkeypatch.setattr(sb_hist_dialog, 'compare_dist', comparison)
-    monkeypatch.setattr(sb_hist_dialog, 'histo_n_fit', plotting)
-    dialog = object.__new__(sb_hist_dialog.singleHistoDialog)
-    values = [-x for x in DATA] if failed else DATA
-    dialog.df = pd.DataFrame({'测量 Column': [*values, 'bad', None, '5']})
-    original = dialog.df.copy(deep=True)
-    dialog.xvar, dialog.dist = variable('测量 Column'), variable(distribution)
-    dialog.stat, dialog.fit_dist = variable('density'), variable(fit_enabled)
-    dialog.get_x_plot_settings, dialog.get_misc_plot_settings, dialog.get_histo_setting = Mock(), Mock(), Mock()
-    lines = []
-    dialog.app = SimpleNamespace(print=lines.append)
-    dialog.error = Mock()
-    figure = Figure()
-    dialog.showPlotViewer = Mock(return_value=SimpleNamespace(fig=figure))
-    dialog.xlabel_v, dialog.x_min_v, dialog.x_max_v = '', None, None
-    dialog.bins_v, dialog.binwidth_v = 'auto', None
-    dialog.ax_margin_v, dialog.show_legend_v, dialog.grid_v = .1, False, False
-    assert dialog.apply() is None
-    pd.testing.assert_frame_equal(dialog.df, original)
-    assert dialog.working_df['测量 Column'].dropna().tolist() == [*values, 5.]
-    if failed:
-        dialog.error.assert_called_once_with(
-            '无法使用所选分布进行拟合。', preview_failed=False)
-    else:
-        dialog.error.assert_not_called()
-    assert plotting.call_args.kwargs['fig'] is figure
-    rv = plotting.call_args.kwargs['rv']
-    if fit_enabled:
-        assert comparison.call_args.args == ([*values, 5.],)
-        assert comparison.call_args.kwargs == dict(print_out=True, print_port=lines.append, selected=[distribution])
-        if failed:
-            assert rv is None and len(figure.axes) == 1
-            assert any('拟合失败' in line for line in lines)
-            return
-        from stat_table import StatTable
-        assert sum(isinstance(line, StatTable) for line in lines) == (
-            5 if distribution == 'Lognormal' else 3)
-        expected = dist_fit.fit_lognorm([*DATA, 5.], print_out=False)['rv']
-        np.testing.assert_array_equal(rv.pdf(DATA), expected.pdf(DATA))
-        assert len(figure.axes) == 2
-        curve = figure.axes[1].lines[0]
-        assert len(curve.get_xdata()) == 100
-        np.testing.assert_array_equal(curve.get_ydata(), rv.pdf(curve.get_xdata()))
-        assert '样本量 N = 14' in lines
-        assert '---- 分布比较 ----' not in '\n'.join(lines)
-    else:
-        comparison.assert_not_called()
-        assert rv is None and len(figure.axes) == 1
-        assert not any('分布拟合' in line for line in lines)
-
-
-def test_histogram_empty_input_protection_prevents_fit_and_plot(monkeypatch):
-    comparison = Mock()
-    monkeypatch.setattr(sb_hist_dialog, 'compare_dist', comparison)
-    dialog = SimpleNamespace(df=pd.DataFrame({'X': ['bad', None, np.nan]}),
-        xvar=variable('X'), get_x_plot_settings=Mock(), get_misc_plot_settings=Mock(),
-        get_histo_setting=Mock(), error=Mock(), app=SimpleNamespace(print=Mock()),
-        showPlotViewer=Mock())
-    assert sb_hist_dialog.singleHistoDialog.apply(dialog) is None
-    dialog.error.assert_called_once_with('没有可供绘图的数值观测值。')
-    comparison.assert_not_called()
-    dialog.showPlotViewer.assert_not_called()
-
-
-def test_actual_report_tables_align_in_text_viewer_font(viewer, tables):
-    dist_fit.compare_dist(DATA, print_port=lambda line: None)
-    for table in tables:
-        positions = []
-        for line in str(table).splitlines():
-            if '|' in line:
-                positions.append([viewer.output_font.measure(line[:i])
-                                  for i, char in enumerate(line) if char == '|'])
-                assert not any(char in line for char in 'μσχαβΔ')
-        assert positions and all(row == positions[0] for row in positions)
 
 
 def test_scoped_source_legacy_report_patterns_and_public_contracts():

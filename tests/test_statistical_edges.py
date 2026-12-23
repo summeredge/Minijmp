@@ -56,17 +56,3 @@ def test_grr_reproducibility_has_real_nonnegative_variance(offset):
                         print_out=True, print_port=lambda *a: None)
     assert all(np.isreal(v) and np.isfinite(v) and v >= 0 for v in result.values())
     assert result['AV'] == 0 if offset == 0 else result['AV'] > 0
-
-
-def test_rectangular_contingency_dialog_prints_all_rows():
-    import pandas as pd
-    from types import SimpleNamespace
-    from chi2_dialog import Chi2TableDialog
-    output = []
-    dialog = SimpleNamespace(df=pd.DataFrame({'x': [10, 20, 30], 'y': [20, 10, 30]}),
-        grpcols=['x', 'y'], rvar=SimpleNamespace(get=lambda: ''),
-        app=SimpleNamespace(print=lambda *args: output.extend(map(str, args))))
-    Chi2TableDialog.apply(dialog)
-    text = '\n'.join(output)
-    assert 'C' in text
-    assert '30 / 30.00' in text

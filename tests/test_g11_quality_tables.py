@@ -16,9 +16,7 @@ from source_baselines import (assert_remediated_statistics_source, read_source_b
 import GRR
 import cpk
 import control_chart as spc
-from MiniJMP import Minijmp
 from stat_table import StatTable, export_excel, export_png
-from test_g1_text_output import viewer
 from test_g4_quality_reports import Y, PART, OP, NEST_Y, NEST_PART, NEST_OP, equal_result
 from test_g4_quality_reports import (equal_capability_result, equal_tail_result,
                                      NESTED_TAILS, NONCONFORMANCE_TAILS)
@@ -288,50 +286,15 @@ def test_every_spc_type_exports_exact_chart_values_and_limits(kind, baseline, mo
             equal_result(row, expected)
 
 
-@pytest.mark.parametrize('case', [('grr', 'emp', True, 'Auto'), ('nested', None),
-                                  ('cpk', True, 'unbalanced', True), ('spc', 'U')])
-def test_real_application_route_gui_and_txt(viewer, tmp_path, case, monkeypatch):
-    _, lines = report(case)
-    app = SimpleNamespace(table=viewer.table, tOut=viewer, _result_scope=None)
-    for line in lines:
-        Minijmp.print(app, line, record_result=False)
-    viewer.main.geometry('480x320')
-    viewer.main.update()
-    tables = [line for line in lines if isinstance(line, StatTable)]
-    assert [b.table for b in viewer.table_blocks] == tables
-    assert all(b.menu.entrycget(0, 'label') == '导出 Excel' and b.menu.entrycget(1, 'label') == '导出 PNG' for b in viewer.table_blocks)
-    target = tmp_path / '报告.txt'
-    viewer.save(str(target))
-    assert target.read_text(encoding='utf-8') == '\n'.join(lines) + '\n'
-    block = viewer.table_blocks[-1]
-    import stat_table
-    for index, extension in enumerate(('.xlsx', '.png')):
-        destination = tmp_path / ('菜单' + extension)
-        monkeypatch.setattr(stat_table.filedialog, 'asksaveasfilename', lambda **kw: str(destination))
-        block.menu.invoke(index)
-        assert destination.exists()
-    assert viewer.ctrlfr.winfo_ismapped()
-    viewer.clear()
-    assert not viewer.table_blocks and viewer.T.get('1.0', 'end-1c') == ''
-
-
 def test_plot_dialog_and_statistical_dependencies_unchanged():
-    from source_baselines import (normalize_f2_f3_approved, normalize_green_belt_report)
-    for name in ('qc_dialog.py', 'ctrlchart_dialog.py', 'cpk_plot.py', 'grr_plot.py',
+    for name in ('cpk_plot.py', 'grr_plot.py',
                  'chart_style.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
         current = (ROOT/'code'/name).read_text(encoding='utf-8')
-        if name in ('ctrlchart_dialog.py', 'utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
+        if name in ('utilities.py', 'two_way_anova.py', 'one_way_ANOVA.py'):
             assert_remediated_statistics_source(name, current)
             continue
         before = read_source_baseline(BASE, f'code/{name}')
-        if name == 'qc_dialog.py':
-            from source_baselines import normalize_column_memory
-            current_tree = normalize_column_memory(ast.parse(current), name)
-            normalize_green_belt_report(current_tree, name)
-            normalize_f2_f3_approved(current_tree, name, ast.parse(before))
-            normalize_p2_legacy(current_tree, name, ast.parse(before))
-            assert ast.dump(current_tree) == ast.dump(ast.parse(before))
-        elif name == 'chart_style.py':
+        if name == 'chart_style.py':
             trees = [ast.parse(source) for source in (before, current)]
             helper = next(n for n in trees[1].body if isinstance(n, ast.FunctionDef)
                           and n.name == 'apply_text_fonts')
@@ -358,8 +321,6 @@ def test_plot_dialog_and_statistical_dependencies_unchanged():
 
 
 @pytest.mark.parametrize('name,before,after', [
-    ('qc_dialog.py', 'P=P,', 'P=0.5,'),
-    ('ctrlchart_dialog.py', 'detect_rules=True,', 'detect_rules=False,'),
     ('one_way_ANOVA.py', 'df_error = N - k', 'df_error = N - 1'),
 ])
 def test_dependency_freeze_rejects_unapproved_calculation(monkeypatch, name, before, after):
@@ -381,23 +342,3 @@ def test_grr_zero_variance_and_zero_optional_denominators(study):
     assert variance.values == [['总变异', 0., None]]
     assert variance.display == [['总变异', '0.000', '*']]
     assert variation.values == ([['总变异', 0., 0., None, None, None]] if study else [['总变异', 0.]])
-
-
-@pytest.mark.parametrize('kind', ['Excel', 'PNG'])
-def test_export_cancel_and_failure_stay_with_shared_component(viewer, monkeypatch, tmp_path, kind):
-    import stat_table_view
-    from unittest.mock import Mock
-    viewer.add_table(StatTable(title='指标', headers=['值'], values=[[1.]]))
-    block = viewer.table_blocks[0]
-    exporter = Mock(side_effect=OSError('磁盘不可写'))
-    monkeypatch.setattr(stat_table_view, 'export_excel' if kind == 'Excel' else 'export_png', exporter)
-    error = Mock()
-    monkeypatch.setattr(stat_table_view.messagebox, 'showerror', error)
-    monkeypatch.setattr(stat_table_view.filedialog, 'asksaveasfilename', lambda **kw: '')
-    block.export(kind)
-    exporter.assert_not_called()
-    error.assert_not_called()
-    monkeypatch.setattr(stat_table_view.filedialog, 'asksaveasfilename', lambda **kw: str(tmp_path/'结果'))
-    block.export(kind)
-    exporter.assert_called_once()
-    error.assert_called_once_with('导出失败', '磁盘不可写', parent=block)

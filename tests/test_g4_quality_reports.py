@@ -16,12 +16,9 @@ from scipy.stats import f as f_dist, norm
 
 import cpk
 import GRR
-import qc_dialog
 import ti
-import txt_output
 from cpk_plot import cpk_plot
 from utilities import format_stat
-from test_g1_text_output import viewer
 from source_baselines import (read_source_baseline, normalize_p1_numeric, normalize_p2_legacy,
                               normalize_spec_calls, strip_main_guard, normalize_v14_finite_tails)
 
@@ -39,7 +36,7 @@ NEST_Y = [1., 3., 5., 7., 9., 11., 13., 15.]
 @pytest.fixture(scope='module')
 def originals():
     modules = {}
-    for name in ('cpk', 'GRR', 'ti', 'qc_dialog'):
+    for name in ('cpk', 'GRR', 'ti'):
         source = read_source_baseline(BASELINE, f'code/{name}.py')
         module = ModuleType('g4_original_' + name)
         exec(compile(source, f'baseline/{name}.py', 'exec'), module.__dict__)
@@ -367,42 +364,6 @@ def dialog_for(df):
     return dialog, lines, figures
 
 
-@pytest.mark.parametrize('cls,method', [
-    ('CpkDialog', None), ('CpkSubDialog', 'Use Subgrp Size'),
-    ('CpkSubDialog', 'Use Subgrp ID Col.'), ('GRRDialog', 'AIAG (ANOVA)'),
-    ('GRRDialog', 'EMP (ANOVA)'), ('GRRDialog', 'XBAR/R'),
-    ('GRR_Nested_Dialog', None), ('TIDialog', None)])
-def test_all_dialog_apply_entries_keep_plots_and_variable_identity(cls, method):
-    nested = cls == 'GRR_Nested_Dialog'
-    df = pd.DataFrame({'长度': NEST_Y if nested else Y, '部件': NEST_PART if nested else PART,
-                       '人员': NEST_OP if nested else OP})
-    dialog, lines, figures = dialog_for(df)
-    if method:
-        dialog.mvar = variable(method)
-    getattr(qc_dialog, cls).apply(dialog)
-    dialog.error.assert_not_called()
-    assert '分析变量：长度' in '\n'.join(lines)
-    if cls in ('GRR_Nested_Dialog', 'TIDialog'):
-        assert not figures
-    else:
-        assert len(figures) == 1
-        if cls.startswith('Cpk'):
-            assert figures[0].ax.get_xlabel() == 'mm'
-            assert len(figures[0].fig.axes) == 2
-            assert len(figures[0].ax.lines) == 5  # 两条密度曲线和三个规格参考线。
-        else:
-            assert figures[0].ax.child_axes[0].get_ylabel() == 'mm'
-            assert len(figures[0].ax.child_axes) == 2
-
-
-def test_tolerance_summary_dialog_does_not_claim_selected_variable():
-    dialog, lines, _ = dialog_for(pd.DataFrame({'长度': Y}))
-    dialog.sample_n, dialog.sample_mean, dialog.sample_std = variable('10'), variable('5.95'), variable('3.052')
-    qc_dialog.TIDialog.apply(dialog)
-    assert '分析变量：汇总数据（未指定变量名）' in lines[0]
-    assert '数据来源：汇总数据' in '\n'.join(lines)
-
-
 @pytest.mark.parametrize('n,coverage,target', [(100, '.9', '.95'), (100, '.85', '.95'),
                                                (100, '.9', '.85'), (29, '.9', '.95'),
                                                (10, '.9', '.95'), (2, '.5', '.75')])
@@ -433,23 +394,6 @@ def test_nonparametric_tolerance_order_statistics(n, coverage, target):
         assert '样本量不足' in '\n'.join(rows)
 
 
-def test_nonparametric_tolerance_dialog_uses_raw_column_and_validates():
-    dialog, lines, _ = dialog_for(pd.DataFrame({'长度': [*range(1, 101), None]}))
-    dialog.ti_method = variable('非参数')
-    dialog.sample_n, dialog.sample_mean, dialog.sample_std = variable('10'), variable('5'), variable('3')
-    qc_dialog.TIDialog.apply(dialog)
-    dialog.error.assert_not_called()
-    dialog.remember_columns.assert_called_once()
-    assert '有效样本量 N = 100' in '\n'.join(lines)
-    assert '非参数方法' in '\n'.join(lines)
-
-    dialog.prop = variable(1.0)
-    lines.clear()
-    qc_dialog.TIDialog.apply(dialog)
-    dialog.error.assert_called_once()
-    assert not lines
-
-
 @pytest.mark.parametrize('subgroup', [False, True])
 def test_capability_plot_keeps_return_and_curve_data(originals, subgroup):
     data = [[1., 2., 4.], [5., 7., 8.]] if subgroup else [1., 2., 4., 5., 7., 8.]
@@ -461,127 +405,6 @@ def test_capability_plot_keeps_return_and_curve_data(originals, subgroup):
         norm.pdf(axis.lines[0].get_xdata(), result['mean'], result['Overall Sigma']))
     np.testing.assert_array_equal(axis.lines[1].get_ydata(),
         norm.pdf(axis.lines[1].get_xdata(), result['mean'], result['Within Sigma']))
-
-
-def test_capability_spec_limits_keep_their_meaning(monkeypatch):
-    data = [11., 12., 13., 14., 15., 16., 17., 18., 19.]
-    result = cpk.cpk(data, target=12, usl=20, lsl=10, print_out=False)
-    mean, std = np.mean(data), np.std(data, ddof=1)
-    assert (result['LSL'], result['Target'], result['USL']) == (10, 12, 20)
-    assert result['Overall']['cpl'] == pytest.approx((mean - 10) / 3 / std)
-    assert result['Overall']['cpu'] == pytest.approx((20 - mean) / 3 / std)
-    assert result['Overall']['cpm'] == pytest.approx(
-        min(12 - 10, 20 - 12) / 3 / std / (1 + ((12 - mean) / std) ** 2) ** .5)
-
-    axis = Figure().add_subplot(111)
-    plotted = cpk_plot(data, lsl=10, target=12, usl=20, ax=axis, print_out=False)
-    equal_capability_result(plotted, result)
-
-    dialog, _, _ = dialog_for(pd.DataFrame({'长度': data}))
-    dialog.lsl, dialog.target, dialog.usl = variable(10.), variable(12.), variable(20.)
-    recorded = {}
-    real = qc_dialog.cpk_plot
-
-    def capture(*args, **kwargs):
-        recorded['result'] = real(*args, **kwargs)
-    monkeypatch.setattr(qc_dialog, 'cpk_plot', capture)
-    qc_dialog.CpkDialog.apply(dialog)
-    dialog.error.assert_not_called()
-    for key in ('LSL', 'Target', 'USL', 'mean', 'Overall Sigma'):
-        assert recorded['result'][key] == pytest.approx(result[key])
-    for key, value in result['Overall'].items():
-        assert recorded['result']['Overall'][key] == pytest.approx(value)
-
-    with pytest.raises(ValueError, match='LSL'):
-        cpk.cpk(data, target=12, usl=10, lsl=20, print_out=False)
-
-    # 未填目标值时沿用规格中点。
-    dialog.target = variable(0.)
-    dialog.error.reset_mock()
-    qc_dialog.CpkDialog.apply(dialog)
-    assert recorded['result']['Target'] == pytest.approx(15.)
-
-
-@pytest.mark.parametrize('subgroup', ['Use Subgrp Size', 'Use Subgrp ID Col.'])
-def test_subgroup_capability_defaults_target_to_spec_midpoint(subgroup):
-    dialog, _, figures = dialog_for(pd.DataFrame({'长度': Y, '部件': PART}))
-    dialog.mvar = variable(subgroup)
-    dialog.target = variable(0.)
-    dialog.lsl, dialog.usl = variable(10.), variable(20.)
-    recorded = {}
-    real = qc_dialog.cpk_plot
-
-    def capture(*args, **kwargs):
-        recorded['result'] = real(*args, **kwargs)
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(qc_dialog, 'cpk_plot', capture)
-        qc_dialog.CpkSubDialog.apply(dialog)
-    assert recorded['result']['Target'] == pytest.approx(15.)
-    assert (recorded['result']['LSL'], recorded['result']['USL']) == (10., 20.)
-
-    # 显式有效目标值保持原值。
-    dialog.target = variable(14.)
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(qc_dialog, 'cpk_plot', capture)
-        qc_dialog.CpkSubDialog.apply(dialog)
-    assert recorded['result']['Target'] == pytest.approx(14.)
-
-    # 规格限颠倒仍拒绝，不进入绘图。
-    dialog.target, dialog.lsl, dialog.usl = variable(12.), variable(20.), variable(10.)
-    dialog.error.reset_mock()
-    dialog.app.showPlotViewer.reset_mock()
-    qc_dialog.CpkSubDialog.apply(dialog)
-    dialog.error.assert_called_once()
-    dialog.app.showPlotViewer.assert_not_called()
-
-
-@pytest.mark.parametrize('kind', ['capability', 'aiag', 'emp', 'xbar', 'nested', 'tolerance'])
-def test_report_tables_align_in_actual_font_and_save(viewer, monkeypatch, tmp_path, kind):
-    module = cpk if kind == 'capability' else ti if kind == 'tolerance' else GRR
-    tables = capture_tables(monkeypatch, module)
-    lines = []
-    if kind == 'capability':
-        cpk.cpk(Y, 20, 50, 0, print_port=lines.append)
-    elif kind == 'tolerance':
-        ti.ti_norm(data=Y, print_out=True, print_port=lines.append)
-    elif kind == 'nested':
-        GRR.grr_nested(y=NEST_Y, part=NEST_PART, op=NEST_OP, print_out=True, print_port=lines.append)
-    else:
-        GRR.grr_master(y=Y, part=PART, op=OP, mode=kind, hist_std=12, spec_gap=80,
-                      print_out=True, print_port=lines.append)
-    for table in tables:
-        expected = None
-        for line in str(table).splitlines():
-            if '|' not in line:
-                continue
-            positions = [viewer.output_font.measure(line[:i]) for i, char in enumerate(line) if char == '|']
-            expected = expected or positions
-            assert positions == expected
-        for col in table.field_names:
-            if col not in ('来源', '指标', '方法', '限类型', '统计量', '原有 EMP 分类',
-                           '类别', '组内相关', '过程信号衰减', '检验 1 检出概率', '检验 1/5/6/8 检出概率'):
-                assert table.align[col] == 'r'
-    content = '\n'.join(lines) + '\n'
-    viewer.main.geometry('480x320')
-    viewer.add_txt(content)
-    viewer.main.update()
-    assert str(viewer.T.cget('wrap')) == 'none'
-    assert viewer.T.xview()[1] < 1
-    viewer.hsb.tk.call(viewer.hsb.cget('command'), 'moveto', .5)
-    assert viewer.T.xview()[0] > 0
-    assert viewer.ctrlfr.winfo_ismapped()
-    target = tmp_path / '质量报告.txt'
-    monkeypatch.setattr(txt_output.filedialog, 'asksaveasfilename', lambda **kw: str(target))
-    viewer.save()
-    assert target.read_text(encoding='utf-8') == content
-    viewer.select_all()
-    copied = []
-    def copy(event):
-        copied.append(viewer.T.get('sel.first', 'sel.last'))
-        return 'break'
-    viewer.T.bind('<<Copy>>', copy)
-    viewer.T.event_generate('<<Copy>>')
-    assert copied == [content]
 
 
 class ComputationOnly(ast.NodeTransformer):
@@ -676,36 +499,7 @@ def test_shared_modules_and_plot_implementations_remain_at_baseline():
         assert (ROOT / 'code' / name).read_text(encoding='utf-8') == old.replace('\r\n', '\n')
 
 
-def test_quality_dialog_changes_are_only_output_statements(originals):
-    from source_baselines import normalize_column_memory
-    old = read_source_baseline(BASELINE, 'code/qc_dialog.py')
-    current = (ROOT / 'code/qc_dialog.py').read_text(encoding='utf-8')
-    class ReportOnly(ast.NodeTransformer):
-        def visit_Expr(self, node):
-            call = node.value
-            if isinstance(call, ast.Call) and ast.unparse(call.func) == 'self.app.print' and call.args:
-                first = call.args[0]
-                if isinstance(first, ast.JoinedStr) and isinstance(first.values[0], ast.Constant) and first.values[0].value == '分析变量：':
-                    return None
-            return self.generic_visit(node)
-        def visit_Constant(self, node):
-            texts = {'Received %d valid data pairs for group ID and measurement.': '子组标识与测量值的有效配对数 = %d。',
-                     'WARNING: Unbalanced subgrouping.': '警告：子组大小不相等。'}
-            if isinstance(node.value, str):
-                node.value = texts.get(node.value, node.value)
-            return node
-    assert current.count('self.app.print(f"分析变量：') == 5
-    current_tree = ast.parse(current)
-    current_tree.body = [node for node in current_tree.body if not (
-        isinstance(node, ast.ClassDef)
-        and node.name in {'Type1GageDialog', 'GageLinearityDialog'})]
-    current_tree = normalize_column_memory(current_tree, 'qc_dialog.py')
-    normalize_p2_legacy(current_tree, 'qc_dialog.py', ast.parse(old))
-    assert ast.dump(ReportOnly().visit(current_tree)) == ast.dump(ReportOnly().visit(ast.parse(old)))
-
-
 @pytest.mark.parametrize('guard,module,before,after', [
-    (test_quality_dialog_changes_are_only_output_statements, 'qc_dialog.py', 'P=P,', 'P=0.5,'),
     (test_shared_modules_and_plot_implementations_remain_at_baseline, 'two_way_anova.py',
      'from statsmodels.formula.api import ols',
      'from statsmodels.formula.api import smf'),
@@ -718,13 +512,12 @@ def test_freeze_rejects_unapproved_changes(originals, monkeypatch, guard, module
     monkeypatch.setattr(Path, 'read_text', lambda path, *a, **kw:
                         source.replace(before, after) if path == target else read(path, *a, **kw))
     with pytest.raises(AssertionError):
-        guard(originals) if guard is test_quality_dialog_changes_are_only_output_statements else guard()
+        guard()
 
 
 @pytest.mark.parametrize('module,before,after', [
     ('cpk.py', 'std_overall = stat.stdev(flat_list)', 'std_overall = 1'),
     ('cpk.py', '---- 正态过程能力分析 ----', '---- 被改写的报告 ----'),
-    ('qc_dialog.py', 'keys=list(dict.fromkeys(id_r))', 'keys=sorted(set(id_r))'),
 ])
 def test_p2_authorized_nodes_reject_unrelated_changes(originals, monkeypatch, module, before, after):
     read = Path.read_text
@@ -736,5 +529,3 @@ def test_p2_authorized_nodes_reject_unrelated_changes(originals, monkeypatch, mo
     with pytest.raises(AssertionError):
         if module == 'cpk.py':
             test_original_computations_signatures_and_defaults_are_unchanged(originals, cpk)
-        else:
-            test_quality_dialog_changes_are_only_output_statements(originals)

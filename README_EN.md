@@ -11,7 +11,7 @@ MiniJMP is a desktop statistical analysis application written in Python. It prov
 ## Original Projects, Copyright, and License
 
 - **Original project:** [garrydu/Minijmp](https://github.com/garrydu/Minijmp), by **G.Du**. The original attribution `Copyright (C) G.Du 2024-` is retained.
-- **Underlying table component:** [PandasTable](https://github.com/dmnfarrell/pandastable) / DataExplore, by **Damien Farrell**. Applicable upstream copyright and license notices are retained; the application's About dialog lists `Copyright (C) Damien Farrell 2014-`.
+- **Upstream source of worksheet routines (not the upstream GUI):** [PandasTable](https://github.com/dmnfarrell/pandastable) / DataExplore, by **Damien Farrell**. Applicable upstream copyright and license notices are retained; the application's About dialog lists `Copyright (C) Damien Farrell 2014-`.
 - **Independent derivative:** [summeredge/Minijmp](https://github.com/summeredge/Minijmp). Since October 2026, this repository has made changes to the interface, statistical modules, data operations, plotting, and industrial data integration. The maintainers of this repository are responsible for those changes; they are not endorsed by the original author.
 - **License:** This derivative continues under the **GNU General Public License v3 (GPLv3)**. See [LICENSE](LICENSE) for the full text. Distributions of modified versions must retain applicable original copyright and third-party notices, identify modifications, and comply with GPL requirements for licensing and providing the corresponding source code.
 
@@ -60,7 +60,7 @@ npm --prefix web-ui run build
 .\.venv\Scripts\python.exe start_web.py
 ~~~
 
-An existing `.venv` with the locked dependencies does not need to be recreated. The legacy Tk source entry point `start.py` remains available separately.
+An existing `.venv` with the locked dependencies does not need to be recreated. The compatibility entry point `start.py` starts the same Web workspace.
 
 ### Windows packaged application
 
@@ -88,7 +88,7 @@ For operating instructions, constraints, and error handling, see the [PI data im
 
 ## Development Tools and Acknowledgments
 
-The software is written in **Python** and uses Tkinter, pandas, NumPy, SciPy, statsmodels, Matplotlib, Seaborn, and other libraries. **ChatGPT** and **Codex**, among other AI-assisted tools, have been used for some code analysis, implementation, debugging, testing, and documentation work. The project maintainer reviews and integrates changes and decides whether to adopt them.
+The software is written in **Python** and uses Vue, WebView2, pandas, NumPy, SciPy, statsmodels, Matplotlib, Seaborn, and other libraries. **ChatGPT** and **Codex**, among other AI-assisted tools, have been used for some code analysis, implementation, debugging, testing, and documentation work. The project maintainer reviews and integrates changes and decides whether to adopt them.
 
 Thanks to **G.Du** for releasing Minijmp as open source, and to **Damien Farrell** for releasing PandasTable/DataExplore. Copyright in the original project and third-party components belongs to their respective rights holders.
 

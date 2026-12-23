@@ -4,8 +4,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from MiniJMP import Minijmp
-from kmeans_dialog import KMeansDialog
 from multivariate_cluster import kmeans_cluster
 
 
@@ -69,76 +67,6 @@ def test_empty_initialization_is_excluded(monkeypatch):
     result = kmeans_cluster(frame, frame.columns, 2, seed=42, starts=4)
     assert result.rejected_starts == 1
     assert result.sizes.min() > 0
-
-
-def test_kmeans_dialog(tk_root, monkeypatch):
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    table.model.df = pd.DataFrame({'x': [1, 2, 10, 11, np.nan],
-                                  'y': [3, 4, 10, 11, 1],
-                                  'z': [7, 8, 12, 13, 2]}, index=[8, 8, 3, 6, 2])
-    try:
-        dialog = KMeansDialog(table, table.model.df, app)
-        dialog.columns.selection_set(0, 'end')
-        dialog.update_axes()
-        dialog.axes[1].current(2)
-        dialog.fields['elbow'].set('3')
-        dialog.fields['seed'].set('42')
-        dialog.silhouette.set(True)
-        dialog.run_button.invoke()
-        assert dialog.result is not None
-        assert len(table.pf.fig.axes) == 4
-        assert table.pf.fig.axes[0].get_ylabel() == 'z'
-        record = app.project_results[-1]
-        assert record['title'] == 'K-means 聚类'
-        assert len(record['blocks']) == 5
-        assert record['png'].startswith(b'\x89PNG')
-        dialog.store_button.invoke()
-        actual = table.model.df['K-means 聚类编号']
-        assert actual.iloc[:4].tolist() == dialog.result.labels.tolist()
-        assert actual.index.tolist() == [8, 8, 3, 6, 2]
-        assert pd.isna(actual.iloc[4])
-        distance = table.model.df['K-means 中心距离']
-        np.testing.assert_allclose(distance.iloc[:4], dialog.result.distances)
-        assert pd.isna(distance.iloc[4])
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
-
-
-@pytest.mark.parametrize('limit, starts, max_iter, message', [
-    (51, 1, 100, '2 和 50'), (30, 20, 100, '工作量过大'), (30, 10, 4000, '工作量过大'),
-])
-def test_k_scan_is_rejected_before_any_fit(tk_root, monkeypatch, limit, starts, max_iter, message):
-    from unittest.mock import Mock
-
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    showerror = Mock()
-    fit = Mock()
-    monkeypatch.setattr('kmeans_dialog.messagebox.showerror', showerror)
-    monkeypatch.setattr('cluster_report.kmeans_cluster', fit)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    frame = pd.DataFrame(np.arange(200).reshape(100, 2))
-    table.model.df = frame
-    try:
-        dialog = KMeansDialog(table, frame, app)
-        dialog.columns.selection_set(0, 'end')
-        dialog.fields['elbow'].set(str(limit))
-        dialog.fields['starts'].set(str(starts))
-        dialog.fields['max_iter'].set(str(max_iter))
-        dialog.run_button.invoke()
-        assert message in showerror.call_args.args[1]
-        fit.assert_not_called()
-        assert not app.project_results
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
 
 
 @pytest.mark.parametrize('size', [5000, 5001])

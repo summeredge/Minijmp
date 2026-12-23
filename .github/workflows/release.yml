@@ -95,18 +95,18 @@ jobs:
         run: |
           python -m pytest tests/test_windows_packaging.py tests/test_windows_release_tools.py `
             tests/test_release_sbom.py tests/test_public_release_verify.py `
-            tests/test_file_io.py tests/test_worksheets.py tests/test_sheet_context.py `
-            tests/test_context_clipboard.py tests/test_release_workflow.py `
+            tests/test_web_project.py tests/test_formula_injection.py `
+            tests/test_release_workflow.py tests/test_web_only_boundary.py `
             tests/test_pi_reader.py tests/test_pi_import.py `
             tests/test_web_line_axes.py tests/test_web_startup_splash.py `
-            tests/test_workspace_api.py tests/test_web_project.py tests/test_web_result_gallery.py `
-            tests/test_menu_localization.py tests/test_help_center.py tests/test_g12_inventory.py tests/test_repository_contracts.py `
+            tests/test_workspace_api.py tests/test_web_result_gallery.py `
+            tests/test_help_center.py tests/test_g12_inventory.py tests/test_repository_contracts.py `
             tests/test_mj_a01_a06_numerics.py `
             tests/test_g11_quality_tables.py::test_plot_dialog_and_statistical_dependencies_unchanged `
             tests/test_g12_tables.py::test_utilities_interval_computation_and_reviewed_source `
             -k 'not test_pi_reader_top_level_error_output' -q
           if ($LASTEXITCODE -ne 0) { throw 'Release tests failed.' }
-          node --test web-ui/tests/analysisFormLayout.test.mjs
+          node --test web-ui/tests/analysisFormLayout.test.mjs tests/test_web_only_pi.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Frontend layout contracts failed.' }
 
       - name: Build the public candidate

@@ -2,49 +2,14 @@ import math
 import string
 from types import SimpleNamespace
 from unittest.mock import Mock
-import tkinter as tk
 
 import pandas as pd
 import pytest
 from scipy.stats import f
 from GRR import grr_nested
-from modified_table import MTable
-from pandastable_local.core import Table
-from pandastable_local.core_orig import Table as OriginalTable
-from pandastable_local import core_orig
-from pandastable_local.data import TableModel
-from pandastable_local.data_orig import TableModel as OriginalModel
-from qc_dialog import GRR_Nested_Dialog
 
 OP = ['A'] * 4 + ['B'] * 4
 PART = [1, 1, 2, 2, 3, 3, 4, 4]
-
-@pytest.mark.parametrize('columns', [26, 27, 50])
-@pytest.mark.parametrize('model', [OriginalModel, TableModel])
-def test_model_columns(model, columns):
-    df = model(rows=3, columns=columns).df
-    assert df.shape == (3, columns)
-    assert df.columns.is_unique
-    assert list(df.columns[:26]) == list(string.ascii_lowercase)
-    assert list(df.columns) == list(model(columns=columns).df.columns)
-
-@pytest.mark.parametrize('columns', [26, 27, 50])
-@pytest.mark.parametrize('cls', [OriginalTable, Table, MTable])
-def test_gui_new_columns(tk_root, monkeypatch, cls, columns):
-    frame = tk.Frame(tk_root)
-    try:
-        table = cls(frame, rows=3, cols=columns)
-        table.show()
-        tk_root.update()
-        assert table.model.df.shape == (3, columns)
-        monkeypatch.setattr(core_orig, 'MultipleValDialog', lambda **kw: SimpleNamespace(result=True, results=[4, columns]))
-        table.new()
-        tk_root.update()
-        assert table.model.df.shape == (4, columns)
-        assert table.model.df.columns.is_unique
-        assert list(table.model.df.columns[:26]) == list(string.ascii_lowercase)
-    finally:
-        frame.destroy()
 
 
 def test_nested_reference():
@@ -79,20 +44,3 @@ def test_nested_degenerate_design(y,op,part):
 def test_nested_invalid_history(hist):
     with pytest.raises(ValueError, match='Historical'):
         grr_nested(y=[1]*8,op=OP,part=PART,hist_std=hist)
-
-@pytest.mark.parametrize('valid', [True,False])
-def test_nested_actual_dialog_apply(tk_root, valid):
-    app = SimpleNamespace(print=Mock(), dialog_help_msg=lambda **kw: '')
-    df = pd.DataFrame({'y':[1]*8,'op':OP if valid else ['A']*8,'part':PART})
-    dialog = GRR_Nested_Dialog(tk_root, df=df, app=app)
-    try:
-        dialog.xvar.set('y'); dialog.yvar.set('part'); dialog.ovar.set('op')
-        dialog.error = Mock()
-        dialog.apply()
-        if valid:
-            dialog.error.assert_not_called()
-            assert 'not estimable' in '\n'.join(str(c.args[0]) for c in app.print.call_args_list)
-        else:
-            dialog.error.assert_called_once()
-    finally:
-        dialog.main.destroy()

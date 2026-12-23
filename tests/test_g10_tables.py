@@ -9,19 +9,14 @@ import pytest
 from matplotlib.figure import Figure
 from openpyxl import load_workbook
 from PIL import Image
-from types import SimpleNamespace
-from unittest.mock import Mock
 
 import dist_fit
-import fit_dialog
 import linear_fit
 import linear_plot
 import nonpara_cor
 import ortho_fit
 import Residual
 import utilities
-from test_g1_text_output import viewer
-from test_csv_import import csv_app
 
 X = [1., 2., 4., 5., 7., 8.]
 Y = [2., 4., 3., 8., 6., 10.]
@@ -49,7 +44,7 @@ def reports():
     for name in ('spearman', 'kendall', 'hoeffding'):
         func = getattr(nonpara_cor, name)
         cases[name] = lambda p, func=func: func(X, Y, print_out=True, print_port=p)
-        cases[name+'_matrix'] = lambda p, func=func, name=name: fit_dialog.print_multi_col_tables(
+        cases[name+'_matrix'] = lambda p, func=func, name=name: nonpara_cor.rank_correlation_matrix(
             [X, Y], ['温度', '压力'], func, name=name, print_port=p)
     for name in ('multi_fit', 'multi_fit_orig'):
         cases[name] = lambda p, name=name: getattr(linear_plot, name)(
@@ -129,99 +124,6 @@ def test_text_values_and_real_exports(name, tmp_path):
             image.load()
 
 
-@pytest.mark.parametrize('model_name', ['OLS', 'GLS', 'Logit'])
-def test_native_models_keep_text_and_unrounded_values(model_name, tmp_path, viewer, monkeypatch):
-    import statsmodels.api as sm
-    from pandastable_local.stats import StatsViewer, model_summary_tables
-    from stat_table import export_excel, export_png
-    x = np.arange(30.)
-    y = np.array([0, 1, 0, 0, 1]*6) if model_name == 'Logit' else 1.23456789+x*1e-6+np.sin(x)*1e-8
-    model = getattr(sm, model_name)(y, sm.add_constant(x))
-    result = model.fit(disp=False) if model_name == 'Logit' else model.fit()
-    summary = result.summary()
-    monkeypatch.setattr(result, 'summary', lambda: summary)
-    tables = list(model_summary_tables(result, summary))
-    assert '\n'.join(map(str, tables)) + ('\n\n'+summary.extra_txt if summary.extra_txt else '') == str(summary)
-    np.testing.assert_array_equal([row[1] for row in tables[1].values], result.params)
-    np.testing.assert_array_equal([row[4] for row in tables[1].values], result.pvalues)
-    np.testing.assert_array_equal([row[5:] for row in tables[1].values], result.conf_int())
-    if model_name != 'Logit':
-        assert any('e-' in cell for row in tables[1].display for cell in row)
-    for i, table in enumerate(tables):
-        export_excel(table, tmp_path / f'{i}.xlsx')
-        export_png(table, tmp_path / f'{i}.png')
-        with Image.open(tmp_path / f'{i}.png') as image:
-            assert image.height == 72+36*(len(table.values)+1)
-            image.verify()
-    book = load_workbook(tmp_path / '1.xlsx')
-    assert book.active['B3'].value == pytest.approx(result.params[0], rel=1e-14)
-    assert book.active['B3'].data_type == 'n'
-    book.close()
-    StatsViewer.summary(SimpleNamespace(fit=result, fitinfo=viewer))
-    viewer.main.update()
-    assert viewer.T.get('1.0', 'end-1c') == str(summary)
-    assert len(viewer.table_blocks) == len(tables)
-    viewer.save(str(tmp_path / 'native.txt'))
-    assert (tmp_path / 'native.txt').read_text(encoding='utf-8') == str(summary)
-
-
-def test_real_app_routes_all_reports_to_g8_and_preserves_txt(csv_app, tmp_path, monkeypatch):
-    from stat_table import StatTable
-    import stat_table
-    app, _ = csv_app
-    outputs = []
-    for call in reports().values():
-        call(outputs.append)
-    for output in outputs:
-        app.print(output)
-    viewer = app.tOut
-    viewer.main.update()
-    assert len(viewer.table_blocks) == sum(isinstance(o, StatTable) for o in outputs)
-    expected = ''.join(str(o)+'\n' for o in outputs)
-    assert viewer.T.get('1.0', 'end-1c') == expected
-    viewer.save(str(tmp_path / '完整报告.txt'))
-    assert (tmp_path / '完整报告.txt').read_text(encoding='utf-8') == expected
-    block = viewer.table_blocks[-1]
-    for menu_index, suffix in [(0, '.xlsx'), (1, '.png')]:
-        filename = tmp_path / ('菜单导出'+suffix)
-        monkeypatch.setattr(stat_table.filedialog, 'asksaveasfilename', lambda **k: str(filename))
-        block.menu.invoke(menu_index)
-        assert filename.stat().st_size > 100
-    viewer.clear()
-    assert not viewer.table_blocks and viewer.T.get('1.0', 'end-1c') == ''
-
-
-def variable(value):
-    return SimpleNamespace(get=lambda: value)
-
-
-@pytest.mark.parametrize('multi', [False, True])
-def test_correlation_dialogs_reach_all_four_methods(multi):
-    import pandas as pd
-    from stat_table import StatTable
-    outputs = []
-    figure = Figure()
-    dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({'温度': X, '压力': Y}),
-        xvar=variable('温度'), yvar=variable('压力'), grpcols=['温度', '压力'],
-        error=Mock(), get_plot_settings=lambda: None,
-        app=SimpleNamespace(print=outputs.append, showPlotViewer=lambda **k: SimpleNamespace(fig=figure)))
-    for key, value in dict(cor_p=True, cor_s=True, cor_k=True, cor_h=True, ellipse=True,
-            red_ellipse=False, scatter=True, alpha=.05, ax_margin=.1, ylabel_0deg=False,
-            xlabel_45deg=False, xtick_45deg=False).items():
-        setattr(dialog, key, variable(value))
-    for key, value in dict(xlabel=None, ylabel=None, x_min=None, x_max=None,
-                           y_min=None, y_max=None, show_legend=False, grid=False).items():
-        setattr(dialog, key, value)
-    if not multi:
-        dialog.ax_margin = .1
-    (fit_dialog.MCorDialog if multi else fit_dialog.CorrelationDialog).apply(dialog)
-    dialog.error.assert_not_called()
-    tables = [o for o in outputs if isinstance(o, StatTable)]
-    assert len(tables) == (8 if multi else 5)
-    assert all(any(method in table.title for table in tables)
-               for method in ['Pearson', 'Spearman', 'Kendall', 'Hoeffding'])
-
-
 def test_g8_scientific_format_and_special_text_are_preserved(tmp_path):
     from stat_table import StatTable, export_excel
     table = StatTable(title='精度', headers=['变量', '极小 p 值'],
@@ -256,20 +158,6 @@ def test_long_residual_export_contains_last_observation(tmp_path):
         assert image.height == 3708
         assert image.crop((0, 3660, image.width, 3708)).getextrema() != ((255, 255),)*3
         image.load()
-
-
-def test_native_summary_window_can_close_and_reopen(tk_root):
-    import statsmodels.api as sm
-    from pandastable_local.stats import StatsViewer
-    result = sm.OLS(Y, sm.add_constant(X)).fit()
-    owner = SimpleNamespace(fit=result, fitinfo=None, parent=tk_root)
-    for _ in range(2):
-        StatsViewer.summary(owner)
-        owner.w.update()
-        assert len(owner.fitinfo.table_blocks) == 3
-        close_command = owner.w.protocol('WM_DELETE_WINDOW')
-        owner.w.tk.call(close_command)
-        assert owner.fitinfo is None
 
 
 @pytest.mark.parametrize('filename,names', [

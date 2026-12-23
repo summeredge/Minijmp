@@ -110,7 +110,7 @@ def overlay_contours(frame, metadata, responses, factor_x, factor_y, fixed=None,
 
 
 def plot_overlay(result, figure=None):
-    """Draw the shared multi-response overlay used by Tk and the web API."""
+    """Draw the shared multi-response overlay used by the workspace API."""
     from matplotlib.figure import Figure
 
     from chart_style import apply_text_fonts

@@ -108,7 +108,7 @@ if (!$GitOnly) {
         'packaging/windows/licenses/proxy-tools-0.1.0-BSD.txt',
         'packaging/windows/licenses/WebView2-1.0.3856.49-LICENSE.txt',
         'packaging/windows/licenses/WebView2-1.0.3856.49-NOTICE.txt',
-        'icon/icon_big.ico', 'code/help.json', 'help', 'user_config/default.conf',
+        'icon/icon_big.ico', 'help/index.html', 'help/help-map.json',
         'sample_data/coatings.csv', 'sample_data/Gasket.xlsx', 'sample_data/ctrl_chart_test.dexpl',
         'sample_data/CPK_sample.dexpl', 'sample_data/GRR_crossed.dexpl', 'sample_data/fit_sample_data.dexpl',
         'sample_data/gasket.dexpl', 'sample_data/car_poll.dexpl', 'sample_data/correlation.dexpl',

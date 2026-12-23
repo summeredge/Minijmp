@@ -9,7 +9,7 @@ from numbers import Integral, Real
 
 
 def quality_stat_table(title, frame):
-    """Create the report table used by both Tk and headless quality callers."""
+    """Create the report table used by quality analyses."""
     from sheet_context import export_source_labels
     from stat_table import StatTable
 

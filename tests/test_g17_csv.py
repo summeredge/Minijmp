@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-from pandastable_local import csv_import, import_limits
+from worksheet_core import csv_import, import_limits
 
 
 @pytest.mark.parametrize('encoding,bom,detected,confirm', [

@@ -15,16 +15,11 @@ from Residual import linear_fit_resid_test
 from cpk_plot import cpk_plot, hist_norm
 from control_chart import x_plot
 from sb_histo import histo_n_fit
-from sbplot_dialog import SBDialog
 from grr_plot import grr_plot
-from basic_dialogs import DescribeDialog, MultiDescribeDialog
-from sb_hist_dialog import singleHistoDialog
-from fit_dialog import LinearFitDialog, ResidDialog, CorrelationDialog
 
 
 @pytest.fixture(autouse=True)
 def noninteractive_pyplot():
-    # Other test modules can import the desktop app and select TkAgg during collection.
     backend = plt.get_backend()
     plt.switch_backend("Agg")
     try:
@@ -74,16 +69,6 @@ def test_describe_insufficient_data_retains_no_result_contract(data):
     assert describe(data) is None
 
 
-@pytest.mark.parametrize("dialog_type", [DescribeDialog, MultiDescribeDialog])
-@pytest.mark.parametrize("data", [[], [1], [np.nan]])
-def test_description_dialog_reports_insufficient_numeric_data(dialog_type, data):
-    dialog = SimpleNamespace(df=pd.DataFrame({"X": data}),
-        xvar=SimpleNamespace(get=lambda: "X"), grpcols=["X"],
-        error=Mock(), app=SimpleNamespace(print=Mock()))
-    dialog_type.apply(dialog)
-    dialog.error.assert_called_once()
-
-
 def test_linear_regression_two_x_levels_skips_unavailable_lack_of_fit():
     x, y = [0, 0, 1, 1], [1, 2, 3, 5]
     result = linear_fit(x, y, print_out=True, print_port=lambda *a: None)
@@ -102,14 +87,6 @@ def test_residual_plot_handles_constant_fitted_values_or_residuals(y):
     assert len(axs[0, 1].collections) == 1
     assert len(axs[0, 1].lines) == 0
     fig.canvas.draw()
-
-
-def test_numeric_plot_data_keeps_group_row_alignment():
-    dialog = SimpleNamespace(df=pd.DataFrame({
-        "数值": [1, "", "bad", 4], "分组": ["甲", "乙", "丙", "丁"]}))
-    SBDialog.make_working_df(dialog, cols=["分组"], numcols=["数值"])
-    assert dialog.working_df["分组"].tolist() == ["甲", "乙", "丙", "丁"]
-    np.testing.assert_allclose(dialog.working_df["数值"], [1, np.nan, np.nan, 4], equal_nan=True)
 
 
 def test_histogram_uses_axes_figure_for_legend_and_ignores_missing_values():
@@ -142,33 +119,6 @@ def test_count_histogram_preserves_unrepresentable_bin_error():
     _, ax = plt.subplots()
     with pytest.raises(ValueError, match='Too many bins for data range'):
         histo_n_fit(df=frame, xkey='X', ax=ax, bins=50)
-
-
-@pytest.mark.parametrize("values", [[1, "bad", None, "3"], [None, "bad"]])
-def test_histogram_dialog_passes_numeric_data_without_changing_source(values):
-    dialog = object.__new__(singleHistoDialog)
-    dialog.df = pd.DataFrame({"X": values})
-    original = dialog.df.copy(deep=True)
-    dialog.xvar = SimpleNamespace(get=lambda: "X")
-    dialog.stat = SimpleNamespace(get=lambda: "count")
-    dialog.fit_dist = SimpleNamespace(get=lambda: False)
-    dialog.get_x_plot_settings = Mock()
-    dialog.get_misc_plot_settings = Mock()
-    dialog.get_histo_setting = Mock()
-    dialog.app = SimpleNamespace(print=Mock())
-    dialog.error = Mock()
-    dialog.showPlotViewer = Mock(return_value=SimpleNamespace(fig=plt.figure()))
-    dialog.xlabel_v, dialog.x_min_v, dialog.x_max_v = None, None, None
-    dialog.bins_v, dialog.binwidth_v = "auto", None
-    dialog.ax_margin_v, dialog.show_legend_v, dialog.grid_v = 0.1, False, False
-    dialog.apply()
-    pd.testing.assert_frame_equal(dialog.df, original)
-    if any(isinstance(x, int) for x in values):
-        assert dialog.working_df["X"].dropna().tolist() == [1, 3]
-        dialog.error.assert_not_called()
-    else:
-        dialog.error.assert_called_once()
-        dialog.showPlotViewer.assert_not_called()
 
 
 @pytest.mark.parametrize("draw", [
@@ -255,155 +205,5 @@ def test_two_way_anova_grr_and_spc_known_results_smoke():
         np.testing.assert_allclose(result["lcl1"], 1.267949192431123)
 
 
-def test_plot_viewer_close_releases_owned_references_and_figure():
-    import pickle
-    from plots import plot_viewer
-    figure, ax = plt.subplots()
-    ax.plot([1, 2], [3, 4])
-    stored = pickle.loads(pickle.dumps(figure))
-    child = SimpleNamespace()
-    table = SimpleNamespace(child=child)
-    viewer = SimpleNamespace(table=table, fig=figure, main=Mock(), animateopts=Mock(),
-                             globalvars={}, _cleaned_up=False, _drag_handler=None)
-    viewer._cleanup = lambda: plot_viewer._cleanup(viewer)
-    table.pf = child.pf = viewer
-    plot_viewer.close(viewer)
-    assert table.pf is child.pf is None
-    assert figure.number not in plt.get_fignums()
-    viewer.animateopts.stop.assert_called_once()
-    viewer.main.destroy.assert_called_once()
-    assert stored.axes[0].lines[0].get_ydata().tolist() == [3, 4]
-
-
-def test_closing_previous_plot_keeps_new_plot_reference():
-    from plots import plot_viewer
-    current = object()
-    table = SimpleNamespace(pf=current)
-    viewer = SimpleNamespace(table=table, fig=plt.figure(), main=Mock(), globalvars={},
-                             _cleaned_up=False, _drag_handler=None)
-    viewer._cleanup = lambda: plot_viewer._cleanup(viewer)
-    plot_viewer.close(viewer)
-    assert table.pf is current
-
-
-def test_embedded_plot_windows_close_and_leave_stored_figure_usable(tk_root):
-    import gc
-    import pickle
-    import tkinter as tk
-    import weakref
-    from plots import plot_viewer
-    root = tk_root
-    table = SimpleNamespace(child=SimpleNamespace(pf=None))
-    initial_managers = plt.get_fignums()
-    figure_refs = []
-    try:
-        for _ in range(3):
-            host = tk.Frame(root)
-            viewer = plot_viewer(table=table, parent=host)
-            table.child.pf = viewer
-            ax = viewer.fig.add_subplot(111)
-            ax.plot([1, 2], [3, 4])
-            stored = pickle.loads(pickle.dumps(viewer.fig))
-            figure_refs.append(weakref.ref(viewer.fig))
-            viewer.close()
-            assert not host.winfo_exists()
-            assert table.pf is table.child.pf is None
-            assert stored.axes[0].lines[0].get_ydata().tolist() == [3, 4]
-            del ax, viewer, host
-        root.update_idletasks()
-        gc.collect()
-        assert plt.get_fignums() == initial_managers
-        assert all(ref() is None for ref in figure_refs)
-    finally:
-        for host in root.winfo_children():
-            host.destroy()
-
-
 def variable(value):
     return SimpleNamespace(get=lambda: value)
-
-
-@pytest.mark.parametrize("dialog_type", [LinearFitDialog, ResidDialog, CorrelationDialog])
-@pytest.mark.parametrize("x, y", [([], []), ([1], [2]), ([1, 1, 1, 1], [1, 2, 3, 4]),
-                                  ([1, 2, 3, 4], [1, 1, 1, 1])])
-def test_fit_dialog_rejects_unestimable_input_before_plot_creation(dialog_type, x, y):
-    dialog = SimpleNamespace(df=pd.DataFrame({"X": x, "Y": y}),
-        xvar=variable("X"), yvar=variable("Y"), linear=variable(True),
-        ortho=variable(False), cor_p=variable(True), cor_h=variable(False),
-        error=Mock(), app=SimpleNamespace(print=Mock(), showPlotViewer=Mock()))
-    dialog_type.apply(dialog)
-    dialog.error.assert_called_once()
-    dialog.app.showPlotViewer.assert_not_called()
-
-
-@pytest.mark.parametrize("dialog_type, parameters", [
-    ("t", {"sample_n": "1", "sample_std": "2", "sample_mean": "3"}),
-    ("t", {"sample_n": "5", "sample_std": "0", "sample_mean": "3"}),
-    ("t", {"sample_n": "2.5", "sample_std": "2", "sample_mean": "3"}),
-    ("t", {"sample_n": "5", "sample_std": "2", "sample_mean": "3", "alpha": "1"}),
-    ("z", {"sample_n": "5", "sample_mean": "3", "s0": "0"}),
-    ("z", {"sample_n": "2.5", "sample_mean": "3", "s0": "2"}),
-])
-def test_mean_test_dialog_rejects_invalid_summary_parameters(dialog_type, parameters):
-    from sample_test_dialog import Mean1SampleDialog, Mean1SampleZDialog
-    values = dict(xvar="", sample_mean="", sample_std="", sample_n="", u0="0", s0="1", alpha="0.05")
-    values.update(parameters)
-    dialog = SimpleNamespace(**{key: variable(value) for key, value in values.items()},
-                             error=Mock(), app=SimpleNamespace(print=Mock()))
-    (Mean1SampleDialog if dialog_type == "t" else Mean1SampleZDialog).apply(dialog)
-    dialog.error.assert_called_once()
-
-
-@pytest.mark.parametrize("values", [[], [1], [2, 2, 2]])
-def test_capability_dialog_rejects_insufficient_or_constant_data(values):
-    from qc_dialog import CpkDialog
-    dialog = SimpleNamespace(df=pd.DataFrame({"X": values}), xvar=variable("X"), error=Mock())
-    CpkDialog.apply(dialog)
-    dialog.error.assert_called_once()
-
-
-@pytest.mark.parametrize("plot_type, data", [("x_mR", []), ("x_mR", [1]),
-    ("XBAR_R", [[1]]), ("XBAR_R", [list(range(26))]), ("XBAR_S", [[1]])])
-def test_control_chart_dialog_rejects_unsupported_sample_sizes(plot_type, data):
-    from ctrlchart_dialog import IMRDialog
-    dialog = SimpleNamespace(get_data=lambda: (data, None, None, None, None),
-                             plot_type=plot_type, error=Mock())
-    IMRDialog.apply(dialog)
-    dialog.error.assert_called_once()
-
-
-@pytest.mark.parametrize("group_size", ["", "0", "1"])
-def test_subgroup_chart_preserves_group_labels_and_rejects_invalid_size(group_size):
-    from ctrlchart_dialog import XBRDialog
-    dialog = object.__new__(XBRDialog)
-    dialog.df = pd.DataFrame({"Y": [1, 2, 3, 4], "G": ["b", "b", "a", "a"]})
-    dialog.gsize, dialog.gid = variable(group_size), variable("G")
-    dialog.xvar, dialog.xlabelID = variable("Y"), variable("")
-    dialog.error, dialog.get_axs = Mock(), Mock(return_value=(None, None, None))
-    result = dialog.get_data()
-    if group_size == "":
-        assert result[:2] == ([[1, 2], [3, 4]], ["b", "a"])
-        dialog.error.assert_not_called()
-    else:
-        assert result is None
-        dialog.error.assert_called_once()
-        dialog.get_axs.assert_not_called()
-
-
-@pytest.mark.parametrize("values", [[1], [1, 1]])
-def test_anova_dialog_checks_residual_degrees_of_freedom_and_reports_degeneracy(values):
-    from anova_dialog import Anova1WayDialog
-    from stat_table import StatTable
-
-    dialog = SimpleNamespace(df=pd.DataFrame({"A": values, "B": values}),
-        grpcols=["A", "B"], alpha=variable(.05), xvar=variable(""),
-        grouping=variable(""), comp_mean=variable(False), show_plot=variable(False),
-        error=Mock(), app=SimpleNamespace(print=Mock()))
-    Anova1WayDialog.apply(dialog)
-    if len(values) == 1:
-        dialog.error.assert_called_once()
-    else:
-        dialog.error.assert_not_called()
-        report = next(call.args[0] for call in dialog.app.print.call_args_list
-                      if isinstance(call.args[0], StatTable) and call.args[0].title == '方差分析表')
-        assert np.isnan(report.values[0][4]) and np.isnan(report.values[0][5])

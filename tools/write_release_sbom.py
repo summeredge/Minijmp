@@ -187,7 +187,7 @@ def generate(runtime, destination, build, *, tag=None, commit=None, web_preview=
     locked = {canonicalize_name(name): version for name, version in
               (line.split('==', 1) for line in lock.read_text().splitlines()
                if '==' in line and not line.startswith('#'))}
-    requirements = ('requirements.txt', 'requirements-web.txt') if web_preview else ('requirements.txt',)
+    requirements = ('requirements.txt', 'requirements-web.txt')
     direct = {canonicalize_name(Requirement(line).name) for name in requirements
               for line in (ROOT / name).read_text().splitlines() if line.strip() and not line.startswith('#')}
     components, owners = [], {}
@@ -199,7 +199,7 @@ def generate(runtime, destination, build, *, tag=None, commit=None, web_preview=
             raise ValueError(f'Lock drift: {name}')
     refs = {}
     runtime_names = {canonicalize_name(d.metadata['Name'])
-                     for d in (_runtime_dependencies(web_preview=True) if web_preview else _runtime_dependencies())}
+                     for d in _runtime_dependencies()}
     runtime_names.discard('pyinstaller')
     test_names = dependency_closure(('pytest',), distributions)
     for key, dist in sorted(distributions.items()):
@@ -258,42 +258,32 @@ def generate(runtime, destination, build, *, tag=None, commit=None, web_preview=
                 target = license_dir / (re.sub(r'[^A-Za-z0-9._-]+', '_', dist.metadata['Name']) + '-' + dist.version + '-' + re.sub(r'[^A-Za-z0-9._-]+', '_', str(relative)))
                 shutil.copyfile(source, target)
     embedded = [
-        ('PandasTable / DataExplore', '0.13 (DataExplore display; pandastable revision unknown)', 'https://github.com/dmnfarrell/pandastable', 'GNU GPL v3 or later', 'GPL-3.0-or-later', True, 'code/pandastable_local/; Copyright (C) Damien Farrell 2014-'),
+        ('PandasTable-derived worksheet routines', 'upstream revision unknown',
+                       'https://github.com/dmnfarrell/pandastable', 'GNU GPL v2 or later and GPL v3 or later (per file)',
+                       'GPL-2.0-or-later AND GPL-3.0-or-later', True, 'code/worksheet_core/; individual source license notices retained; Copyright (C) Damien Farrell 2014-'),
         ('BlakerCI translated routines', '1.0-6', 'https://cran.r-project.org/package=BlakerCI', 'GNU GPL v3', 'GPL-3.0-only', True, 'code/blakerCI.py; Jan Klaschka'),
         ('Hmisc hoeffd.s translation', 'unknown', 'https://hbiostat.org/R/Hmisc/', 'GNU GPL v2 or later; historical revision unknown; verified against CRAN Hmisc 5.1-3 (1dd1751850d080156ac8152ec6de54f049dff659)', 'GPL-2.0-or-later', True, 'code/nonpara_cor.py; Frank E Harrell Jr and contributors'),
         ('PI-Data-Viewer adapter', 'unknown', 'https://github.com/summeredge/PI-Data-Viewer', 'GNU GPL v3; in-house code reused in MiniJMP', 'GPL-3.0-only', True, 'code/pi_reader.py; ownership and GPL v3 inclusion confirmed by project maintainer'),
         ('MiniJMP PIReader', 'unknown', 'https://github.com/summeredge/Minijmp', 'GNU GPL v3; see LICENSE', 'GPL-3.0-only', True, 'PIReader/ source; in-house development confirmed by project owner'),
-        ('Carbon Icons', '11.91.0', 'https://github.com/carbon-design-system/carbon', 'Apache License 2.0', 'Apache-2.0', True, 'code/icon_resource.py; IBM Carbon'),
-        ('Tabler Icons', 'a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d', 'https://github.com/tabler/tabler-icons', 'MIT License', 'MIT', True, 'code/icon_resource.py; Paweł Kuna'),
         ('Python runtime', sys.version.split()[0], 'https://www.python.org/', 'Python Software Foundation License', 'PSF-2.0', True, 'CPython runtime including standard library; not pip packages'),
     ]
-    if web_preview:
-        embedded[0] = ('PandasTable-derived worksheet routines', 'upstream revision unknown',
-                       'https://github.com/dmnfarrell/pandastable', 'GNU GPL v3 or later',
-                       'GPL-3.0-or-later', True, 'code/worksheet_core/; Copyright (C) Damien Farrell 2014-')
-        embedded = [item for item in embedded if item[0] not in {'Carbon Icons', 'Tabler Icons'}]
-    else:
-        import tkinter
-        tcl = tkinter.Tcl()
-        embedded.append(('Tcl/Tk', tcl.call('info', 'patchlevel'), 'https://www.tcl-lang.org/', 'Tcl/Tk license terms', 'TCL', True, 'CPython Tcl/Tk distribution; THIRD-PARTY-LICENSES/Tcl-Tk-license.terms'))
     for args in embedded:
         name, version, url, license_name, spdx, shipped, source = args
         components.append(component(name, version, url, license_name, spdx, shipped, source))
-    if web_preview:
-        components.append(component(
-            'Microsoft WebView2 SDK', WEBVIEW2_SDK_VERSION,
-            f'https://www.nuget.org/packages/Microsoft.Web.WebView2/{WEBVIEW2_SDK_VERSION}',
-            'BSD 3-Clause License', 'BSD-3-Clause', True,
-            'pywebview WebView2 assemblies; see THIRD-PARTY-LICENSES, system Runtime is separate'))
-        license_file = runtime / 'WEB-THIRD-PARTY-LICENSES.md'
-        packages = re.findall(r'^## (.+?) - (\S+) \(([^\n]+)\)$', license_file.read_text(encoding='utf-8'), re.M)
-        if not packages:
-            raise ValueError('找不到 Web 前端的运行时依赖清单。')
-        for name, version, license_id in packages:
-            item = component(name, version, f'https://www.npmjs.com/package/{name}', license_id,
-                             license_id, True, '内嵌前端产物，见 WEB-THIRD-PARTY-LICENSES.md')
-            item['purl'] = f'pkg:npm/{name.replace("@", "%40")}@{version}'
-            components.append(item)
+    components.append(component(
+        'Microsoft WebView2 SDK', WEBVIEW2_SDK_VERSION,
+        f'https://www.nuget.org/packages/Microsoft.Web.WebView2/{WEBVIEW2_SDK_VERSION}',
+        'BSD 3-Clause License', 'BSD-3-Clause', True,
+        'pywebview WebView2 assemblies; see THIRD-PARTY-LICENSES, system Runtime is separate'))
+    license_file = runtime / 'WEB-THIRD-PARTY-LICENSES.md'
+    packages = re.findall(r'^## (.+?) - (\S+) \(([^\n]+)\)$', license_file.read_text(encoding='utf-8'), re.M)
+    if not packages:
+        raise ValueError('找不到 Web 前端的运行时依赖清单。')
+    for name, version, license_id in packages:
+        item = component(name, version, f'https://www.npmjs.com/package/{name}', license_id,
+                         license_id, True, '内嵌前端产物，见 WEB-THIRD-PARTY-LICENSES.md')
+        item['purl'] = f'pkg:npm/{name.replace("@", "%40")}@{version}'
+        components.append(item)
     components.extend(pi_runtime_components(runtime))
     if (runtime / 'MiniJMP.exe').is_file() and 'pyinstaller' in distributions:
         dist = distributions['pyinstaller']

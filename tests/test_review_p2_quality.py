@@ -73,33 +73,3 @@ def test_multi_vari_reserved_factor_names(name, tmp_path):
     np.testing.assert_array_equal(figure.axes[0].lines[0].get_ydata(), [1, 5])
     np.testing.assert_array_equal(figure.axes[0].lines[1].get_ydata(), [3, 7])
     figure.savefig(tmp_path/f'multi-vari-{name}.png')
-
-
-def test_pareto_large_integer_keeps_exact_digits_in_both_excel_exports(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-    from openpyxl import load_workbook
-    from quality_tools_dialog import QualityToolsDialog
-    from stat_table import export_excel
-    frame = pd.DataFrame({'c': ['A', 'A', 'B'], 'n': [2**62, 2**62+1, 1]})
-    table = pareto_chart(frame, 'c', 'n', threshold=None)['tables']['分组 全部']
-    expected = 2**63+1
-    direct = tmp_path / 'direct.xlsx'
-    monkeypatch.setattr('quality_tools_dialog.filedialog.asksaveasfilename', lambda **kw: str(direct))
-    dialog = SimpleNamespace(main=None, current_table=lambda: ('频数', table), error=Mock())
-    QualityToolsDialog.export(dialog)
-    dialog.error.assert_not_called()
-    book = load_workbook(direct)
-    assert book.active['B2'].value == str(expected)
-    assert book.active['B2'].data_type == 's'
-    book.close()
-    report = tmp_path / 'report.xlsx'
-    export_excel(QualityToolsDialog.stat_table('频数', table), report)
-    book = load_workbook(report)
-    assert book.active['B3'].value == str(expected)
-    assert book.active['B3'].data_type == 's'
-    book.close()
-    assert table['频数'].tolist() == [expected, 1]
-    factor_result = multi_vari(pd.DataFrame({'频数': ['A', 'B'], 'y': [1, 2]}), 'y', ['频数'])
-    shown = QualityToolsDialog.stat_table('组合统计', factor_result['tables']['组合统计'])
-    assert [row[0] for row in shown.values] == ['A', 'B']

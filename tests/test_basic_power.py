@@ -8,7 +8,6 @@ from statsmodels.stats.power import TTestPower, TTestIndPower, FTestAnovaPower
 
 from basic_power import basic_power
 from utilities import normality_option
-from test_csv_import import csv_app
 
 
 @pytest.mark.parametrize('direction, sm_direction', [('greater','larger'),('less','smaller'),('two-sided','two-sided')])
@@ -71,40 +70,6 @@ def test_normality_options():
     with pytest.raises(ValueError):
         normality_option([1,1,1,1],'KS')
 
-
-def test_s2_menu_power_report_and_plot(tk_root,monkeypatch,tmp_path):
-    from MiniJMP import Minijmp
-    from sample_test_dialog import BasicPowerDialog
-    from stat_table import StatTable
-    from test_menu_localization import pulldown, read_menu
-    from test_regression_dialog import dispose
-
-    monkeypatch.setattr(Minijmp,'start_logging',lambda self:None)
-    app=Minijmp(parent=tk_root)
-    source=app.addSheet('功效来源',pd.DataFrame({'x':[1,2]}))
-    reports, opened = [], []
-    original = BasicPowerDialog.__init__
-
-    def capture(self,*args,**kwargs):
-        original(self,*args,**kwargs)
-        opened.append(self)
-
-    monkeypatch.setattr(BasicPowerDialog,'__init__',capture)
-    monkeypatch.setattr(app,'print',lambda value,**kw: reports.append((value,kw['table'])))
-    try:
-        menu=pulldown(app, '统计 → 功效与样本量')
-        menu.invoke(next(i for i,_,label in read_menu(menu) if label.strip()=='基础功效与样本量'))
-        dialog=opened[-1]
-        dialog.fields['target'].set('.8')
-        dialog.fields['effect'].set('.4')
-        dialog.ok()
-        assert isinstance(reports[0][0],StatTable)
-        assert all(table is source for _,table in reports)
-        output=tmp_path/'power.png'
-        source.pf.savePlot(str(output))
-        assert output.stat().st_size>1000
-    finally:
-        dispose(app)
 
 def test_graphical_multiple_comparisons_equal_sizes():
     from chi_sq import equal_variances_mc
@@ -174,26 +139,3 @@ def test_graphical_multiple_comparisons_against_integral_and_least_squares(lengt
     reverse_p, reverse_bounds = equal_variances_mc(groups[::-1], alpha)
     assert reverse_p == pytest.approx(p, abs=1e-12)
     np.testing.assert_allclose(reverse_bounds[::-1], bounds)
-
-def test_unequal_variance_dialog_publishes_intervals_to_source(csv_app):
-    from sample_test_dialog import MultiVarDialog
-
-    app, error = csv_app
-    groups = [pd.Series(np.arange(n)**1.3) for n in (10, 15, 25)]
-    source = pd.concat(groups, axis=1)
-    source.columns = ['A', 'B', 'C']
-    app.addSheet('方差来源', source)
-    table = app.getCurrentTable()
-    dialog = MultiVarDialog(table, source, app=app)
-    dialog.grpcols = list(source.columns)
-    dialog.mc.set(True)
-    dialog.bartlett.set(True)
-    app.addSheet('其他工作表', pd.DataFrame({'Y':[1]}))
-    dialog.apply()
-    ax = table.pf.fig.axes[0]
-    assert len(ax.collections[0].get_segments()) == 3
-    assert [tick.get_text() for tick in ax.get_yticklabels()] == list(source.columns)
-    assert getattr(app.getCurrentTable(), 'pf', None) is None
-    assert table.tOut is not None
-    error.assert_not_called()
-    dialog.quit()

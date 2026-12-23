@@ -27,7 +27,6 @@ from sb_misc import interval_plot, count_plot, dot_plot, line_plot
 from cont_plot import cont_dist
 from binomial import binomial
 from poisson import poisson
-from pandastable_local.plotting import PlotViewer
 
 
 X = [1, 2, 3, 4, 5, 6]
@@ -238,149 +237,6 @@ def test_poisson_returns_same_results_and_report_without_axes(query):
     plt.close(fig)
 
 
-@pytest.mark.skipif(not CJK_FONTS, reason="需要已安装的中文字体")
-@pytest.mark.parametrize("extension", ["png", "jpg", "tif", "pdf", "eps", "svg"])
-def test_existing_viewer_export_formats_keep_names_dpi_and_complete_text(extension, tmp_path):
-    fig = Figure(figsize=(8, 6), dpi=100, layout="constrained")
-    FigureCanvasAgg(fig)
-    ax = fig.subplots()
-    ax.plot([-2, -1, 0, 1], [-3, 2, 0, 4], label="中文图例 α β μ −1")
-    ax.set(title="中文统计图 $R^2$、σ、χ²", xlabel=LABEL, ylabel="压力 / MPa")
-    ax.legend()
-    style_axes(ax)
-    viewer = SimpleNamespace(fig=fig, globalopts={"dpi": 180}, currentdir=str(tmp_path))
-    target = tmp_path / f"统计图.{extension}"
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        PlotViewer.savePlot(viewer, str(target))
-    assert target.stat().st_size > 1000
-    assert not [w for w in caught if "Glyph" in str(w.message)]
-    assert viewer.currentdir == str(tmp_path)
-    np.testing.assert_array_equal(fig.get_size_inches(), [8, 6])
-    assert fig.dpi == 100
-    if extension in ("png", "jpg", "tif"):
-        with Image.open(target) as image:
-            assert image.width >= 1000 and image.height >= 750
-            assert image.info["dpi"][0] == pytest.approx(180, abs=1)
-    elif extension == "pdf":
-        assert target.read_bytes().startswith(b"%PDF-")
-    elif extension == "svg":
-        text = target.read_text(encoding="utf-8")
-        assert "<svg" in text and LABEL in text and "中文图例" in text
-    else:
-        assert target.read_bytes().startswith(b"%!PS-Adobe")
-
-
-def test_save_cancel_and_failure_keep_existing_behavior(monkeypatch, tmp_path):
-    from pandastable_local import plotting
-    viewer = SimpleNamespace(fig=Mock(), master=Mock(), currentdir=str(tmp_path), globalopts={"dpi": 100})
-    monkeypatch.setattr(plotting.filedialog, "asksaveasfilename", Mock(return_value=""))
-    PlotViewer.savePlot(viewer)
-    viewer.fig.savefig.assert_not_called()
-    viewer.fig.savefig.side_effect = OSError("save failed")
-    with pytest.raises(OSError, match="save failed"):
-        PlotViewer.savePlot(viewer, str(tmp_path / "fail.png"))
-
-
-def test_click_release_without_single_ax_keeps_multiplot_viewer_usable(capsys):
-    from pandastable_local.handlers import DragHandler
-    fig = Figure()
-    fig.subplots(2, 2)
-    handler = DragHandler(SimpleNamespace(fig=fig))
-    assert handler.on_release_event(SimpleNamespace(xdata=None, ydata=None)) is True
-    assert handler.dragged is None
-    assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize('ind,labels', [([1], ['r1']), ([1, 3], ['r1', 'r3']),
-                                        ([], [])])
-def test_scatter_pick_uses_positions_on_custom_index(capsys, ind, labels):
-    from pandastable_local.handlers import DragHandler
-
-    fig = Figure()
-    FigureCanvasAgg(fig)
-    ax = fig.add_subplot(111)
-    data = pd.DataFrame({'x': [1., 2., 3., 4.], 'y': [4., 3., 2., 1.]},
-                        index=['r0', 'r1', 'r2', 'r3'])
-    collection = ax.scatter(data['x'], data['y'])
-    handler = DragHandler(SimpleNamespace(fig=fig, data=data, ax=ax))
-    assert handler.on_pick_event(SimpleNamespace(artist=collection, ind=ind)) is True
-    out = capsys.readouterr().out
-    assert out.startswith('onpick scatter:')
-    for label in labels:
-        assert label in out
-    assert 'r0' not in out and 'r2' not in out
-    assert handler.dragged is collection
-
-
-def test_scatter_pick_with_invalid_indices_does_not_raise(capsys):
-    from pandastable_local.handlers import DragHandler
-
-    fig = Figure()
-    FigureCanvasAgg(fig)
-    ax = fig.add_subplot(111)
-    data = pd.DataFrame({'x': [1., 2.], 'y': [2., 1.]}, index=[30, 10])
-    collection = ax.scatter(data['x'], data['y'])
-    handler = DragHandler(SimpleNamespace(fig=fig, data=data, ax=ax))
-    assert handler.on_pick_event(SimpleNamespace(artist=collection, ind=None)) is True
-    assert handler.on_pick_event(SimpleNamespace(artist=collection, ind=[9])) is True
-    assert capsys.readouterr().out.count('onpick scatter:') == 2
-
-
-def test_line_pick_and_other_artists_keep_working(capsys):
-    from matplotlib.lines import Line2D
-    from pandastable_local.handlers import DragHandler
-
-    fig = Figure()
-    FigureCanvasAgg(fig)
-    ax = fig.add_subplot(111)
-    line, = ax.plot([0., 1., 2.], [0., 1., 4.])
-    handler = DragHandler(SimpleNamespace(fig=fig, data=pd.DataFrame(), ax=ax))
-    assert isinstance(line, Line2D)
-    assert handler.on_pick_event(SimpleNamespace(artist=line, ind=[1])) is True
-    out = capsys.readouterr().out
-    assert 'onpick line:' in out
-    from matplotlib.patches import Rectangle
-    patch = ax.add_patch(Rectangle((0., 0.), 1., 1.))
-    assert handler.on_pick_event(SimpleNamespace(artist=patch, ind=[])) is True
-    assert 'onpick patch:' in capsys.readouterr().out
-
-
-def test_normal_qq_and_residual_dialogs_reach_styled_plot_and_keep_reports():
-    from basic_dialogs import NormTestDialog
-    from fit_dialog import ResidDialog
-    fig = Figure(layout="constrained")
-    FigureCanvasAgg(fig)
-    output = Mock()
-    variable = lambda value: SimpleNamespace(get=lambda: value)
-    dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({"温度": X, "压力": Y}),
-        xvar=variable("温度"), yvar=variable("压力"), qq=variable(True), method=variable("Shapiro–Wilk / Anderson–Darling"),
-        alpha=variable(.05),
-        app=SimpleNamespace(print=output, showPlotViewer=lambda: SimpleNamespace(fig=fig)))
-    NormTestDialog.apply(dialog)
-    assert fig.axes[0].get_ylabel() == "温度"
-    reference = stats.probplot(X, dist="norm")[0]
-    np.testing.assert_array_equal(fig.axes[0].lines[0].get_xdata(), reference[0])
-    np.testing.assert_array_equal(fig.axes[0].lines[0].get_ydata(), reference[1])
-    assert output.called
-    fig.clear()
-    ResidDialog.apply(dialog)
-    assert len(fig.axes) == 5
-    assert fig.axes[3].get_title() == "正态 Q-Q 图"
-    fig.canvas.draw()
-
-
-def test_legacy_options_preserve_selected_font_and_add_cjk(monkeypatch):
-    from pandastable_local import plotting
-    options = SimpleNamespace(kwds={"font": "Arial", "fontsize": 13})
-    monkeypatch.setattr(plotting.TkOptions, "applyOptions", Mock())
-    with matplotlib.rc_context():
-        plotting.MPLBaseOptions.applyOptions(options)
-        assert matplotlib.rcParams["font.family"] == font_families("Arial")
-        assert matplotlib.rcParams["font.size"] == 13
-        assert matplotlib.rcParams["legend.fontsize"] == 12
-
-
 @pytest.mark.parametrize("function", [fit_plot, multi_fit, multi_fit_orig, resid_test])
 def test_export_source_keeps_target_figure_png_and_dpi(function):
     tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
@@ -391,15 +247,6 @@ def test_export_source_keeps_target_figure_png_and_dpi(function):
     assert ast.unparse(call.func.value) in ("ax.figure", "fig", "axs[0][0].figure")
     assert {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords} == {
         "dpi": 200, "format": "png", "bbox_inches": "tight"}
-
-
-def test_shared_canvas_source_does_not_override_active_layout_engine():
-    from pandastable_local.plotting import addFigure
-    tree = ast.parse(textwrap.dedent(inspect.getsource(addFigure)))
-    guards = [node for node in ast.walk(tree) if isinstance(node, ast.If)
-              and ast.unparse(node.test) == "figure.get_layout_engine() is None"]
-    assert len(guards) == 1
-    assert ast.unparse(guards[0].body[0]) == "figure.subplots_adjust(bottom=0.15)"
 
 
 @pytest.mark.parametrize("entry", ["fit", "matrix", "matrix_orig", "residual"])
@@ -422,59 +269,3 @@ def test_regression_png_exports_keep_filename_dpi_and_own_figure(entry, tmp_path
     with Image.open(name + ".png") as image:
         assert image.format == "PNG" and image.width > 1000 and image.height > 750
         assert image.info["dpi"][0] == pytest.approx(200, abs=1)
-
-
-@pytest.mark.parametrize("size,scaling", [((1000, 750), 1), ((640, 480), 1), ((640, 480), 2)])
-def test_real_tk_viewer_resize_controls_canvas_and_close(tk_root, tmp_path, size, scaling, monkeypatch):
-    import tkinter as tk
-    import gc
-    import weakref
-    from matplotlib.backend_bases import MouseEvent, KeyEvent
-    from pandastable_local.handlers import DragHandler
-    from plots import plot_viewer
-    released = []
-    original_release = DragHandler.on_release_event
-    def release(handler, event):
-        released.append(event.name)
-        return original_release(handler, event)
-    monkeypatch.setattr(DragHandler, "on_release_event", release)
-    previous_scaling = tk_root.tk.call("tk", "scaling")
-    tk_root.tk.call("tk", "scaling", scaling)
-    parent = tk.Toplevel(tk_root)
-    parent.geometry(f"{size[0]}x{size[1]}")
-    table = SimpleNamespace(child=None)
-    viewer = plot_viewer(table, parent=parent)
-    handler_ref = weakref.ref(viewer._drag_handler)
-    try:
-        gc.collect()
-        assert handler_ref() is not None
-        viewer.canvas.callbacks.process("button_release_event", MouseEvent(
-            "button_release_event", viewer.canvas, 10, 10, button=1))
-        assert released == ["button_release_event"]
-        for key in ("a", "delete"):
-            viewer.canvas.callbacks.process("key_press_event", KeyEvent(
-                "key_press_event", viewer.canvas, key=key))
-        ax = viewer.fig.subplots()
-        fit_plot(X, Y, ax=ax, xlabel=LABEL, ylabel="压力 MPa", linear=True,
-                 show_CI=True, show_PI=True, show_legend=True)
-        tk_root.update()
-        viewer.canvas.draw()
-        renderer = viewer.canvas.get_renderer()
-        bounds = viewer.fig.bbox
-        for artist in [ax.xaxis.label, ax.yaxis.label, ax.get_legend()]:
-            box = artist.get_window_extent(renderer)
-            assert box.x0 >= -1 and box.y0 >= -1
-            assert box.x1 <= bounds.x1 + 1 and box.y1 <= bounds.y1 + 1
-        assert viewer.ctrlfr.winfo_y() + viewer.ctrlfr.winfo_height() <= parent.winfo_height()
-        viewer.globalvars["dpi"].set(160)
-        assert viewer.globalopts["dpi"] == 160
-        viewer.savePlot(str(tmp_path / "窗口图表.png"))
-        with Image.open(tmp_path / "窗口图表.png") as image:
-            assert image.info["dpi"][0] == pytest.approx(160, abs=1)
-    finally:
-        viewer.close()
-        tk_root.tk.call("tk", "scaling", previous_scaling)
-    assert not parent.winfo_exists() and table.pf is None
-    del viewer
-    gc.collect()
-    assert handler_ref() is None

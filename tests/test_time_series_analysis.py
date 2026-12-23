@@ -567,3 +567,21 @@ def test_all_accepts_list_zero_seasonal_order():
 def test_numerical_scale_failure_is_explicit(amplitude):
     with pytest.raises(ValueError,match='量纲'):
         analyze(pd.DataFrame({'Y':np.array([1.,2,3,2,4])*amplitude}),analysis='correlation')
+
+
+def test_export_preserves_timezone_duration_identifiers_and_precision(tmp_path):
+    from time_series_report import export_frame
+    frame = pd.DataFrame({'time': pd.date_range('2026-10-01', periods=2, tz='Asia/Shanghai'),
+        'elapsed': pd.to_timedelta([1, None], unit='s'),
+        'source_index': [9007199254740993, '000001'],
+        'source_indices': [[9007199254740993], ['000001']],
+        'predicted': [1.123456789012345, 2.5]})
+    path = tmp_path/'typed.xlsx'
+    export_frame(frame).to_excel(path, index=False)
+    actual = pd.read_excel(path, dtype={'来源索引': str})
+    assert actual['来源索引'].tolist() == ['9007199254740993', '000001']
+    assert actual['实际时间'].str.endswith('+08:00').all()
+    assert actual['经过时间'].iloc[0] == '0 days 00:00:01'
+    assert pd.isna(actual['经过时间'].iloc[1])
+    assert actual['来源索引集合'].iloc[0] == '[9007199254740993]'
+    np.testing.assert_allclose(actual['预测值'], frame['predicted'], rtol=1e-15)

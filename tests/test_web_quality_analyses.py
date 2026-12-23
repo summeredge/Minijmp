@@ -34,7 +34,7 @@ def test_quality_analysis_metadata_matches_tk_defaults_and_roles():
     assert all(p['type'] == 'number' for p in gage['parameters'])
 
 
-def test_pareto_adapter_preserves_calculation_and_emits_tk_report_tables():
+def test_pareto_adapter_preserves_calculation_and_emits_structured_report_tables():
     categories = pd.Series(['甲', '乙', '甲', '丙'], name='缺陷')
     frequencies = pd.Series([3, 1, 2, 4], name='频数')
     parameters = {'threshold': 100, 'max_categories': 2}

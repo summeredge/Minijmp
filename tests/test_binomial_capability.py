@@ -1,4 +1,3 @@
-from test_menu_localization import pulldown
 
 from math import comb, inf
 from statistics import NormalDist
@@ -7,9 +6,6 @@ import pandas as pd
 import pytest
 
 from capability import analyze_binomial_capability
-from test_capability_dialog import dispose
-
-
 @pytest.mark.parametrize('sizes, totals', [(20, [20] * 4), ([20, 100, 30, 50], [20, 100, 30, 50])])
 def test_binomial_reference(sizes, totals):
     summary, groups = analyze_binomial_capability([1, 4, 2, 0], sizes, confidence=.90)
@@ -52,49 +48,6 @@ def test_binomial_boundaries(defects, rate, z):
 def test_invalid_binomial_counts(defects, sizes):
     with pytest.raises(ValueError):
         analyze_binomial_capability(defects, sizes)
-
-
-def test_binomial_menu_workflow(tk_root, monkeypatch):
-    from MiniJMP import Minijmp
-
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    app = Minijmp(parent=tk_root)
-    source = app.addSheet('二项来源', pd.DataFrame({'不合格': [0, 0, 9], '总数': [10, 10, 10]}))
-    menu = pulldown(app, '质量 → 过程能力分析')
-    for index in range(menu.index('end') + 1):
-        if menu.type(index) == 'command' and menu.entrycget(index, 'label').strip() == '二项过程能力':
-            menu.invoke(index)
-            break
-    else:
-        pytest.fail('找不到二项过程能力菜单项')
-    dialog = next(child for child in source.winfo_children()
-                  if hasattr(child, 'title') and child.title() == '二项过程能力')
-    try:
-        app.addSheet('另一表', pd.DataFrame({'无关': [1]}))
-        controls, actions, status, notebook = dialog.winfo_children()
-        options = [w for w in controls.winfo_children() if w.winfo_class() in ('TCombobox', 'TEntry')]
-        options[0].current(0)
-        options[1].current(2)
-        run = actions.winfo_children()[0]
-        run.invoke()
-        tk_root.update()
-        assert [notebook.tab(i, 'text') for i in notebook.tabs()] == [
-            '二项能力统计', '子组明细', '稳定性与累计图']
-        report = dialog.nametowidget(notebook.tabs()[0]).winfo_children()[0]
-        assert report.tree.item(report.tree.get_children()[0], 'values')[1] == '0.3'
-        assert '规则信号' in status.cget('text')
-        options[1].current(0)
-        options[2].insert(0, '8')
-        run.invoke()
-        assert not notebook.tabs()
-        assert '第 3 行' in status.cget('text')
-        options[2].delete(0, 'end')
-        options[2].insert(0, '10')
-        run.invoke()
-        assert len(notebook.tabs()) == 3
-    finally:
-        dialog.destroy()
-        dispose(app)
 
 
 def test_minitab_22_bcapa_fixed_reference():

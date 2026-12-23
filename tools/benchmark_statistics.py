@@ -53,12 +53,11 @@ def make_case(name, n, p):
         other = rng.normal(size=n).tolist()
         return lambda: hoeffding(data, other)
     if name == 'matrix_hoeffding':
-        from fit_dialog import print_multi_col_tables
-        from nonpara_cor import hoeffding
+        from nonpara_cor import hoeffding, rank_correlation_matrix
         values = rng.normal(size=(p, n)).tolist()
         labels = [f'V{i}' for i in range(p)]
-        return lambda: print_multi_col_tables(values, labels, hoeffding,
-                                             print_port=lambda *a: None, name=name)
+        return lambda: rank_correlation_matrix(values, labels, hoeffding,
+                                               print_port=lambda *a: None, name=name)
     if name == 'binomial':
         from binomial import binomial
         # G15's valid noncentral scenario; central failures are correctness tests.

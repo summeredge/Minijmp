@@ -10,8 +10,7 @@ import pytest
 
 from doe_core import DesignSpec, FactorSpec, restore_design_result, validate_worksheet_metadata, worksheet_metadata
 from test_doe_schema_v2 import v1_columns, v1_frame, v1_metadata, v1_spec
-from test_doe_persistence import workbook, csv_app
-from worksheets import write_project_file
+from worksheet_io import write_project_file
 
 
 def pb_case():
@@ -141,45 +140,6 @@ def test_dsd_fixture_matrix_identity(key, filename, count, mixed):
     frame, spec, columns = dsd_case(key, filename, count, mixed)
     metadata = worksheet_metadata(frame, spec, columns)
     assert len(restore_design_result(frame, metadata).runs) == len(frame)
-
-
-@pytest.mark.parametrize('kind', ['pb', 'dsd'])
-def test_screening_project_save_reopen_and_copy(workbook, tmp_path, kind):
-    app, error = workbook
-    frame, spec, columns = (pb_case() if kind == 'pb' else
-                            dsd_case('dsd4c1', 'dsd_04_cont_01_cat_14.csv', 5, True))
-    metadata = worksheet_metadata(frame, spec, columns)
-    app.addSheet('Screening', frame, {'doe': metadata})
-    app.nb.select(app.sheetframes['Screening'])
-    copied = app.copySheet()
-    assert copied.doe_metadata == metadata
-    path = tmp_path / 'screening.dexpl'
-    assert app._save_project(path)
-    assert app.load_file(path)
-    table = app.sheets['Screening']
-    table.model.df.loc[0, 'Y'] = 12.5
-    assert restore_design_result(table.model.df, table.doe_metadata).runs[0].responses['Y'] == 12.5
-    assert app._save_project(path)
-    assert app.load_file(path)
-    assert restore_design_result(app.sheets['Screening'].model.df,
-                                 app.sheets['Screening'].doe_metadata).runs[0].responses['Y'] == 12.5
-    error.assert_not_called()
-
-
-def test_bad_screening_identity_does_not_replace_workbook(workbook, tmp_path):
-    app, error = workbook
-    frame, spec, columns = pb_case()
-    metadata = worksheet_metadata(frame, spec, columns)
-    metadata['design']['screening_matrix']['matrix_sha256'] = '0' * 64
-    path = tmp_path / 'invalid.dexpl'
-    data = {'DOE': {'table': frame, 'meta': {'doe': metadata}},
-            'meta': {'active': 'DOE', 'minijmp': 1}}
-    write_project_file(path, data)
-    original = app.table
-    names = list(app.sheets)
-    assert not app.load_file(path)
-    assert app.table is original and list(app.sheets) == names
-    error.assert_called_once()
 
 
 @pytest.mark.parametrize('change', ['row_order', 'column_order', 'run_order', 'replicate', 'point_type', 'factor_map'])

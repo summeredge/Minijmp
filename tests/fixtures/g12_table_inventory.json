@@ -2,8 +2,8 @@
   "schema_version": 1,
   "baseline_head": "c0c2c2aa316e7e0f236e551bf4cd2f60f2e30df3",
   "counting_rules": {
-    "source_positions": "constructor_calls 统计所有 gen_table/PrettyTable(含 PT)/StatTable AST 调用位置；同一表的兼容文本构造和载体各计一处。statistical_source_positions 仅计报告层 StatTable 位置。",
-    "logical_tables": "固定章节循环逐标题展开；可选章节计入；参数化的分布/方法/面板/组内整体共享模板只计一次，不按调用者、分支参数或运行次数重复。原生模型取 OLS/GLS/Logit 联合集合三种表模板。",
+    "source_positions": "constructor_calls 统计所有 gen_table/PrettyTable(含 PT)/StatTable AST 调用位置；同一表的兼容文本构造和载体各计一处。statistical_source_positions 仅计 statistical 函数中的 StatTable 构造位置。",
+    "logical_tables": "固定章节循环逐标题展开；可选章节计入；参数化的分布/方法/面板/组内整体共享模板只计一次，不按调用者、分支参数或运行次数重复。",
     "identity": "文件路径 + 限定函数名 + 同类构造或输出序号；不冻结行号、普通 print_port 计数、全文件 hash 或普通文本。",
     "bounds": "追踪显式导入/构造别名、本函数赋值、字符串包装、原生表方法及多行 ASCII/tab 字面量；静态审计不模拟任意跨函数动态对象流。所有现有字符串格式、join、原生 summary、DataFrame 文本与控制台数据路径已人工复核。"
   },
@@ -12,69 +12,48 @@
     "web_hypothesis_analyses.py": "复用基础检验与 ANOVA 报告。",
     "web_quality_analyses.py": "复用质量统计计算和报告。",
     "web_rank_analyses.py": "调用共享秩检验和报告。",
-    "worksheet_merge_dialog.py": "调用已有工作表合并并展示数据预览。",
-    "pandastable_local/worksheet_selection.py": "纯工作表子集与分组。",
-    "stat_table_view.py": "显示和导出已有统计表。",
     "worksheet_io.py": "工程文件和 Excel 工作表读写。",
     "workspace_api.py": "调用现有分析并转换已有结构化报告。",
     "GRR.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "MiniJMP.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "Residual.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "advanced_regression.py": "纯计算回归统一入口；保留 OLS/WLS/二元 Logistic/非线性，新增计数/多类别/PLS 的显式路由，返回原精度 DataFrame，无格式化表格生产位置。",
     "advanced_spc.py": "P1-2 高级SPC纯计算：EWMA、CUSUM、Nelson及公共T²复用，返回原精度结果，不构造报告。",
-    "advanced_spc_dialog.py": "P1-2 来源绑定后台GUI、历史基线、规则选择、结构化报告与导出。",
     "advanced_spc_plots.py": "P1-2 四类控制图，仅消费后端统计量、限及异常，当前行关联而历史轴不误定位。",
-    "advanced_time_series_dialog.py": "P1-1 GUI、后台取消、来源快照、结构化报告和导出。",
-    "analysis_guide.py": "统计方法选择与现有分析入口跳转，无统计表生产位置。",
-    "anova_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "attribute_agreement.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
     "basic_power.py": "基础检验的功效及样本量纯计算。",
-    "basic_dialogs.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "basic_plot_dialog.py": "第一阶段独立绘图参数对话框，负责数据选择、验证和图形展示；不产生独立统计报告表格，无统计表格构造或表格输出事件，无需纳入 producers。",
     "binomial.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "blakerCI.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "bonett.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "capability.py": "P0 独立正态/非正态能力、MLE/参数自举、Box-Cox/Johnson SU 正逆变换与原序子组；只产生数值DataFrame，由capability_dialog.stat_table统一展示，不新增StatTable生产位置。",
-    "capability_compare.py": "改善前后能力对比：阶段划分复用improvement_chart.split_phases，单阶段能力复用capability.analyze_capability；只产生数值DataFrame，由capability_dialog.stat_table统一展示，不新增StatTable生产位置。",
-    "capability_dialog.py": "二项能力单独生成能力统计和子组明细；P0 完整能力窗口 stat_table 将核心结果与控制图诊断 DataFrame 转为 StatTable，report 复用同一表；来源快照与后台取消沿用 SheetApp/线程 Future。",
+    "capability.py": "P0 独立正态/非正态能力、MLE/参数自举、Box-Cox/Johnson SU 正逆变换与原序子组；只产生数值DataFrame，由capability.capability_stat_table统一展示，不新增StatTable生产位置。",
+    "capability_compare.py": "改善前后能力对比：阶段划分复用improvement_chart.split_phases，单阶段能力复用capability.analyze_capability；只产生数值DataFrame，由capability.capability_stat_table统一展示，不新增StatTable生产位置。",
     "capability_plots.py": "P0 六图、变换前后图与逐点控制限诊断；不构造统计展示表，不改旧 SPC 算法。",
     "chart_style.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "chi2_dialog.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "chi_sq.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "cont_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "control_chart.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "correspondence_analysis.py": "对应分析纯计算。",
-    "correspondence_dialog.py": "对应分析对话框和结构化报告。",
     "cpk.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "cpk_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "ctrl_chart_const.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "ctrlchart_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "describe.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "df_combine.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "dialog.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "discriminant_analysis.py": "判别分析纯计算。",
-    "discriminant_dialog.py": "判别分析训练、验证和预测报告。",
     "dist_fit.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "comparison_plots.py": "柱条图、计数图的频数矩阵和散点矩阵使用冻结数据。统计摘要为纯文本，不生产独立报告表。",
     "distribution_plots.py": "冻结直方图和箱线图样本；拟合表转发自 dist_fit，样本量和规格提示仅为纯文本。",
-    "dist_plot_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "doe_analysis.py": "全因子模型纯计算，不构造统计报告表或执行表格输出。",
     "doe_augment.py": "通用增补的候选选择、批次与矩阵摘要计算；不构造统计报告表。",
     "doe_bbd.py": "Box-Behnken 设计与校验纯计算，不构造统计报告表。",
     "doe_binary_analysis.py": "二元 Logistic 模型、拟合与预测纯计算，不构造统计报告表。",
-    "doe_binary_dialog.py": "二元分析窗口的结果表由 producers 分类。",
     "doe_ccd.py": "中心复合设计生成及校验，不构造统计报告表。",
     "doe_core.py": "DOE-0 版本化纯数据合同与工作表映射；不构造统计报告表或执行表格输出。",
     "doe_custom.py": "自定义设计识别、模型矩阵与 DSD 构造性质计算；不构造统计报告表。",
     "doe_custom_analysis.py": "自定义因子/响应面/筛选纯计算；报告表由 AnalyzeDOE.publish 构造。",
-    "doe_custom_dialog.py": "自定义设计定义窗口；预览使用 Tk Text，不构造统计报告表。",
     "doe_diagnostics.py": "跨设计诊断字段合同；只返回行数据，不构造统计报告表。",
-    "doe_dialog.py": "DOE 分析结果表展示及来源表输出，见 producers。",
     "doe_dsd.py": "DSD 设计工作表生成和校验，不构造统计报告表或执行表格输出。",
     "doe_factorial.py": "两水平全因子运行表生成；不构造统计报告表或执行表格输出。",
     "doe_factorial_anova.py": "纯误差与完整区组误差平方和分解，不构造统计报告表。",
     "doe_foldover.py": "正规部分因子 Foldover 点矩阵、别名和谱系计算，不构造统计报告表。",
-    "doe_foldover_dialog.py": "Foldover 预览和新工作表操作，不构造统计报告表。",
     "doe_fractional.py": "正规部分因子运行表生成及验证，不构造统计报告表。",
     "doe_fractional_analysis.py": "正规部分因子模型纯计算，不构造统计报告表。",
     "doe_general_factorial.py": "分类一般全因子运行表生成及验证，不构造统计报告表。",
@@ -83,7 +62,6 @@
     "doe_mixture_analysis.py": "Scheffé 最小二乘与 ANOVA 纯计算，不构造统计报告表。",
     "doe_mixture_constraints.py": "混料比例约束与单位换算纯计算，不构造统计报告表。",
     "doe_mixture_designs.py": "三类混料设计生成与结构校验，不构造统计报告表。",
-    "doe_mixture_dialog.py": "混料创建、分析、预测、优化与图形界面；结果表见 producers。",
     "doe_mixture_improvement.py": "Mixture Replace/Improve 的 D-optimal 搜索与 Schema 2 谱系校验，不构造统计报告表。",
     "doe_mixture_model.py": "Scheffé 模型项与模型矩阵，不构造统计报告表。",
     "doe_mixture_optimize.py": "混料受约束优化纯计算，不构造统计报告表。",
@@ -92,112 +70,60 @@
     "doe_modify.py": "设计显示顺序与合法重新随机化；不构造统计报告表。",
     "doe_optimal.py": "D-optimal 与 distance 选点及评价的纯计算；不构造统计报告表。",
     "doe_optimal_design.py": "从候选工作表生成选中设计及谱系；不构造统计报告表。",
-    "doe_optimal_dialog.py": "最优设计、评价、修改与增补窗口；预览使用 Tk Text，不构造统计报告表。",
     "doe_optimize.py": "完整 CCD 二次模型的纯计算优化，不构造统计报告表。",
-    "doe_optimize_dialog.py": "DOE-4 优化界面及候选结果表，StatTable 位置见 producers。",
     "doe_overlay.py": "多响应叠加等高线网格与可行交集纯计算，不构造统计报告表。",
-    "doe_overlay_dialog.py": "叠加等高线界面；图形绘制，不构造统计报告表。",
     "doe_pb.py": "PB 设计工作表生成和校验，不构造统计报告表或执行表格输出。",
     "doe_pb_foldover.py": "PB 折叠矩阵、谱系与秩/混杂估算，不构造统计报告表或执行表格输出。",
     "doe_power.py": "功效与样本量纯计算，不构造统计报告表。",
-    "doe_power_dialog.py": "功效结果以窗口摘要显示，不构造统计报告表。",
     "doe_predict.py": "响应面点预测纯计算与快照摘要，不构造统计报告表。",
-    "doe_predict_dialog.py": "响应面预测界面及点预测结果表，StatTable 位置见 producers。",
     "doe_rsm.py": "响应面模型纯计算，不构造统计报告表。",
     "doe_rsm_model.py": "响应面模型项矩阵与分类/区组编码，不构造统计报告表。",
     "doe_screening_analysis.py": "筛选设计连续响应与混杂计算，不构造统计报告表或执行表格输出。",
     "doe_screening_matrices.py": "筛选设计参考矩阵常量，不构造统计报告表或执行表格输出。",
     "doe_splitplot.py": "两水平 Split-Plot 整区/子区运行表生成及结构验证，不构造统计报告表。",
     "doe_splitplot_analysis.py": "平衡裂区 ANOVA 和误差层推断纯计算；报告表由 AnalyzeDOE.publish 构造。",
-    "doe_splitplot_dialog.py": "两水平 Split-Plot 创建窗口，不构造统计报告表。",
     "doe_stepwise.py": "DSD 逐步选模核心，不构造统计报告表或执行表格输出。",
     "doe_variability.py": "变异性预处理与 ln(SD) 模型纯计算，不构造统计报告表。",
-    "doe_variability_dialog.py": "变异性窗口的结果表由 producers 分类。",
     "factor_analysis.py": "公共因子分析纯计算。",
-    "factor_dialog.py": "因子分析对话框和结构化报告。",
-    "fit_dialog.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "freeze.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "generalized_regression.py": "Poisson、名义多分类和有序回归纯计算；复用固定设计编码并返回原精度 DataFrame，报告统一由 RegressionDialog 构造，无独立格式化表格生产位置。",
+    "generalized_regression.py": "Poisson、名义多分类和有序回归纯计算；复用固定设计编码并返回原精度 DataFrame，报告由共享 regression_report 生成，无独立格式化表格生产位置。",
     "graph_layout.py": "布局几何、PNG 快照合成和工程归档，无统计表生产位置。",
-    "graph_layout_editor.py": "多图布局 Tk 编辑器，无统计表生产位置。",
     "grr_plot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "help_link.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "hierarchical_dialog.py": "层次聚类对话框和结构化报告。",
-    "icon_resource.py": "既有内嵌 Tk PhotoImage 图标资源，无统计计算、报告表格构造或输出位置；补齐历史文件清单遗漏。",
     "improvement_chart.py": "改善前后控制图的阶段划分、指标、适用性检验、统一报告与阶段图；报告表见 producers。",
-    "improvement_dialog.py": "改善前后窗口复用 StatTable、TableBlock、PlotViewer 与 SheetApp；结果表展示见 producers。",
     "line_guides.py": "工艺辅助线与绘图点移动平均，仅用于显示，不输出统计表。",
     "scatter_trends.py": "散点图趋势拟合、冻结点和图注，不输出统计表。",
     "industrial_anomalies.py": "单列时序异常标记与有限插值，不生成统计表。",
     "industrial_filter.py": "工作表时序滤波计算。",
     "industrial_time.py": "工作表时序检查、重采样及处理。",
-    "industrial_time_dialog.py": "工作表时序处理界面。",
-    "kmeans_dialog.py": "K-means 对话框和结构化报告。",
     "linear_fit.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "linear_plot.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "modified_app.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "modified_table.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "multivariate_cluster.py": "层次聚类纯计算。",
     "nonpara_cor.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "one_way_ANOVA.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "ortho_fit.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "pandastable_local/app.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/config.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/core.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/core_orig.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "pandastable_local/import_limits.py": "导入边界资源限制；无统计表或报告输出。",
-    "pandastable_local/csv_import.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/data.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/data_orig.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/dialogs.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "pandastable_local/handlers.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/headers.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/images.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/plotting.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/plugin.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pandastable_local/stats.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "pandastable_local/util.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "pca_analysis.py": "P0-2 SVD PCA 纯计算、预处理、监控、贡献、原变量组间对比和 JSON 模型；返回原精度 DataFrame，无独立格式化表格生产位置。",
-    "pca_dialog.py": "P0-2 PCA GUI；训练/投影结果及贡献、选区和组间统计在 show_table 转为 StatTable，report 复用当前页面结果输出，不重复计逻辑表；来源快照与工作表归属由 SheetApp 维持。见 producers。",
     "pca_plots.py": "P0-2 PCA 图形与交互；仅消费模型、投影及贡献结果，保留样本位置与来源行关联，不拟合模型、不构造统计报告表。",
-    "pi_import.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "pi_reader.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "plots.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "pls_regression.py": "PLS1/PLS2 NIPALS 纯计算；折内独立预处理、CV 和长表预测，返回原精度 DataFrame；报告统一由 RegressionDialog 构造，无独立格式化表格生产位置。",
+    "pls_regression.py": "PLS1/PLS2 NIPALS 纯计算；折内独立预处理、CV 和长表预测，返回原精度 DataFrame；报告由共享 regression_report 生成，无独立格式化表格生产位置。",
     "poisson.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "proportion_test.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "qc_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "quality_tools.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
-    "quality_tools_dialog.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
     "quality_tools_plots.py": "P1 质量工具：纯计算、图形或 GUI；仅 quality_stat_table 构造报告表，逐方法数值验证见 test_quality_tools.py / test_attribute_agreement.py。",
-    "regression_dialog.py": "P0-1 回归 GUI；结果 DataFrame 在 show_table 和 report 转为 StatTable，前者含新数据预测，后者只输出训练结果。来源快照与工作表归属由 SheetApp 维持；见 producers。",
     "regression_plots.py": "P0-1 回归图形，仅消费 result.tables 和预测数据，不重新拟合、不构造统计报告表；观测散点保留训练源行号，预测曲线不拾取为训练样本。",
-    "sample_test_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "sb_box_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "sb_boxplot.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "sb_hist_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "sb_histo.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "sb_misc.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "sb_misc_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "sb_palette_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
-    "sbplot_dialog.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "sheet_context.py": "来源工作表绑定与导出来源标签文本化；不改变统计数值或构造报告。",
-    "stage_compare.py": "普通控制图窗口的阶段对比设置与调用；结果表由 improvement_chart 与 improvement_dialog 生产，本文件不构造表格。",
-    "stat_plot_dialog.py": "第二阶段统计图形参数、数据验证与展示；茎叶输出为文本统计图而非逻辑统计报告表，不使用表格载体；无表格生产位置，保持 82 张逻辑统计报告表。",
     "stat_table.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "t_test.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "ti.py": "存在已逐函数分类的表格生产位置；见 producers。",
     "time_series.py": "G13 原始时间序列校验与 Matplotlib 绘图，无统计表构造、聚合或报告输出。",
     "time_series_analysis.py": "P1-1 纯计算：显式采样、相关、分解、平稳性及 ARIMA/SARIMA，返回原精度结果。",
     "time_series_analysis_plots.py": "P1-1 结果图及来源行关联，不拟合、不填补数据。",
-    "time_series_dialog.py": "G13 变量选择和坐标轴配置界面；复用 Dialogs.error 展示错误，不新增统计表生产位置。",
     "two_way_anova.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "txt_output.py": "无独立统计表构造；输出端口/转发见 output_entry_review，数据矩阵与纯文本理由见 exceptions。",
     "utilities.py": "存在已逐函数分类的表格生产位置；见 producers。",
-    "worksheet_calculations.py": "逆堆叠、随机与概率计算直接写入工作表，不生成统计报告。",
     "worksheet_formulas.py": "列公式的受限表达式求值、依赖排序与计算器对话框；无统计表构造或报告输出。",
-    "worksheets.py": "工作表生命周期及工程/导入管理；无独立统计表构造或报告输出。",
-    "chi_square_reports.py": "列联表输入及卡方拟合优度报告，由 Tk、Web 与 MCP 共用；表格位置见 producers。",
+    "chi_square_reports.py": "列联表输入及卡方拟合优度报告，由 Web 与 MCP 共用；表格位置见 producers。",
     "worksheet_text.py": "工作表文本预览、信息文本和 TXT 导出；to_string 是数据文本载体，不新增统计报告表。"
   },
   "producers": {
@@ -220,9 +146,7 @@
         "GRR_xbar",
         "grr_anova_AIAG",
         "grr_anova_EMP",
-        "grr_nested",
-        "GRRDialog.apply",
-        "GRR_Nested_Dialog.apply"
+        "grr_nested"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -250,7 +174,6 @@
         "原有 EMP 分类参考（不新增 GRR 接受阈值）"
       ],
       "entry_points": [
-        "grr_master(mode=EMP) → GRRDialog.apply",
         "grr_anova_EMP"
       ],
       "status": "已迁移 StatTable",
@@ -272,7 +195,6 @@
         "GRR 池化模型 ANOVA"
       ],
       "entry_points": [
-        "GRRDialog.apply",
         "grr_master(inter=Auto/On/Off 且有操作者)"
       ],
       "status": "已迁移 StatTable",
@@ -294,7 +216,6 @@
         "方差分析 ANOVA"
       ],
       "entry_points": [
-        "GRR_Nested_Dialog.apply",
         "grr_nested"
       ],
       "status": "已迁移 StatTable",
@@ -309,7 +230,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "高级 SPC 分析（Tk / Web / MCP）"
+        "高级 SPC 分析（Web / MCP）"
       ],
       "titles": [
         "高级 SPC 参数化报告表"
@@ -318,7 +239,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_advanced_spc_dialog.py::test_four_kinds_history_report_plot_and_source"
+        "tests/test_workspace_api.py::test_advanced_and_rare_spc_match_existing_core"
       ]
     },
     "capability.py::capability_stat_table": {
@@ -342,11 +263,11 @@
         "控制图诊断"
       ],
       "entry_points": [
-        "Minijmp.capability_analysis -> CapabilityDialog.publish/report"
+        "Web / MCP: process_capability"
       ],
-      "status": "P0 过程能力专项与真实Tk导出验证，结果见 docs/capability-validation.md",
+      "status": "过程能力共享报告与 Web 工作区验收；历史数值对照见 docs/capability-validation.md",
       "tests": [
-        "tests/test_capability_dialog.py::test_real_sheet_fit_plot_export_and_report"
+        "tests/test_workspace_api.py::test_capability_result_and_plot_share_core"
       ],
       "exception_reason": ""
     },
@@ -356,7 +277,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "二项与泊松过程能力（Tk / Web / MCP）"
+        "二项与泊松过程能力（Web / MCP）"
       ],
       "titles": [
         "离散能力参数化报告表"
@@ -388,7 +309,7 @@
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -411,7 +332,7 @@
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -431,12 +352,11 @@
         "检验结果"
       ],
       "entry_points": [
-        "Chi2TableDialog.apply（原始/汇总）",
         "chi_square；比例/拟合优度内部静默调用"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -460,13 +380,12 @@
         "标准差比的多重比较"
       ],
       "entry_points": [
-        "MultiVarDialog.apply",
         "multi_pop_var_test",
         "two_pop_var_test 旧转发入口"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -484,12 +403,11 @@
         "总体标准差的置信区间"
       ],
       "entry_points": [
-        "var_1sample",
-        "Var1SampleDialog.apply（原始/汇总）"
+        "var_1sample"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -512,7 +430,7 @@
       "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_g3_chi_square_reports.py::test_goodness_of_fit_real_apply_probabilities_route_and_existing_results"
+        "tests/test_workspace_api.py::test_chi_square_adapters_keep_raw_and_summarized_results"
       ]
     },
     "cluster_report.py::report_hierarchical": {
@@ -526,7 +444,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 观测聚类、变量聚类（Tk / Web / MCP）"
+        "统计 > 观测聚类、变量聚类（Web / MCP）"
       ],
       "titles": [
         "聚类摘要",
@@ -540,7 +458,7 @@
       "logical_tables": 6,
       "exception_reason": "",
       "tests": [
-        "tests/test_hierarchical_cluster.py::test_hierarchical_dialog"
+        "tests/test_workspace_api.py::test_workspace_clustering_and_writeback"
       ]
     },
     "cluster_report.py::report_kmeans": {
@@ -553,7 +471,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > K-means 聚类（Tk / Web / MCP）"
+        "统计 > K-means 聚类（Web / MCP）"
       ],
       "titles": [
         "K-means 聚类",
@@ -566,7 +484,7 @@
       "logical_tables": 5,
       "exception_reason": "",
       "tests": [
-        "tests/test_kmeans_cluster.py::test_kmeans_dialog"
+        "tests/test_workspace_api.py::test_workspace_clustering_and_writeback"
       ]
     },
     "control_chart.py::_print_spc_report": {
@@ -588,9 +506,9 @@
         "{面板名称} 逐点明细"
       ],
       "entry_points": [
-        "x_plot → IMRDialog/IDialog/MRDialog/XBRDialog/XBSDialog/SubgroupChartDialog.apply",
-        "p_np_plot → PDialog/NPDialog.apply",
-        "cu_plot → CDialog/UDialog.apply"
+        "x_plot",
+        "p_np_plot",
+        "cu_plot"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -622,7 +540,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 简单对应分析、多重对应分析（Tk / Web / MCP）"
+        "统计 > 简单对应分析、多重对应分析（Web / MCP）"
       ],
       "titles": [
         "分析摘要",
@@ -634,7 +552,7 @@
       "logical_tables": 4,
       "exception_reason": "",
       "tests": [
-        "tests/test_correspondence_analysis.py::test_correspondence_dialog"
+        "tests/test_workspace_api.py::test_workspace_factor_scores_and_correspondence_details"
       ]
     },
     "cpk.py::cpk": {
@@ -649,7 +567,6 @@
         "正态过程能力分析"
       ],
       "entry_points": [
-        "CpkDialog.apply / CpkSubDialog.apply → cpk_plot → cpk",
         "cpk"
       ],
       "status": "已迁移 StatTable",
@@ -717,9 +634,7 @@
         "补充统计"
       ],
       "entry_points": [
-        "describe(print_out=True)",
-        "DescribeDialog.apply",
-        "MultiDescribeDialog.apply"
+        "describe(print_out=True)"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -739,33 +654,13 @@
         "百分位数"
       ],
       "entry_points": [
-        "describe(print_out=True)",
-        "DescribeDialog.apply"
+        "describe(print_out=True)"
       ],
       "status": "已迁移 StatTable",
       "tests": [
         "tests/test_g7_tables.py::test_structured_fallback"
       ],
       "exception_reason": ""
-    },
-    "dialog.py::Dialogs.error": {
-      "sites": [
-        "construct:PrettyTable#1",
-        "emit:legacy:print#1"
-      ],
-      "classification": "error_box",
-      "logical_tables": 0,
-      "titles": [
-        "ERROR"
-      ],
-      "entry_points": [
-        "全部继承 Dialogs 的 error(msg) 调用者"
-      ],
-      "status": "保留例外",
-      "tests": [
-        "tests/test_g12_inventory.py::test_all_python_files_and_production_sites_are_classified"
-      ],
-      "exception_reason": "单列单行 ERROR 消息框；消息文本不是统计结果或可导出分析表，保留原字符串输出。"
     },
     "discriminant_report.py::report_discriminant": {
       "sites": [
@@ -779,7 +674,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 判别分析（Tk / Web / MCP）"
+        "统计 > 判别分析（Web / MCP）"
       ],
       "titles": [
         "判别分析",
@@ -794,7 +689,7 @@
       "logical_tables": 7,
       "exception_reason": "",
       "tests": [
-        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
+        "tests/test_workspace_api.py::test_workspace_discriminant_fit_and_mapping"
       ]
     },
     "discriminant_report.py::report_prediction": {
@@ -803,7 +698,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 判别分析 > 新观测预测（Tk / Web / MCP）"
+        "统计 > 判别分析 > 新观测预测（Web / MCP）"
       ],
       "titles": [
         "判别分析新观测预测"
@@ -812,7 +707,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_discriminant_analysis.py::test_discriminant_dialog"
+        "tests/test_workspace_api.py::test_workspace_discriminant_fit_and_mapping"
       ]
     },
     "dist_fit.py::compare_dist": {
@@ -827,7 +722,6 @@
         "分布比较"
       ],
       "entry_points": [
-        "FitDistDialog.apply",
         "compare_dist（多模型成功分支）"
       ],
       "status": "已迁移 StatTable",
@@ -853,8 +747,7 @@
       ],
       "entry_points": [
         "fit_norm",
-        "fit_lognorm",
-        "FitDistDialog.apply"
+        "fit_lognorm"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -882,55 +775,11 @@
         "{fit_name} 拟合优度"
       ],
       "entry_points": [
-        "fit_norm/fit_t/fit_gamma/fit_lognorm/fit_expon/fit_weibull",
-        "FitDistDialog.apply",
-        "singleHistoDialog.apply"
+        "fit_norm/fit_t/fit_gamma/fit_lognorm/fit_expon/fit_weibull"
       ],
       "status": "已迁移 StatTable",
       "tests": [
         "tests/test_g10_tables.py::test_text_values_and_real_exports"
-      ],
-      "exception_reason": ""
-    },
-    "doe_binary_dialog.py::BinaryAnalysisDialog._add_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 4,
-      "titles": [
-        "模型",
-        "系数",
-        "项检验",
-        "运行概率"
-      ],
-      "entry_points": [
-        "AnalyzeBinaryDOE"
-      ],
-      "status": "DOE 二元响应结果通过 StatTable/TableBlock 展示。",
-      "tests": [
-        "tests/test_doe_h_lifecycle.py::test_h_binary_variability_and_power_windows_use_real_tk",
-        "tests/test_doe_h_lifecycle.py::test_h_dexpl_copy_and_reanalysis_preserve_v5_run_lineage"
-      ],
-      "exception_reason": ""
-    },
-    "doe_binary_dialog.py::BinaryOptimizerDialog._show_rows": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 2,
-      "titles": [
-        "当前优化条件",
-        "二元响应优化结果"
-      ],
-      "entry_points": [
-        "BinaryAnalysisDialog.optimize_response"
-      ],
-      "status": "二元响应优化条件预览与模型候选通过 StatTable/TableBlock 展示。",
-      "tests": [
-        "tests/test_doe_h_lifecycle.py::test_h_binary_optimizer_previews_and_runs_without_writing_responses",
-        "tests/test_doe_h_lifecycle.py::test_h_binary_optimizer_reanalyzes_after_dexpl_reopen_and_copy"
       ],
       "exception_reason": ""
     },
@@ -940,7 +789,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "DOE > 二元响应 > 事件概率估计（Tk / Web / MCP）"
+        "DOE > 二元响应 > 事件概率估计（Web / MCP）"
       ],
       "titles": [
         "事件概率估计"
@@ -949,113 +798,8 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_doe_h_lifecycle.py::test_h_binary_probability_window_uses_fit_and_clears_stale_result"
+        "tests/test_workspace_api.py::test_workspace_binary_doe_matches_original_grouped_fit"
       ]
-    },
-    "doe_dialog.py::AnalyzeDOE.show_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 15,
-      "titles": [
-        "系数与效应",
-        "系数与别名组效应",
-        "别名与代表项",
-        "因子编码",
-        "系数",
-        "模型",
-        "方差分析",
-        "项方差分析",
-        "纯误差与失拟",
-        "失拟与曲率",
-        "拟合与残差",
-        "分类因子 ANOVA",
-        "边际均值",
-        "组合均值",
-        "裂区方差分析"
-      ],
-      "entry_points": [
-        "AnalyzeDOE.publish"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_doe_gui.py::test_doe_create_analyze_save_load_and_source_binding",
-        "tests/test_doe_fractional_gui.py::test_fractional_roundtrip_analysis_and_plot_are_alias_aware",
-        "tests/test_doe_rsm_gui.py::test_ccd_roundtrip_and_plot",
-        "tests/test_doe_general_factorial_gui.py::test_create_preview_cancel_analysis_plot_save_reopen_copy",
-        "tests/test_doe_splitplot_gui.py::test_splitplot_menu_preview_analysis_save_reopen_copy_and_plot",
-        "tests/test_doe_factorial_anova.py::test_two_level_anova_effects_and_terms_match_independent_effect_contract",
-        "tests/test_doe_factorial_anova.py::test_block_factorial_term_tests_use_block_adjusted_error_not_pooled_cells"
-      ],
-      "exception_reason": ""
-    },
-    "doe_mixture_dialog.py::_ResultWindow.show_table": {
-      "sites": [
-        "construct:StatTable#1",
-        "emit:structured:print#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 11,
-      "titles": [
-        "系数",
-        "模型",
-        "项平方和",
-        "纯误差与失拟",
-        "拟合与残差",
-        "可估计性",
-        "预测",
-        "实际条件",
-        "优化结果",
-        "最优组分",
-        "响应预测"
-      ],
-      "entry_points": [
-        "AnalyzeMixtureDesign.publish",
-        "PredictMixture.predict",
-        "OptimizeMixture.optimize"
-      ],
-      "status": "混料结果窗口显示并支持导出",
-      "tests": [
-        "tests/test_doe_mixture_gui.py::test_mixture_gui_full_lifecycle"
-      ],
-      "exception_reason": ""
-    },
-    "doe_optimize_dialog.py::OptimizeRSM._show_best": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 1,
-      "titles": [
-        "优化建议与响应预测"
-      ],
-      "entry_points": [
-        "OptimizeRSM.optimize"
-      ],
-      "status": "在优化窗口显示并支持导出",
-      "tests": [
-        "tests/test_doe_optimize_gui.py::test_ccd_optimize_reopens_and_recomputes"
-      ],
-      "exception_reason": ""
-    },
-    "doe_optimize_dialog.py::OptimizeRSM.optimize": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 1,
-      "titles": [
-        "搜索候选"
-      ],
-      "entry_points": [
-        "OptimizeRSM.optimize"
-      ],
-      "status": "在优化窗口显示并支持导出",
-      "tests": [
-        "tests/test_doe_optimize_gui.py::test_ccd_optimize_reopens_and_recomputes"
-      ],
-      "exception_reason": ""
     },
     "doe_rsm_report.py::point_prediction_table": {
       "sites": [
@@ -1063,7 +807,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "DOE > 响应面 > 点预测（Tk / Web / MCP）"
+        "DOE > 响应面 > 点预测（Web / MCP）"
       ],
       "titles": [
         "点预测"
@@ -1072,113 +816,8 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_doe_predict_gui.py::test_prediction_dialog_matches_single_point_analysis"
+        "tests/test_workspace_api.py::test_workspace_creates_rsm_design_with_editable_measurements"
       ]
-    },
-    "doe_taguchi_analysis_dialog.py::AnalyzeTaguchi.show_table": {
-      "sites": [
-        "construct:StatTable#1",
-        "emit:structured:print#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 6,
-      "titles": [
-        "组合统计",
-        "S/N响应表",
-        "S/N Delta",
-        "动态拟合",
-        "斜率响应表",
-        "动态 S/N响应表"
-      ],
-      "entry_points": [
-        "AnalyzeTaguchi.publish"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_doe_taguchi_gui.py::test_taguchi_static_menu_preview_analysis_best_save_reopen_copy"
-      ],
-      "exception_reason": ""
-    },
-    "doe_taguchi_analysis_dialog.py::BestTaguchi._tab": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "推荐水平",
-        "预测与确认",
-        "目标最优组合"
-      ],
-      "entry_points": [
-        "AnalyzeTaguchi.best"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_doe_taguchi_gui.py::test_taguchi_static_menu_preview_analysis_best_save_reopen_copy"
-      ],
-      "exception_reason": ""
-    },
-    "doe_taguchi_analysis_dialog.py::NoiseResponseModelTaguchi._tab": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 4,
-      "titles": [
-        "系数",
-        "交互可估性",
-        "残差",
-        "控制组合"
-      ],
-      "entry_points": [
-        "NoiseTaguchi.response_model"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_doe_taguchi_models_gui.py::test_noise_response_model_gui_fits_selected_interaction_and_mean_range"
-      ],
-      "exception_reason": ""
-    },
-    "doe_taguchi_analysis_dialog.py::NoiseTaguchi._tab": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "控制设定",
-        "因子水平 S/N",
-        "Delta/Rank"
-      ],
-      "entry_points": [
-        "AnalyzeTaguchi.noise"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_doe_taguchi_gui.py::test_noise_robustness_window_reports_control_levels"
-      ],
-      "exception_reason": ""
-    },
-    "doe_variability_dialog.py::VariabilityDialog._add_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "摘要",
-        "拟合",
-        "主效应检验"
-      ],
-      "entry_points": [
-        "AnalyzeVariabilityDOE"
-      ],
-      "status": "Factorial 变异性结果通过 StatTable/TableBlock 展示。",
-      "tests": [
-        "tests/test_doe_h_lifecycle.py::test_h_binary_variability_and_power_windows_use_real_tk"
-      ],
-      "exception_reason": ""
     },
     "equivalence_report.py::emit_equivalence": {
       "sites": [
@@ -1187,7 +826,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 等效性检验（Tk / Web / MCP）"
+        "统计 > 等效性检验（Web / MCP）"
       ],
       "titles": [
         "等效性单侧检验",
@@ -1197,7 +836,7 @@
       "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_menu_localization.py::test_equivalence_menu_reports_and_interval_plot"
+        "tests/test_workspace_api.py::test_equivalence_workspace_preserves_direction_and_row_pairing"
       ]
     },
     "factor_report.py::report_factor": {
@@ -1206,7 +845,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 因子分析（Tk / Web / MCP）"
+        "统计 > 因子分析（Web / MCP）"
       ],
       "titles": [
         "因子分析参数化报告表"
@@ -1215,7 +854,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_factor_analysis.py::test_factor_dialog"
+        "tests/test_workspace_api.py::test_workspace_factor_scores_and_correspondence_details"
       ]
     },
     "improvement_chart.py::_print_frame": {
@@ -1229,36 +868,11 @@
         "{调用方提供的统计结果表}"
       ],
       "entry_points": [
-        "Minijmp.cChartIMR → stage_compare.run → ImprovementChartDialog.report → print_report"
+        "improvement_chart.print_report"
       ],
       "status": "改善前后控制图统一报告，复用 StatTable",
       "tests": [
         "tests/test_improvement_chart.py::test_print_report_sections_and_causality_caveat"
-      ],
-      "exception_reason": ""
-    },
-    "improvement_dialog.py::ImprovementChartDialog.show_table": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 8,
-      "titles": [
-        "数据摘要",
-        "控制限",
-        "逐子组控制限（仅子组大小不等时）",
-        "阶段指标对比",
-        "变化率与波动比",
-        "异常点明细",
-        "统计检验",
-        "分析结论"
-      ],
-      "entry_points": [
-        "Minijmp.cChartIMR → stage_compare.run → ImprovementChartDialog.show_table"
-      ],
-      "status": "阶段对比结果窗口的表格，来源快照不随活动工作表切换",
-      "tests": [
-        "tests/test_improvement_chart.py::test_dialog_reuses_source_sheet_and_plot_viewer"
       ],
       "exception_reason": ""
     },
@@ -1278,7 +892,6 @@
         "残差正态性诊断"
       ],
       "entry_points": [
-        "LinearFitDialog.apply → fit_plot",
         "linear_fit"
       ],
       "status": "已迁移 StatTable",
@@ -1303,8 +916,7 @@
         "Pearson p 值矩阵"
       ],
       "entry_points": [
-        "multi_fit",
-        "MCorDialog.apply → multi_fit"
+        "multi_fit"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -1349,8 +961,7 @@
         "{method} 相关分析"
       ],
       "entry_points": [
-        "spearman/kendall/hoeffding",
-        "CorrelationDialog.apply"
+        "spearman/kendall/hoeffding"
       ],
       "status": "已迁移 StatTable",
       "tests": [
@@ -1374,7 +985,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 相关分析 > Spearman / Kendall / Hoeffding（Tk / Web / MCP）"
+        "统计 > 相关分析 > Spearman / Kendall / Hoeffding（Web / MCP）"
       ],
       "titles": [
         "秩相关系数矩阵",
@@ -1384,7 +995,7 @@
       "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_g10_tables.py::test_correlation_dialogs_reach_all_four_methods"
+        "tests/test_g10_tables.py::test_text_values_and_real_exports"
       ]
     },
     "nonparametric_tests.py::analyze_ranks": {
@@ -1406,7 +1017,7 @@
       "logical_tables": 3,
       "exception_reason": "",
       "tests": [
-        "tests/test_menu_localization.py::test_nonparametric_menu_publishes_report"
+        "tests/test_workspace_api.py::test_web_rank_input_modes_preserve_results_and_sample_names"
       ]
     },
     "one_way_ANOVA.py::JMP_ANOVA_t_test": {
@@ -1425,13 +1036,11 @@
         "字母分组（按均值降序）"
       ],
       "entry_points": [
-        "TtestDialog.apply",
-        "Anova1WayDialog.apply(comp_mean=True)",
         "JMP_ANOVA_t_test"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1451,13 +1060,11 @@
         "方差分析表"
       ],
       "entry_points": [
-        "Anova1WayDialog.apply（列/堆叠）",
-        "Anova1WayDialog_old.apply",
         "one_way_anova；GRR 内部静默调用"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1478,92 +1085,11 @@
         "逐观测诊断（print_residual 独立开关）"
       ],
       "entry_points": [
-        "OrthoFitDialog → LinearFitDialog.apply → fit_plot",
         "orthogonal_fit"
       ],
       "status": "已迁移 StatTable",
       "tests": [
         "tests/test_g10_tables.py::test_text_values_and_real_exports"
-      ],
-      "exception_reason": ""
-    },
-    "pandastable_local/dialogs.py::CSVPreviewDialog.update_preview": {
-      "sites": [
-        "table_text:to_string#1",
-        "emit:legacy:insert#1"
-      ],
-      "classification": "data_matrix",
-      "logical_tables": 0,
-      "titles": [
-        "确认 CSV 导入预览"
-      ],
-      "entry_points": [
-        "CSVPreviewDialog.__init__",
-        "编码/分隔符/表头选项变更"
-      ],
-      "status": "保留例外",
-      "tests": [
-        "tests/test_csv_import.py::test_real_preview_header_toggle_and_import"
-      ],
-      "exception_reason": "frame.head(10).to_string(index=False) 是 CSV 原始数据预览，写入专用 ScrolledText，不进入统计报告窗口。"
-    },
-    "pandastable_local/stats.py::StatsViewer.plotLogit": {
-      "sites": [
-        "emit:matrix:print#1",
-        "table_text:pred_table#1"
-      ],
-      "classification": "data_matrix",
-      "logical_tables": 0,
-      "titles": [
-        "Logit pred_table(0.5)"
-      ],
-      "entry_points": [
-        "StatsViewer.showPlot → plotLogit"
-      ],
-      "status": "保留例外",
-      "tests": [
-        "tests/test_g12_inventory.py::test_all_python_files_and_production_sites_are_classified"
-      ],
-      "exception_reason": "绘图方法的控制台诊断预测矩阵，不走 StatsViewer.summary 或 app.print；不虚构新的 GUI 统计报告。"
-    },
-    "pandastable_local/stats.py::StatsViewer.summary": {
-      "sites": [
-        "table_text:summary#1",
-        "emit:structured:add_table#1"
-      ],
-      "classification": "compatibility",
-      "logical_tables": 0,
-      "titles": [
-        "statsmodels Summary / SimpleTable 原生文本"
-      ],
-      "entry_points": [
-        "StatsViewer.doFit",
-        "Summary 按钮"
-      ],
-      "status": "保留例外",
-      "tests": [
-        "tests/test_g10_tables.py::test_native_models_keep_text_and_unrounded_values"
-      ],
-      "exception_reason": "self.fit.summary() 返回原生 SimpleTable；model_summary_tables 逐表保留 str(native) 的分隔规则，并将原值包装为 StatTable。此处不是第二套逻辑表。"
-    },
-    "pandastable_local/stats.py::model_summary_tables": {
-      "sites": [
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "原生模型摘要（native.title）",
-        "回归系数",
-        "残差诊断（OLS/GLS）"
-      ],
-      "entry_points": [
-        "StatsViewer.doFit → StatsViewer.summary → model_summary_tables",
-        "Summary 按钮；OLS/GLS 三表，Logit 两表"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_g10_tables.py::test_native_models_keep_text_and_unrounded_values"
       ],
       "exception_reason": ""
     },
@@ -1573,7 +1099,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 主成分分析（Tk / Web / MCP）"
+        "统计 > 主成分分析（Web / MCP）"
       ],
       "titles": [
         "PCA 参数化报告表"
@@ -1582,7 +1108,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_pca_dialog.py::test_fit_project_export_and_source_binding"
+        "tests/test_workspace_api.py::test_workspace_pca_uses_original_model_and_report"
       ]
     },
     "power_report.py::emit_basic_power": {
@@ -1591,7 +1117,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 功效和样本量 > 基础检验（Tk / Web / MCP）"
+        "统计 > 功效和样本量 > 基础检验（Web / MCP）"
       ],
       "titles": [
         "基础功效与样本量"
@@ -1600,7 +1126,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_basic_power.py::test_s2_menu_power_report_and_plot"
+        "tests/test_workspace_api.py::test_basic_power_workspace_preserves_results_and_curve"
       ]
     },
     "project_results.py::restore_block": {
@@ -1618,7 +1144,7 @@
       "logical_tables": 0,
       "exception_reason": "恢复已序列化的统计表，不计算新的分析结果。",
       "tests": [
-        "tests/test_worksheets.py::test_project_restores_structured_reports_and_matplotlib_snapshots"
+        "tests/test_workspace_api.py::test_export_project_graphs_and_sheet_reports_preserve_result_scope"
       ]
     },
     "proportion_test.py::prop_2sample": {
@@ -1635,12 +1161,11 @@
         "总体比例差 p1 - p2 的置信区间（非合并正态近似）"
       ],
       "entry_points": [
-        "prop_2sample",
-        "Prop2SDialog.apply（原始/汇总）"
+        "prop_2sample"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1662,34 +1187,11 @@
         "检验结果（JMP 列联表；备择假设 H1: p ≠ p0）"
       ],
       "entry_points": [
-        "prop_test_1sample",
-        "Prop1SDialog.apply（原始/汇总）"
+        "prop_test_1sample"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
-      ],
-      "exception_reason": ""
-    },
-    "qc_dialog.py::Type1GageDialog.ok": {
-      "sites": [
-        "emit:structured:print#1",
-        "construct:StatTable#1"
-      ],
-      "classification": "statistical",
-      "logical_tables": 3,
-      "titles": [
-        "Type 1 量具研究",
-        "偏倚回归",
-        "各标准件偏倚"
-      ],
-      "entry_points": [
-        "Type1GageDialog.ok",
-        "GageLinearityDialog.ok"
-      ],
-      "status": "已迁移 StatTable",
-      "tests": [
-        "tests/test_gage_studies.py::test_gage_menu_and_report"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1700,7 +1202,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "质量 > 六西格玛质量指标 > 单工序指标（Tk / Web / MCP）"
+        "质量 > 六西格玛质量指标 > 单工序指标（Web / MCP）"
       ],
       "titles": [
         "输入计数",
@@ -1710,7 +1212,7 @@
       "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_six_sigma_metrics.py::test_six_sigma_gui"
+        "tests/test_workspace_api.py::test_six_sigma_and_tolerance_adapters"
       ]
     },
     "quality_tools.py::emit_six_sigma_yields": {
@@ -1719,7 +1221,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "质量 > 六西格玛质量指标 > 多工序良率（Tk / Web / MCP）"
+        "质量 > 六西格玛质量指标 > 多工序良率（Web / MCP）"
       ],
       "titles": [
         "多工序一次通过率"
@@ -1728,7 +1230,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_six_sigma_metrics.py::test_six_sigma_gui"
+        "tests/test_workspace_api.py::test_six_sigma_and_tolerance_adapters"
       ]
     },
     "quality_tools.py::quality_stat_table": {
@@ -1758,8 +1260,8 @@
       "exception_reason": "",
       "logical_tables": 13,
       "tests": [
-        "tests/test_quality_tools_dialog.py::test_attribute_gui",
-        "tests/test_quality_tools_dialog.py::test_pareto_gui"
+        "tests/test_workspace_api.py::test_attribute_agreement_explicit_and_inferred_trials",
+        "tests/test_web_quality_analyses.py::test_pareto_adapter_preserves_calculation_and_emits_structured_report_tables"
       ]
     },
     "regression_report.py::report_table": {
@@ -1768,7 +1270,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 回归分析（Tk / Web / MCP）"
+        "统计 > 回归分析（Web / MCP）"
       ],
       "titles": [
         "回归参数化报告表"
@@ -1777,8 +1279,8 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_regression_dialog.py::test_fit_predict_export_and_source_binding",
-        "tests/test_regression_dialog.py::test_extended_models_real_sheet_workflow"
+        "tests/test_workspace_api.py::test_regression_workspace_fits_and_predicts_existing_models",
+        "tests/test_workspace_api.py::test_workspace_classification_regressions"
       ]
     },
     "stat_table.py::StatTable.__new__": {
@@ -1813,12 +1315,11 @@
         "配对差值总体均值的置信区间"
       ],
       "entry_points": [
-        "paired_t_test",
-        "PairedTDialog.apply"
+        "paired_t_test"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1836,12 +1337,11 @@
         "总体均值的置信区间"
       ],
       "entry_points": [
-        "t_test_1sample",
-        "Mean1SampleDialog.apply"
+        "t_test_1sample"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1857,12 +1357,11 @@
         "样本统计"
       ],
       "entry_points": [
-        "Mean2SampleDialog.apply（原始/汇总）",
         "t_test_2samples"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1879,12 +1378,11 @@
         "总体均值差 μ2 - μ1 的置信区间"
       ],
       "entry_points": [
-        "t_test_2samples.tTest",
-        "Mean2SampleDialog.apply → t_test_2samples（pooled/Welch）"
+        "t_test_2samples.tTest"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1902,12 +1400,11 @@
         "总体均值的置信区间"
       ],
       "entry_points": [
-        "z_test_1sample",
-        "Mean1SampleZDialog.apply"
+        "z_test_1sample"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1923,7 +1420,7 @@
         "统计容差区间（非参数方法）"
       ],
       "entry_points": [
-        "TIDialog.apply（非参数原始样本）"
+        "ti_nonparametric"
       ],
       "status": "已接入 StatTable",
       "tests": [
@@ -1947,12 +1444,11 @@
         "统计容差区间（正态方法）"
       ],
       "entry_points": [
-        "TIDialog.apply（原始/汇总）",
         "ti_norm"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -1962,7 +1458,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 时间序列（Tk / Web / MCP）"
+        "统计 > 时间序列（Web / MCP）"
       ],
       "titles": [
         "时间序列参数化报告表"
@@ -1971,7 +1467,7 @@
       "logical_tables": 1,
       "exception_reason": "",
       "tests": [
-        "tests/test_time_series_analysis_dialog.py::test_analyze_forecast_export_and_source_binding"
+        "tests/test_workspace_api.py::test_workspace_time_series_matches_headless_calculation"
       ]
     },
     "two_way_anova.py::two_way_anova": {
@@ -1990,12 +1486,11 @@
         "方差分析表"
       ],
       "entry_points": [
-        "Anova2WayDialog.apply（交互/加法）",
         "two_way_anova"
       ],
       "status": "已迁移 StatTable",
       "tests": [
-        "tests/test_g9_tables.py::test_fixed_txt_and_every_table_reaches_viewer"
+        "tests/test_g9_tables.py::test_fixed_report_text_and_table_count"
       ],
       "exception_reason": ""
     },
@@ -2029,7 +1524,6 @@
         "置信区间"
       ],
       "entry_points": [
-        "CIDialog.apply",
         "mean_std_CIs"
       ],
       "status": "已迁移 StatTable",
@@ -2050,11 +1544,9 @@
         "正态性检验"
       ],
       "entry_points": [
-        "NormTestDialog.apply",
         "orthogonal_fit",
         "Residual.resid_test",
         "Residual.linear_fit_resid_test",
-        "ResidDialog.apply",
         "norm_test"
       ],
       "status": "已迁移 StatTable",
@@ -2079,7 +1571,6 @@
         "Pearson 协方差及置信区间"
       ],
       "entry_points": [
-        "CorrelationDialog.apply → fit_plot",
         "pearson_correlation"
       ],
       "status": "已迁移 StatTable",
@@ -2094,7 +1585,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 方差比较 > 标准差多重比较（Tk / Web / MCP）"
+        "统计 > 方差比较 > 标准差多重比较（Web / MCP）"
       ],
       "titles": [
         "标准差多重比较区间"
@@ -2113,7 +1604,7 @@
       ],
       "classification": "statistical",
       "entry_points": [
-        "统计 > 双样本离散度检验（Tk / Web / MCP）"
+        "统计 > 双样本离散度检验（Web / MCP）"
       ],
       "titles": [
         "样本离散度",
@@ -2123,7 +1614,7 @@
       "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_menu_localization.py::test_variance_ratio_command_publishes_reports"
+        "tests/test_workspace_api.py::test_variance_ratio_keeps_group_order_and_summary_scale"
       ]
     },
     "web_doe.py::analyze": {
@@ -2544,24 +2035,6 @@
     }
   },
   "output_entry_review": {
-    "correspondence_dialog.py::CorrespondenceDialog.report": {
-      "self.app.print": 4
-    },
-    "discriminant_dialog.py::DiscriminantPredictionDialog.report": {
-      "target.print": 1
-    },
-    "discriminant_dialog.py::DiscriminantDialog.report": {
-      "self.app.print": 7
-    },
-    "factor_dialog.py::FactorDialog.report": {
-      "self.app.print": 1
-    },
-    "kmeans_dialog.py::KMeansDialog.report": {
-      "self.app.print": 5
-    },
-    "hierarchical_dialog.py::HierarchicalDialog.publish": {
-      "self.app.print": 6
-    },
     "GRR.py::GRR_xbar": {
       "ports": [
         "print"
@@ -2619,13 +2092,6 @@
       "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
-    "MiniJMP.py::Minijmp.printDF": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
     "Residual.py::linear_fit_resid_test": {
       "ports": [
         "forward:print_port"
@@ -2637,69 +2103,6 @@
       "ports": [
         "forward:print_port",
         "print_port"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "anova_dialog.py::Anova1WayDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "anova_dialog.py::Anova1WayDialog_old.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "anova_dialog.py::Anova2WayDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "anova_dialog.py::TtestDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "basic_dialogs.py::CIDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "basic_dialogs.py::DescribeDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "basic_dialogs.py::FitDistDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "basic_dialogs.py::MultiDescribeDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "basic_dialogs.py::NormTestDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
       ],
       "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
@@ -2735,21 +2138,6 @@
     "bonett.py::<module>": {
       "ports": [
         "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "chi2_dialog.py::Chi2PropDialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "statistical",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "chi2_dialog.py::Chi2TableDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
       ],
       "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
@@ -2869,27 +2257,6 @@
       "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
-    "ctrlchart_dialog.py::CDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "ctrlchart_dialog.py::IMRDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "ctrlchart_dialog.py::NPDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
     "describe.py::<module>": {
       "ports": [
         "print"
@@ -2923,13 +2290,6 @@
         "print"
       ],
       "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "dialog.py::Dialogs.error": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "error_box",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
     "dist_fit.py::compare_dist": {
@@ -3009,55 +2369,6 @@
       "classification": "statistical",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
-    "dist_plot_dialog.py::displayProb2xDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "dist_plot_dialog.py::displayProbDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "fit_dialog.py::CorrelationDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "fit_dialog.py::LinearFitDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "fit_dialog.py::MCorDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "fit_dialog.py::ResidDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "fit_dialog.py::print_multi_col_tables": {
-      "ports": [
-        "print"
-      ],
-      "classification": "statistical",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
     "help_link.py::<module>": {
       "ports": [
         "print"
@@ -3092,69 +2403,6 @@
         "print"
       ],
       "classification": "statistical",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_app.py::Minijmp_pre.online_documentation": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_app.py::get_tkver": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.gotonextCell": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.handle_double_click": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.redo": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.sortAll": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.sortSelected": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.storeCurrent": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "modified_table.py::MTable.undo": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
     "nonpara_cor.py::hoeffding": {
@@ -3214,265 +2462,6 @@
       "classification": "statistical",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
-    "pandastable_local/app.py::DataExplore._check_snap": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/app.py::DataExplore.loadProject": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/app.py::DataExplore.load_msgpack": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/app.py::main": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/config.py::<module>": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/config.py::parse_config": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/config.py::print_options": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/config.py::write_config": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core.py::Table.init_reserved": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.cleanData": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.evalFunction": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.functionsBar.apply": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.getSelectedDataFrame": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.load": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.paste": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.recalculateFunctions": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.setColumnType": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/core_orig.py::Table.sortTable": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/data_orig.py::TableModel.setValueAt": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/dialogs.py::CombineDialog.apply": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/handlers.py::DragHandler.drawSelectionRect": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/handlers.py::DragHandler.on_pick_event": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/handlers.py::DragHandler.on_release_event": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/headers.py::ColumnHeader.__init__": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plotting.py::AnimateOptions.stream": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plotting.py::AnnotationOptions.addTextBox": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plotting.py::PlotViewer._setAxisTickFormat": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plotting.py::PlotViewer.autoscale": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plotting.py::PlotViewer.plot2D": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plugin.py::describe_class": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plugin.py::get_plugins_instances": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plugin.py::load_plugins": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/plugin.py::parsefolder": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/stats.py::<module>": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/stats.py::StatsViewer._doimport": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/stats.py::StatsViewer.plotLogit": {
-      "ports": [
-        "print"
-      ],
-      "classification": "data_matrix",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "pandastable_local/util.py::setAttributes": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
     "poisson.py::poisson": {
       "ports": [
         "print"
@@ -3500,116 +2489,6 @@
         "print"
       ],
       "classification": "statistical",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "qc_dialog.py::CpkDialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "qc_dialog.py::CpkSubDialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "qc_dialog.py::GRRDialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "qc_dialog.py::GRR_Nested_Dialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "qc_dialog.py::TIDialog.apply": {
-      "ports": [
-        "forward:self.app.print",
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Mean1SampleDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Mean1SampleZDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Mean2SampleDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::MultiVarDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::PairedTDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Prop1SDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Prop2SDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sample_test_dialog.py::Var1SampleDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sb_hist_dialog.py::singleHistoDialog.apply": {
-      "ports": [
-        "forward:self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "sb_palette_dialog.py::on_palette_selected": {
-      "ports": [
-        "print"
-      ],
-      "classification": "plain_text_or_forwarding",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
     },
     "sheet_context.py::SheetApp.print": {
@@ -3718,82 +2597,13 @@
       ],
       "classification": "statistical",
       "review": "仅审计函数与端口名称；不冻结普通输出计数或字符串内容。"
-    },
-    "stat_plot_dialog.py::StatPlotDialog.apply": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "plain_text_or_forwarding",
-      "review": "茎叶为文本统计图，输出叶单位、样本数、茎和叶，非统计报告表，不新增逻辑报告表。"
-    },
-    "pca_dialog.py::PCADialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "statistical",
-      "review": "模型说明为普通文本，已展示的self.tables各非空结果表转为StatTable后发送来源工作表；表格标题与show_table复用，不重复计逻辑表。"
-    },
-    "regression_dialog.py::RegressionDialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "statistical",
-      "review": "方程和模型说明为普通文本，result.tables 各训练结果表转为 StatTable 后发送来源工作表；预测表单独展示、导出。"
-    },
-    "advanced_time_series_dialog.py::TimeSeriesAnalysisDialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "statistical",
-      "review": "方法说明和已展示结果表输出到来源工作表；逻辑表与 show_table 复用。"
-    },
-    "advanced_spc_dialog.py::AdvancedSPCDialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "statistical",
-      "review": "输出方法与来源说明及同一分析结果，无独立第二套逻辑表。"
-    },
-    "capability_dialog.py::CapabilityDialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "structured",
-      "reason": "stat_table 返回结构化结果表；报告复用当前分析结果及警告，绑定来源工作表。"
-    },
-    "quality_tools_dialog.py::QualityToolsDialog.report": {
-      "ports": [
-        "self.app.print"
-      ],
-      "classification": "structured",
-      "reason": "复用 stat_table 当前结果，来源 SheetApp 绑定；未另算第二份统计量。"
     }
   },
   "exceptions": [
     {
-      "scope": "MiniJMP.py::Minijmp.printDF",
-      "classification": "data_matrix",
-      "reason": "直接输出 self.table.model.df 的调试数据矩阵，不是统计报告。"
-    },
-    {
-      "scope": "modified_table.py::MTable.sortSelected",
-      "classification": "data_matrix",
-      "reason": "print(dfSub) 为排序数据片段诊断；编辑、撤销及重做日志是坐标/行数，不是统计表。"
-    },
-    {
       "scope": "df_combine.py::<module>",
       "classification": "demo",
       "reason": "__main__ 打印 DataFrame 合并示例，不是报告生产入口。"
-    },
-    {
-      "scope": "pandastable_local/plotting.py::AnimateOptions.stream",
-      "classification": "data_matrix",
-      "reason": "数据源 raw/df 控制台输出；不是统计分析表。"
-    },
-    {
-      "scope": "pandastable_local/handlers.py::DragHandler.on_pick_event",
-      "classification": "data_matrix",
-      "reason": "绘图拾取记录、数组切片、索引及坐标日志，不是报告。"
     },
     {
       "scope": "linear_plot.py::multi_fit / multi_fit_orig",
@@ -3826,14 +2636,9 @@
       "reason": "所有模块主程序示例、计时/URL/版本/颜色/数值字典输出为演示或普通文本；其中实际调用报告函数的表仍由对应生产函数计数。"
     },
     {
-      "scope": "pi_import.py / pi_reader.py / pandastable_local/plugin.py",
+      "scope": "pi_reader.py",
       "classification": "plain_text",
-      "reason": "join 构造标签列表、PI 请求/错误详情及插件帮助缩进，不是统计表。"
-    },
-    {
-      "scope": "pandastable_local/stats.py::model_summary_tables",
-      "classification": "compatibility",
-      "reason": "原生 SimpleTable str(native).rsplit 只用于兼容文本；OLS/GLS/Logit 所有类型已由 G10 native_models 测试覆盖。"
+      "reason": "标签列表、PI 请求参数和错误详情不是统计表。"
     }
   ],
   "confirmed_omissions": [
@@ -3847,26 +2652,20 @@
     }
   ],
   "summary": {
-    "python_files": 243,
-    "files_with_production_sites": 53,
-    "producer_scopes": 103,
-    "constructor_calls": 237,
+    "python_files": 180,
+    "files_with_production_sites": 42,
+    "producer_scopes": 85,
+    "constructor_calls": 225,
     "constructors": {
-      "PrettyTable": 4,
-      "StatTable": 173,
+      "PrettyTable": 3,
+      "StatTable": 162,
       "gen_table": 60
     },
-    "statistical_source_positions": 233,
-    "logical_statistical_tables": 271,
+    "statistical_source_positions": 161,
+    "logical_statistical_tables": 209,
     "table_text_conversions": {
-      "pred_table": 1,
-      "summary": 1,
-      "to_string": 2
+      "to_string": 1
     },
-    "nonstructured_emits": {
-      "emit:legacy:insert": 1,
-      "emit:legacy:print": 1,
-      "emit:matrix:print": 1
-    }
+    "nonstructured_emits": {}
   }
 }

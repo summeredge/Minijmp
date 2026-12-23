@@ -4,8 +4,6 @@ import pytest
 from scipy.stats import multivariate_normal
 
 from discriminant_analysis import fit_discriminant
-from discriminant_dialog import DiscriminantDialog
-from MiniJMP import Minijmp
 
 
 def training_frame(groups=3):
@@ -72,49 +70,6 @@ def test_two_classes_and_covariance_boundaries():
     small = frame.groupby('状态').head(3)
     with pytest.raises(ValueError, match='留一'):
         fit_discriminant(small,'状态',['x','y'],method='qda',loo=True)
-
-
-@pytest.mark.parametrize('method', ['lda','qda'])
-def test_discriminant_dialog(tk_root, monkeypatch, method):
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    def unexpected_error(title, message, **kwargs):
-        pytest.fail(message)
-    monkeypatch.setattr('discriminant_dialog.messagebox.showerror', unexpected_error)
-    previous = set(tk_root.winfo_children())
-    app = Minijmp(parent=tk_root)
-    table = app.getCurrentTable()
-    frame = training_frame()
-    table.model.df = frame
-    try:
-        dialog = DiscriminantDialog(table, frame, app)
-        dialog.columns.selection_set(0, 'end')
-        dialog.response.current(2)
-        dialog.method.current(int(method == 'qda'))
-        dialog.prior.current(1)
-        dialog.loo.set(True)
-        dialog.run_button.invoke()
-        assert dialog.result is not None
-        assert len(table.pf.fig.axes) == (4 if method == 'lda' else 3)
-        record = app.project_results[-1]
-        assert record['title'] == '判别分析'
-        assert len(record['blocks']) == 10
-        assert record['png'].startswith(b'\x89PNG')
-        app.addSheet(name='待预测', dataframe=pd.DataFrame({'u':[0,6,np.nan],'v':[1,6,3]}))
-        dialog.predict_button.invoke()
-        predict = dialog.prediction_window
-        predict.sheet.set('待预测')
-        predict.select_sheet()
-        predict.mapping[0].current(0)
-        predict.mapping[1].current(1)
-        predict.run_button.invoke()
-        prediction = app.project_results[-1]
-        assert prediction['source'] == '待预测'
-        assert prediction['title'] == '判别分析新观测预测'
-        assert len(prediction['blocks']) == 1
-    finally:
-        tk_root.configure(menu='')
-        for widget in set(tk_root.winfo_children()) - previous:
-            widget.destroy()
 
 
 @pytest.mark.parametrize('method', ['lda', 'qda'])

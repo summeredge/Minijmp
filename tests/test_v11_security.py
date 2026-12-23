@@ -9,44 +9,11 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from pandastable_local import import_limits as limits
-from pandastable_local.csv_import import read_csv
-from test_csv_import import csv_app
-from test_file_io import make_import_dialog
-from worksheets import read_project_file, write_project_file
+from worksheet_core import import_limits as limits
+from worksheet_core.csv_import import read_csv
+from worksheet_io import read_project_file, write_project_file
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.mark.parametrize('kind', ['csv', 'advanced', 'xlsx', 'project'])
-def test_over_limit_keeps_current_workbook(csv_app, tmp_path, monkeypatch, kind):
-    app, error = csv_app
-    before = app.table.model.df.copy(deep=True)
-    tabs = app.nb.tabs()
-    filename = tmp_path / ('data.' + {'csv': 'csv', 'advanced': 'csv',
-                                     'xlsx': 'xlsx', 'project': 'dexpl'}[kind])
-    frame = pd.DataFrame({'a': [1, 2, 3], 'b': ['甲', '乙', '丙']})
-    if kind == 'project':
-        write_project_file(filename, {'A': {'table': frame, 'meta': {}}, 'meta': {}})
-    elif kind == 'xlsx':
-        frame.to_excel(filename, index=False)
-    else:
-        frame.to_csv(filename, index=False)
-    monkeypatch.setattr(limits, 'MAX_CELLS', 4)
-    if kind == 'advanced':
-        dialog, error = make_import_dialog(filename, monkeypatch)
-        dialog.doImport()
-        assert dialog.df is None
-        dialog.quit.assert_not_called()
-    elif kind == 'csv':
-        assert app.import_csv(filename=filename) is False
-    elif kind == 'xlsx':
-        assert app.load_excel(filename) is False
-    else:
-        assert app.load_file(filename) is False
-    assert_frame_equal(app.table.model.df, before)
-    assert app.nb.tabs() == tabs
-    assert error.called
 
 
 def test_reject_size_before_reading_or_parsing(tmp_path, monkeypatch):
@@ -99,21 +66,6 @@ def test_archive_omits_staging_and_private_memory(tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('fixture')
     assert [p.relative_to(tmp_path).as_posix() for p in make_zip.package_files(tmp_path)] == ['kept.txt']
-
-
-def test_long_frozen_install_path_reports_error_before_gui_import(tmp_path, monkeypatch):
-    import tkinter
-    from tkinter import messagebox
-    root = Mock()
-    monkeypatch.setattr(tkinter, 'Tk', lambda: root)
-    error = Mock()
-    monkeypatch.setattr(messagebox, 'showerror', error)
-    monkeypatch.setattr(sys, 'frozen', True, raising=False)
-    monkeypatch.setattr(sys, 'executable', str(tmp_path / ('a' * 81) / 'MiniJMP.exe'))
-    with pytest.raises(SystemExit, match='1'):
-        runpy.run_path(str(ROOT / 'packaging/windows_entrypoint.py'))
-    error.assert_called_once()
-    root.destroy.assert_called_once()
 
 
 def test_formal_release_rejects_untrusted_signatures():

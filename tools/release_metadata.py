@@ -42,7 +42,6 @@ def _first_product_version(text):
 def identifiers(root=ROOT):
     """Return the version text each release-facing file declares."""
     info = read(root, 'packaging/windows/version_info.txt')
-    about = read(root, 'code/modified_app.py')
     readme = read(root, 'README.md')
     assembly = read(root, 'PIReader/Properties/AssemblyInfo.cs')
     return {
@@ -54,7 +53,7 @@ def identifiers(root=ROOT):
         'numeric:prodvers': _between(info, 'prodvers=(', ')'),
         'product:USAGE': read(root, 'packaging/windows/USAGE.txt').split()[1],
         'product:README': _between(readme, '产品版本标识：** ' + chr(96), chr(96)),
-        'display:about': _between(about, '版本 ', chr(39)),
+        'display:README': _between(readme, '当前版本：', '；'),
         'product:CHANGES': _first_product_version(read(root, 'CHANGES')),
         'product:PIReader': _between(assembly, 'AssemblyInformationalVersion("', '"'),
         'file:PIReader': _between(assembly, 'AssemblyFileVersion("', '"'),
@@ -111,7 +110,7 @@ def expected(groups):
     numbers = ', '.join((major, minor, patch, fourth))
     return {
         'release': release_name(groups),
-        'display:about': release_name(groups).replace('-beta', ' beta'),
+        'display:README': release_name(groups).replace('-beta', ' beta'),
         'product:fileversion': f'{major}.{minor}.{patch}.{fourth}',
         'numeric:filevers': numbers,
         'numeric:prodvers': numbers,

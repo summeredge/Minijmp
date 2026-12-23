@@ -1369,9 +1369,10 @@ class Desktop:
         with self._lock:
             if self._pi_import_id != request_id or self._pending_pi_frame is None:
                 return None
-            self._workspace.commit_pi(self._pending_pi_frame)
+            frame = self._pending_pi_frame
             self._pi_import_id = None
             self._pending_pi_frame = None
+            self._workspace.commit_pi(frame)
             self._dirty = True
             return self._workspace.list_datasets()
 
@@ -1411,6 +1412,9 @@ def main(*, startup_displayed=None):
 
         startup_displayed = warn_log_unavailable
     try:
+        import matplotlib
+
+        matplotlib.use('Agg')  # Charts are rendered for WebView2, not a native plot window.
         _run_window(startup_displayed=startup_displayed)
     except Exception:
         logging.getLogger(__name__).exception('MiniJMP Web 启动或运行失败。')

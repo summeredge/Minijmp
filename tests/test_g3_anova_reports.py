@@ -11,13 +11,10 @@ from matplotlib.figure import Figure
 from scipy import stats
 from wcwidth import wcswidth
 
-import anova_dialog
 import GRR
 import one_way_ANOVA as one
-import qc_dialog
 import two_way_anova as two
 from utilities import hash_combined
-from test_g1_text_output import viewer
 
 
 DATA = [[1., 2., 3.], [2., 4., 6.], [10., 11., 12., 13.]]
@@ -262,116 +259,6 @@ def test_nested_not_estimable_marks_main_table_only(monkeypatch, hist):
     assert 'not estimable' in '\n'.join(lines)
 
 
-@pytest.mark.parametrize('compare', [False, True])
-@pytest.mark.parametrize('plot', [False, True])
-def test_real_one_way_apply_cleans_routes_and_preserves_plot(monkeypatch, compare, plot):
-    lines = []
-    plot_view = SimpleNamespace(fig=Figure())
-    dialog = SimpleNamespace(df=pd.DataFrame({'甲': [1, 2, 3, 'bad'], '乙': [2, 4, 6, None]}),
-        grpcols=['甲', '乙'], xvar=variable(''), grouping=variable(''), alpha=variable(.1),
-        comp_mean=variable(compare), show_plot=variable(plot), error=Mock(),
-        app=SimpleNamespace(print=lines.append), showPlotViewer=Mock(return_value=plot_view),
-        get_y_plot_settings=Mock(), xlabel=variable(''), ylabel='', y_max=None, y_min=None,
-        yref=variable(''), yref_label=variable(False), show_grid=variable(False))
-    anova_spy = Mock(wraps=one.one_way_anova)
-    compare_spy = Mock(wraps=one.JMP_ANOVA_t_test)
-    draw = Mock()
-    monkeypatch.setattr(anova_dialog, 'one_way_anova', anova_spy)
-    monkeypatch.setattr(anova_dialog, 'JMP_ANOVA_t_test', compare_spy)
-    monkeypatch.setattr(anova_dialog, 'interval_plot', draw)
-    assert anova_dialog.Anova1WayDialog.apply(dialog) is None
-    dialog.error.assert_not_called()
-    assert anova_spy.call_args.args == ([[1., 2., 3.], [2., 4., 6.]], ['甲', '乙'])
-    assert anova_spy.call_args.kwargs['alpha'] == .1
-    assert compare_spy.call_count == int(compare) and draw.call_count == int(plot)
-    assert dialog.showPlotViewer.call_count == int(plot)
-    if plot:
-        expected = one.one_way_anova([[1., 2., 3.], [2., 4., 6.]], ['甲', '乙'], alpha=.1)
-        assert draw.call_args.kwargs['CIs'] == {
-            hash_combined(d): ci for d, ci in zip([[1., 2., 3.], [2., 4., 6.]], expected['CI'])}
-        assert draw.call_args.kwargs['ax'] is plot_view.ax
-        assert len(plot_view.fig.axes) == 1
-    assert ('均值逐对比较' in '\n'.join(lines)) == compare
-
-
-@pytest.mark.parametrize('groups', [[], ['甲']])
-def test_one_way_apply_input_guards_still_stop_analysis(monkeypatch, groups):
-    spy = Mock()
-    monkeypatch.setattr(anova_dialog, 'one_way_anova', spy)
-    dialog = SimpleNamespace(df=pd.DataFrame({'甲': [1, 1], '乙': [2, 2]}),
-        grpcols=groups, xvar=variable(''), grouping=variable(''), alpha=variable(.05),
-        error=Mock(), app=SimpleNamespace(print=Mock()))
-    assert anova_dialog.Anova1WayDialog.apply(dialog) is None
-    dialog.error.assert_called_once()
-    spy.assert_not_called()
-
-
-def test_real_stacked_one_way_apply_keeps_original_cleaning(monkeypatch):
-    lines = []
-    spy = Mock(wraps=one.one_way_anova)
-    monkeypatch.setattr(anova_dialog, 'one_way_anova', spy)
-    dialog = SimpleNamespace(df=pd.DataFrame({
-        '测量': [1, 2, 'bad', 3, 2, 4, None, 6], '分组': ['甲'] * 4 + ['乙'] * 4}),
-        grpcols=[], xvar=variable('测量'), grouping=variable('分组'), alpha=variable(.05),
-        comp_mean=variable(False), show_plot=variable(False), error=Mock(),
-        app=SimpleNamespace(print=lines.append))
-    dialog.make_working_df = lambda **kwargs: anova_dialog.Anova1WayDialog.make_working_df(dialog, **kwargs)
-    assert anova_dialog.Anova1WayDialog.apply(dialog) is None
-    dialog.error.assert_not_called()
-    assert spy.call_args.args[0] == [[1, 2, 3], [2, 4, 6]]
-    assert list(spy.call_args.args[1]) == ['甲', '乙']
-    assert dialog.working_df['测量'].isna().tolist() == [False, False, True, False, False, False, True, False]
-    assert '组数 = 2；总样本量 N = 6' in '\n'.join(lines)
-
-
-@pytest.mark.parametrize('cls,title', [(anova_dialog.Anova1WayDialog_old, '单因素方差分析'),
-                                     (anova_dialog.TtestDialog, '均值逐对比较')])
-def test_old_one_way_and_standalone_comparison_apply(cls, title):
-    lines = []
-    dialog = SimpleNamespace(remember_columns=Mock(), df=pd.DataFrame({'甲': [1, 2, 3, None], '乙': [2, 4, 6, 'bad']}),
-        grpcols=['甲', '乙'], alpha=variable(.05), app=SimpleNamespace(print=lines.append))
-    assert cls.apply(dialog) is None
-    assert title in '\n'.join(lines)
-    assert 'alpha = 0.050' in '\n'.join(lines)
-
-
-@pytest.mark.parametrize('interaction', [False, True])
-def test_real_two_way_apply_cleans_and_routes_model(monkeypatch, interaction):
-    lines = []
-    spy = Mock(wraps=two.two_way_anova)
-    monkeypatch.setattr(anova_dialog, 'two_way_anova', spy)
-    df = pd.DataFrame({'温度': ['低'] * 4 + ['高'] * 4 + ['低', np.nan],
-        '批次': ['甲', '甲', '乙', '乙'] * 2 + ['甲', '甲'],
-        '测量': [1, 2, 3, 4, 2, 4, 5, 8, 'bad', 9]})
-    dialog = SimpleNamespace(remember_columns=Mock(), df=df, xvar=variable('温度'), yvar=variable('批次'),
-        zvar=variable('测量'), inter=variable(interaction), app=SimpleNamespace(print=lines.append))
-    assert anova_dialog.Anova2WayDialog.apply(dialog) is None
-    assert spy.call_args.args == ([1., 2., 3., 4., 2., 4., 5., 8.],)
-    assert spy.call_args.kwargs['interaction'] is interaction
-    assert spy.call_args.kwargs['factor_listA'] == ['低'] * 4 + ['高'] * 4
-    assert spy.call_args.kwargs['name_a'] == '温度'
-    assert spy.call_args.kwargs['name_b'] == '批次'
-    assert '调整平方和' in '\n'.join(lines)
-
-
-def test_real_nested_apply_cleans_and_preserves_validation(monkeypatch):
-    spy = Mock(wraps=GRR.grr_nested)
-    monkeypatch.setattr(qc_dialog, 'grr_nested', spy)
-    lines = []
-    df = pd.DataFrame({'y': NESTED['y'] + ['bad', 9], 'p': NESTED['part'] + [5, None],
-                       'o': NESTED['op'] + ['B', 'B']})
-    dialog = SimpleNamespace(remember_columns=Mock(), df=df, xvar=variable('y'), yvar=variable('p'), ovar=variable('o'),
-        hist_std=variable(''), error=Mock(), app=SimpleNamespace(print=lines.append))
-    assert qc_dialog.GRR_Nested_Dialog.apply(dialog) is None
-    dialog.error.assert_not_called()
-    assert spy.call_args.kwargs['y'] == NESTED['y']
-    assert spy.call_args.kwargs['part'] == NESTED['part']
-    assert '嵌套型量具 R&R' in '\n'.join(lines)
-    dialog.df.loc[0, 'p'] = 9
-    assert qc_dialog.GRR_Nested_Dialog.apply(dialog) is None
-    dialog.error.assert_called_once()
-
-
 @pytest.mark.parametrize('mode', ['AIAG', 'EMP'])
 def test_grr_random_effect_denominators_and_pooled_table(mode):
     def tables(means, choice):
@@ -426,31 +313,6 @@ def test_grr_auto_interaction_routes_report_without_changing_components(monkeypa
     text = '\n'.join(lines)
     assert text.count('GRR 交互项筛选：完整模型 ANOVA') == 1
     assert '（%s ANOVA 法）' % mode in text
-
-
-@pytest.mark.parametrize('module,name,args,kwargs', [
-    (one, 'one_way_anova', [DATA, LABELS], {}),
-    (one, 'JMP_ANOVA_t_test', [DATA, LABELS], {}),
-    (two, 'two_way_anova', [CROSSED], {'name_a': '温度 A', 'name_b': '较长批次 B'}),
-    (two, 'two_way_anova', [CROSSED], {'interaction': False}),
-    (GRR, 'grr_nested', [], NESTED),
-])
-def test_report_alignment_in_real_output_font(monkeypatch, viewer, module, name, args, kwargs):
-    tables = capture_tables(monkeypatch, module)
-    lines = []
-    getattr(module, name)(*args, **kwargs, print_out=True, print_port=lines.append)
-    viewer.add_txt('\n'.join(lines))
-    viewer.main.update()
-    for table in tables:
-        for column in table.field_names:
-            assert table.align[column] == ('l' if column in [
-                '组别', '来源', '因子', '组别 1', '组别 2', '字母分组'] else 'r')
-        text = str(table)
-        assert not any(char in text for char in 'μσαβχ≠')
-        assert len({wcswidth(line) for line in text.splitlines()}) == 1
-        positions = [[viewer.output_font.measure(line[:i]) for i, char in enumerate(line) if char == '|']
-                     for line in text.splitlines() if '|' in line]
-        assert positions and all(row == positions[0] for row in positions)
 
 
 @pytest.mark.parametrize('module,name,old', [

@@ -1,4 +1,4 @@
-"""列联表汇总输入和比例卡方报告，由 Tk、Web 与 MCP 共用。"""
+"""列联表汇总输入和比例卡方报告，由 Web 与 MCP 共用。"""
 from math import isfinite
 
 from chi_sq import chi_square

@@ -123,10 +123,5 @@
     "file": "GRR.py",
     "function": "grr_anova_AIAG",
     "sha256": "066cf1c5727d6041c971fd9ea12b7b33a6a3ca89f6c2ec86d631ee1dddcdc91e"
-  },
-  {
-    "file": "chi2_dialog.py",
-    "function": "Chi2PropDialog.apply",
-    "sha256": "514edbfe1168d65217b04d574400ec6b3ad081df39f7c675b3fb7ffe9aad6afe"
   }
 ]

@@ -1091,7 +1091,8 @@ const piSdk = ref('AF')
 const tags = ref('')
 const start = ref('*-1d')
 const end = ref('*')
-const interval = ref('5m')
+const interval = ref('1m')
+const customPiInterval = ref('')
 const tagMask = ref('')
 const foundTags = ref<string[]>([])
 const checkedTags = ref<string[]>([])
@@ -3363,7 +3364,8 @@ function openPi() {
     tags.value = ''
     start.value = '*-1d'
     end.value = '*'
-    interval.value = '5m'
+    interval.value = '1m'
+    customPiInterval.value = ''
     foundTags.value = []
     checkedTags.value = []
     pi.value?.showModal()
@@ -3453,6 +3455,12 @@ function normalizePiTags(values: string[]) {
 }
 
 function estimatePiPoints(list: string[], begin: string, finish: string, rule: string) {
+  const match = /^([0-9]{1,12})([smhdw])$/.exec(rule)
+  const units: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }
+  const seconds = match ? Number(match[1]) * units[match[2]] : 0
+  if (seconds <= 0 || seconds > 922337203685) {
+    throw new Error('采样间隔请输入正整数和单位 s、m、h、d 或 w，例如 45s')
+  }
   const now = Date.now()
   const timestamp = (value: string) => {
     const relative = /^\*(?:-(\d+)([smhd]))?$/.exec(value)
@@ -3468,7 +3476,7 @@ function estimatePiPoints(list: string[], begin: string, finish: string, rule: s
   const last = timestamp(finish)
   if (first === null || last === null) return null
   if (last <= first) throw new Error('结束时间必须晚于开始时间')
-  const step = { '1m': 60000, '5m': 300000, '10m': 600000, '30m': 1800000, '1h': 3600000 }[rule] ?? 60000
+  const step = seconds * 1000
   return (Math.floor((last - first) / step) + 1) * list.length
 }
 
@@ -3535,7 +3543,8 @@ async function importPi() {
   piBusy.value = true
   try {
     const list = normalizePiTags(tags.value.split(/[\n,]/))
-    const size = estimatePiPoints(list, start.value.trim(), end.value.trim(), interval.value)
+    const rule = interval.value === 'custom' ? customPiInterval.value.trim().toLowerCase() : interval.value
+    const size = estimatePiPoints(list, start.value.trim(), end.value.trim(), rule)
     if (size === null || size > 1_000_000) {
       const text = size === null ? '无法估算该 PI 时间表达式的数据量。'
         : '预计约 ' + size.toLocaleString() + ' 个数据点。'
@@ -3547,7 +3556,7 @@ async function importPi() {
     if (request !== piRequestId) return
     activePiImportId = requestId
     const ready = await api.read_pi(
-      requestId, list, start.value.trim(), end.value.trim(), interval.value, path)
+      requestId, list, start.value.trim(), end.value.trim(), rule, path)
     if (request !== piRequestId) return
     if (!ready) throw new Error('PI 查询结果已取消。')
     piCommitting.value = true
@@ -4670,8 +4679,12 @@ onMounted(async () => {
         <label>开始时间<input v-model="start" required></label>
         <label>结束时间<input v-model="end" required></label>
         <label>采样间隔<select v-model="interval">
-          <option v-for="choice in ['1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
+          <option v-for="choice in ['30s', '1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
+          <option value="custom">自定义</option>
         </select></label>
+        <label v-if="interval === 'custom'" class="pi-custom-interval">
+          自定义间隔<input v-model="customPiInterval" placeholder="45s" required>
+        </label>
       </div>
       <div class="pi-selected-header">
         <span>已查询位号</span>

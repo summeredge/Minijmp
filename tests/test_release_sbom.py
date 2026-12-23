@@ -112,6 +112,7 @@ def test_generated_sbom_classifies_runtime_dependency_and_signed_executable(tmp_
     hash_lock.write_text(f'sample==1.0 --hash=sha256:{digest}\n'
                          f'pyinstaller==6.22.3 --hash=sha256:{pyinstaller_digest}\n', encoding='utf-8')
     (project / 'requirements.txt').write_text('sample\n', encoding='utf-8')
+    (project / 'requirements-web.txt').write_text('', encoding='utf-8')
     licenses = packaging / 'licenses'
     licenses.mkdir()
     (licenses / 'BlakerCI-DESCRIPTION.txt').write_text('BlakerCI', encoding='utf-8')
@@ -125,6 +126,7 @@ def test_generated_sbom_classifies_runtime_dependency_and_signed_executable(tmp_
     (build / 'Analysis-00.toc').write_text('[]', encoding='utf-8')
     runtime = tmp_path / 'runtime'
     runtime.mkdir()
+    (runtime / 'WEB-THIRD-PARTY-LICENSES.md').write_text('## vue - 3.0.0 (MIT)\n', encoding='utf-8')
     (runtime / 'MiniJMP.exe').write_bytes(b'signed executable')
 
     monkeypatch.setattr(sbom, 'ROOT', project)

@@ -1045,4 +1045,7 @@ async def import_pi(tags: list[str], start: str, end: str, interval: str = '1m',
 
 
 if __name__ == '__main__':
+    import matplotlib
+
+    matplotlib.use('Agg')  # The stdio process only exports charts.
     server.run(transport='stdio')

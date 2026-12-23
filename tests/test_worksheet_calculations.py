@@ -1,16 +1,10 @@
-from test_menu_localization import pulldown
 
 import numpy as np
 import pandas as pd
 import pytest
 from scipy import stats
 
-from MiniJMP import Minijmp
-from worksheet_calculations import (WorksheetCalculationDialog, distribution_parameters,
-                                    distribution_values, random_values, sample_rows, unstack_columns)
-from test_regression_dialog import dispose
-
-
+from worksheet_calculation_core import distribution_parameters, distribution_values, random_values, sample_rows, unstack_columns
 def test_unstack_keeps_group_order_missing_and_exact_identifiers():
     y = pd.Series([2**60+1, pd.NA, 5, 7, 11, 13, 17], dtype='Int64')
     g = pd.Series([1, None, 1, '1', None, 1, '（缺失）'])
@@ -62,50 +56,3 @@ def test_seeded_generation(name, fields, expected_bounds):
     np.testing.assert_array_equal(values, random_values(name, pars, 100, 451))
     assert (values >= expected_bounds[0]).all() and (values <= expected_bounds[1]).all()
     assert len(values) == 100
-
-
-def test_menu_creates_worksheet_outputs_and_appends_probability_column(tk_root, monkeypatch):
-    monkeypatch.setattr(Minijmp, 'start_logging', lambda self: None)
-    app = Minijmp(parent=tk_root)
-    original = pd.DataFrame({'x': [0., 1., np.nan], 'g': ['a', 'b', 'a']})
-    source = app.addSheet('源数据', original.copy())
-    opened = []
-
-    def record_dialog(self, *args):
-        original_init(self, *args)
-        opened.append(self)
-
-    original_init = WorksheetCalculationDialog.__init__
-    monkeypatch.setattr(WorksheetCalculationDialog, '__init__', record_dialog)
-
-    def run(menu, label, settings, selection=()):
-        app.nb.select(app.sheetframes['源数据'])
-        app._sheet_changed()
-        entry = next(i for i in range(menu.index('end') + 1)
-                     if menu.type(i) == 'command' and menu.entrycget(i, 'label').strip() == label)
-        menu.invoke(entry)
-        dialog = opened[-1]
-        for key, value in settings.items():
-            dialog.fields[key].set(value)
-        for index in selection:
-            dialog.selection.selection_set(index)
-        dialog.apply()
-        assert not dialog.main.winfo_exists()
-
-    try:
-        run(pulldown(app, '数据 → 列操作与排序'), '逆堆叠列', {'data': 'C1  x', 'group': 'C2  g'})
-        pd.testing.assert_frame_equal(app.getCurrentTable().model.df,
-                                      pd.DataFrame({'a': [0., np.nan], 'b': [1., np.nan]}))
-        run(pulldown(app, '计算'), '从列随机抽样', {'count': '3', 'seed': '77'}, (0, 1))
-        assert len(app.getCurrentTable().model.df) == 3
-        run(pulldown(app, '计算'), '生成随机数据', {'count': '7', 'seed': '77'})
-        assert len(app.getCurrentTable().model.df) == 7
-        run(pulldown(app, '计算'), '概率分布', {'input': 'C1  x', 'name': '新表结果'})
-        np.testing.assert_allclose(app.getCurrentTable().model.df['新表结果'], stats.norm.pdf(original.x))
-        pd.testing.assert_frame_equal(source.model.df, original)
-        run(pulldown(app, '计算'), '概率分布', {'input': 'C1  x', 'output': '当前工作表新列'})
-        assert app.getCurrentTable() is source
-        np.testing.assert_allclose(source.model.df['概率分布结果'], stats.norm.pdf(original.x))
-        pd.testing.assert_frame_equal(source.model.df.iloc[:, :2], original)
-    finally:
-        dispose(app)

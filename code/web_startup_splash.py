@@ -1,4 +1,4 @@
-"""Small Win32 startup splash for the Tk-free packaged Web workspace."""
+"""Small Win32 startup splash for the packaged Web workspace."""
 import ctypes
 from ctypes import wintypes as w
 from threading import Event, Thread
@@ -65,7 +65,7 @@ class StartupSplash:
                 raise OSError('Windows could not load the startup image')
             x, y = self._center(user, size.width, size.height)
             # TOOLWINDOW | TOPMOST | NOACTIVATE; POPUP | STATIC bitmap. No
-            # Tk, WinForms, Python.NET, or browser import is needed to paint.
+            # WinForms, Python.NET, or browser import is needed to paint.
             hwnd = create(0x08000088, 'STATIC', self.TITLE, 0x8000000E,
                           x, y, size.width, size.height, None, None, None, None)
             if not hwnd:

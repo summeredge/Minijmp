@@ -1,4 +1,4 @@
-"""Web adapters for the basic inference analyses exposed by the Tk dialogs."""
+"""Web adapters for basic statistical inference."""
 from collections.abc import Callable
 from functools import partial
 

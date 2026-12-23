@@ -11,7 +11,6 @@ from matplotlib.figure import Figure
 from scipy import stats
 from wcwidth import wcswidth
 
-import fit_dialog
 import linear_fit as ols
 import linear_plot
 import ortho_fit
@@ -196,38 +195,6 @@ def test_residual_diagnostic_direct_and_fitted_entry(method):
     assert '针对残差' in '\n'.join(lines)
 
 
-@pytest.mark.parametrize('dialog_class', [fit_dialog.LinearFitDialog, fit_dialog.OrthoFitDialog,
-                                        fit_dialog.ResidDialog])
-def test_actual_dialog_apply_keeps_cleaning_and_reaches_report(dialog_class):
-    lines = []
-    figure = Figure()
-    d = SimpleNamespace(df=pd.DataFrame({'温度': X + [None], '响应': Y + [15]}),
-        xvar=variable('温度'), yvar=variable('响应'), error=Mock(), remember_columns=Mock(),
-        app=SimpleNamespace(print=lines.append, showPlotViewer=lambda: SimpleNamespace(fig=figure)))
-    if dialog_class is not fit_dialog.ResidDialog:
-        for key, value in dict(linear=dialog_class is fit_dialog.LinearFitDialog,
-            ortho=dialog_class is fit_dialog.OrthoFitDialog, ellipse=False, red_ellipse=False,
-            show_CI=True, show_PI=True, ortho_resid=True, scatter=True, alpha=.1, ortho_ratio=1.3).items():
-            setattr(d, key, variable(value))
-        for key, value in dict(xlabel=None, ylabel=None, x_min=None, x_max=None, y_min=None,
-            y_max=None, ax_margin=.1, show_legend=False, grid=False).items():
-            setattr(d, key, value)
-        d.get_plot_settings = lambda: None
-    dialog_class.apply(d)
-    d.error.assert_not_called()
-    d.remember_columns.assert_called_once_with()
-    from stat_table import StatTable
-    assert any(isinstance(line, StatTable) for line in lines)
-    text = '\n'.join(lines)
-    expected = {fit_dialog.LinearFitDialog: '普通最小二乘线性回归',
-        fit_dialog.OrthoFitDialog: '正交回归', fit_dialog.ResidDialog: '残差正态性诊断'}[dialog_class]
-    assert expected in text and 'Valid number pairs: 6' in text
-    assert len(figure.axes) == (5 if dialog_class is fit_dialog.ResidDialog else 1)
-    d.df = pd.DataFrame({'温度': [1, 1], '响应': [2, 3]})
-    dialog_class.apply(d)
-    d.error.assert_called_once()
-
-
 @pytest.mark.parametrize('filename,function,old', [
     ('linear_fit.py', 'linear_fit', 'Summary of Fit'),
     ('ortho_fit.py', 'orthogonal_fit', 'Slope %.3f CI'),
@@ -239,66 +206,3 @@ def test_scoped_report_source_and_public_signature(filename, function, old):
     if old:
         assert old not in body and 'PT()' not in body
     assert 'print_out' in ast.unparse(node.args)
-
-
-@pytest.mark.parametrize('pearson', [True, False])
-def test_correlation_dialog_forwards_pearson_switch(monkeypatch, pearson):
-    captured = {}
-    def fit(x, y, **kwargs):
-        captured.update(x=x, y=y, kwargs=kwargs)
-        return {}
-    monkeypatch.setattr(fit_dialog, 'fit_plot', fit)
-    d = SimpleNamespace(df=pd.DataFrame({'X': X, 'Y': Y}), xvar=variable('X'), yvar=variable('Y'),
-        error=Mock(), remember_columns=Mock(), get_plot_settings=lambda: None,
-        app=SimpleNamespace(print=Mock(), showPlotViewer=lambda: SimpleNamespace(fig=Figure())))
-    for key, value in dict(cor_p=pearson, cor_s=False, cor_k=False, cor_h=False, ellipse=True,
-            red_ellipse=False, scatter=True, alpha=.05, ax_margin=.1).items():
-        setattr(d, key, variable(value))
-    for key, value in dict(xlabel=None, ylabel=None, x_min=None, x_max=None, y_min=None,
-            y_max=None, show_legend=False, grid=False).items():
-        setattr(d, key, value)
-    fit_dialog.CorrelationDialog.apply(d)
-    d.error.assert_not_called()
-    assert captured['x'] == X and captured['y'] == Y
-    kwargs = captured['kwargs']
-    assert kwargs['pearson'] is pearson
-    assert kwargs['ellipse'] is pearson and kwargs['print_out'] is pearson
-
-
-@pytest.mark.parametrize('model_name', ['OLS', 'GLS', 'Logit'])
-def test_statsviewer_reuses_complete_native_model_summary(model_name, monkeypatch):
-    import statsmodels.api as sm
-    from pandastable_local.stats import StatsViewer
-    x = np.arange(12.)
-    y = np.array([0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1]) if model_name == 'Logit' else x + np.sin(x)
-    model = getattr(sm, model_name)(y, sm.add_constant(x))
-    result = model.fit(disp=False) if model_name == 'Logit' else model.fit()
-    expected_summary = result.summary()
-    monkeypatch.setattr(result, 'summary', lambda: expected_summary)
-    before = result.params.copy()
-    outputs = []
-    viewer = SimpleNamespace(add_table=lambda table, end: outputs.append(str(table)+end),
-                             add_txt=outputs.append, to_end=Mock())
-    StatsViewer.summary(SimpleNamespace(fit=result, fitinfo=viewer))
-    summary = ''.join(outputs)
-    assert summary == str(result.summary())
-    assert model_name in str(summary) and 'coef' in str(summary) and '[0.025' in str(summary)
-    np.testing.assert_array_equal(result.params, before)
-
-
-def test_statsviewer_regression_plot_iterates_native_parameters():
-    import statsmodels.api as sm
-    from pandastable_local.stats import StatsViewer
-
-    x = np.arange(1., 7.)
-    design = pd.DataFrame({'const': np.ones(len(x)), 'x': x})
-    response = pd.Series(1 + 2*x, name='y')
-    model = sm.OLS(response, design)
-    fit = model.fit()
-    viewer = SimpleNamespace(model=model, sub=[0, 1, 2, 3], X=design, y=response)
-    axis = Figure().add_subplot(111)
-
-    StatsViewer.plotRegression(viewer, fit, 'x', axis, marker='', colormap='viridis')
-
-    assert len(axis.collections) == 3
-    assert any(text.get_text().startswith('x: ') for text in axis.texts)

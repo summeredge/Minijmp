@@ -1,17 +1,30 @@
 """运行真实 WebView2，并用合成数据验证桌面入口和 JS 桥。"""
 import argparse
+import csv
+from datetime import date, timedelta
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 from time import perf_counter, sleep
 import traceback
 
-from benchmark_f3_3 import generate_csv, _memory_bytes
 from smoke_launch import process_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+def generate_csv(path, rows, columns):
+    with path.open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.writer(stream, lineterminator='\n')
+        writer.writerow(f'列{i + 1}' for i in range(columns))
+        for index in range(rows):
+            values = (index + 1, date(2020, 1, 1) + timedelta(days=index % 365),
+                      f'类别{index % 8}', '' if index % 97 == 0 else round((index % 1000) / 10, 1),
+                      '' if index % 113 == 0 else f'样本-{index % 100}')
+            writer.writerow(values[i % 5] for i in range(columns))
 
 
 def run(screenshot, large_scatter, large_trend=False, *, skip_system_clipboard=False):
@@ -1587,19 +1600,26 @@ def capture(window, filename):
 
 
 def memory(window):
-    from System import Action
+    from System import Action, ArgumentException, InvalidOperationException
+    from System.Diagnostics import Process
+
+    def working_set(pid):
+        process = Process.GetProcessById(pid)
+        try:
+            return int(process.WorkingSet64)
+        finally:
+            process.Dispose()
 
     browser_ids = []
     native = window.native
     native.Invoke(Action(lambda: browser_ids.append(int(native.webview.CoreWebView2.BrowserProcessId))))
-    app, _ = _memory_bytes()
+    app = working_set(os.getpid())
     browser = 0
     for pid in process_tree(browser_ids[0]):
         try:
-            browser += _memory_bytes(pid)[0]
-        except OSError as error:
-            if error.winerror != 87:
-                raise
+            browser += working_set(pid)
+        except (ArgumentException, InvalidOperationException):
+            pass  # The child exited between enumeration and sampling.
     return {'python': round(app / 2**20, 2), 'webview2': round(browser / 2**20, 2),
             'total': round((app + browser) / 2**20, 2)}
 

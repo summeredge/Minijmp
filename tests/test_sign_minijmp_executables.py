@@ -169,7 +169,7 @@ def test_untrusted_self_signed_result_warns_and_requires_signtool_root_error(tmp
     assert all(record['Status'] == status for record in records)
     assert all(record['Trusted'] is False and record['IntegrityVerified'] is False for record in records)
     assert all(record['Assessment'] == '已签名，未受信任，完整性无法确认' for record in records)
-    assert 'integrity could not be independently confirmed' in (result.stdout + result.stderr).lower()
+    assert 'integrity could not be independently confirmed' in ' '.join((result.stdout + result.stderr).lower().split())
     assert len(calls) == 4
 
 

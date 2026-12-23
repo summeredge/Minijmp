@@ -1,4 +1,4 @@
-"""Read and atomically update PIReader connection fields without Tk."""
+"""Read and atomically update PIReader connection fields."""
 import ntpath
 import os
 import re

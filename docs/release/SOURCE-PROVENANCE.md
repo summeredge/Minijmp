@@ -8,6 +8,8 @@
 
 ## 主要模块
 
+下表和 CSV 保留冻结快照的原路径与署名。V2.0 Web 版不再分发旧 GUI：PandasTable 派生的无界面工作表处理代码保留在 `code/worksheet_core/`，不是运行时 GUI 依赖。当前分发文件以构建时的清单和 SBOM 为准。
+
 | 分类 | 路径与模块 | 来源、署名和适用许可 |
 |---|---|---|
 | A/B，详见CSV | code/dist_fit.py、GRR.py、control_chart.py、cpk.py、linear_fit.py、modified_app.py、modified_table.py等基础统计、GUI | 继承G.Du项目；修改版仍保留GPLv3声明，B含本仓库后续修改 |

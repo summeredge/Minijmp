@@ -16,51 +16,6 @@ from packaging.utils import canonicalize_name
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_embedded_icon_resource_is_valid_png():
-    namespace = runpy.run_path(str(ROOT / 'code' / 'icon_resource.py'))
-    payload = base64.b64decode(namespace['ICON_PNG_BASE64'], validate=True)
-    assert payload.startswith(b'\x89PNG\r\n\x1a\n')
-    Image.open(BytesIO(payload)).verify()
-
-
-def test_embedded_icon_uses_tk_photoimage_data(monkeypatch):
-    namespace = runpy.run_path(str(ROOT / 'code' / 'icon_resource.py'))
-    image = object()
-    photo_image = Mock(return_value=image)
-    monkeypatch.setitem(namespace['create_icon_image'].__globals__, 'PhotoImage', photo_image)
-    master = object()
-
-    assert namespace['create_icon_image'](master) is image
-    photo_image.assert_called_once_with(data=namespace['ICON_PNG_BASE64'], master=master)
-
-
-def test_embedded_plot_icons_are_valid_16px_pngs():
-    namespace = runpy.run_path(str(ROOT / 'code' / 'icon_resource.py'))
-    icons = namespace['PLOT_ICON_PNG_BASE64']
-
-    assert len(icons) == 25
-    for encoded in icons.values():
-        payload = base64.b64decode(encoded, validate=True)
-        image = Image.open(BytesIO(payload))
-        assert image.size == (16, 16)
-        assert image.mode == 'RGBA'
-        image.verify()
-        assert Image.open(BytesIO(payload)).getchannel('A').getextrema()[0] == 0
-
-
-def test_plot_icons_use_tk_photoimage_with_the_application_master(monkeypatch):
-    namespace = runpy.run_path(str(ROOT / 'code' / 'icon_resource.py'))
-    photo_image = Mock(side_effect=lambda **kwargs: object())
-    monkeypatch.setitem(namespace['create_plot_icon_images'].__globals__, 'PhotoImage', photo_image)
-    master = object()
-
-    images = namespace['create_plot_icon_images'](master)
-
-    assert set(images) == set(namespace['PLOT_ICON_PNG_BASE64'])
-    assert photo_image.call_count == len(images)
-    assert all(call.kwargs['master'] is master for call in photo_image.call_args_list)
-
-
 def test_release_build_keeps_ico_but_does_not_stage_icon_png():
     script = (ROOT / 'tools' / 'build_windows_release.ps1').read_text(encoding='utf-8')
     assert "'--onedir', '--windowed', '--noupx'" in script
@@ -90,14 +45,12 @@ def test_appdirs_uses_ctypes_without_python_com(monkeypatch, relative):
 
 
 def test_frozen_entrypoint_calls_gui_main_without_startup_subprocess(monkeypatch):
-    gui = ModuleType('MiniJMP')
+    gui = ModuleType('start_web')
     gui.main = Mock()
-    monkeypatch.setitem(sys.modules, 'MiniJMP', gui)
-    monkeypatch.setattr(sys, 'path', list(sys.path))
-
-    runpy.run_path(str(ROOT / 'packaging/windows_entrypoint.py'))
-
-    gui.main.assert_called_once_with()
+    monkeypatch.setitem(sys.modules, 'start_web', gui)
+    monkeypatch.setattr(sys, 'executable', str(ROOT / 'MiniJMP.exe'))
+    runpy.run_path(str(ROOT / 'packaging/windows_web_entrypoint.py'))
+    gui.main.assert_called_once_with(startup_displayed=None)
 
 
 def test_release_archives_identify_commit_and_preserve_existing_artifacts():
@@ -207,36 +160,24 @@ def test_release_precheck_reports_clean_and_dirty_worktrees(tmp_path):
 
 def test_frozen_resources_and_user_writable_paths(tmp_path):
     bundle = tmp_path / '_internal'
-    (bundle / 'user_config').mkdir(parents=True)
-    (bundle / 'sample_data').mkdir()
-    (bundle / 'help').mkdir()
-    bundled_config = bundle / 'user_config' / 'default.conf'
-    bundled_config.write_text('[base]\nfontsize = 12\n', encoding='utf-8')
-    local_app_data = tmp_path / 'LocalAppData'
-
+    (bundle / 'help').mkdir(parents=True)
+    (bundle / 'help/index.html').touch()
     source = """
-import os, sys
+import sys, webbrowser
 from pathlib import Path
-root, bundle, local = map(Path, sys.argv[1:])
+root, bundle = map(Path, sys.argv[1:])
 sys.frozen = True
 sys._MEIPASS = str(bundle)
-os.environ['LOCALAPPDATA'] = str(local)
 sys.path.insert(0, str(root / 'code'))
-from help_link import HELP_DIR
-from pandastable_local import config, core
-assert Path(config.configpath) == local / 'MiniJMP' / 'user_config'
-assert Path(config.default_conf).read_text(encoding='utf-8') == '[base]\\nfontsize = 12\\n'
-assert Path(core.config_path) == local / 'MiniJMP' / 'log'
-assert Path(core.sample_data_path) == bundle / 'sample_data'
+from help_link import HELP_DIR, launch_help
+opened = []
+webbrowser.open = lambda url, **kwargs: opened.append(url) or True
+launch_help()
 assert HELP_DIR == bundle / 'help'
-Path(core.logfile).write_text('writable', encoding='utf-8')
+assert opened == [(bundle / 'help/index.html').as_uri()]
 """
-    result = subprocess.run(
-        [sys.executable, '-c', source, str(ROOT), str(bundle), str(local_app_data)],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30)
-
-    assert result.returncode == 0, result.stderr
-    assert (local_app_data / 'MiniJMP' / 'log' / 'error.log').read_text() == 'writable'
+    subprocess.run([sys.executable, '-c', source, str(ROOT), str(bundle)],
+                   cwd=tmp_path, check=True, timeout=30)
 
 
 def test_third_party_notice_generator_copies_dependency_licenses(tmp_path):
@@ -251,9 +192,9 @@ def test_third_party_notice_generator_copies_dependency_licenses(tmp_path):
     assert 'pandas ' in notice.lower()
     assert 'pyinstaller ' in notice.lower()
     assert any((destination / 'THIRD-PARTY-LICENSES').iterdir())
-    assert 'IBM Carbon Design System' in notice
-    assert 'Copyright (c) 2020-2026 Paweł Kuna' in notice
-    assert 'chart--histogram.svg' in notice and 'chart-scatter-3d.svg' in notice
+    assert 'PandasTable-derived worksheet routines (code/worksheet_core/)' in notice
+    assert 'Microsoft WebView2 SDK' in notice
+    assert 'code/icon_resource.py' not in notice
     assert 'PIReader C# source and binary: copyright MiniJMP project maintainers; in-house, GPL-3.0-only' in notice
     assert 'PI adapter (code/pi_reader.py)' in notice
     assert 'OSIsoft/AVEVA PI SDK DLLs remain proprietary third-party components' in notice
@@ -263,8 +204,9 @@ def test_third_party_notice_generator_copies_dependency_licenses(tmp_path):
     assert '不随包分发' in notice
     assert 'excluded from both release archives' not in notice
     licenses = destination / 'THIRD-PARTY-LICENSES'
-    for name in ('Carbon-Icons-Apache-2.0.txt', 'Tabler-Icons-MIT.txt'):
-        assert (licenses / name).read_bytes() == (ROOT / 'packaging' / 'windows' / 'licenses' / name).read_bytes()
+    for name in ('LICENSE', 'NOTICE'):
+        copy, = licenses.glob(f'WebView2-*-{name}.txt')
+        assert copy.read_bytes() == (ROOT / 'packaging/windows/licenses' / copy.name).read_bytes()
     for name in ('formulaic', 'interface-meta', 'narwhals', 'wrapt', 'et_xmlfile'):
         distribution = metadata.distribution(name)
         package = distribution.metadata['Name']
@@ -287,7 +229,8 @@ def test_notice_runtime_closure_respects_markers_and_excludes_build_tools(tmp_pa
     namespace = runpy.run_path(str(ROOT / 'tools/write_third_party_notices.py'))
     function = namespace['_runtime_dependencies']
     monkeypatch.setitem(function.__globals__, 'ROOT', tmp_path)
-    (tmp_path / 'requirements.txt').write_text('app\nplotly\ntkwry\n', encoding='utf-8')
+    (tmp_path / 'requirements.txt').write_text('app\n', encoding='utf-8')
+    (tmp_path / 'requirements-web.txt').write_text('dependency\n', encoding='utf-8')
     distributions = {
         'app': Mock(requires=['dependency', 'optional; extra == "test"',
                               'other-platform; python_version < "2"']),
@@ -333,6 +276,6 @@ def test_source_bundle_includes_icon_licenses_and_third_party_notices():
     script = (ROOT / 'tools' / 'build_windows_release.ps1').read_text(encoding='utf-8')
 
     # Licensing texts ship inside the staged source tree (packaging/ and tools/).
-    assert "SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'user_config', 'packaging'," in (
+    assert "SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'web-ui', 'packaging'," in (
         ROOT / 'tools' / 'make_zip.py').read_text(encoding='utf-8')
     assert "'tools\\write_third_party_notices.py') $sourceStage" in script

@@ -16,8 +16,7 @@ import linear_plot
 import control_chart
 import stat_table
 import time_series
-import time_series_dialog
-from test_g13_time_series import dialog, data, choose
+from test_g13_time_series import data
 
 BEFORE = Path(__file__).resolve().parent / 'fixtures/g18_before'
 
@@ -196,47 +195,3 @@ def test_prepare_keeps_native_arrays_and_exact_nullable_values(dtype):
     assert list(ys['Y'][~missing]) == list(expected[~missing])
     if dtype in ('float64', 'int64'):
         assert ys['Y'].dtype == data['Y'].dtype
-
-
-def test_dialog_prepares_once_and_revalidates_next_apply(dialog, monkeypatch):
-    choose(dialog)
-    prepare = Mock(wraps=time_series.prepare_time_series)
-    monkeypatch.setattr(time_series, 'prepare_time_series', prepare)
-    monkeypatch.setattr(time_series_dialog, 'prepare_time_series', prepare)
-    dialog.apply()
-    assert prepare.call_count == 1
-    old_window = dialog.app.table.pf.main
-    dialog.df.loc[:, '温度'] = np.nan
-    dialog.apply()
-    assert prepare.call_count == 2
-    assert old_window.winfo_exists()
-    assert any('全部缺失' in str(s) for s in dialog.output)
-
-
-def test_vendor_viewer_creates_real_curves_all_current_paths(tk_root):
-    import tkinter as tk
-    from modified_table import MTable
-    from pandastable_local.plotting import PlotViewer
-    frame = tk.Frame(tk_root)
-    frame.pack()
-    data = pd.DataFrame({'A': [1., 3., np.nan, 7.], 'B': [8., 5., 4., 2.]})
-    table = MTable(frame, dataframe=data, showtoolbar=False, showstatusbar=False)
-    table.show()
-    tk_root.update()
-    viewer = PlotViewer(table=table, showoptions=True)
-    try:
-        for index, plot in enumerate((lambda: viewer.replot(data=data.copy()), viewer.plotCurrent, viewer.plot2D)):
-            if index == 2:
-                viewer._initFigure()  # 与 plotCurrent 的生产调用顺序一致。
-            plot()
-            viewer.main.update()
-            assert len(viewer.ax.lines) == 2
-            for line, column in zip(viewer.ax.lines, data):
-                np.testing.assert_equal(line.get_ydata(), data[column].to_numpy())
-            assert np.isnan(viewer.ax.lines[0].get_path().vertices[:, 1]).sum() == 1
-        assert viewer.getcmap('viridis').name == 'viridis'
-        assert viewer.getcmap('invalid cmap').name == 'Spectral'
-    finally:
-        viewer.close()
-        table.destroy()
-        frame.destroy()

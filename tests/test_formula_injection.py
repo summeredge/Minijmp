@@ -8,9 +8,8 @@ import pytest
 from openpyxl import load_workbook
 
 import stat_table
-from pandastable_local.data import TableModel
-from pandastable_local.util import escape_text, protected_frame, save_frame
-from stat_table import StatTable, TableBlock
+from worksheet_core.table_export import escape_text, protected_frame, save_frame
+from stat_table import StatTable
 
 QUOTE = chr(39)
 
@@ -131,36 +130,3 @@ def test_excel_writes_hostile_text_as_text_cells(tmp_path, hostile, index):
         assert sheet.cell(first + (0 if index else 1), column + 2).value.date().isoformat() == '2024-01-01'
     finally:
         book.close()
-
-
-def test_worksheet_export_keeps_numeric_types_and_escapes_text(tmp_path, hostile):
-    model = TableModel(hostile.copy())
-    csv_path, xlsx_path = tmp_path / 'a.csv', tmp_path / 'a.xlsx'
-    model.save(csv_path)
-    model.save(xlsx_path)
-    assert pd.read_csv(csv_path, index_col=0)['数值'].iloc[:2].tolist() == [-12.5, 2.0]
-    assert pd.read_csv(csv_path, index_col=0)['文本'].iloc[0] == QUOTE + '=1+1'
-    book = load_workbook(xlsx_path)
-    try:
-        # XLSX 用文本单元格保存原文，不添加 CSV 的引导前缀。
-        assert (book.active.cell(2, 2).value, book.active.cell(2, 2).data_type) == ('=1+1', 's')
-        assert (book.active.cell(2, 3).value, book.active.cell(2, 3).data_type) == (-12.5, 'n')
-    finally:
-        book.close()
-    pd.testing.assert_frame_equal(model.df, hostile)
-
-
-def test_stat_table_clipboard_escapes_text_and_keeps_number_display(tk_root):
-    table = StatTable(title='=1+1', headers=['=1+1', 'N'],
-                      values=[['=1+1', -12.5]],
-                      display=[['=1+1', '-12.500']], number_formats=['General', '0.000'])
-    block = TableBlock(tk_root, table)
-    written = []
-    block.clipboard_clear = lambda: None
-    block.clipboard_append = written.append
-    try:
-        block.copy_to_excel()
-        rows = list(csv.reader(io.StringIO(written[0], newline=''), delimiter='\t'))
-        assert rows == [[QUOTE + '=1+1', 'N'], [QUOTE + '=1+1', '-12.500']]
-    finally:
-        block.destroy()

@@ -535,12 +535,12 @@ def test_read_pi_data_rejects_unsupported_interval(monkeypatch, tmp_path):
     install_fixed_reader(monkeypatch, tmp_path)
     monkeypatch.setenv("PI_CONFIG", str(config_path))
 
-    with pytest.raises(ValueError, match="采样间隔必须是以下选项之一"):
+    with pytest.raises(ValueError, match="采样间隔请输入正整数"):
         pi_reader.read_pi_data(
             ["TAG_A"],
             datetime(2024, 1, 1),
             datetime(2024, 1, 1, 0, 1),
-            "2m",
+            "0s",
         )
 
 
