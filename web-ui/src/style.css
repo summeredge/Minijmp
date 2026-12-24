@@ -214,6 +214,7 @@ h2 { font-size: 13px; }
 .result-heading { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .result-heading p { color: var(--muted); overflow-wrap: anywhere; }
 .result-actions, .input-action { display: flex; gap: 6px; }
+.result-heading, .result-heading > .result-actions { flex-wrap: wrap; }
 .input-action input { flex: 1; }
 .result-image { display: block; max-width: 100%; width: fit-content; }
 .report-table { overflow: auto; flex: 0 0 auto; }

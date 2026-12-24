@@ -17,6 +17,51 @@ def _workspace():
     return workspace
 
 
+@pytest.mark.parametrize('kind', ['scatter', 'trend'])
+def test_plot_selection_preserves_source_and_checks_snapshot(kind):
+    desktop = Desktop(None)
+    desktop._workspace = ws = _workspace()
+    if kind == 'scatter':
+        ws.edit_cell('Source', 2, 1, '')
+        index = ws.create_scatter_result('Source', 0, 1)
+    else:
+        index = ws.create_time_trend_result('Source', [1], {'sample_order': True})
+    original = ws._frame('Source').copy()
+    result = ws.result_snapshot(index)
+    source = dict(kind='chart', id=result['result_id'], index=index,
+                  snapshot=result['chart']['data']['source_snapshot'])
+    target = desktop.plot_rows_to_sheet(source, [4, 2, 2], True)['name']
+    selected = desktop.plot_rows_to_sheet(source, [4, 2, 2], False)['name']
+    pd.testing.assert_frame_equal(ws._frame(selected).reset_index(drop=True),
+                                  original.iloc[[1, 3]].reset_index(drop=True))
+    all_rows = desktop.plot_rows_to_sheet(source, list(range(1, 7)), False)['name']
+    pd.testing.assert_frame_equal(ws._frame(all_rows), original)
+    pd.testing.assert_frame_equal(ws._frame('Source'), original)
+    pd.testing.assert_frame_equal(ws._frame(target).reset_index(drop=True),
+                                  original.iloc[[0, 2, 4, 5]].reset_index(drop=True))
+    for rows in ([], [1, 7], list(range(1, 7))):
+        with pytest.raises(ValueError):
+            desktop.plot_rows_to_sheet(source, rows, True)
+    ws.edit_cell('Source', 0, 0, '97')
+    with pytest.raises(ValueError, match='来源工作表已更改'):
+        desktop.plot_rows_to_sheet(source, [1], False)
+
+
+def test_regression_region_uses_display_coordinates():
+    ws = _workspace()
+    result = ws.analyze('Source', 'regression_ols', [1, 0], parameters={'chart': 'observed'}, remember=True)
+    _, figure, _, _ = ws._pickable_plot
+    axis = figure.axes[0]
+    x, y = axis.transData.transform(axis.collections[0].get_offsets()[1])
+    width, height = figure.canvas.get_width_height()
+    x, y = x / width, 1 - y / height
+    source = dict(kind='image', index=result['result_index'], id=result['result_id'])
+    region = ws.plot_region_rows(source['index'], source['id'], [x-.001, y-.001, x+.001, y+.001])
+    assert region['rows'] == [2]
+    target = ws.plot_rows_to_sheet(dict(source, snapshot=region['snapshot']), region['rows'], exclude=True)
+    assert ws._frame(target).x.tolist() == [101, 103, 104, 105, 106]
+
+
 def test_result_source_follows_real_worksheet_edits_and_rename(tmp_path):
     desktop = Desktop(None)
     desktop._workspace = workspace = _workspace()

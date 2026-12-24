@@ -5,6 +5,8 @@ import { LineChart } from 'echarts/charts'
 import { DatasetComponent, DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TitleComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { TrendData } from './bridge'
+import { plotTarget, type PlotTarget } from './plotRows'
+let selection: PlotTarget | undefined
 
 use([LineChart, DatasetComponent, DataZoomComponent, GridComponent, LegendComponent, TitleComponent,
   MarkAreaComponent, MarkLineComponent, TooltipComponent, CanvasRenderer])
@@ -118,6 +120,9 @@ onMounted(() => {
     }), ...guideSeries(trend, values)],
   })
   if (trend.source_snapshot) {
+    selection = plotTarget(chart, trend.series.map(({ name, axis }, i) => ({
+      name, axis, values, rows: sourceRows, stride: trend.series.length + 1, column: i + 1,
+    })))
     chart.on('click', event => {
       if (event.componentType !== 'series' || event.seriesIndex == null || event.seriesIndex >= trend.series.length) return
       const row = sourceRows[event.dataIndex ?? -1]
@@ -129,7 +134,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
-defineExpose({ snapshot: () => chart?.getDataURL({ pixelRatio: 1, backgroundColor: '#fff' }).split(',')[1] })
+defineExpose({ plotTarget: () => selection,
+  snapshot: () => chart?.getDataURL({ pixelRatio: 1, backgroundColor: '#fff' }).split(',')[1] })
 </script>
 
 <template>

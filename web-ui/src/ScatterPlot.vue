@@ -5,6 +5,8 @@ import { ScatterChart, LineChart } from 'echarts/charts'
 import { GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent, TitleComponent, GraphicComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { ChartData } from './bridge'
+import { plotTarget, type PlotTarget } from './plotRows'
+let target: PlotTarget | undefined
 
 use([ScatterChart, LineChart, TitleComponent, GraphicComponent, MarkLineComponent, GridComponent, DataZoomComponent, TooltipComponent, BrushComponent, ToolboxComponent, LegendComponent, CanvasRenderer])
 const props = defineProps<{ data: ChartData; selectable?: boolean }>()
@@ -59,6 +61,9 @@ onMounted(() => {
         symbolSize: style.marker_size ?? (count >= 5000 ? 3 : 7),
         itemStyle: { color: style.color ?? '#087f74', opacity: style.opacity ?? 0.64 },
       }]
+  if (sourceRows || singleRows) target = plotTarget(chart, series.map((item, i) => ({
+    values: item.data!, rows: sourceRows?.[i] ?? singleRows!, name: groups?.[i].label,
+  })))
   const lines = fits.map(([key, fit]) => ({
     type: 'line', name: groups?.[+key]?.label, data: fit.curve, showSymbol: false,
     silent: true, tooltip: { show: false }, z: 3,
@@ -173,6 +178,7 @@ onMounted(() => {
 onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
 
 defineExpose({
+  plotTarget: () => target,
   selectRegion: () => chart?.dispatchAction({
     type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: 'rect', brushMode: 'single' },
   }),

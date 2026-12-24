@@ -23,6 +23,7 @@ import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
 import type { ChartStyle, ChartStyleControls, PcaChartOptions, Snapshot } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
+import PlotSelection from './PlotSelection.vue'
 import TrendPlot from './TrendPlot.vue'
 import WorksheetCleaning from './WorksheetCleaning.vue'
 import WorksheetCalculation from './WorksheetCalculation.vue'
@@ -2361,6 +2362,11 @@ function locatePcaSource(name: string, row: number) {
 
 const clusterDialog = ref<HTMLDialogElement>()
 const clusterChart = shallowRef<ChartData>()
+const clusterPlot = ref<InstanceType<typeof ScatterPlot>>()
+const plotImage = ref<HTMLImageElement>()
+function currentPlotTarget() {
+  return scatterPlot.value?.plotTarget() ?? trendPlot.value?.plotTarget() ?? plotImage.value
+}
 
 function openClusterPlot() {
   const index = resultIndex.value
@@ -3688,6 +3694,12 @@ onMounted(async () => {
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
             <button v-if="!showSavedFigures && (resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
                     @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
+            <PlotSelection v-if="!showSavedFigures && report?.result_id && resultIndex !== undefined &&
+              ((scatter?.source_snapshot && (scatter.groups || scatter.source_rows)) || trend?.source_snapshot || (canPick && resultImage))"
+              :key="report.result_id + ':' + scatterRevision + ':' + trendRevision + ':' + (resultImage ?? '')"
+              :source="{kind: scatter || trend ? 'chart' : 'image', id: report.result_id, index: resultIndex,
+                snapshot: scatter?.source_snapshot ?? trend?.source_snapshot}"
+              :target="currentPlotTarget" :disabled="!!busy" @created="showCreated" />
             <button v-if="canEditFigure" :disabled="!!busy" @click="openChartOptions()">图形选项…</button>
             <button v-if="!showSavedFigures && (report?.chart || resultImage)" :disabled="!!busy" @click="exportReport(true)"
                     :title="scatter || trend
@@ -3798,7 +3810,7 @@ onMounted(async () => {
                     @click="matrixScatter(cell.row, cell.column)" />
           </div>
         </template>
-        <img v-else-if="resultImage" class="result-image" :src="resultImage" :alt="resultTitle"
+        <img v-else-if="resultImage" ref="plotImage" class="result-image" :src="resultImage" :alt="resultTitle"
           :style="canRotate ? { cursor: 'grab', touchAction: 'none' } : canPick ? { cursor: 'crosshair' } : undefined"
           draggable="false" @pointerdown="beginRotation" @pointerup="finishRotation"
           @lostpointercapture="rotationStart = undefined" @click="pickResult">
@@ -3877,12 +3889,17 @@ onMounted(async () => {
   <dialog ref="clusterDialog" class="cluster-dialog" aria-labelledby="cluster-dialog-title"
           @close="clusterChart = undefined">
     <h2 id="cluster-dialog-title">聚类散点图</h2>
-    <ScatterPlot v-if="clusterChart" :data="clusterChart" @source-row="locateClusterSource" />
-    <div class="dialog-actions"><button @click="clusterDialog?.close()">关闭</button></div>
+    <ScatterPlot v-if="clusterChart" ref="clusterPlot" :data="clusterChart" @source-row="locateClusterSource" />
+    <div class="dialog-actions">
+      <PlotSelection v-if="clusterChart && report?.result_id && resultIndex !== undefined"
+        :source="{kind: 'cluster', index: resultIndex, id: report.result_id}" :target="() => clusterPlot?.plotTarget()"
+        @created="clusterDialog?.close(); showCreated($event)" />
+      <button @click="clusterDialog?.close()">关闭</button>
+    </div>
   </dialog>
   <GraphLayouts ref="graphLayouts" />
   <PlotBuilder ref="plotBuilder" :columns="columns" @saved="showSavedPlot" />
-  <PcaExplorer ref="pcaExplorer" :datasets="datasets" @run="runPcaExploration" @locate="locatePcaSource" />
+  <PcaExplorer ref="pcaExplorer" :datasets="datasets" @run="runPcaExploration" @locate="locatePcaSource" @created="showCreated" />
   <MixtureModificationDialog ref="mixtureModificationDialog" @created="updateDataset($event.datasets, $event.name)" />
   <MixtureDesignDialog ref="mixtureDesignDialog" @created="updateDataset($event.datasets, $event.name)" />
   <TaguchiDesignDialog ref="taguchiDesignDialog" @created="updateDataset($event.datasets, $event.name)" />

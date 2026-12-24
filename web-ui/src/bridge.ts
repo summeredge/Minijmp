@@ -201,6 +201,8 @@ export type LayoutSettings = {
 export type LayoutState = LayoutSettings & { cells: Record<string, string>; preview: string; bounds: [number, number, number, number][] }
 export type LayoutOptions = { names: string[]; graphs: ResultItem[]; defaults: LayoutSettings
   page_sizes: Record<string, [number, number]>; grid_sizes: [number, number][] }
+export type PlotSource = { kind: 'pca'; name: string; snapshot: string }
+  | { kind: 'chart' | 'cluster' | 'image'; index: number; id: string; snapshot?: string }
 export type NewSheet = { name: string; datasets: Dataset[] }
 export type DesignFactor = { id: string; name: string }
 export type DesignOperation = 'reorder' | 'rerandomize' | 'renumber' | 'replicate'
@@ -481,6 +483,8 @@ export interface DesktopApi {
   preview_scatter_trends(request: Record<string, unknown>, specs: TrendSpecs): Promise<ScatterPreview>
   create_scatter(name: string, x: number, y: number, group?: number | null,
                  options?: Record<string, ParameterValue | TrendSpecs>): Promise<number>
+  plot_region_rows(index: number, id: string, bounds: number[]): Promise<{ rows: number[]; snapshot: string }>
+  plot_rows_to_sheet(source: PlotSource, rows: number[], exclude: boolean): Promise<NewSheet>
   plot_source_row(name: string, snapshot: string, row: number): Promise<number>
   result_plot_source(index: number, resultId: string, snapshot: string, row: number): Promise<{ name: string; row: number }>
   save_scatter(name: string, x: number, y: number, png: string, group?: number | null,

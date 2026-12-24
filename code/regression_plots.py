@@ -169,6 +169,7 @@ def regression_plot(result, kind, figure, *, prediction=None, on_pick=None):
     style_axes(axis)
     figure.set_layout_engine('constrained')
     if on_pick is not None and row_artists:
+        figure._source_points = [(axis, artist.get_offsets(), rows) for artist, rows in row_artists]
         annotation = axis.annotate('', (0, 0), xytext=(10, 10), textcoords='offset points',
                                    bbox={'boxstyle': 'round', 'fc': 'white', 'alpha': .9},
                                    fontfamily=font_families('DejaVu Sans'))

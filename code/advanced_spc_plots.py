@@ -102,6 +102,7 @@ def spc_plot(result, figure, on_pick=None):
     if on_pick is not None and 'source_row' in current:
         source_rows = current['source_row'].to_numpy()
         mapped = pd.notna(source_rows)
+        figure._source_points = [(axes[0], points[mapped], source_rows[mapped]) for points in xy]
 
         def click(event):
             if event.button != 1 or event.inaxes is not axes[0]:

@@ -2554,7 +2554,7 @@ class Workspace:
                 source_snapshot = snapshot_id(self._frame(name), {})
             if plot and pickable:
                 self._pickable_plot = record, figure, picked, source_snapshot
-                response['pickable'] = True
+                response['pickable'] = bool(getattr(figure, '_source_points', None))
             if regression:
                 self._regression_fit = record, method, result, source_snapshot
                 self._remember_gallery('regression', record, result, options)
@@ -2630,6 +2630,26 @@ class Workspace:
         png = figure_png(figure)
         record['png'] = png
         return b64encode(png).decode('ascii')
+
+    def plot_region_rows(self, index, result_id, bounds):
+        record = self._result(index)
+        if (not self._pickable_plot or self._pickable_plot[0] is not record
+                or not result_id or record.get('result_id') != result_id):
+            raise ValueError('图形已变化，请重新绘图。')
+        _, figure, _, snapshot = self._pickable_plot
+        left, top, right, bottom = bounds
+        width, height = figure.canvas.get_width_height()
+        selected = set()
+        for axis, points, rows in getattr(figure, '_source_points', []):
+            x, y = axis.transData.transform(points).T
+            box = axis.bbox
+            hit = ((x >= max(box.x0, left * width)) & (x <= min(box.x1, right * width))
+                   & (y >= max(box.y0, (1 - bottom) * height)) & (y <= min(box.y1, (1 - top) * height)))
+            for i in np.flatnonzero(hit):
+                row = rows[i]
+                if row is not None:
+                    selected.update(map(int, row if isinstance(row, (tuple, list)) else [row]))
+        return dict(rows=sorted(selected), snapshot=snapshot)
 
     def pick_result(self, index, x, y):
         from doe_predict import snapshot_id
@@ -2949,7 +2969,8 @@ class Workspace:
                     taguchi_followup=self._taguchi_followup(record),
                     time_series_chart=self._time_series_controls(record),
                     rotatable=self._rotatable_plot is not None and self._rotatable_plot[0] is record and bool(image),
-                    pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image),
+                    pickable=self._pickable_plot is not None and self._pickable_plot[0] is record and bool(image)
+                    and bool(getattr(self._pickable_plot[1], '_source_points', None)),
                     chart_style=((record.get('chart') or {}).get('data', {}).get('style') if isinstance(record.get('chart'), dict) else None) or record.get('chart_style'),
                     figure_editable=self._figure_editable(record),
                     factor_writeback='factor_source_snapshot' in record['parameters'] and record['source'] is not None,
@@ -4445,6 +4466,42 @@ class Workspace:
                 or not snapshot or chart['data'].get('source_snapshot') != snapshot):
             raise ValueError('图形或来源工作表已变化，请重新选择结果。')
         return dict(name=name, row=self.plot_source_row(name, snapshot, row))
+
+    def plot_rows_to_sheet(self, source, rows, *, exclude):
+        if not rows:
+            raise ValueError('请先在图中框选数据。')
+        snapshot = source.get('snapshot')
+        if source['kind'] == 'pca':
+            name = source['name']
+            self.pca_source_row(name, snapshot, rows[0])
+            frame = self._frame(name)
+        else:
+            index, uid = source['index'], source['id']
+            record = self._result(index)
+            if not uid or record.get('result_id') != uid:
+                raise ValueError('图形已变化，请重新选择结果。')
+            if source['kind'] == 'cluster':
+                name, frame, _ = self._cluster_plot_source(index)
+            else:
+                if source['kind'] == 'image':
+                    if not self._pickable_plot or self._pickable_plot[0] is not record or self._pickable_plot[3] != snapshot:
+                        raise ValueError('图形已变化，请重新绘图。')
+                    name = record['source']
+                    self.plot_source_row(name, snapshot, rows[0])
+                else:
+                    name = self.result_plot_source(index, uid, snapshot, rows[0])['name']
+                frame = self._frame(name)
+        keep = np.full(len(frame), exclude, dtype=bool)
+        for row in rows:
+            if type(row) is not int or not 1 <= row <= len(frame):
+                raise ValueError('来源行号无效。')
+            keep[row - 1] = not exclude
+        if not keep.any():
+            raise ValueError('已选中全部来源行，请缩小框选范围。')
+        subset = frame.iloc[keep].copy()
+        subset.attrs.clear()
+        suffix = '剔除框选行' if exclude else '框选行'
+        return self._add({f'{name[:67]} {suffix}': subset})[0]
 
     def plot_source_row(self, name, snapshot, row):
         from doe_predict import snapshot_id

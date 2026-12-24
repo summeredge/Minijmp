@@ -2,9 +2,10 @@
 import { ref, watch } from 'vue'
 import { desktop, type ChartData, type Dataset, type ParameterValue } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
+import PlotSelection from './PlotSelection.vue'
 
 const emit = defineEmits<{ run: [name: string, parameters: Record<string, ParameterValue>];
-  locate: [name: string, row: number] }>()
+  created: [sheet: import('./bridge').NewSheet]; locate: [name: string, row: number] }>()
 defineProps<{ datasets: Dataset[] }>()
 const dialog = ref<HTMLDialogElement>()
 const scatter = ref<InstanceType<typeof ScatterPlot>>()
@@ -155,6 +156,9 @@ defineExpose({ open })
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" @click="dialog?.close()">关闭</button>
+        <PlotSelection v-if="chart?.source && chart.source_snapshot && kind !== 'compare'"
+          :source="{kind: 'pca', name: chart.source, snapshot: chart.source_snapshot}"
+          :target="() => scatter?.plotTarget()" @created="dialog?.close(); emit('created', $event)" />
         <button v-if="kind === 'sample' && chart?.source" type="button"
                 :disabled="loading || row < 1 || row > chart.count"
                 @click="locateSample">定位来源行</button>

@@ -179,6 +179,7 @@ def time_series_analysis_plot(result, kind, figure, on_pick=None):
 
     connections = []
     if points:
+        figure._source_points = points
         def click(event):
             if event.button != 1 or event.inaxes not in axes:
                 return

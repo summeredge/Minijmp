@@ -1158,6 +1158,16 @@ class Desktop:
         with self._lock:
             return self._workspace.result_plot_source(index, result_id, snapshot, row)
 
+    def plot_region_rows(self, index, result_id, bounds):
+        with self._lock:
+            return self._workspace.plot_region_rows(index, result_id, bounds)
+
+    def plot_rows_to_sheet(self, source, rows, exclude):
+        with self._lock:
+            target = self._workspace.plot_rows_to_sheet(source, rows, exclude=exclude)
+            self._dirty = True
+            return {'name': target, 'datasets': self._workspace.list_datasets()}
+
     def plot_source_row(self, name, snapshot, row):
         with self._lock:
             return self._workspace.plot_source_row(name, snapshot, row)
