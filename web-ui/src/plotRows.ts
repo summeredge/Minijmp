@@ -2,6 +2,10 @@ import type { EChartsType } from 'echarts/core'
 
 export type PlotTarget = { element: HTMLElement; rows: (bounds: number[]) => number[] }
 
+export function mergeRows(selected: number[] | undefined, hits: number[], append: boolean): number[] {
+  return append && selected ? [...new Set([...selected, ...hits])] : hits
+}
+
 // Use raw observations, including overlapping points in large-mode scatter plots.
 export function plotTarget(chart: EChartsType, series: {
   values: Float64Array; rows: Uint32Array; name?: string; axis?: number; stride?: number; column?: number

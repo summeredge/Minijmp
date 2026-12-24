@@ -1,5 +1,7 @@
 # DOE Phase 2 P2-5：自动化验收与有限产品对照
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。 phase2-p5-feature-evidence.csv 是当期原样证据，不能当作现行测试列表。
+
 日期：2026-10-30
 
 状态更新（2026-10-31）：P2-5 已完成自动化功能验收和独立统计复算；历史为 1408 passed、69 warnings。P2-6.5 最终核定及当前测试见[最终报告](../../Out/p2_6_doe_function_completion/p2-6-final-acceptance.md)。功能覆盖、统计正确性、Minitab 产品输出一致性分别验收，不相互替代。

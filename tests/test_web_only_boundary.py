@@ -45,11 +45,16 @@ def test_web_menu_routes_to_local_help_and_accessible_labels():
 
 
 def test_retained_validation_tools_start_without_the_retired_desktop(monkeypatch):
+    import os
     import subprocess
     import sys
 
-    subprocess.run([sys.executable, str(ROOT / 'tools/smoke_web_ui.py'), '--help'],
-                   check=True, capture_output=True)
+    for script in ('smoke_web_ui.py', 'verify_ux_behavior.py'):
+        for codec in ('cp1252', 'utf-8'):
+            result = subprocess.run([sys.executable, str(ROOT / 'tools' / script), '--help'],
+                                    env={**os.environ, 'PYTHONIOENCODING': codec}, capture_output=True)
+            assert result.returncode == 0, result.stderr.decode('utf-8', errors='replace')
+            assert '工作区' in result.stdout.decode('utf-8') and b'--large-trend' in result.stdout
     monkeypatch.syspath_prepend(str(ROOT / 'tools'))
     from benchmark_statistics import make_case
     # Exercise the benchmark branch that formerly depended on a UI-only module.

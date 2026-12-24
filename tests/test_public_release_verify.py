@@ -67,6 +67,13 @@ def test_source_archive_keeps_build_script_and_drops_sdk():
         'MiniJMP-V1.2.1-source', 'source') == []
 
 
+def test_source_archive_rejects_reference_only_manuals():
+    root = 'MiniJMP-V2.0-source'
+    names = [f'{root}/{p}' for p in verify.REFERENCE_ONLY_PDFS]
+    problems = verify.archive_problems(names, root, 'source', web_preview=True)
+    assert len([p for p in problems if 'not cleared for redistribution' in p]) == 2
+
+
 def test_sums_check_matches_digests_and_resolves_sibling_folders(tmp_path):
     from make_zip import sha256_file
 

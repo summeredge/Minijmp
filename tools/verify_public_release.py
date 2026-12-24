@@ -13,7 +13,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from make_zip import sha256_file
+from make_zip import REFERENCE_ONLY_PDFS, sha256_file
 import release_metadata
 
 PI_SDK_DLLS = frozenset({'OSIsoft.PISDK.dll', 'OSIsoft.PISDKCommon.dll', 'OSIsoft.PITimeServer.dll'})
@@ -77,6 +77,8 @@ def archive_problems(names, root, kind, *, web_preview=False):
             problems.append(f'proprietary PI SDK component in the archive: {name}')
         elif base == 'SDK-COMPONENTS.json':
             problems.append(f'proprietary SDK inventory in the archive: {name}')
+        elif kind == 'source' and relative in REFERENCE_ONLY_PDFS:
+            problems.append(f'reference PDF not cleared for redistribution: {name}')
         elif kind == 'source' and (relative.startswith('code/pandastable_local/') or
                 relative in ('code/MiniJMP.py', 'code/modified_app.py', 'code/modified_table.py',
                              'packaging/windows_entrypoint.py', 'code/help.json', 'code/freeze.py') or

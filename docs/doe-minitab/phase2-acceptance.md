@@ -1,5 +1,7 @@
 # DOE Phase 2 验收合同（重建稿）
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 > 2026-10-31 P2-6.5 更新：以下保留历史阶段记录；当前状态以 [最终综合验收](../../Out/p2_6_doe_function_completion/p2-6-final-acceptance.md) 和 [80项矩阵](feature-matrix.csv) 为准，历史的“当前/未实现/未提交”不代表本轮结束状态。
 
 日期：2026-10-29。原始 `phase2-acceptance.md` 在本轮开始时不存在。本稿依据本轮目标、既有 `acceptance.md` 和 P2-0 路线图摘要重建；每项状态只按本地实际证据更新。

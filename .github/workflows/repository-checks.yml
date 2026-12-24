@@ -10,12 +10,18 @@ on:
       - 'requirements*.txt'
       - 'help/**'
       - 'tests/**'
-      - 'tools/build_help_index.py'
+      - 'tools/**'
+      - 'sample_data/**'
+      - 'web-ui/tests/**'
+      - 'web-ui/package*.json'
+      - '.gitattributes'
+      - '.readthedocs.yaml'
+      - 'README*.md'
+      - 'PACKAGING.md'
       - 'docs/MENU_TRANSLATION.md'
       - 'docs/CHANGELOG_DEV.md'
       - 'packaging/windows/requirements-py311.lock'
       - 'packaging/windows/requirements-py311-hashed.lock'
-      - 'tools/release_env.py'
       - '.github/workflows/repository-checks.yml'
   pull_request:
     paths:
@@ -25,12 +31,18 @@ on:
       - 'requirements*.txt'
       - 'help/**'
       - 'tests/**'
-      - 'tools/build_help_index.py'
+      - 'tools/**'
+      - 'sample_data/**'
+      - 'web-ui/tests/**'
+      - 'web-ui/package*.json'
+      - '.gitattributes'
+      - '.readthedocs.yaml'
+      - 'README*.md'
+      - 'PACKAGING.md'
       - 'docs/MENU_TRANSLATION.md'
       - 'docs/CHANGELOG_DEV.md'
       - 'packaging/windows/requirements-py311.lock'
       - 'packaging/windows/requirements-py311-hashed.lock'
-      - 'tools/release_env.py'
       - '.github/workflows/repository-checks.yml'
 
 permissions:
@@ -50,7 +62,10 @@ jobs:
           cache-dependency-path: packaging/windows/requirements-py311-hashed.lock
       - name: Install the locked Windows build inputs
         run: python tools/release_env.py --install-locked
-      - name: Verify the menu, help index, report inventory and changelog
+      - name: Verify workbench, source staging, help, report inventory and changelog
         run: >
           python -m pytest -q tests/test_web_only_boundary.py tests/test_help_center.py
           tests/test_g12_inventory.py tests/test_repository_contracts.py
+          tests/test_windows_release_tools.py::test_source_stage_excludes_local_configs_and_temporary_outputs
+          tests/test_windows_release_tools.py::test_source_bundle_uses_original_manifest_without_git
+          tests/test_windows_release_tools.py::test_source_manifest_rejects_noncanonical_or_duplicate_names

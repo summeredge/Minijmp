@@ -4,6 +4,8 @@
 
 ## 当前矩阵
 
+矩阵保留原有统计范围与判定。当前测试列只列现存入口，退役 Tk 覆盖未作自动迁移；既有功能结论和源码/菜单定位仍按阶段版本解释。旧阶段命令、原始记录与 Web 复跑方式见[历史证据与现行复验](../repository-evidence.md)。
+
 最新菜单映射、产品对照证据和开发顺序见 [Phase 3 基线与差距清单](phase3-baseline.md)。
 
 | 类别 | implemented | partial | unknown | excluded | 总数 |

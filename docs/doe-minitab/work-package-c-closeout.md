@@ -1,5 +1,7 @@
 # 工作包 C 实施与验收记录（2026-10-28）
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 > B 四项修复已进入联合工作区；当前联测和 Review 条件见 [B+C 联合收尾](work-package-bc-review-closeout.md)。本文首轮及过程记录均为历史。
 
 状态：**WORK_PACKAGE_C_PARTIAL**。已实现并验证下述限定范围，但尚未取得所有正式验收要求的证据；独立 LRM Review 尚未提交，本地测试不等于协议级 APPROVE。

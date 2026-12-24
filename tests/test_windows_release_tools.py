@@ -85,6 +85,12 @@ def test_manifest_covers_current_files_but_not_itself(tmp_path):
     assert manifest.read_text(encoding='utf-8') == first
 
 
+def track_fixture_sources(root):
+    # Only local disposable test repositories; never add files in the user's checkout.
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    subprocess.run(['git', '-C', str(root), 'add', '-f', '--', '.'], check=True)
+
+
 def test_dlp_container_and_source_layout_rules(tmp_path):
     encrypted = tmp_path / 'doc.xlsx'
     encrypted.write_bytes(b'%TSD-Header-###% rest')
@@ -104,7 +110,8 @@ def test_dlp_container_and_source_layout_rules(tmp_path):
         (repo / name).write_text('x', encoding='utf-8')
     for name in make_zip.SOURCE_DIRS:
         (repo / name).mkdir(exist_ok=True)
-    (repo / 'tools' / 'make_zip.py').write_text('# untracked tool\n', encoding='utf-8')
+    (repo / 'tools' / 'make_zip.py').write_text('# tracked tool\n', encoding='utf-8')
+    track_fixture_sources(repo)
     staged = make_zip.stage_source(repo, tmp_path / 'stage')
     staged_names = sorted(path.relative_to(tmp_path / 'stage').as_posix() for path in staged)
     assert staged_names == sorted(['code/kept.py', 'tools/make_zip.py', *make_zip.SOURCE_FILES])
@@ -130,16 +137,22 @@ def test_source_stage_excludes_local_configs_and_temporary_outputs(tmp_path):
         'docs/release/pyinstaller-build-V0.1-beta4.txt',
         'docs/release/build-inputs-V0.1-beta4.txt',
         'docs/_build/nested/index.html', 'PIReader/.vs/Project/cache.bin',
+        'docs/ext/GageRRWhitePaper.pdf', 'docs/minitab19_session_commands.pdf',
     )
     for relative in keep + exclude:
         path = repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('test fixture', encoding='utf-8')
 
+    track_fixture_sources(repo)
+    (repo / 'tests/untracked-ui-results.json').write_text('local')
+    (repo / '.gitignore').write_text('ignored.csv\n')
+    (repo / 'tests/ignored.csv').write_text('local')
     stage = tmp_path / 'stage'
     staged = make_zip.stage_source(repo, stage)
     names = {path.relative_to(stage).as_posix() for path in staged}
 
+    assert not {'tests/ignored.csv', 'tests/untracked-ui-results.json'} & names
     assert set(keep) <= names
     assert not set(exclude) & names, sorted(set(exclude) & names)
     assert set(make_zip.SOURCE_FILES) <= names
@@ -150,6 +163,61 @@ def test_source_stage_excludes_local_configs_and_temporary_outputs(tmp_path):
         archive_names = set(source_zip.namelist())
     assert {f'MiniJMP-source/{name}' for name in keep} <= archive_names
     assert not {f'MiniJMP-source/{name}' for name in exclude} & archive_names
+
+
+def test_source_bundle_uses_original_manifest_without_git(tmp_path):
+    # A separate controlled tree can include a new active fixture before the real checkout is staged.
+    repo = tmp_path / 'repo'
+    fixture = 'tests/fixtures/minitab19_parity/phase4/case_inputs.json'
+    (repo / fixture).parent.mkdir(parents=True)
+    (repo / fixture).write_text('{"n":5}')
+    (repo / 'LICENSE').write_text('original')
+    track_fixture_sources(repo)
+    args = dict(dirs=('tests',), files=('LICENSE',))
+    bundle = tmp_path / 'bundle'
+    make_zip.stage_source(repo, bundle, **args)
+    make_zip.write_manifest(bundle, bundle / 'SOURCE-MANIFEST.txt')
+    (bundle / 'tests/extra.csv').write_text('not in manifest')
+    result = tmp_path / 'rebuilt'
+    staged = make_zip.stage_source(bundle, result, **args)
+    assert {p.relative_to(result).as_posix() for p in staged} == {'LICENSE', fixture}
+    assert (result / fixture).read_bytes() == (repo / fixture).read_bytes()
+    (bundle / fixture).write_text('changed')
+    with pytest.raises(ValueError, match='digest mismatch'):
+        make_zip.stage_source(bundle, tmp_path / 'changed', **args)
+    (bundle / 'SOURCE-MANIFEST.txt').unlink()
+    with pytest.raises(ValueError, match='SOURCE-MANIFEST'):
+        make_zip.stage_source(bundle, tmp_path / 'no-manifest', **args)
+
+
+def test_source_manifest_rejects_noncanonical_or_duplicate_names(tmp_path):
+    import hashlib
+    root = tmp_path / 'bundle'
+    root.mkdir()
+    (root / 'LICENSE').write_text('a')
+    line = hashlib.sha256(b'a').hexdigest() + '  '
+    for records, message in [
+        ([line+'../outside.txt'], 'Invalid source entry'), ([line+'C:/elsewhere.txt'], 'Invalid source entry'),
+        ([line+'a\\\\b'], 'Invalid source entry'), ([line+'LICENSE', line+'license'], 'Duplicate source path'),
+    ]:
+        (root / 'SOURCE-MANIFEST.txt').write_text('SHA256  RELATIVE-PATH\n'+'\n'.join(records)+'\n')
+        with pytest.raises(ValueError, match=message):
+            make_zip.stage_source(root, tmp_path / str(len(message) + len(records)),
+                                  dirs=(), files=('LICENSE',))
+
+
+def test_source_stage_rejects_linked_parent_or_destination(tmp_path, monkeypatch):
+    root = tmp_path / 'repo'
+    (root / 'code/sub').mkdir(parents=True)
+    (root / 'code/sub/main.py').write_text('pass')
+    track_fixture_sources(root)
+    # Host-independent check of the Windows junction/reparse decision during path descent.
+    original = make_zip._linked
+    monkeypatch.setattr(make_zip, '_linked', lambda path: path == root/'code/sub' or original(path))
+    with pytest.raises(ValueError, match='Linked source entry'):
+        make_zip.stage_source(root, tmp_path/'stage', dirs=('code',), files=())
+    with pytest.raises(ValueError, match='must be separate'):
+        make_zip.stage_source(root, root/'stage', dirs=('code',), files=())
 
 
 def test_smoke_launch_ignores_placeholder_tk_window(monkeypatch):

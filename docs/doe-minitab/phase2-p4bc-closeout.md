@@ -1,5 +1,7 @@
 # DOE Phase 2 P2-4B/P2-4C 收尾报告
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 日期：2026-10-30
 
 原 P4BC 独立验收状态：ACC-01～08 本地验收完成，Taguchi 与 Mixture 两个单元均为 `READY_FOR_INDEPENDENT_REVIEW`。以下独立工作树细节属于历史记录；本地 main 合并后的联合验收见文末，不将本地通过改写为独立 `APPROVE`。

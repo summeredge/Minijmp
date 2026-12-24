@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { desktop, type NewSheet, type PlotSource } from './bridge'
-import type { PlotTarget } from './plotRows'
+import { mergeRows, type PlotTarget } from './plotRows'
 
 const props = defineProps<{ source: PlotSource; target: () => PlotTarget | HTMLElement | undefined; disabled?: boolean }>()
 const emit = defineEmits<{ created: [sheet: NewSheet] }>()
@@ -100,7 +100,7 @@ async function finish(e: PointerEvent) {
       if (active.value instanceof HTMLElement) return
       hits = active.value.rows(box)
     }
-    rows.value = append && rows.value ? [...new Set([...rows.value, ...hits])] : hits
+    rows.value = mergeRows(rows.value, hits, append)
     boxes.value = append ? [...boxes.value, box] : [box]
   } catch (reason) { error.value = (reason as Error).message }
   finally { bounds.value = undefined; pending.value = false }

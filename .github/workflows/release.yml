@@ -106,7 +106,7 @@ jobs:
             tests/test_g12_tables.py::test_utilities_interval_computation_and_reviewed_source `
             -k 'not test_pi_reader_top_level_error_output' -q
           if ($LASTEXITCODE -ne 0) { throw 'Release tests failed.' }
-          node --test web-ui/tests/analysisFormLayout.test.mjs tests/test_web_only_pi.mjs
+          node --test web-ui/tests/analysisFormLayout.test.mjs web-ui/tests/plotRows.test.mjs tests/test_web_only_pi.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Frontend layout contracts failed.' }
 
       - name: Build the public candidate

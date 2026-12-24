@@ -1,5 +1,7 @@
 # 工作包 G 收尾记录
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 **状态：`WORK_PACKAGE_G_PARTIAL_READY_FOR_REVIEW`**
 
 G0–G6 的限定范围已实现并通过本地独立数学、真实 Tk 与工程闭环验证；ACC-049、052、053 保持 `partial`，独立 Review 尚未提交。本记录不是 Review APPROVE。

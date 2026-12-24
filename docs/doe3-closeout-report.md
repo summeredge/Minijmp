@@ -1,5 +1,7 @@
 # DOE-3 收尾报告
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](repository-evidence.md)。
+
 日期：2026-10-27  
 项目：`C:\Users\shaoy\Documents\Minijmp`  
 基线：`main` / `origin/main`，HEAD `618a19203f9e77d7b37ecdf637707a02c456fd15`；开始时工作区干净。

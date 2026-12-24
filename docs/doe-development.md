@@ -1,5 +1,7 @@
 # DOE 开发合同
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](repository-evidence.md)。
+
 ## 当前阶段（2026-10-31）
 
 DOE Phase 2 P2-6.5 在约定支持范围内完成。P2-6A/B 的13项已从算法、GUI及工程恢复核定；DOE Schema v5与Mixture Schema 1/2保持兼容。80项为75 implemented、2 partial、1 unknown、2 excluded；不是Minitab全产品parity。新增Schur补独立参考覆盖26个多分类DSD组合，生产统计算法未改。完整测试、限制和Git收尾见 [最终验收](../Out/p2_6_doe_function_completion/p2-6-final-acceptance.md)。下一阶段为后续版本需求与范围规划，尚未启动。

@@ -1,5 +1,7 @@
 # DOE Phase 2 P2-3：多因子平衡 Split-Plot 收尾
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 日期：2026-10-29
 状态：`APPROVE_SCOPED`（两个独立 Review 单元获限定范围批准；P3-ACC-01～06 本地通过，P3-REV-01 修复通过）
 

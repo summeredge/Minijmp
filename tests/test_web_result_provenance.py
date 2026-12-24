@@ -39,6 +39,7 @@ def test_plot_selection_preserves_source_and_checks_snapshot(kind):
     pd.testing.assert_frame_equal(ws._frame('Source'), original)
     pd.testing.assert_frame_equal(ws._frame(target).reset_index(drop=True),
                                   original.iloc[[0, 2, 4, 5]].reset_index(drop=True))
+    assert ws.result_snapshot(index) == result
     for rows in ([], [1, 7], list(range(1, 7))):
         with pytest.raises(ValueError):
             desktop.plot_rows_to_sheet(source, rows, True)

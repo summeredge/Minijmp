@@ -1,5 +1,7 @@
 # 工作包 D 收尾记录
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 **状态：`WORK_PACKAGE_D_READY_FOR_REVIEW`**  
 本地限定实现、独立数学、Tk 和工程闭环已完成；仍有未覆盖的 Minitab 产品选项，因此矩阵的相关 feature 保持 `partial`。本记录不是独立 Review APPROVE。
 

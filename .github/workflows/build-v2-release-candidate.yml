@@ -94,7 +94,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Python release and web tests failed.' }
 
       - name: Check the frontend layout contracts
-        run: node --test web-ui/tests/analysisFormLayout.test.mjs tests/test_web_only_pi.mjs
+        run: node --test web-ui/tests/analysisFormLayout.test.mjs web-ui/tests/plotRows.test.mjs tests/test_web_only_pi.mjs
 
       - name: Build and verify the candidate with the release script
         shell: powershell

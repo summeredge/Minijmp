@@ -3,10 +3,14 @@
 import argparse
 from fnmatch import fnmatchcase
 import hashlib
+import os
+import re
+import stat
+import subprocess
 import sys
 import time
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 # Build caches never belong in a release archive, including PIReader obj/bin output.
@@ -19,13 +23,16 @@ DLP_HEADER = b'%TSD-Header-'
 SOURCE_DIRS = ('code', 'help', 'icon', 'sample_data', 'web-ui', 'packaging',
                'PIReader', 'tests', 'tools', 'docs', '.github')
 SOURCE_FILES = ('.gitignore', 'LICENSE', 'README.md', 'CHANGES', 'AGENTS.md', 'CODING_STANDARDS.md',
-                'CONTRIBUTING.md', 'requirements.txt', 'start.py', 'setup_env.bat',
+                'CONTRIBUTING.md', 'README_EN.md', '.gitattributes', '.readthedocs.yaml',
+                'requirements.txt', 'start.py', 'setup_env.bat',
                 'win_start.bat', 'win_start_no_cmd_win.vbs', 'PACKAGING.md')
 WEB_SOURCE_FILES = ('start_web.py', 'start_mcp.py', 'requirements-web.txt', 'requirements-mcp.txt')
 SOURCE_FILES += WEB_SOURCE_FILES
 SOURCE_SKIP_SUFFIXES = {'.log', '.tmp', '.bak', '.orig', '.swp'}
 SOURCE_SKIP_NAMES = {'.DS_Store', 'Thumbs.db', 'local_settings.py'}
-SOURCE_SKIP_PATHS = {
+# These tracked vendor manuals have not been cleared for public redistribution.
+REFERENCE_ONLY_PDFS = {'docs/ext/GageRRWhitePaper.pdf', 'docs/minitab19_session_commands.pdf'}
+SOURCE_SKIP_PATHS = REFERENCE_ONLY_PDFS | {
     'packaging/windows/pireader/PIReader.exe',
     'PIReader/PIReader.exe',
     'PIReader/config.txt',
@@ -44,17 +51,24 @@ SOURCE_SKIP_PATTERNS = (
 )
 
 
+def _linked(path):
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0)
+                                              & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def package_files(source):
     source = Path(source)
     files = []
-    for path in sorted(source.rglob('*')):
-        relative = path.relative_to(source)
-        if not path.is_file() or SKIP_DIRS.intersection(relative.parts):
-            continue
-        if path.suffix.lower() in SKIP_SUFFIXES:
-            continue
-        files.append(path)
-    return files
+    for base, dirs, names in os.walk(source):
+        dirs[:] = [name for name in dirs if name not in SKIP_DIRS]
+        for name in dirs + names:
+            path = Path(base) / name
+            if _linked(path):
+                raise ValueError(f'Linked package input: {path}')
+        files.extend(Path(base) / name for name in names
+                     if Path(name).suffix.lower() not in SKIP_SUFFIXES)
+    return sorted(files)
 
 
 def zip_directory(source, destination, root_name=None):
@@ -140,30 +154,90 @@ def write_manifest(root, destination):
     return len(files)
 
 
+def _relative_name(name):
+    # Only portable, relative file names. Do not normalize aliases into valid entries.
+    parts = name.split('/')
+    if (PureWindowsPath(name).drive or ':' in name or '\\' in name or
+            any(not part or part in ('.', '..') or part[-1] in ' .' or
+                PureWindowsPath(part).is_reserved() for part in parts) or
+            any(ord(c) < 32 for c in name)):
+        raise ValueError(f'Invalid source entry: {name!r}')
+    return PurePosixPath(name)
+
+
+def _controlled_names(root):
+    if (root / '.git').exists():
+        args = ['git', '-C', str(root)]
+        data = subprocess.check_output([*args, 'ls-files', '--stage', '-z']).decode('utf-8')
+        for item in data.split('\0'):
+            if item:
+                fields, name = item.split('\t', 1)
+                mode, _object, stage = fields.split()
+                if stage != '0' or mode not in ('100644', '100755'):
+                    raise ValueError(f'Non-regular or unmerged Git entry: {name}')
+                yield _relative_name(name), None
+        return
+    manifest = root / 'SOURCE-MANIFEST.txt'
+    if not manifest.is_file() or _linked(manifest):
+        raise ValueError('Source needs a Git checkout or its original SOURCE-MANIFEST.txt.')
+    lines = manifest.read_text(encoding='utf-8-sig').splitlines()
+    if not lines or lines[0] != 'SHA256  RELATIVE-PATH':
+        raise ValueError('Invalid SOURCE-MANIFEST.txt header')
+    for line in lines[1:]:
+        match = re.fullmatch(r'([0-9a-fA-F]{64})  (.+)', line)
+        if not match:
+            raise ValueError('Invalid source manifest record')
+        yield _relative_name(match[2]), match[1].upper()
+
+
 def stage_source(root, destination, dirs=SOURCE_DIRS, files=SOURCE_FILES):
-    """Copy the on-disk sources used for the build, tracked or not."""
-    root, destination = Path(root), Path(destination)
-    missing = [name for name in dirs + files if not (root / name).exists()]
-    if missing:
-        raise FileNotFoundError('Missing build input: ' + ', '.join(missing))
-    staged = []
-    for path in package_files(root):
-        relative = path.relative_to(root)
-        relative_name = relative.as_posix()
-        if relative.parts[0] not in dirs and relative_name not in files:
+    """Use only tracked checkout paths or hash-verified paths from an extracted bundle."""
+    root, destination = Path(root).resolve(), Path(destination)
+    if destination.is_symlink() or (destination.exists() and _linked(destination)):
+        raise ValueError('The source staging directory may not be a link.')
+    destination = destination.resolve()
+    if root == destination or root in destination.parents or destination in root.parents:
+        raise ValueError('Source and staging directories must be separate.')
+    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+        raise ValueError('Source staging directory must be empty.')
+    missing_dirs = [name for name in dirs if not (root / name).is_dir()]
+    if missing_dirs:
+        raise FileNotFoundError('Missing build directories: ' + ', '.join(missing_dirs))
+    seen, staged = set(), []
+    for relative, digest in _controlled_names(root):
+        name = relative.as_posix()
+        key = name.casefold()
+        if key in seen:
+            raise ValueError(f'Duplicate source path: {name}')
+        seen.add(key)
+        if relative.parts[0] not in dirs and name not in files:
             continue
-        if (path.suffix.lower() in SOURCE_SKIP_SUFFIXES
-                or path.name in SOURCE_SKIP_NAMES
-                or path.name == '.env' or path.name.startswith('.env.')
-                or path.name.startswith(('~$', 'draft-'))
-                or relative_name in SOURCE_SKIP_PATHS
-                or any(fnmatchcase(relative_name, pattern)
-                       for pattern in SOURCE_SKIP_PATTERNS)):
+        if (SKIP_DIRS.intersection(relative.parts) or
+                relative.suffix.lower() in SKIP_SUFFIXES | SOURCE_SKIP_SUFFIXES or
+                relative.name in SOURCE_SKIP_NAMES or relative.name == '.env' or
+                relative.name.startswith(('.env.', '~$', 'draft-')) or
+                relative.name.lower().startswith('osisoft.') or
+                name in SOURCE_SKIP_PATHS or any(fnmatchcase(name, pattern) for pattern in SOURCE_SKIP_PATTERNS)):
             continue
+        path = root
+        for part in relative.parts:
+            path /= part
+            if path.is_symlink() or (path.exists() and _linked(path)):
+                raise ValueError(f'Linked source entry: {name}')
+        if digest is None and not path.exists():
+            continue  # A tracked working-tree deletion is not a build input.
+        if not path.is_file():
+            raise FileNotFoundError(f'Missing source input: {name}')
+        data = path.read_bytes()
+        if digest and hashlib.sha256(data).hexdigest().upper() != digest:
+            raise ValueError(f'Source manifest digest mismatch: {name}')
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(path.read_bytes())
+        target.write_bytes(data)
         staged.append(target)
+    missing = [name for name in files if not (destination / name).is_file()]
+    if missing:
+        raise FileNotFoundError('Missing controlled build input: ' + ', '.join(missing))
     return staged
 
 
@@ -224,7 +298,7 @@ def main(argv=None):
         else:
             staged = stage_source(args.root, args.destination)
             print(f'STAGED={len(staged)}')
-    except (OSError, ValueError, RuntimeError, KeyError) as error:
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.CalledProcessError) as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 1
     return 0

@@ -121,7 +121,7 @@ The correlation ellipse is a strong tool to visualize the direction and strength
      - .. image:: images/cor_p2.png
      - .. image:: images/cor_p3.png
 
-The screenshots show different levels of correlations. The data is available at `data_sample` folder in the CSV file of `human_age_prediction-Kaggle`. 
+The screenshots show different levels of correlation. The original example used ``sample_data/human_age_prediction-Kaggle.csv`` in upstream Minijmp (commit ``c684c7d919294119a563c099eb854c2a841197f9``). Its original repository path can be read at MiniJMP revision 2f8336d1131fca55a0db1fa6d74d80304b94b6fa. That historical dataset is no longer distributed with the current source.
 
 To discuss the mechanism behind the ellipse, we first look at the univariate Normal Distribution, i.e., distribution changing via one variable. The area under the PDF curve corresponds to probability: 68% area between ± σ and 95% between ± 1.96σ.
 

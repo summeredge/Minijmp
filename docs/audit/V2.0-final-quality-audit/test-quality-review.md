@@ -1,5 +1,7 @@
 # 测试体系与实际执行
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../../repository-evidence.md)。
+
 **结论：ITERATE。** 本次对指定提交做了一次隔离测试。全部安全可执行项的结果和主动排除的例外分开列示。测试并不等价于业务正确性，尤其不能用旧 Tk 菜单、Python 模型对象、布局纯函数或标题栏检查，代替 WebView2 中真实用户的编辑和判断。
 
 版本 `main` / `origin/main` = `77e43d215f673e1a90b2cbecf147c1b2f1de0c96`。方法参照 `AGENTS.md`、`CODING_STANDARDS.md:5–7`、`CONTRIBUTING.md`、`PACKAGING.md`、`web-ui/DESIGN.md:109–123` 及现有测试、发布工作流。历史缺陷参考 `docs/reviews/2026-12-09-v2-source-remediation.md`，未把旧测试结果继承为本次通过。

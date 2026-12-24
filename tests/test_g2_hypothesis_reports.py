@@ -248,12 +248,35 @@ def test_two_sample_t_methods_direction_and_ci(report, alpha, pooled, d0, summar
     numeric_cells([tables[2].rows[1][2], tables[2].rows[2][1]], [upper, lower])
 
 
+@pytest.mark.parametrize('pooled', [False, True])
+@pytest.mark.parametrize('swap', [False, True])
+def test_two_sample_t_preserves_sub_ulp_mean_difference(pooled, swap):
+    # At 2**52 both raw samples are exactly representable; their means are not.
+    # Compare with SciPy in local coordinates: the signed difference is ±0.3, not ±1.
+    a, b = np.array([0., 0., 1., 1.]), np.array([0., 1., 1., 1., 1.])
+    if swap:
+        a, b = b, a
+    actual = t_test_2samples((2**52 + a).tolist(), (2**52 + b).tolist(), pooled=pooled)
+    for alternative, key in [('two-sided', 'p'), ('less', 'p lower'), ('greater', 'p upper')]:
+        ref = stats.ttest_ind(b, a, equal_var=pooled, alternative=alternative)
+        assert actual['t'] == pytest.approx(ref.statistic, rel=1e-12)
+        assert actual['df'] == pytest.approx(ref.df, rel=1e-12)
+        assert actual[key] == pytest.approx(ref.pvalue, rel=1e-12)
+        interval = ref.confidence_interval(.95)
+        if alternative == 'two-sided':
+            assert actual['CI'] == pytest.approx(tuple(interval), rel=1e-12)
+        elif alternative == 'less':
+            assert actual['CI upper one-sided'] == pytest.approx(interval.high, rel=1e-12)
+        else:
+            assert actual['CI lower one-sided'] == pytest.approx(interval.low, rel=1e-12)
+
+
 @pytest.mark.parametrize('phase,case,pooled', [
     (4, 'two_sample_pooled_t', True), (5, 'welch_t_different_missing', False),
 ])
 def test_phase3_two_sample_bounds(phase, case, pooled):
-    archive = ROOT / 'Out/statistics_minitab19_parity' / f'phase{phase}'
-    fixture = json.loads((archive / 'case_inputs.json').read_text(encoding='utf-8'))['cases'][case]
+    source = Path(__file__).parent / 'fixtures/minitab19_parity' / f'phase{phase}/case_inputs.json'
+    fixture = json.loads(source.read_text(encoding='utf-8'))['cases'][case]
     a, b = [[x for x in fixture[key] if x is not None] for key in ('sample1', 'sample2')]
     options = dict(alpha=1-fixture['confidence'], pooled=pooled)
     result = t_test_2samples(a, b, **options)

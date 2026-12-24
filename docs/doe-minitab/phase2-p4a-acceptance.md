@@ -1,5 +1,7 @@
 # DOE Phase 2 P2-4A：验收跟踪
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 日期：2026-10-30
 状态：`DSD_STEPWISE_SELECTION` 保持 `APPROVE_SCOPED`；`PB_FOLDOVER_ESTIMABILITY` 为 `READY_FOR_INDEPENDENT_REVIEW`。P4A-ACC-01～06 本地通过；本次不重新开发 DSD，也不为 PB 自行改为 APPROVE。
 

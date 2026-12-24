@@ -240,6 +240,8 @@ def test_no_string_table_ports_and_computations_unchanged(module):
         assert_remediated_statistics_source(f'{module}.py', source)
     else:
         baseline = json.loads(FIXTURE.read_text(encoding='utf-8'))
+        # t_test and proportion_test pin e10c31d, not its parent: see the local-coordinate
+        # t/Z and exact Fraction Blaker oracles in test_g2_hypothesis_reports / test_final_audit_statistics_a.
         assert computation_hash(module) == baseline['computation'][module]
 
 

@@ -1,5 +1,7 @@
 # DOE 工作包 H 收尾记录
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 日期：2026-10-29。状态：`WORK_PACKAGE_H_APPROVED_SCOPED`。H0–H6 限定范围开发完成；根据用户提供的上一轮 ChatGPT 独立 Review 结果，结论为 APPROVE（限定范围）。该静态 Review 不替代本轮测试，也不声明完整 Minitab 22 功能、标准序、报表格式或数值一致。
 
 ## H0 基线、方法合同与独立参考

@@ -99,6 +99,12 @@ PIReader/ 源码由 MiniJMP 项目自研，按项目 GPL-3.0-or-later 许可。�
 
 SOURCE-PROVENANCE 记录源码来源。维护者确认 PI-Data-Viewer 适配器、PIReader C# 程序及编译产物均为自研，纳入 MiniJMP GPL v3。公开包继续复用固定 PIReader.exe。Hoeffding D 的独立实现和 Hmisc 移植依据见来源清单。SBOM记录实际依赖、二进制、未知版本/许可与排除组件，不以requirements清单代替实际打包核对。
 
+## 对应源码的输入边界
+
+工作树只按 Git 索引列出文件名，复制当前工作树内容；未跟踪文件、忽略的探针输出、整个 `Out/`、本机配置、SDK DLL 和两份未获确认再分发许可的第三方 PDF 不进入公开源码包。新增正式文件应经正常评审纳入版本控制。README 中英文版、Git 属性、Read the Docs 配置、测试夹具和上游许可随源分发；运行包的 11 个示例由构建脚本单独列出。保留源工程中的原始示例不表示 Web 入口允许打开旧 pickle。
+
+从无 Git 的解压源码重建时，按原始 `SOURCE-MANIFEST.txt` 选择并验证源码摘要；缺失清单、列出的源码缺失、摘要不符、非规范或重复路径均拒绝。需先确认下载来源和包摘要，清单本身不能证明作者身份。重建生成的说明文件按当前构建重新生成，不把目录中额外的文件当成源码。
+
 ## 一致性与冒烟
 
 工具复用make_zip的DLP文件头扫描、CRC、全文件hash与EXE条目hash比较。ZIP落盘后等待120秒沉降，间隔读取一致才写hash，之后再等待90秒复核；不调整Defender/DLP策略。构建目录与新解压目录分别启动冒烟，90 秒内要看到“MiniJMP · 工作区”；启动等待窗口不算成功。工具写SHA256SUMS时不计算其自身，BUILD-INFO不自包含其自身摘要。
@@ -107,6 +113,15 @@ SOURCE-PROVENANCE 记录源码来源。维护者确认 PI-Data-Viewer 适配器�
 & .venv/Scripts/python.exe tools/make_zip.py inspect dist/MiniJMP-V<版本>-Release/MiniJMP-V<版本>-Windows-x64.zip --entry MiniJMP-V<版本>/MiniJMP.exe
 & .venv/Scripts/python.exe tools/smoke_launch.py dist/MiniJMP-V<版本>/MiniJMP.exe 90 --ready-title 'MiniJMP · 工作区'
 ```
+
+**源码工作区的人工验收**（在 Windows 上先构建前端）：运行 `python tools/smoke_web_ui.py [--output 结果目录]`；旧的 `tools/verify_ux_behavior.py` 入口调用同一检查。默认结果放入系统临时目录；显式输出目录不能已有同名报告，所有测试工作表、日志和浏览器数据使用临时路径。正常结束才写 `behavior.json`，业务断言失败返回非零。可加 `--large-scatter`（25 万点）、`--large-trend`（10 万行）或 `--screenshot 新文件.png`。不读写用户剪贴板；旧 `--skip-system-clipboard` 不再需要且不是有效参数。真实出包的启动检查仍用上面的 `smoke_launch.py`。
+
+| 原探针场景 | 保留的核对方式 |
+|---|---|
+| 打开工程、跨工作表、键盘编辑/撤销、保存重开、来源与回读 | 统一探针：真实 WebView2 菜单和可见单元格，交叉核对 JS 桥与保存后的结果 |
+| 散点图、趋势、大数据可视化、画面截取 | 统一探针：ECharts 完成渲染；大数据及截图为显式选项 |
+| 数值约束或操作失败 | 统一探针：相反的上下限必须得到错误且可取消；探针线程的异常使进程返回非零 |
+| 工程、表操作、导入导出、公式、结果与图形的数据契约 | `tests/test_workspace_api.py`、`test_web_project.py`、`test_worksheet_formulas.py`、`test_web_result_gallery.py`、`test_web_line_axes.py`；统计/DOE 另有专题测试。这些不等于对每个菜单、原生剪贴板、主题或性能指标的实际桌面验收。 |
 
 对应源码保留GPL、原始署名、构建说明；SOURCE-MANIFEST记录源码包逐项摘要。检查SOURCE-BUNDLE-INFO的Commit与BUILD-INFO及annotated tag一致。审核材料中的Commit/hash由release_metadata.py --finalize从冻结源码及实际ZIP填写。
 

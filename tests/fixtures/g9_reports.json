@@ -116,8 +116,8 @@
     "ti_dialog_summary": 2
   },
   "computation": {
-    "t_test": "1311713883d15ed824376a5b2f24f76545cf33de768f7667e5072d41f53ab724",
-    "proportion_test": "5edf55ba1376e9db31a643ebace0ad8dcd8f2bf39a48fb64c6764d471d27bd3f",
+    "t_test": "b50648562ef1fd8d6d30266b60bec8261ccd30a4eebbc35ba555060c447149a7",
+    "proportion_test": "e6f5a2f5bb40d6589f4717ca59108f41e7d3875ab995077cdd522b2fe3b6886d",
     "chi_sq": "cca6984c51cbbea1bade3c5f676779f9e7df8cf4830679d5dd155f989cf986e4",
     "chi2_dialog": null,
     "one_way_ANOVA": "10f24651fccb51e8d0aa10c2c2626e2db1f925b44a8b564346b942adbb4df734",

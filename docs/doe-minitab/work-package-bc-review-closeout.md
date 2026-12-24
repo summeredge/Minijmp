@@ -1,5 +1,7 @@
 # 工作包 B+C 联合独立 Review 收尾（2026-10-28）
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 状态：**BC_READY_FOR_INDEPENDENT_REVIEW**。限定范围的本地联合回归通过；本地证据与独立 LRM Review 分开记录，尚无独立 Review APPROVE。C 五项官方完整范围仍为 partial。
 
 ## 快照与范围

@@ -1,5 +1,7 @@
 # V2.0 独立 UI/UX 审查缺陷闭合（UX-01～UX-14）
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。 各视口保留的 JSON 和代表截图见索引。
+
 日期：2026-12-09。分支 `next/web-ui`；独立审查源码基线 `571403b`，候选基线 `WebPreview-5ac4878`，V1.5.0 对照 `6572719`。本轮只处理 Phase 2 已确认缺陷，不进入 Phase 3 全局推广。
 
 ## 结论
@@ -35,7 +37,7 @@ UX-01～UX-14 均已按任务范围处理。UX-01～UX-04 关闭；UX-05～UX-11
 
 ## 证据
 
-- `docs/review/v2-ui-redesign/ux-fix-check/`：1266×746 基准几何与截图。
+- `docs/review/v2-ui-redesign/ux-fix-check/`：常规窗口的基准几何（保留 JSON 所记录的 CSS 视口为 1252×732；旧图见历史索引）。
 - `docs/review/v2-ui-redesign/ux-fix-775/`：CSS 视口 761×686（断点上）。
 - `docs/review/v2-ui-redesign/ux-fix-761/`：窗口 747×686（断点下）。
 - `docs/review/v2-ui-redesign/ux-fix-css640/`：CSS 视口 640×360，直方图、CSV、DOE 优化、通用绘图器。

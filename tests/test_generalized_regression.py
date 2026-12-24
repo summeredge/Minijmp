@@ -14,8 +14,8 @@ from advanced_regression import fit_regression
 
 
 def test_poisson_phase4_model_summary():
-    archive = Path(__file__).resolve().parents[1] / 'Out/statistics_minitab19_parity/phase4'
-    case = json.loads((archive / 'case_inputs.json').read_text(encoding='utf-8'))['cases']['poisson']
+    source = Path(__file__).parent / 'fixtures/minitab19_parity/phase4/case_inputs.json'
+    case = json.loads(source.read_text(encoding='utf-8'))['cases']['poisson']
     x, y = np.asarray(case['x']), np.asarray(case['y'])
     frame = pd.DataFrame({'x': [*x, np.nan], 'y': [*y, 50]})
     result = fit_regression(frame, 'y', ['x'], model='Poisson', missing='drop')

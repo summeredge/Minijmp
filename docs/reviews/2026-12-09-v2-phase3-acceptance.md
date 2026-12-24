@@ -1,5 +1,7 @@
 # MiniJMP V2.0 Phase 3 覆盖清单
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。 阶段截图脚本 capture_phase3_closeout.py 已归入该 Git 快照。
+
 日期：2026-12-09
 
 基线：next/web-ui@3ae643f 的 Phase 3 候选及本轮收尾改动。本文记录逐入口能力的真实适用范围；几何检查只作辅助，视觉结论以真实 WebView2 截图为准。

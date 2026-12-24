@@ -17,7 +17,7 @@ from utilities import prediction_statistics
     ('two_way_additive', None),
 ])
 def test_press_against_deleted_row_fits(case_id, display):
-    source = Path(__file__).resolve().parents[1] / 'Out/statistics_minitab19_parity/phase4/case_inputs.json'
+    source = Path(__file__).parent / 'fixtures/minitab19_parity/phase4/case_inputs.json'
     cases = json.loads(source.read_text(encoding='utf-8'))['cases']
     if case_id.startswith('ols'):
         case = cases[case_id]

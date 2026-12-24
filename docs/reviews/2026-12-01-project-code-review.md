@@ -1,5 +1,7 @@
 # MiniJMP 全项目代码审查
 
+> 阶段记录：原命令与通过数只适用于文中验收版本，不是当前 Web 版复跑步骤。退役 Tk 测试可在迁移前提交 60dbc2f 查阅；现行入口和未覆盖项见[历史证据与现行复验](../repository-evidence.md)。
+
 2026-12-01 · Windows x64 · 本地 main · v1.4.2 · `359d713237df92c645e80de1f64eff02b3370047`
 
 ## 一、总体结论
@@ -28,7 +30,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低至中**
 
-- **位置与调用路径**　[code/MiniJMP.py:345–348](../../code/MiniJMP.py#L345-L348) 的 Xbar-S 和 S 单图入口 → [code/ctrlchart_dialog.py:225](../../code/ctrlchart_dialog.py#L225) → [code/control_chart.py:444](../../code/control_chart.py#L444) 的 `x_plot` → `:122` 的 `xBar_S` 历史 σ 分支。
+- **位置与调用路径**　[code/MiniJMP.py:345–348](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/MiniJMP.py#L345-L348) 的 Xbar-S 和 S 单图入口 → [code/ctrlchart_dialog.py:225](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/ctrlchart_dialog.py#L225) → [code/control_chart.py:444](../../code/control_chart.py#L444) 的 `x_plot` → `:122` 的 `xBar_S` 历史 σ 分支。
 - **根因与影响**　图上绘制原始子组样本标准差 S，历史过程标准差 σ 却直接作为 S 的中心线。正态过程下 E(S)=c₄σ，SD(S)=σ√(1−c₄²)。这会抬高上限，使真实越限点不出现在异常报告中。
 - **触发与证据**　历史均值 0、σ=2、k=3，子组 `[-4.8,0,4.8]` 和 `[-1,0,1]`。实际报告中心线 2、UCL 5.13634，第一组 S=4.8 未报警。n=3 时 c₄=√π/2，独立计算应为中心线 1.77245、UCL 4.55196、LCL 0。[tests/test_independent_subgroup_charts.py:59](../../tests/test_independent_subgroup_charts.py#L59) 虽独立算 c₄，却断言错误的中心线 2。
 - **修复与验证**　复用函数现有 `c₄σ ± kσ√(1−c₄²)` 分支，按每组 n 计算限值。核对 Xbar-S、S 单图及阶段分析的重复修正。测试同时断言 4.8 越限和对应报告行。
@@ -37,7 +39,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/MiniJMP.py:181](../../code/MiniJMP.py#L181) 计算菜单 → [code/modified_table.py:76](../../code/modified_table.py#L76) 的 `calculator` → [code/worksheet_formulas.py:369](../../code/worksheet_formulas.py#L369) 的 `CalculatorDialog.ok` → [code/modified_table.py:153](../../code/modified_table.py#L153) 的 `define_formula`。[code/pandastable_local/core_orig.py:2067](../../code/pandastable_local/core_orig.py#L2067) 的 `showAll` 恢复整表。保存取 [code/worksheets.py:809](../../code/worksheets.py#L809) 的 `_full_frame`。
+- **位置与调用路径**　[code/MiniJMP.py:181](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/MiniJMP.py#L181) 计算菜单 → [code/modified_table.py:76](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/modified_table.py#L76) 的 `calculator` → [code/worksheet_formulas.py:369](../../code/worksheet_formulas.py#L369) 的 `CalculatorDialog.ok` → [code/modified_table.py:153](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/modified_table.py#L153) 的 `define_formula`。[code/pandastable_local/core_orig.py:2067](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pandastable_local/core_orig.py#L2067) 的 `showAll` 恢复整表。保存取 [code/worksheets.py:809](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L809) 的 `_full_frame`。
 - **根因与影响**　公式更新当前可见的 `model.df`，保存和取消筛选使用缓存的完整表。右键菜单虽然禁止了筛选时粘贴，仍允许分配公式。
 - **触发与证据**　真实 Tk 工作表 `x=[1,2,3]`，筛选 `x >= 2` 后对新列 `double` 计算 `C1*2`。可见 `[4,6]`，保存取到的整表只有 `x`，关闭筛选后结果列消失。关联模式还留下指向已消失目标列、当时标为有效的定义。普通用户处理子集即可触发。
 - **修复与验证**　在写公式的共用入口复用现有 `requireUnfiltered()`，同时禁用筛选视图中的相关写操作。保留查看公式。覆盖一次性和关联两种模式。
@@ -46,7 +48,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/worksheet_formulas.py:99](../../code/worksheet_formulas.py#L99) 的 `_eval`、`:221` 的 `_evaluate`。界面由 [code/modified_table.py:153](../../code/modified_table.py#L153) 的 `define_formula` 使用。
+- **位置与调用路径**　[code/worksheet_formulas.py:99](../../code/worksheet_formulas.py#L99) 的 `_eval`、`:221` 的 `_evaluate`。界面由 [code/modified_table.py:153](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/modified_table.py#L153) 的 `define_formula` 使用。
 - **根因与影响**　两个操作数均为整数列时，NumPy 先按固定位宽乘法运算，之后才转浮点并检查有限性。已经回绕的结果是有限数，能进入统计、保存及导出。
 - **触发与证据**　两列 int64 各填 `4_000_000_000`，`C1*C2` 实际为 `-2.4467440737095516e18`，Python 整数乘法为 `16000000000000000000`。int32 的 `50000×50000` 也从 `2500000000` 变成 `-1794967296`。两次均无公式警告。触发取决于输入位宽及结果大小。
 - **修复与验证**　按列公式已有的浮点结果约定，在算术运算前转换操作数。对需要精确整数的情况另做明确校验。用上述两种位宽检查结果和符号，并保留现有除零行为。
@@ -55,7 +57,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/chi2_dialog.py:65](../../code/chi2_dialog.py#L65) 的 `Chi2TableDialog.apply` 分别清洗频数和标签。[code/utilities.py:637](../../code/utilities.py#L637) 的 `number_2Dlist` 删除非有限频数行。[code/chi_sq.py:198](../../code/chi_sq.py#L198) 的 `chi_square` 按标签序号取频数。
+- **位置与调用路径**　[code/chi2_dialog.py:65](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/chi2_dialog.py#L65) 的 `Chi2TableDialog.apply` 分别清洗频数和标签。[code/utilities.py:637](../../code/utilities.py#L637) 的 `number_2Dlist` 删除非有限频数行。[code/chi_sq.py:198](../../code/chi_sq.py#L198) 的 `chi_square` 按标签序号取频数。
 - **根因与影响**　汇总数据带行标签时，程序通过两套过滤规则分别产生标签和矩阵，随后按位置拼合。缺一个标签就可能把统计量归给另一组。
 - **触发与证据**　直接运行生产对话框 `apply`。标签 `[甲,空,丙]`，频数两列 `[10,20,1]`、`[1,2,12]`，输出把 `(20,2)` 标给丙，遗漏丙的 `(1,12)`，合计却仍含三行。若标签完整而中间一个频数缺失，会抛出 `IndexError`。
 - **修复与验证**　按同一行建立标签与频数，明确提示缺失行的处理方式。校验标签数与矩阵行数。用缺失位置不同的两例断言报告每个标签、数值和合计。
@@ -64,7 +66,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **中**
 
-- **位置与调用路径**　[code/anova_dialog.py:227](../../code/anova_dialog.py#L227)、`:296` 调用 [code/one_way_ANOVA.py:116](../../code/one_way_ANOVA.py#L116) 的 `JMP_ANOVA_t_test`，其中约 `:177` 起按均值顺序构造分组。[tests/test_g3_anova_reports.py:129](../../tests/test_g3_anova_reports.py#L129) 明确断言这一错误组合。
+- **位置与调用路径**　[code/anova_dialog.py:227](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/anova_dialog.py#L227)、`:296` 调用 [code/one_way_ANOVA.py:116](../../code/one_way_ANOVA.py#L116) 的 `JMP_ANOVA_t_test`，其中约 `:177` 起按均值顺序构造分组。[tests/test_g3_anova_reports.py:129](../../tests/test_g3_anova_reports.py#L129) 明确断言这一错误组合。
 - **根因与影响**　算法按相邻组和端点扩展，缺少组内所有成对比较的约束。报告中的逐对 p 值正确，但不平衡组的字母摘要可能给出相反解读。
 - **触发与证据**　A 组 `[-20,42]`，B 组 100 个 `10`，C 组 100 个 `9`。α=0.05 时复测 B/C 的 p 为 `0.02395469`，返回 `groups=[[0,1,2]]`。现有测试还要求三个组显示相同字母。界面已有提醒读者以 p 值为准。
 - **修复与验证**　先保证显著差异的两组绝不共享字母，若仍保留完整字母展示，按全部逐对结果拆分重叠组。把旧测试改为验证成对关系，并保留对原 p 值的独立核对。
@@ -73,7 +75,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **中**
 
-- **位置与调用路径**　[code/worksheets.py:939](../../code/worksheets.py#L939) 的 `_replace` 在 `:959` 销毁旧表、`:965–966` 恢复图形及导航，最后才更新 `filename`。`:992` 的 `load_file` 返回失败，`:995` 的 `save_file` 沿用旧路径。
+- **位置与调用路径**　[code/worksheets.py:939](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L939) 的 `_replace` 在 `:959` 销毁旧表、`:965–966` 恢复图形及导航，最后才更新 `filename`。`:992` 的 `load_file` 返回失败，`:995` 的 `save_file` 沿用旧路径。
 - **根因与影响**　工作表和保存目标在不同时间切换。仅在新表已生效、路径尚未更新的窗口遇到异常时触发。旧文件遭覆盖还需要用户随后执行保存。影响大，自然发生概率未测得。
 - **触发与证据**　用真实 Tk 和两个临时 `.dexpl`，先打开 A，再打开 B。只在恢复导航时注入一次 `RuntimeError`。打开返回 `False` 并报错，但当前表是 B，文件名仍为 A。随后普通保存返回 `True`，重新读取 A 得到 B 的工作表。两个测试文件均为临时创建，未观察到正常打开时自发发生该异常。
 - **修复与验证**　在放弃旧工作簿前形成一致的提交点。新数据生效时同时绑定新路径。可选导航或图形恢复异常单独提示，不能留下新数据与旧路径的组合。用双工程和故障注入覆盖后续保存去向。
@@ -82,7 +84,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/worksheet_formulas.py:245](../../code/worksheet_formulas.py#L245) 的 `evaluate`，[code/modified_table.py:195](../../code/modified_table.py#L195) 的 `refresh_formulas` 及 `:1367` 的 `tableChanged`。
+- **位置与调用路径**　[code/worksheet_formulas.py:245](../../code/worksheet_formulas.py#L245) 的 `evaluate`，[code/modified_table.py:195](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/modified_table.py#L195) 的 `refresh_formulas` 及 `:1367` 的 `tableChanged`。
 - **根因与影响**　计算出错时保留上游列的最后一个值，继续用它计算下游，并清除下游错误及过期标记。含多个计算步骤的工作表容易误用旧结果。
 - **触发与证据**　设 `x=1`、`y=C1+1`、`z=C2*2`，得到 y=2、z=4。删除 x 后按现存定义重算：y 保留 2 并提示来源不存在，z 仍为 4 且 `stale=False,error=''`。现有链式公式测试覆盖了正常重算。
 - **修复与验证**　沿已有依赖顺序传播失效状态，上游失效时保留下游旧值并标记待重算。来源恢复后再清除标记。
@@ -91,7 +93,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/chi2_dialog.py:68](../../code/chi2_dialog.py#L68) 的汇总入口只检验能否转数值。[code/chi_sq.py:156](../../code/chi_sq.py#L156) 起的 `chi_square` 在求边际和与期望频数前未拒绝负数。
+- **位置与调用路径**　[code/chi2_dialog.py:68](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/chi2_dialog.py#L68) 的汇总入口只检验能否转数值。[code/chi_sq.py:156](../../code/chi_sq.py#L156) 起的 `chi_square` 在求边际和与期望频数前未拒绝负数。
 - **根因与影响**　录入更正量或误粘负数后，频数的非负前提已不成立，但报告照常给出显著性结果。
 - **触发与证据**　以对话框运行两列 `[10,-1,1]`、`[1,2,12]`，Pearson 统计量 `25.6993`、p 值 `2.6270e-6`，似然比结果却不可用。负计数不构成有效列联表。
 - **修复与验证**　在统计入口明确拒绝负频数，在界面告知所在行列。保留合法零频数。补一项拒绝负值且不输出部分报告的测试。
@@ -109,7 +111,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **中**
 
-- **位置与调用路径**　[code/worksheet_merge.py:56](../../code/worksheet_merge.py#L56) 的 `merge_worksheets` 调用 pandas `merge`，`:168` 的 `preview` 在 Tk 线程生成完整结果后才取前 20 行，`:199` 的 `confirm` 直接建表。工程保存按 [code/worksheets.py:394](../../code/worksheets.py#L394) 检查容量。
+- **位置与调用路径**　[code/worksheet_merge.py:56](../../code/worksheet_merge.py#L56) 的 `merge_worksheets` 调用 pandas `merge`，`:168` 的 `preview` 在 Tk 线程生成完整结果后才取前 20 行，`:199` 的 `confirm` 直接建表。工程保存按 [code/worksheets.py:394](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L394) 检查容量。
 - **根因与影响**　多对多匹配按左右同键行数的乘积扩张。预览没有预估输出规模，创建结果时也没有检查整工程预算。
 - **触发与证据**　两张各 300 行的单键表，实测预览所用函数生成 `90000×2`。同一规则下各 1500 行会产生 225 万行，超过项目 200 万行上限。此数由匹配规则推导，未实际分配。更大重复键会增加等待与内存占用，未把具体卡顿时长或崩溃列为实测。
 - **修复与验证**　按组合键频数和连接方式预估行数，合并前复用 `check_shape`。确认写入时像工业时序入口一样复核现有工程总预算。保留正常的多对多语义。
@@ -118,7 +120,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/stage_compare.py:90](../../code/stage_compare.py#L90) 的阶段分析进入 [code/improvement_chart.py:275](../../code/improvement_chart.py#L275) 的 `_differences`。
+- **位置与调用路径**　[code/stage_compare.py:90](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/stage_compare.py#L90) 的阶段分析进入 [code/improvement_chart.py:275](../../code/improvement_chart.py#L275) 的 `_differences`。
 - **根因与影响**　两个阶段的绝对中位偏差都没有组内变异时，Brown–Forsythe 检验分母为零。返回的 NaN 与 α 比较为假，代码走入正常的不显著分支。
 - **触发与证据**　I-MR 两阶段，前期 `[10,11,10,11,11,10,10,11]`，后期各加 2。实测生产 `analyze_improvement` 输出 Levene 统计量与 p 均为 NaN，结论却是“未发现显著差异”。两阶段均有 8 个观测，Ljung–Box p 均约 0.205。
 - **修复与验证**　在解释检验结果前检查 p 值是否有限，对此情形显示“绝对偏差无组内变异，波动差异未评价”。保留有效 p 值的解释。
@@ -127,7 +129,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低至中**
 
-- **位置与调用路径**　[tests/test_g10_tables.py:158–163](../../tests/test_g10_tables.py#L158-L163)、[tests/test_g12_tables.py:161–164](../../tests/test_g12_tables.py#L161-L164)、[tests/test_g14_rendering.py:68–70](../../tests/test_g14_rendering.py#L68-L70) 使用 `SimpleNamespace` 调用 `Minijmp.print`。生产方法在 [code/MiniJMP.py:788](../../code/MiniJMP.py#L788) 访问 `_result_scope`，真实工作簿在 [code/worksheets.py:597](../../code/worksheets.py#L597) 初始化它。
+- **位置与调用路径**　[tests/test_g10_tables.py:158–163](../../tests/test_g10_tables.py#L158-L163)、[tests/test_g12_tables.py:161–164](../../tests/test_g12_tables.py#L161-L164)、[tests/test_g14_rendering.py:68–70](../../tests/test_g14_rendering.py#L68-L70) 使用 `SimpleNamespace` 调用 `Minijmp.print`。生产方法在 [code/MiniJMP.py:788](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/MiniJMP.py#L788) 访问 `_result_scope`，真实工作簿在 [code/worksheets.py:597](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L597) 初始化它。
 - **根因与影响**　假对象缺少当前结果记录协议，测试在历史登记处抛出 `AttributeError`，随后本应验证的复制、分页、保存或导出断言没有执行。独立于产品中已验证的统计错误。
 - **触发与证据**　当前快照上，G10 的真实应用路由用例、G12 的混合报告用例及 G14 的分页用例均报同一个缺失属性。已核对真实类的初始化位置，不能据这些失败断定用户也会遇到此异常。
 - **修复与验证**　验证生产路由时复用现有真实应用夹具。只测渲染时直接向真实 viewer 送入报告块。保留最终导出值断言，勿通过放宽生产方法的接口掩盖测试准备问题。
@@ -145,7 +147,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低至中**
 
-- **位置与调用路径**　[tests/test_dialog_translation.py:18–28](../../tests/test_dialog_translation.py#L18-L28) 枚举 `Minijmp` 中的调用，要求对话框类可从 `MiniJMP` 模块全局取得。`:57`、`:193` 用结果 `CALLS` 参数化。实际菜单回调常在方法内导入对话框，如 [code/MiniJMP.py:1039](../../code/MiniJMP.py#L1039)。
+- **位置与调用路径**　[tests/test_dialog_translation.py:18–28](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/tests/test_dialog_translation.py#L18-L28) 枚举 `Minijmp` 中的调用，要求对话框类可从 `MiniJMP` 模块全局取得。`:57`、`:193` 用结果 `CALLS` 参数化。实际菜单回调常在方法内导入对话框，如 [code/MiniJMP.py:1039](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/MiniJMP.py#L1039)。
 - **根因与影响**　方法里的导入不会增加 `MiniJMP` 模块全局属性，发现器把现有对话框全部过滤掉。默认值、中文控件文本和关闭行为的两组通用检查因此整组跳过，其他显式命名的专项仍有效。
 - **触发与证据**　在当前 6732 个收集节点中，这两组各只有一个 `[NOTSET]` 占位，运行时均跳过。对照源码可找到实际菜单对话框。这两次跳过不属于缺少 GUI 或依赖。
 - **修复与验证**　从已有菜单或帮助映射中列出待测入口，或解析方法内导入获得类名。另断言集合非空并含代表性入口，让发现机制失效时测试报错。
@@ -154,7 +156,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[README.md:40](../../README.md#L40)、[README_EN.md:69](../../README_EN.md#L69)、[docs/PI-data-import.md:3](../../docs/PI-data-import.md#L3)、`:11`、`:13` 与 [help/pages/operations.html:51–55](../../help/pages/operations.html#L51-L55)。实际入口 [code/worksheets.py:1166](../../code/worksheets.py#L1166) 的 `import_pi_data` 和 `:1043` 的 `_import_frames`，路径逻辑 [code/pi_reader.py:231](../../code/pi_reader.py#L231)、[code/pi_import.py:205](../../code/pi_import.py#L205)。
+- **位置与调用路径**　[README.md:40](../../README.md#L40)、[README_EN.md:69](../../README_EN.md#L69)、[docs/PI-data-import.md:3](../../docs/PI-data-import.md#L3)、`:11`、`:13` 与 [help/pages/operations.html:51–55](../../help/pages/operations.html#L51-L55)。实际入口 [code/worksheets.py:1166](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L1166) 的 `import_pi_data` 和 `:1043` 的 `_import_frames`，路径逻辑 [code/pi_reader.py:231](../../code/pi_reader.py#L231)、[code/pi_import.py:205](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pi_import.py#L205)。
 - **根因与影响**　文档让用户选择可执行文件，并提示导入会替换原表、路径不会保存。实现固定可执行文件，仅允许选择配置文件。Windows 下记住有效配置路径，成功后新增并选中 PI 数据表。
 - **触发与证据**　源码沿成功分支调用 `_make_sheet` 和 Notebook `add`，原表仍在。路径重开行为有 [tests/test_pi_import.py:50](../../tests/test_pi_import.py#L50) 的专项测试。帮助测试 [tests/test_help_center.py:297](../../tests/test_help_center.py#L297) 检查关键词、主题及链接，不能发现语义相反。
 - **修复与验证**　按实际流程修正 README、PI 文档及 F1 帮助，重建搜索索引。帮助检查与成功导入测试应明确新表、原表和记住的配置路径。
@@ -163,9 +165,9 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低**
 
-- **位置与调用路径**　[code/modified_table.py:751–758](../../code/modified_table.py#L751-L758) 的 `MTable.handle_right_click`，`:1325` 的 `undo`。筛选视图由 [code/pandastable_local/dialogs.py:2055](../../code/pandastable_local/dialogs.py#L2055) 设置。
+- **位置与调用路径**　[code/modified_table.py:751–758](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/modified_table.py#L751-L758) 的 `MTable.handle_right_click`，`:1325` 的 `undo`。筛选视图由 [code/pandastable_local/dialogs.py:2055](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pandastable_local/dialogs.py#L2055) 设置。
 - **根因与影响**　右键菜单把批量写入的禁止条件也用于撤销。单元格编辑能产生有效历史，主菜单仍可撤销。
-- **触发与证据**　真实 Tk 工作表筛选 `x>=20` 并编辑一个可见单元格，右键“撤销”禁用。执行已有撤销操作可恢复整表。[tests/test_table_regressions.py:646](../../tests/test_table_regressions.py#L646) 检查撤销结果，未检查该菜单项。
+- **触发与证据**　真实 Tk 工作表筛选 `x>=20` 并编辑一个可见单元格，右键“撤销”禁用。执行已有撤销操作可恢复整表。[tests/test_table_regressions.py:646](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/tests/test_table_regressions.py#L646) 检查撤销结果，未检查该菜单项。
 - **修复与验证**　根据可编辑性和历史计算 `can_undo`，单独保留粘贴、清除等批量操作的筛选限制。
 
 ### F17 · P3 · 裂区设计的独立参考检查在中文 Windows 下可能误报失败
@@ -181,7 +183,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **已确认** · 修复复杂度 **低（检测与提示），中（改变数值实现）**
 
-- **位置与调用路径**　[code/advanced_time_series_dialog.py:171](../../code/advanced_time_series_dialog.py#L171) 传参，[code/time_series_analysis.py:565](../../code/time_series_analysis.py#L565) 的 `_boxcox_series` 计算带符号的幂，`:616` 的 `_search_arima` 使用变换结果，`:482` 的 `_fit_model` 拒绝常数序列。
+- **位置与调用路径**　[code/advanced_time_series_dialog.py:171](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/advanced_time_series_dialog.py#L171) 传参，[code/time_series_analysis.py:565](../../code/time_series_analysis.py#L565) 的 `_boxcox_series` 计算带符号的幂，`:616` 的 `_search_arima` 使用变换结果，`:482` 的 `_fit_model` 拒绝常数序列。
 - **根因与影响**　在 λ 极接近零时，即使原始数据不同，两个幂值也可能舍入到同一个双精度数。自动估计的 λ 来自离散取值，此条只影响手工输入的特殊参数。
 - **触发与证据**　交替使用 1000、1010 共 40 个观测，`auto_arima`、`order=(0,0,0)`、预测 1 步。λ=`1e-16` 时变换后只剩 `1.0000000000000007`，所有候选失败。同样输入令 λ=0 得到两个不同的对数值并成功预测约 `1004.995`。
 - **修复与验证**　最小方案是在手工 λ 令非常数输入失去浮点分辨率时指出原因并提示用 λ=0。若改用稳定的标准化变换，须同步验证逆变换、偏差修正及现有非零 λ 的尺度约定。
@@ -190,16 +192,16 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 
 **待验证** · 修复复杂度 **中至高（定位），修复成本随根因**
 
-- **位置与调用路径**　[tests/test_doe_screening_gui.py:457](../../tests/test_doe_screening_gui.py#L457) 的 `test_dsd_large_configurations_gui_lifecycle` → [code/doe_dialog.py:539](../../code/doe_dialog.py#L539) 的 `create` → [code/worksheets.py:693](../../code/worksheets.py#L693) 的 `addSheet` → `:630` 的 `_make_sheet` → [code/pandastable_local/core_orig.py:4465](../../code/pandastable_local/core_orig.py#L4465) → [code/pandastable_local/dialogs.py:253](../../code/pandastable_local/dialogs.py#L253) 的 `addButton`。
+- **位置与调用路径**　[tests/test_doe_screening_gui.py:457](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/tests/test_doe_screening_gui.py#L457) 的 `test_dsd_large_configurations_gui_lifecycle` → [code/doe_dialog.py:539](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/doe_dialog.py#L539) 的 `create` → [code/worksheets.py:693](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L693) 的 `addSheet` → `:630` 的 `_make_sheet` → [code/pandastable_local/core_orig.py:4465](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pandastable_local/core_orig.py#L4465) → [code/pandastable_local/dialogs.py:253](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pandastable_local/dialogs.py#L253) 的 `addButton`。
 - **根因与影响**　两次独立长进程在创建 ttk 按钮时触发同一 Windows 原生断点。已确认测试运行会中止。调用栈只定位到最后一次控件创建，尚不能据此确认资源泄漏、DSD/PB 算法错误或普通桌面会话的崩溃概率。
-- **触发与证据**　原单进程输出 2169 个已完成标记后退出 `0x80000003`，pytest 没有生成最终摘要。收集顺序和栈对应 DSD `[False-43]`，在新进程单跑该节点 `1 passed`。后续 GUI 批次在完成 198 项后，PB `[44-32]` 再次以同一码中止（[tests/test_doe_screening_gui.py:666](../../tests/test_doe_screening_gui.py#L666)，`core_orig.py:4483`）。不同输入都落在 `addSheet` → 状态栏 `addButton`，日常会话的触发条件仍待定位。
+- **触发与证据**　原单进程输出 2169 个已完成标记后退出 `0x80000003`，pytest 没有生成最终摘要。收集顺序和栈对应 DSD `[False-43]`，在新进程单跑该节点 `1 passed`。后续 GUI 批次在完成 198 项后，PB `[44-32]` 再次以同一码中止（[tests/test_doe_screening_gui.py:666](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/tests/test_doe_screening_gui.py#L666)，`core_orig.py:4483`）。不同输入都落在 `addSheet` → 状态栏 `addButton`，日常会话的触发条件仍待定位。
 - **修复与验证**　先保留失败栈并缩小所需的前置 GUI 用例，记录 Tcl/Tk 窗口、GDI/USER 句柄和内存变化。若只随测试进程积累，调整夹具生命周期。若在真实连续建表时也出现，再修对应资源释放点。
 
 ### R02 · P2 · 大对象表导入时，峰值内存可能先于预算检查耗尽
 
 **待验证** · 修复复杂度 **中至高**
 
-- **位置与调用路径**　Excel 入口 [code/worksheets.py:554–558](../../code/worksheets.py#L554-L558) 的 `_read_excel` 路径。Parquet 在 `:235–241` 累计 Arrow 批次后转 pandas，工程读取在 `:463–467` 检查 DataFrame。预算定义在 [code/pandastable_local/import_limits.py:49](../../code/pandastable_local/import_limits.py#L49)。
+- **位置与调用路径**　Excel 入口 [code/worksheets.py:554–558](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/worksheets.py#L554-L558) 的 `_read_excel` 路径。Parquet 在 `:235–241` 累计 Arrow 批次后转 pandas，工程读取在 `:463–467` 检查 DataFrame。预算定义在 [code/pandastable_local/import_limits.py:49](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/pandastable_local/import_limits.py#L49)。
 - **根因与影响**　单元格数和文件体积合规的大型文本表，可能同时占用解析器、列缓冲和 pandas 对象内存。现有 1 GiB 检查针对已解析表的估计大小，无法单独证明进程峰值受限。
 - **触发与证据**　已核对 Excel 形状预检、Arrow 批次和解析后预算的先后顺序。日常小表风险低。接近上限且内存紧张时风险上升。本次未构造耗尽内存的文件，未测得故障阈值或实际崩溃。
 - **修复与验证**　先用获准的、有代表性的大表测进程峰值及可用内存。若部署设备确有压力，优先在读取前按表规模给出保守预算，再决定是否需要分批转换。
@@ -213,7 +215,7 @@ MiniJMP 的基础检验、线性回归及单因子方差分析在抽查算例中
 | **建议排查** | **R01** Tk 原生中止 | 两次不同 DOE 用例停在相同控件创建路径，值得缩小前置条件。单测通过不足以关闭该问题。 |
 | **可以暂缓** | **F15–F17** PI 帮助、右键撤销、测试编码。**F18** 手工极小 λ。**R02** 大表导入峰值 | 前三项修复成本低，可随文档或测试维护处理。F18 的触发范围很窄。R02 宜结合实际设备内存和目标工作簿测量后再决定实现投入。 |
 
-**一般性优化，未计入分级问题。** 分析历史面板可见时，[code/result_navigation.py:47](../../code/result_navigation.py#L47) 的 `refresh` 在追加记录或切表时重建整棵树。真实 Tk Treeview 逐条加入 100、300、600、1000 条模拟记录并刷新，累计耗时分别为 0.038、0.289、1.213、3.539 秒。普通几十条历史影响小。仅在实际工程历史规模值得投入时，为追加路径增量插入节点，重载仍可全量刷新。复杂度中等，需保留展开与选中状态。
+**一般性优化，未计入分级问题。** 分析历史面板可见时，[code/result_navigation.py:47](https://github.com/summeredge/Minijmp/blob/359d713237df92c645e80de1f64eff02b3370047/code/result_navigation.py#L47) 的 `refresh` 在追加记录或切表时重建整棵树。真实 Tk Treeview 逐条加入 100、300、600、1000 条模拟记录并刷新，累计耗时分别为 0.038、0.289、1.213、3.539 秒。普通几十条历史影响小。仅在实际工程历史规模值得投入时，为追加路径增量插入节点，重载仍可全量刷新。复杂度中等，需保留展开与选中状态。
 
 ## 四、审查与验证覆盖情况
 
