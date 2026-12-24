@@ -91,6 +91,18 @@ def check_workspace(window, *, large_scatter=False, large_trend=False, screensho
     until(first + "?.textContent.trim()==='1'")
     assert str(read_bridge("window.pywebview.api.page('One',0,1,0,1)")[0][0]) == '1'
 
+    menu('计算', '列公式')
+    set_value('表达式', 'C1 * 2')
+    editor = "document.querySelector('dialog[open] input[required]')"
+    search = "document.querySelector('dialog[open] [role=combobox]')"
+    js(f"{editor}.focus(); {editor}.setSelectionRange(0,2); {search}.focus()")
+    set_value('插入列', 'B')
+    option = "document.querySelector('dialog[open] [role=option]')"
+    until(option + "?.textContent.trim()==='C2B'")
+    js(option + ".click()")
+    until(f"document.activeElement==={editor} && {editor}.value==='C2 * 2' && {editor}.selectionStart===2")
+    click_button('取消')
+
     menu('图形', '散点图')
     until("!!document.querySelector('dialog[open]')")
     click_button('运行')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import FindReplaceDialog from './FindReplaceDialog.vue'
+import FormulaExpression from './FormulaExpression.vue'
 import QueryDialog from './QueryDialog.vue'
 import DataGrid from './DataGrid.vue'
 import WorkspaceNavigator from './WorkspaceNavigator.vue'
@@ -4755,8 +4756,9 @@ onMounted(async () => {
       </template>
       <label v-else-if="tableAction === 'append-column'">列名（可空）<input v-model="tableText"></label>
       <label v-else-if="tableAction === 'rename-column'">列名<input v-model="tableText" required></label>
-      <label v-if="['filter', 'edit', 'rename', 'formula'].includes(tableAction) &&
-                    (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : tableAction === 'formula' ? '表达式（例如 C1 * 2）' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
+      <FormulaExpression v-if="tableAction === 'formula'" v-model="tableText" :columns="columns" />
+      <label v-else-if="['filter', 'edit', 'rename'].includes(tableAction) &&
+                    (tableAction !== 'filter' || !['为空', '非空'].includes(filterOperator))">{{ tableAction === 'filter' ? '比较值' : tableAction === 'rename' ? '工作表名称' : `第 ${tableRow + 1} 行 · ${columns[tableColumn]?.name}` }}
         <input v-model="tableText" :required="tableAction !== 'edit'">
       </label>
       <label v-if="tableAction === 'filter' && filterOperator === '区间'">区间上限<input v-model="filterUpper" required></label>
