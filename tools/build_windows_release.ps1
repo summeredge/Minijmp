@@ -32,8 +32,8 @@ $versionInfo = Join-Path $root 'packaging\windows\version_info.txt'
 $entry = Join-Path $root 'packaging\windows_web_entrypoint.py'
 $makeZip = Join-Path $root 'tools\make_zip.py'
 $smoke = Join-Path $root 'tools\smoke_launch.py'
-$releaseVersion = 'V2.0'
-$productVersion = 'v2.0.0'
+$releaseVersion = 'V2.0.1'
+$productVersion = 'v2.0.1'
 if ($Public -and $InternalReview) { throw 'Use either -Public or -InternalReview, not both.' }
 if ($PlotlyPilot) { throw 'V2 Windows packages use WebView2 and do not bundle the legacy Tk plot pilot.' }
 $isPublicPackage = [bool]($Public -or $UnreleasedCandidate)

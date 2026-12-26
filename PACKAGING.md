@@ -138,7 +138,7 @@ V1.2 导入资源与路径要求
 
 ## WebView2 桌面构建与运行
 
-普通分支推送不自动打包，仓库检查仍按原有路径规则运行。需要 Windows 测试包时，在 GitHub Actions 中选择 **MiniJMP V2.0 Windows candidate → Run workflow**，分支选 `main`。`.github/workflows/build-v2-release-candidate.yml` 仅手动触发，使用 `-UnreleasedCandidate` 构建触发时的确切提交，产物名带短提交号；不创建 Tag 或 GitHub Release。正式构建使用 `-Public`，文件名只带版本号。
+普通分支推送不自动打包，仓库检查仍按原有路径规则运行。需要 Windows 测试包时，在 GitHub Actions 中选择 **MiniJMP V2 Windows candidate → Run workflow**，分支选 `main`。`.github/workflows/build-v2-release-candidate.yml` 仅手动触发，使用 `-UnreleasedCandidate` 构建触发时的确切提交，产物名带短提交号；不创建 Tag 或 GitHub Release。正式构建使用 `-Public`，文件名只带版本号。
 
 启动时显示旧版等待图片，由原生 Win32 窗口承载；WebView2 首屏就绪后关闭。系统预装 Microsoft Edge WebView2 Runtime；前端随 PyInstaller 封装，最终用户无需 Node.js 或 Python。MCP 服务从对应源码启动，客户端配置见 [本地 MCP 文档](docs/minijmp-mcp.md)。
 

@@ -159,7 +159,9 @@ def test_v2_candidate_reuses_the_release_script_and_upload_paths():
     assert './tools/build_windows_release.ps1 -UnreleasedCandidate' in text
     assert 'tools/release_env.py --install-locked' in text
     assert '-BranchCandidate' not in text and 'release create' not in text
-    assert 'dist/MiniJMP-V2.0-*-Release/' in text
+    assert 'dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/' in text
+    assert 'candidate=$release-$($head.Substring(0, 7))' in text
+    assert '$name = $env:CANDIDATE' in text
     assert "--unreleased-candidate" in text
     assert "ref: ${{ github.sha }}" in text
     assert "EVENT_SHA: ${{ github.sha }}" in text and '$head -ne $env:EVENT_SHA' in text

@@ -6,9 +6,9 @@
 
 MiniJMP 是使用 Python 开发的桌面统计分析软件，提供电子表格工作区、统计检验、回归分析、过程质量工具和数据可视化。原项目借鉴了 Minitab Express 与 JMP 的部分功能；本版本主要扩展高级统计、中文界面、绘图、工业 PI 数据导入及 Windows 使用体验。
 
-**当前版本：V2.0；产品版本标识：** `v2.0.0`。本文根据本仓库 **2026 年 12 月**的源码整理；截图可能来自原项目，具体界面以当前版本为准。
+**当前版本：V2.0.1；产品版本标识：** `v2.0.1`。本文根据本仓库 **2026 年 12 月**的源码整理；截图可能来自原项目，具体界面以当前版本为准。
 
-V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue 界面、PI 导入入口和离线帮助。源码和发布包均只保留 Web 工作区。迁移记录见 [Web UI 迁移](docs/web-ui-migration.md)。
+V2.0.1 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue 界面、PI 导入入口和离线帮助。源码和发布包均只保留 Web 工作区。迁移记录见 [Web UI 迁移](docs/web-ui-migration.md)。
 
 ## 原始项目、版权与许可证
 
@@ -52,7 +52,7 @@ V2.0 的 Windows x64 正式构建使用 WebView2 桌面工作区，内含 Vue �
 
 推荐使用 **Windows x64、CPython 3.11 和 Node.js 24**，与发布构建一致。下面的 SHA-256 锁定安装适用于 Windows x64 的 Python 3.11。原项目涉及 Linux/macOS，但该二次开发版尚未宣称完成跨平台等效验证。
 
-Windows 首次使用可运行 `setup_env.bat` 安装锁定依赖并构建前端。之后双击 `win_start.bat` 启动 V2.0，或用 `win_start_no_cmd_win.vbs` 隐藏命令行。启动时不重装依赖、不重新构建；修改前端源码后请先运行 `npm --prefix web-ui run build`。
+Windows 首次使用可运行 `setup_env.bat` 安装锁定依赖并构建前端。之后双击 `win_start.bat` 启动 V2.0.1，或用 `win_start_no_cmd_win.vbs` 隐藏命令行。启动时不重装依赖、不重新构建；修改前端源码后请先运行 `npm --prefix web-ui run build`。
 
 也可以在项目根目录打开 PowerShell 手动执行：
 

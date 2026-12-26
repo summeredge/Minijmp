@@ -1,6 +1,6 @@
-# MiniJMP V2.0 版本与审核说明
+# MiniJMP V2.0.1 版本与审核说明
 
-> 本说明记录 MiniJMP V2.0 的产品、许可与运行环境。发布候选及实际验收结果见发布验收报告。
+> 本说明记录 MiniJMP V2.0.1 的产品、许可与运行环境。发布候选及实际验收结果见发布验收报告。
 
 许可状态核对日期：2026-11-26。
 
@@ -10,9 +10,9 @@ MiniJMP 是独立的 Windows 桌面统计分析软件，提供表格数据导入
 
 | 标识 | 值 |
 |---|---|
-| 发布名 | `V2.0` |
-| 产品版本 | `v2.0.0` |
-| Windows 文件版本 | `2.0.0.0` |
+| 发布名 | `V2.0.1` |
+| 产品版本 | `v2.0.1` |
+| Windows 文件版本 | `2.0.1.0` |
 | Git tag | `{{TAG}}`|
 | 对应 Git commit | `{{COMMIT}}` |
 
@@ -37,8 +37,8 @@ MiniJMP 是独立的 Windows 桌面统计分析软件，提供表格数据导入
 
 ## PI 发布边界
 
-- 公开候选运行包使用固定 PIReader 1.0.0.0。随包 SBOM 和构建信息记录实际文件的 SHA-256。运行包排除三个 OSIsoft 专有 SDK DLL，源码包排除 SDK DLL 和 PIReader.exe。
-- 使用 PI 导入需要取得相应授权，在目标电脑安装并配置 PI SDK/PIPC，并具备 PI Server 访问权限。
+- 公开候选运行包使用固定 PIReader 1.2.2.1。随包 SBOM 和构建信息记录实际文件的 SHA-256。运行包排除三个 OSIsoft 专有 SDK DLL，源码包排除 SDK DLL 和 PIReader.exe。
+- 使用 PI 导入需要取得相应授权，在目标电脑安装并配置 PI AF Client（AF SDK）或 PI SDK/PIPC，并具备 PI Server 访问权限。
 
 ## 数据与企业验证边界
 

@@ -6,7 +6,7 @@
 
 MiniJMP is a desktop statistical analysis application written in Python. It provides a spreadsheet workspace, statistical tests, regression analysis, process-quality tools, and data visualization. The original project drew on selected features of Minitab Express and JMP. This derivative primarily extends advanced statistics, the Chinese interface, plotting, industrial PI data import, and the Windows user experience.
 
-**Current version: V2.0; product version label:** `v2.0.0`. This README reflects the repository source as of **December 2026**. Some screenshots may come from the original project; the current application is the authoritative reference for the interface.
+**Current version: V2.0.1; product version label:** `v2.0.1`. This README reflects the repository source as of **December 2026**. Some screenshots may come from the original project; the current application is the authoritative reference for the interface.
 
 ## Original Projects, Copyright, and License
 
@@ -48,7 +48,7 @@ Statistical methods, defaults, and applicability conditions can differ across so
 
 The locked setup uses **Windows x64, CPython 3.11 and Node.js 24**. Install Microsoft Edge WebView2 Runtime before launching the desktop app.
 
-Run `setup_env.bat` once to install locked dependencies and build the frontend. Then double-click `win_start.bat` (or `win_start_no_cmd_win.vbs` to hide the console) to run V2.0. Startup does not reinstall dependencies or rebuild the frontend. After editing the frontend, run `npm --prefix web-ui run build`.
+Run `setup_env.bat` once to install locked dependencies and build the frontend. Then double-click `win_start.bat` (or `win_start_no_cmd_win.vbs` to hide the console) to run V2.0.1. Startup does not reinstall dependencies or rebuild the frontend. After editing the frontend, run `npm --prefix web-ui run build`.
 
 Alternatively, run these commands in PowerShell from the project root:
 

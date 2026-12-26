@@ -240,7 +240,7 @@ def test_complete_candidate_verification(tmp_path, monkeypatch, fault, expected)
     if fault != 'web_bootstrap':
         lines += [verify.WEB_RUNTIME_MARKER, 'Frontend SHA256: ' + 'A' * 64]
     if fault == 'tag':
-        lines = [line.replace(f'Git Tag: {product}', 'Git Tag: v2.0.1') for line in lines]
+        lines = [line.replace(f'Git Tag: {product}', 'Git Tag: v999.0.0') for line in lines]
     (runtime / 'BUILD-INFO.txt').write_text('\n'.join(lines), encoding='utf-8')
     for name in ('BUILD-INFO.txt', 'SOURCE-CODE.txt'):
         (audit / name).write_bytes((runtime / name).read_bytes())

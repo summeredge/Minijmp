@@ -1,4 +1,4 @@
-name: MiniJMP V2.0 Windows candidate
+name: MiniJMP V2 Windows candidate
 
 # Exercises the V2 Windows build from main without creating a Tag or Release.
 # Its unsigned, commit-suffixed artifacts are for pre-release testing.
@@ -48,7 +48,7 @@ jobs:
           cache: npm
           cache-dependency-path: web-ui/package-lock.json
 
-      - name: Check the candidate branch, commit and V2.0 metadata
+      - name: Check the candidate branch, commit and V2 metadata
         id: checkout
         shell: powershell
         env:
@@ -64,12 +64,13 @@ jobs:
           }
           $product = (python tools/release_metadata.py --print-product).Trim()
           $release = (python tools/release_metadata.py --print-release).Trim()
-          if ($LASTEXITCODE -ne 0 -or $product -ne 'v2.0.0' -or $release -ne 'V2.0') {
-            throw "Expected the V2.0 metadata (v2.0.0 / V2.0); found $product / $release."
+          if ($LASTEXITCODE -ne 0 -or $product -notmatch '^v2[.]' -or $release -notmatch '^V2[.]') {
+            throw "Expected V2 metadata; found $product / $release."
           }
           python tools/release_metadata.py
           if ($LASTEXITCODE -ne 0) { throw 'Version identifiers disagree.' }
           "commit=$head" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          "candidate=$release-$($head.Substring(0, 7))" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
           "artifact=MiniJMP-$release-$($head.Substring(0, 7))-windows-x64" |
             Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
@@ -103,15 +104,16 @@ jobs:
         run: |
           $python = (Get-Command python).Source
           & ./tools/build_windows_release.ps1 -UnreleasedCandidate -PythonPath $python
-          if ($LASTEXITCODE -ne 0) { throw 'The V2.0 candidate build failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'The V2 candidate build failed.' }
 
       - name: Verify artifacts, digests and published contents
         shell: powershell
         env:
           COMMIT: ${{ steps.checkout.outputs.commit }}
+          CANDIDATE: ${{ steps.checkout.outputs.candidate }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = 'V2.0-' + $env:COMMIT.Substring(0, 7)
+          $name = $env:CANDIDATE
           $dir = Join-Path 'dist' "MiniJMP-$name-Release"
           $runtime = Join-Path $dir "MiniJMP-$name-Windows-x64-portable.zip"
           $source = Join-Path $dir "MiniJMP-$name-Source.zip"
@@ -140,12 +142,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           path: |
-            dist/MiniJMP-V2.0-*-Release/*-Windows-x64-portable.zip
-            dist/MiniJMP-V2.0-*-Release/*-Source.zip
-            dist/MiniJMP-V2.0-*-Release/SBOM.cdx.json
-            dist/MiniJMP-V2.0-*-Release/SBOM.csv
-            dist/MiniJMP-V2.0-*-Release/SHA256SUMS-*.txt
-            dist/MiniJMP-V2.0-*-Release/BUILD-INFO.txt
-            dist/MiniJMP-V2.0-*-Release/SOURCE-CODE.txt
-            build/windows-pkg-V2.0-*/records/*.txt
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/*-Windows-x64-portable.zip
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/*-Source.zip
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/SBOM.cdx.json
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/SBOM.csv
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/SHA256SUMS-*.txt
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/BUILD-INFO.txt
+            dist/MiniJMP-${{ steps.checkout.outputs.candidate }}-Release/SOURCE-CODE.txt
+            build/windows-pkg-${{ steps.checkout.outputs.candidate }}/records/*.txt
 
