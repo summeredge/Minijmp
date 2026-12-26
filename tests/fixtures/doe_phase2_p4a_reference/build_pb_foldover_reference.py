@@ -7,12 +7,9 @@ from __future__ import annotations
 
 import csv
 import json
-from fractions import Fraction
-from itertools import combinations
 import numpy as np
 from pathlib import Path
 
-from exact_linear import dot
 
 
 ROOT = Path(__file__).resolve().parent
@@ -72,63 +69,41 @@ def fold(matrix, folded):
             for row in matrix]
 
 
-def _columns(rows):
-    return [list(column) for column in zip(*rows)]
-
-
-def _stack(columns):
-    return np.asarray([[float(value) for value in column] for column in columns]).T
-
-
-def _rank(columns, exact=False):
-    """±1/0 整数矩阵的秩；numpy 奇异值对这类矩阵稳定，规模较大时使用。"""
-    return int(np.linalg.matrix_rank(_stack(columns)))
-
-
-def _model_summary(points, factor_count, exact=False):
+def _model_summary(points, factor_count):
     n = len(points)
-    columns = _columns(points)
-    intercept = [Fraction(1)] * n
-    main = columns
-    pairs = list(combinations(range(factor_count), 2))
-    interactions = [[a * b for a, b in zip(columns[i], columns[j])] for i, j in pairs]
-    main_model = [intercept] + main
-    joint = main_model + interactions
-    main_rank = _rank(main_model, exact)
-    joint_rank = _rank(joint, exact)
-    # 混杂定义（与生产合同一致）：
-    #   完全混杂 —— 交互列落在“截距 + 主效应”张成空间内，不能单独估计；
-    #   部分混杂 —— 可估计但与主效应非正交，报告最大投影系数的绝对值。
-    # 一次批量最小二乘得到全部交互对“截距 + 主效应”的残差；残差为零即完全混杂。
-    coefficients, *_ = np.linalg.lstsq(_stack(main_model), _stack(interactions)
-                                       if interactions else np.empty((len(points), 0)),
-                                       rcond=None)
-    fitted = _stack(main_model) @ coefficients if interactions else None
-    complete, partial = [], []
-    for index, (i, j) in enumerate(pairs):
-        column = interactions[index]
-        label = f"X{i + 1}*X{j + 1}"
-        residual = _stack([column])[:, 0] - fitted[:, index]
-        if float(np.max(np.abs(residual))) <= 1e-9:
-            complete.append({"pair": label})
-            continue
-        if any(dot(column, main_column) != 0 for main_column in main):
-            partial.append({"pair": label})
+    main = np.asarray(points, dtype=np.int64)
+    # PB entries are +/-1, and at most 96 runs: these integer products are exact.
+    assert main.shape == (n, factor_count) and n <= 96
+    assert np.all((main == -1) | (main == 1))
+    left, right = np.triu_indices(factor_count, k=1)
+    interactions = main[:, left] * main[:, right]
+    main_model = np.column_stack((np.ones(n, dtype=np.int64), main))
+    joint = np.column_stack((main_model, interactions))
+    main_rank = int(np.linalg.matrix_rank(main_model))
+    joint_rank = int(np.linalg.matrix_rank(joint))
+    # Independent least-squares projection; integral cross-products test orthogonality.
+    coefficients, *_ = np.linalg.lstsq(main_model, interactions, rcond=None)
+    residual = interactions - main_model @ coefficients
+    complete_mask = np.max(np.abs(residual), axis=0) <= 1e-9
+    partial_mask = ~complete_mask & np.any(main.T @ interactions != 0, axis=0)
+    labels = [f"X{i + 1}*X{j + 1}" for i, j in zip(left, right)]
+    complete = [{"pair": label} for label, flag in zip(labels, complete_mask) if flag]
+    partial = [{"pair": label} for label, flag in zip(labels, partial_mask) if flag]
+    gram = main.T @ main
     return {
         "runs": n,
         "main_rank": main_rank,
         "main_residual_df": n - main_rank,
         "joint_rank": joint_rank,
-        "joint_parameter_count": len(joint),
+        "joint_parameter_count": joint.shape[1],
         "joint_residual_df": n - joint_rank,
-        "interaction_count": len(pairs),
+        "interaction_count": len(labels),
         "complete_confounding_count": len(complete),
         "partial_confounding_count": len(partial),
         "complete_confounding": complete[:6],
         "partial_confounding": partial,
-        "main_columns_orthogonal": all(
-            dot(main[a], main[b]) == 0 for a, b in combinations(range(factor_count), 2)),
-        "main_cross_diagonal": [int(dot(column, column)) for column in main][:4],
+        "main_columns_orthogonal": bool(np.all(gram == np.diag(np.diag(gram)))),
+        "main_cross_diagonal": np.diag(gram)[:4].tolist(),
     }
 
 

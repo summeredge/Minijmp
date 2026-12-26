@@ -112,22 +112,31 @@ def test_large_conference_designs_properties(count, mixed):
             mapping = ({'甲': -1, '乙': 1} if factor.factor_type == 'categorical' else
                        {factor.low: -1, float((Fraction(factor.low) + Fraction(factor.high))/2): 0, factor.high: 1})
             x[:, i] = [mapping[v] for v in rows[f'设定_{factor.factor_id}']]
-        main = np.column_stack((np.ones(len(x), dtype=int), x))
-        assert np.linalg.matrix_rank(main) == 1 + count
-        assert np.linalg.matrix_rank(np.column_stack((main, x[:, :continuous] ** 2))) == 1 + count + continuous
-        np.testing.assert_array_equal(x.sum(axis=0), 0)
-        second = np.column_stack([x[:, i]*x[:, j] for i in range(count) for j in range(i, count)
-                                  if i != j or i < continuous])
-        np.testing.assert_array_equal(x.T @ second, 0)
-        conference_order = (expected_runs - int(mixed) - 1) // 2
-        assert np.linalg.matrix_rank(np.column_stack((main, second))) == 1 + conference_order + count
-        assert all(set(x[:, i]) == {-1, 0, 1} for i in range(continuous))
+        # Each replicate must have the exact same coded design; verify the
+        # second explicitly before reusing the first replicate's algebra.
+        if rep == 2:
+            np.testing.assert_array_equal(x, first_matrix)
+        else:
+            first_matrix = x
         if mixed:
-            assert set(x[:, -1]) == {-1, 1}
             assert (rows['点类型'] == 'pseudo_center').sum() == 2
         else:
             assert (rows['点类型'] == 'center').sum() == 1
-            np.testing.assert_array_equal(x.T @ x, (expected_runs-3) * np.eye(count, dtype=int))
+    x = first_matrix
+    main = np.column_stack((np.ones(len(x), dtype=int), x))
+    assert np.linalg.matrix_rank(main) == 1 + count
+    assert np.linalg.matrix_rank(np.column_stack((main, x[:, :continuous] ** 2))) == 1 + count + continuous
+    np.testing.assert_array_equal(x.sum(axis=0), 0)
+    second = np.column_stack([x[:, i]*x[:, j] for i in range(count) for j in range(i, count)
+                              if i != j or i < continuous])
+    np.testing.assert_array_equal(x.T @ second, 0)
+    conference_order = (expected_runs - int(mixed) - 1) // 2
+    assert np.linalg.matrix_rank(np.column_stack((main, second))) == 1 + conference_order + count
+    assert all(set(x[:, i]) == {-1, 0, 1} for i in range(continuous))
+    if mixed:
+        assert set(x[:, -1]) == {-1, 1}
+    else:
+        np.testing.assert_array_equal(x.T @ x, (expected_runs-3) * np.eye(count, dtype=int))
     validate_dsd(restore_design_result(frame, metadata))
     assert frame['运行ID'].tolist() == create_dsd(spec, 2)[0]['运行ID'].tolist()
 

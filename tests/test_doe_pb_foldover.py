@@ -89,11 +89,9 @@ def test_foldover_points_ranks_and_batches_match_reference(run_count, folded_fac
     assert identity['construction_id'] == f'pb{run_count}.v1'
     assert identity['source_kind'] == case['source_kind']
     assert identity['matrix_sha256'] == metadata['design']['screening_matrix']['matrix_sha256']
-    assert screening_matrix_sha256(restore_design_result(folded, folded_metadata),
-                                   base_only=True) == identity['matrix_sha256']
-    assert screening_matrix_sha256(restore_design_result(folded, folded_metadata)) \
-        != identity['matrix_sha256']
     restored = restore_design_result(folded, folded_metadata)
+    assert screening_matrix_sha256(restored, base_only=True) == identity['matrix_sha256']
+    assert screening_matrix_sha256(restored) != identity['matrix_sha256']
     validate_pb(restored)
     columns = folded_metadata['column_map']
     base_rows = folded[folded[columns['batch_id']] == 'BASE'].sort_values(
@@ -103,17 +101,18 @@ def test_foldover_points_ranks_and_batches_match_reference(run_count, folded_fac
     assert tuple(tuple(pair) for pair in
                  folded_metadata['design']['foldover_lineage']['run_map']) == tuple(
                      zip(base_rows[columns['run_id']], added_rows[columns['run_id']]))
+    source_by_id = source.set_index(columns['run_id'], drop=False)
+    assert source_by_id.index.is_unique
+    max_run_order = source['运行序'].max()
     for source_row, added_row in zip(base_rows.to_dict('records'),
                                      added_rows.to_dict('records')):
         assert added_row[columns['source_run_id']] == source_row[columns['run_id']]
-        assert added_row[columns['run_order']] > source['运行序'].max()
+        assert added_row[columns['run_order']] > max_run_order
+        original = source_by_id.loc[source_row[columns['run_id']]]
         for key in ('run_id', 'standard_order', 'run_order', 'replicate', 'point_type'):
-            assert source_row[columns[key]] == source[source[columns['run_id']]
-                                                       == source_row[columns['run_id']]][
-                                                           columns[key]].iloc[0]
+            assert source_row[columns[key]] == original[columns[key]]
         for column in (*columns['factors'].values(), *columns['responses'].values()):
-            assert source_row[column] == source[source[columns['run_id']]
-                                                 == source_row[columns['run_id']]][column].iloc[0]
+            assert source_row[column] == original[column]
     lineage = restored.spec.foldover_lineage
     assert foldover_matrix_fingerprint(restored.runs, restored.spec.factors) \
         == lineage['current_matrix_sha256']
