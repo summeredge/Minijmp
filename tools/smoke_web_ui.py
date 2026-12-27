@@ -83,13 +83,44 @@ def check_workspace(window, *, large_scatter=False, large_trend=False, screensho
     js(first + ".dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1}));"
        + scroller + ".focus(); " + scroller + ".dispatchEvent(new KeyboardEvent('keydown',"
        "{key:'9',bubbles:true,cancelable:true}))")
-    until("!!document.querySelector('.cell-editor')")
+    cell_editor = "document.querySelector('.cell-editor')"
+    until("!!" + cell_editor)
+    js(f"const e={cell_editor}; for (const key of ['ArrowDown', 'Enter', 'Escape']) "
+       "e.dispatchEvent(new KeyboardEvent('keydown',{key,isComposing:true,bubbles:true,cancelable:true}))")
+    assert js(f"!!{cell_editor} && {cell_editor}.value==='9' && {ready}"), 'IME closed the editor'
     js("const e=document.querySelector('.cell-editor'); e.value='9'; e.dispatchEvent(new Event('input',{bubbles:true}));"
        "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}))")
     until(first + "?.textContent.trim()==='9'")
     menu('编辑', '撤销')
     until(first + "?.textContent.trim()==='1'")
     assert str(read_bridge("window.pywebview.api.page('One',0,1,0,1)")[0][0]) == '1'
+
+    # Hold just the first post-edit page while a second edit returns the value
+    # to its original value. A stale page must never supply the editor's baseline.
+    js("window.readGridPage=window.pywebview.api.grid_page;"
+       "window.pywebview.api.grid_page=(...args)=>new Promise(resolve=>{"
+       "window.releaseGridPage=()=>resolve(window.readGridPage(...args))})")
+    def type_grid(value):
+        js(first + ".dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1}));"
+           + scroller + ".focus(); " + scroller + ".dispatchEvent(new KeyboardEvent('keydown',"
+           "{key:" + json.dumps(value) + ",bubbles:true,cancelable:true}))")
+
+    def enter_grid(target):
+        js(target + ".dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))")
+
+    type_grid('2')
+    until("!!" + cell_editor)
+    enter_grid(cell_editor)
+    until("Boolean(window.releaseGridPage) && " + ready)
+    type_grid('1')
+    enter_grid(scroller)
+    assert js("!" + cell_editor), 'The editor opened on a stale page'
+    js("window.pywebview.api.grid_page=window.readGridPage; window.releaseGridPage()")
+    until(first + "?.textContent.trim()==='1' && " + ready)
+    menu('编辑', '撤销')
+    until(first + "?.textContent.trim()==='2'")
+    menu('编辑', '撤销')
+    until(first + "?.textContent.trim()==='1'")
 
     menu('计算', '列公式')
     set_value('表达式', 'C1 * 2')
@@ -127,6 +158,7 @@ def check_workspace(window, *, large_scatter=False, large_trend=False, screensho
     click_button('运行')
     error = until("document.querySelector('dialog[open] .analysis-error')?.textContent.trim()")
     assert '上限' in error or 'USL' in error.upper(), error
+    until("document.activeElement?.classList.contains('analysis-error')")
     click_button('取消')
     until("!document.querySelector('dialog[open]')")
     menu('文件', '另存为')
@@ -171,7 +203,20 @@ def check_workspace(window, *, large_scatter=False, large_trend=False, screensho
               'scatter_source': source, 'reopened_chart': True, 'rejected_limits': error,
               'view_png': {'bytes': len(raw), 'format': png_format, 'width': png_size[0],
                            'height': png_size[1], 'mode': png_mode},
-              'view_export_preserves_history': True}
+              'view_export_preserves_history': True, 'ime_preserves_editor': True,
+              'stale_page_edit_preserved': True, 'analysis_error_focused': True}
+
+    js("window.readHistory=window.pywebview.api.result_history;"
+       "window.pywebview.api.result_history=()=>Promise.reject(new Error('probe: stale result list'))")
+    menu('统计', '基本统计', '描述性统计')
+    click_button('运行')
+    until(ready + " && document.querySelector('footer [role=alert]')?.textContent.includes('结果刷新失败')")
+    assert js("!document.querySelector('dialog[open]') && "
+              "document.querySelector('.result-heading h2')?.textContent.trim()==='描述性统计'")
+    js("window.pywebview.api.result_history=window.readHistory")
+    assert len(read_bridge("window.pywebview.api.result_history()")) == len(history_before) + 1
+    report['committed_analysis_kept_on_history_error'] = True
+
     for enabled, sheet, count, command, selector in (
         (large_scatter, 'Scatter250k', 250_000, '散点图', '.scatter'),
         (large_trend, 'Trend100k', 100_000, '时间序列图', '.trend-plot'),

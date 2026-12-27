@@ -841,20 +841,23 @@
     },
     "factor_report.py::report_factor": {
       "sites": [
-        "construct:StatTable#1"
+        "construct:StatTable#1",
+        "construct:StatTable#2"
       ],
       "classification": "statistical",
       "entry_points": [
         "统计 > 因子分析（Web / MCP）"
       ],
       "titles": [
-        "因子分析参数化报告表"
+        "因子分析参数化报告表",
+        "因子得分"
       ],
       "status": "StatTable",
-      "logical_tables": 1,
+      "logical_tables": 2,
       "exception_reason": "",
       "tests": [
-        "tests/test_workspace_api.py::test_workspace_factor_scores_and_correspondence_details"
+        "tests/test_workspace_api.py::test_workspace_factor_scores_and_correspondence_details",
+        "tests/test_workspace_api.py::test_filtered_factor_scores_keep_source_positions"
       ]
     },
     "improvement_chart.py::_print_frame": {

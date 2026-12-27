@@ -567,7 +567,7 @@ def create_confirmation_frame(frame, metadata, result, source_sheet):
     import pandas as pd
 
     if result.get("source_snapshot_id"):
-        from doe_predict import snapshot_id
+        from worksheet_core.snapshot import snapshot_id
         if snapshot_id(frame, metadata) != result["source_snapshot_id"]:
             raise ValueError("来源试验数据已更改；请重新分析并生成最佳设置")
     design = restore_design_result(frame, metadata)
@@ -946,7 +946,7 @@ def best_settings(frame, metadata, response, metric="sn", target=None,
                      if search is not None else "")
                   + ("该组合已在实验中观测" if is_observed
                      else "该组合未在实验中观测，必须做确认试验"))
-    from doe_predict import snapshot_id
+    from worksheet_core.snapshot import snapshot_id
     return {
         "design": design, "response": response, "metric": metric,
         "source_snapshot_id": snapshot_id(frame, metadata),

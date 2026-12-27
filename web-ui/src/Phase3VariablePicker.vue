@@ -65,6 +65,10 @@ watch(available, values => {
   pending.value = pending.value.filter(i => valid.has(i))
 })
 
+function preventSearchSubmit(event: KeyboardEvent) {
+  if (!event.isComposing && event.keyCode !== 229) event.preventDefault()
+}
+
 function readPending() {
   if (library.value) pending.value = Array.from(library.value.selectedOptions, opt => Number(opt.value))
 }
@@ -180,7 +184,7 @@ function assignedShortcut(event: KeyboardEvent, role: VariableRoleSpec) {
     <div class="variable-library" @dragend="dragging = []">
       <div class="library-heading"><strong>可选变量</strong><span v-if="sheetName" :title="sheetName">{{ sheetName }}</span></div>
       <input v-model="query" type="search" data-picker-search aria-label="搜索变量名称、列号或类型"
-             placeholder="搜索名称、列号或类型" :disabled="disabled" @keydown.enter.prevent />
+             placeholder="搜索名称、列号或类型" :disabled="disabled" @keydown.enter="preventSearchSubmit" />
       <select ref="library" data-picker-library :key="active.id" :multiple="!!active.multiple" :size="compact ? 4 : 5"
               :aria-label="'可分配给' + active.label + '的变量'" :disabled="disabled || !available.length"
               :title="active.multiple ? 'Ctrl / Shift 多选，双击或 Enter 添加' : '双击或 Enter 分配所选列'"

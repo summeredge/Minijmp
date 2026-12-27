@@ -151,7 +151,7 @@ def _bars(frame, ys, label, group, *, builder):
 
 
 def _matrix(frame, ys, source, offset, *, builder):
-    from doe_predict import snapshot_id
+    from worksheet_core.snapshot import snapshot_id
 
     if len(ys) < 2 or (builder and len(ys) > 12):
         raise ValueError('散点矩阵至少需要两列，通用绘图器最多 12 列。')

@@ -323,16 +323,36 @@ def test_workspace_matrix_and_spatial_plots(tmp_path, method, columns, count):
     source.write_text('X,Y,Z\n0,0,1\n0,1,2\n1,0,3\n1,1,4\n,2,5\n', encoding='utf-8')
     workspace = Workspace()
     name, = workspace.import_file(source, csv_options=dict(encoding='utf-8', delimiter=',', header=True))
+    if method in {'scatter3d', 'surface'}:
+        other = workspace.analyze(name, method, columns, remember=True)
     result = workspace.analyze(name, method, columns, remember=True)
     assert result['statistics']['valid_count'] == count
     assert result['png'].startswith('iVBORw0KGgo')
     assert bool(result.get('rotatable')) == (method in {'scatter3d', 'surface'})
     if result.get('rotatable'):
+        from base64 import b64decode
+
         index = result['result_index']
+        layout = workspace.configure_layout(None, {'name': '旋转布局'})
+        for position, source_index in enumerate((index, other['result_index'], index)):
+            workspace.edit_layout_cell(layout, 'add', position, source_index)
+        cells = workspace._layout(layout)['cells']
+        before = cells[0]['png']
+        assert before == cells[1]['png']
+        cells[3] = {key: value for key, value in cells[0].items()
+                    if key not in ('result_id', 'figure_id')}
         rotated = workspace.rotate_result(index, 35, -15)
         assert rotated.startswith('iVBORw0KGgo')
         assert rotated != result['png']
         assert workspace.result_snapshot(index)['png'] == rotated
+        assert [cells[position]['png'] for position in range(4)] == [
+            b64decode(rotated), before, b64decode(rotated), before]
+        output = tmp_path / 'rotation.dexpl'
+        workspace.save_project(output)
+        reopened = Workspace()
+        reopened.open_project(output)
+        assert reopened.result_snapshot(index)['png'] == rotated
+        assert reopened._layout(layout)['cells'] == cells
 
 
 @pytest.mark.parametrize(('method', 'columns', 'parameters', 'count'), [
@@ -1632,6 +1652,67 @@ def test_workspace_mixture_fit_and_saved_model_prediction(tmp_path):
     assert actual['statistics']['intervals']['pi_high'] == expected['intervals']['pi_high']
 
 
+@pytest.mark.parametrize('method', ['doe_mixture_fit', 'doe_taguchi_static', 'doe_taguchi_dynamic'])
+def test_workspace_doe_analysis_configuration_commits_with_result(monkeypatch, method):
+    from copy import deepcopy
+    from threading import Event
+    import project_results
+
+    workspace = Workspace()
+    if method == 'doe_mixture_fit':
+        components = [dict(component_id=key, name=key, lower=0, upper=1) for key in 'ABC']
+        name = workspace.create_mixture_design(components, ['Y'], replicates=2)
+        initial, changed = {'degree': 1}, {'degree': 2}
+    else:
+        factors = [dict(factor_id=key, name=key, levels=[1, 2], level_type='numeric',
+                        role='control', column=i) for i, key in enumerate('AB', 1)]
+        dynamic = method == 'doe_taguchi_dynamic'
+        if dynamic:
+            factors.append(dict(factor_id='S', name='S', levels=[1, 2], level_type='numeric', role='signal'))
+        name = workspace.create_taguchi_design(factors, ['Y'], kind='dynamic' if dynamic else 'static',
+                                               array_id='L4(2^3)', replicates=2)
+        initial = {}
+        changed = ({'reference_mode': '固定参考点', 'signal_reference': 0, 'response_reference': 0}
+                   if dynamic else {'sn_kind': 'larger'})
+    sheet = workspace._project[name]
+    response = sheet['table'].columns.get_loc('响应_Y')
+    for row in range(len(sheet['table'])):
+        workspace.edit_cell(name, row, response, 20 + row % 7)
+    workspace.analyze(name, method, [response], parameters=initial, remember=True)
+    previous_meta = deepcopy(sheet['meta'])
+    previous_history = workspace.result_history()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError('injected failure')
+
+    for target, attribute in [(Workspace, '_analysis_figure'), (project_results, 'report_bytes')]:
+        with monkeypatch.context() as patch:
+            patch.setattr(target, attribute, fail)
+            with pytest.raises(RuntimeError, match='injected failure'):
+                workspace.analyze(name, method, [response], parameters=changed, remember=True)
+        assert sheet['meta'] == previous_meta
+        assert workspace.result_history() == previous_history
+
+    cancel = Event()
+    report_bytes = project_results.report_bytes
+
+    def cancel_after_report(*args):
+        payload = report_bytes(*args)
+        cancel.set()
+        return payload
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project_results, 'report_bytes', cancel_after_report)
+        with pytest.raises(InterruptedError, match='已取消'):
+            workspace.analyze(name, method, [response], parameters=changed, remember=True, cancel=cancel)
+    assert sheet['meta'] == previous_meta
+    assert workspace.result_history() == previous_history
+
+    updated = workspace.analyze(name, method, [response], parameters=changed, remember=True)
+    assert updated['result_index'] == len(previous_history)
+    assert sheet['meta'] != previous_meta
+
+
 def test_workspace_mixture_multiresponse_optimization():
     from doe_mixture_optimize import optimize_mixture
 
@@ -2802,7 +2883,8 @@ def test_correspondence_frequency_labels_and_filtered_mca_export(tmp_path):
     assert individual_rows['维度'].max() == len(mca['statistics']['eigenvalues'])
 
 
-def test_filtered_factor_scores_keep_source_positions(tmp_path):
+@pytest.mark.parametrize('legacy', [False, True])
+def test_filtered_factor_scores_keep_source_positions(tmp_path, legacy):
     import pandas as pd
     from factor_analysis import fit_factors
     from test_factor_analysis import known_population
@@ -2819,14 +2901,27 @@ def test_filtered_factor_scores_keep_source_positions(tmp_path):
     assert result['factor_writeback']
     scores = next(block for block in result['report'] if block.get('title') == '因子得分')
     assert [row[0] for row in scores['rows']] == [index + 1 for index in keep]
-    workspace.write_factor_scores(result['result_index'])
-    assert workspace._frame(name)['因子1得分'].tolist() == pytest.approx(expected.scores[:, 0])
-    workspace.filter_dataset(name, 6, '')
-    assert workspace._frame(name)['因子1得分'].iloc[1::2].isna().all()
+    index = result['result_index']
+    record = workspace._result(index)
+    if legacy:
+        record['parameters'].pop('factor_scores_block')
+    else:
+        position = int(record['parameters']['factor_scores_block'])
+        assert record['blocks'][position]['title'] == '因子得分'
+        record['blocks'][position]['title'] = '因子得分明细'
+        headers = record['blocks'][position]['headers']
+        headers[:] = [f'重命名列 {i + 1}' for i in range(len(headers))]
+    workspace.rename_dataset(name, '因子重命名')
+    name = '因子重命名'
     output = tmp_path / 'factor.dexpl'
     workspace.save_project(output)
     reopened = Workspace()
     reopened.open_project(output)
+    assert reopened.write_factor_scores(index) == name
+    workspace.write_factor_scores(index)
+    assert workspace._frame(name)['因子1得分'].tolist() == pytest.approx(expected.scores[:, 0])
+    workspace.filter_dataset(name, 6, '')
+    assert workspace._frame(name)['因子1得分'].iloc[1::2].isna().all()
     pd.testing.assert_frame_equal(reopened._frame(name), workspace._frame(name))
     assert workspace.edit_history(name)
     pd.testing.assert_frame_equal(workspace._frame(name), frame)
@@ -2881,7 +2976,8 @@ def test_workspace_clustering_and_writeback(tmp_path):
 
 
 @pytest.mark.parametrize('method', ['cluster_observations', 'kmeans'])
-def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_path, method):
+@pytest.mark.parametrize('legacy', [False, True])
+def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_path, method, legacy):
     import pandas as pd
 
     frame = pd.DataFrame({'group': ['keep', 'skip', 'keep', 'skip', 'keep', 'keep'],
@@ -2896,6 +2992,17 @@ def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_
     assert result['cluster_writeback']
     block = next(block for block in result['report'] if block.get('title') == '聚类归属')
     assert [row[0] for row in block['rows']] == [1, 3, 5]
+    record = workspace._result(index)
+    if legacy:
+        record['parameters'].pop('cluster_assignments_block')
+    else:
+        position = int(record['parameters']['cluster_assignments_block'])
+        assert record['blocks'][position]['title'] == '聚类归属'
+        record['blocks'][position]['title'] = '聚类归属明细'
+        headers = record['blocks'][position]['headers']
+        headers[:] = [f'重命名列 {i + 1}' for i in range(len(headers))]
+    workspace.rename_dataset(name, '聚类重命名')
+    name = '聚类重命名'
     if method == 'kmeans':
         assert workspace.cluster_plot_data(index)['count'] == 3
         assert workspace.cluster_plot_locate(index, 5, visible=True) == {'name': name, 'row': 3}
@@ -2903,7 +3010,10 @@ def test_filtered_clustering_writes_source_positions_and_survives_reopening(tmp_
     workspace.save_project(before)
     reopened = Workspace()
     reopened.open_project(before)
-    reopened.write_cluster_assignments(index)
+    if method == 'kmeans':
+        assert reopened.cluster_plot_data(index) == workspace.cluster_plot_data(index)
+        assert reopened.cluster_plot_locate(index, 5, visible=True) == {'name': name, 'row': 5}
+    assert reopened.write_cluster_assignments(index) == name
     assert reopened._frame(name).iloc[[0, 2, 4], 3].tolist() == result['statistics']['labels']
     workspace.write_cluster_assignments(index)
     assert workspace._frame(name).shape[0] == 4

@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from doe_predict import snapshot_id
+from worksheet_core.snapshot import snapshot_id
 from doe_rsm import analyze_rsm
 
 

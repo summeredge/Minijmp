@@ -191,7 +191,7 @@ EQ-189,分组计数图,code/MiniJMP.py:394 · countPlot → count_plot,App.vue �
 EQ-190,饼图,code/MiniJMP.py:395 · basicPlot('pie'),App.vue → pie → web_basic_plots._basic → DataFrame.plot.pie,单列非负数值、可选标签、合计必须为正并显示百分比,低,等价,直接复用旧 pandas 绘图；基本图形参数化测试通过
 EQ-191,单值图,code/MiniJMP.py:396 · statPlot('individual'),App.vue → plot_individual → web_stat_plots._run → seaborn.stripplot,多列及可选分类逐组显示原始有限观测，抖动不改变纵值,低,等价,复用同一观测展示语义；统计图参数化测试通过
 EQ-192,区间图,code/MiniJMP.py:397 · statPlot('interval'),App.vue → plot_interval → mean_interval + sb_misc.interval_plot,各组均值和 Student t 双侧区间，置信水平输入 0–1，每组至少两个观测,低,等价,测试对照 mean_interval 的旧公式；统计图参数化测试通过
-EQ-193,散点图,code/MiniJMP.py:400 · dotPlot → plotly_scatter/pandas scatter,App.vue scatterOption → scatter_data → ScatterPlot.vue,保留 X/Y/可选分组、轴范围、参考线、网格和图例；大数据使用 ECharts 缩放和源行选择,中,新版增强,源码核对参数及分组；工程与 Web 测试覆盖 PNG 快照和源行映射
+EQ-193,散点图,v1.5.0 code/MiniJMP.py:400 · dotPlot → dotPlotDialog → plotly_scatter / dot_plot（Matplotlib）,App.vue scatterOption → scatter_data → ScatterPlot.vue,保留 X/Y/可选分组、轴范围、参考线、网格和图例；大数据使用 ECharts 缩放和源行选择,中,新版增强,源码核对参数及分组；工程与 Web 测试覆盖 PNG 快照和源行映射
 EQ-194,矩阵图,code/MiniJMP.py:401 · basicPlot('scatter_matrix'),App.vue → scatter_matrix → web_basic_plots._basic → pandas.scatter_matrix,至少两列且每列两个不同值，对角线直方图、非对角散点,低,等价,直接复用旧 pandas 函数；矩阵图测试核对有效样本和 PNG
 EQ-195,气泡图,code/MiniJMP.py:402 · statPlot('bubble'),App.vue → plot_bubble → web_stat_plots._run,X/Y/面积完整配对，面积非负且至少一个正值，可选分类颜色，缺失无穷排除,低,等价,复用旧配对校验和面积映射；统计图参数化测试通过
 EQ-196,边际图,code/MiniJMP.py:403 · statPlot('marginal'),App.vue → plot_marginal → web_stat_plots._run,X/Y 完整配对，中心散点、上/右直方图共享轴，分箱 1–200,低,等价,复用旧网格布局和分箱校验；统计图参数化测试通过

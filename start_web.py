@@ -375,6 +375,7 @@ class Desktop:
         with self._lock:
             self._workspace.paste_cells(name, row, column, height, width, text, exact=exact)
             self._dirty = True
+            return self._workspace.schema(name)
 
     def paste_with_header(self, name, column):
         text = self._clipboard()
@@ -398,11 +399,13 @@ class Desktop:
         with self._lock:
             self._workspace.clear_cells(name, row, column, height, width)
             self._dirty = True
+            return self._workspace.schema(name)
 
     def fill_down(self, name, row, column, height, width):
         with self._lock:
             self._workspace.fill_down(name, row, column, height, width)
             self._dirty = True
+            return self._workspace.schema(name)
 
     def design_analysis_method(self, name, entry):
         with self._lock:
@@ -428,6 +431,7 @@ class Desktop:
         with self._lock:
             self._workspace.edit_cell(name, row, column, value)
             self._dirty = True
+            return self._workspace.schema(name)
 
     def insert_rows(self, name, row, count, duplicate):
         with self._lock:

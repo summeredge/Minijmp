@@ -88,7 +88,7 @@ def test_result_source_follows_real_worksheet_edits_and_rename(tmp_path):
 
 
 def test_saved_chart_is_unknown_without_session_provenance(tmp_path, monkeypatch):
-    import doe_predict
+    import workspace_api
 
     workspace = _workspace()
     index = workspace.create_scatter_result('Source', 0, 1)
@@ -102,7 +102,7 @@ def test_saved_chart_is_unknown_without_session_provenance(tmp_path, monkeypatch
     def unexpected_hash(*args):
         pytest.fail('a provenance label must not hash the entire worksheet')
 
-    monkeypatch.setattr(doe_predict, 'snapshot_id', unexpected_hash)
+    monkeypatch.setattr(workspace_api, 'snapshot_id', unexpected_hash)
     assert workspace.result_source(index)['status'] == 'unknown'
 
 

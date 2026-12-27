@@ -336,12 +336,12 @@ export interface DesktopApi {
   replace_cells(name: string, query: string, replacement: string, caseSensitive: boolean): Promise<number>
   copy_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
   copy_table(name: string): Promise<void>
-  paste_cells(name: string, row: number, column: number, height: number, width: number, exact?: boolean): Promise<void>
+  paste_cells(name: string, row: number, column: number, height: number, width: number, exact?: boolean): Promise<Column[]>
   paste_with_header(name: string, column: number): Promise<Dataset[]>
   delete_cells_up(name: string, row: number, column: number, height: number, width: number,
                   wholeColumns: boolean): Promise<Dataset[] | null>
-  clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<void>
-  fill_down(name: string, row: number, column: number, height: number, width: number): Promise<void>
+  clear_cells(name: string, row: number, column: number, height: number, width: number): Promise<Column[]>
+  fill_down(name: string, row: number, column: number, height: number, width: number): Promise<Column[]>
   design_analysis_method(name: string, entry: string): Promise<string>
   preview_plot_builder(name: string, rows: [number, number] | null, kind: string,
     x: number | null, ys: number[], group: number | null, options: Record<string, ParameterValue | LineAxes | TrendSpecs | LineGuides | DistributionOptions>): Promise<string>
@@ -350,7 +350,7 @@ export interface DesktopApi {
   matrix_scatter(index: number, resultId: string, token: string, row: number, column: number): Promise<number>
   preview_line_guides(request: Record<string, unknown>, specs: LineGuides): Promise<GuidePreview>
   create_line_plot(name: string, columns: number[], options: Record<string, ParameterValue | LineGuides>, settings: LineAxes): Promise<number>
-  edit_cell(name: string, row: number, column: number, value: string): Promise<void>
+  edit_cell(name: string, row: number, column: number, value: string): Promise<Column[]>
   insert_rows(name: string, row: number, count: number, duplicate: boolean): Promise<Dataset[]>
   delete_rows(name: string, row: number, count: number): Promise<Dataset[]>
   append_column(name: string, newName: string): Promise<{ datasets: Dataset[]; columns: Column[] }>

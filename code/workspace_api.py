@@ -14,6 +14,7 @@ from distribution_plots import MENU as DISTRIBUTION_PLOTS
 from comparison_plots import MENU as COMPARISON_PLOTS, BUILDERS as COMPARISON_BUILDERS
 from worksheet_core import import_limits
 from worksheet_core.csv_import import csv_sample, detect_csv, preview_csv, read_csv, read_worksheet_csv
+from worksheet_core.snapshot import snapshot_id
 from worksheet_core.table_export import atomic_output, save_frame
 from worksheet_io import _read_excel, read_project_file, unique_sheet_name, valid_sheet_name, write_project_file
 
@@ -800,7 +801,6 @@ class Workspace:
         from doe_augment import augment_mixture
         from doe_mixture_improvement import improve_mixture_design
         from doe_optimal_design import evaluate_mixture_design, select_mixture_optimal
-        from doe_predict import snapshot_id
 
         source = self._mixture_source(candidate)
         parent_name = options.get('parent')
@@ -1037,7 +1037,6 @@ class Workspace:
 
     def time_anomalies(self, name, column, variable, options, preview_token=None):
         """预览不写入。提交时重新核对输入快照、规则及输出列名。"""
-        from doe_predict import snapshot_id
         from industrial_anomalies import detect_anomalies
         from worksheet_columns import verifyNewColName
 
@@ -2288,7 +2287,6 @@ class Workspace:
         return self._pca_model is not None
 
     def pca_score_chart(self, name, training, components, missing):
-        from doe_predict import snapshot_id
         from web_pca import exploration_chart
 
         self.pca_model_options()
@@ -2303,8 +2301,6 @@ class Workspace:
         return result
 
     def pca_source_row(self, name, snapshot, row):
-        from doe_predict import snapshot_id
-
         frame = self._frame(name)
         if snapshot_id(frame, {}) != snapshot:
             raise ValueError('对应工作表已更改，请重新建模或投影后定位。')
@@ -2444,31 +2440,26 @@ class Workspace:
             writeback = (method in ('cluster_observations', 'kmeans')
                          and not any(self._project[name]['meta'].get(key) for key in ('doe', 'mixture')))
             if writeback:
-                from doe_predict import snapshot_id
-
                 options = {**options, 'cluster_source_snapshot': snapshot_id(self._project[name]['table'], {})}
                 response['cluster_writeback'] = True
                 if method == 'kmeans':
                     options['cluster_plot_columns'] = f"{columns[result['x']]},{columns[result['y']]}"
                     response['cluster_plot'] = True
             if method == 'multiple_correspondence' and name not in self._views:
-                from doe_predict import snapshot_id
-
                 options = {**options, 'mca_source_snapshot': snapshot_id(self._frame(name), {}),
                            'mca_columns': ','.join(map(str, columns))}
                 response['mca_export'] = True
             if method == 'factor_analysis' and not any(
                     self._project[name]['meta'].get(key) for key in ('doe', 'mixture')):
-                from doe_predict import snapshot_id
-
                 options = {**options, 'factor_source_snapshot': snapshot_id(self._project[name]['table'], {})}
                 response['factor_writeback'] = True
+            design_update = {}
             if method == 'doe_mixture_fit':
                 from doe_mixture import mixture_model_config
 
                 record = self._project[name]
                 metadata = record['meta']
-                metadata['mixture_model'] = mixture_model_config(
+                design_update['mixture_model'] = mixture_model_config(
                     record['table'], metadata['mixture'], result['response'],
                     result['model'].degree, result['terms'], metadata['doe'])
             if method in ('doe_taguchi_static', 'doe_taguchi_dynamic'):
@@ -2482,7 +2473,7 @@ class Workspace:
                     reference = result['reference']
                     design_options = dict(kind='dynamic', reference_mode='fixed' if reference else 'free',
                                           reference=reference, adjusted=result['adjusted'])
-                record['meta']['doe'] = validate_worksheet_metadata(
+                design_update['doe'] = validate_worksheet_metadata(
                     record['table'], {**record['meta']['doe'], 'analysis': design_options})
             from project_results import figure_png
 
@@ -2497,8 +2488,6 @@ class Workspace:
             figures = None
             if chart_kinds is not None:
                 figures = self._render_result_figures(method, result, options, chart_kinds, plot, cancel)
-                from doe_predict import snapshot_id
-
                 source_snapshot = snapshot_id(self._frame(name), {})
                 if cancel is not None and cancel.is_set():
                     raise InterruptedError('分析已取消。')
@@ -2512,7 +2501,9 @@ class Workspace:
                 chart = self._editable_line_chart(result[2])
             response['result_index'] = self._record_result(
                 name, method, columns, blocks, parameters=options, png=plot, figures=figures, chart=chart,
-                cancel=cancel if figures is not None or chart is not None else None)
+                cancel=cancel if figures is not None or chart is not None or design_update else None)
+            if design_update:
+                self._project[name]['meta'].update(design_update)
             response['png'] = b64encode(plot).decode('ascii') if plot else None
             axes = [axis for axis in figure.axes if axis.name == '3d'] if figure is not None else []
             self._rotatable_plot = None
@@ -2549,8 +2540,6 @@ class Workspace:
                 response['rotatable'] = True
             time_series = method in ('time_series', 'dated_time_series')
             if chart_kinds is None and (regression or time_series or (plot and pickable)):
-                from doe_predict import snapshot_id
-
                 source_snapshot = snapshot_id(self._frame(name), {})
             if plot and pickable:
                 self._pickable_plot = record, figure, picked, source_snapshot
@@ -2568,8 +2557,6 @@ class Workspace:
             response['chart_style'] = record.get('chart_style')
             response.update(self._matrix_controls(record))
         if method == 'pca':
-            from doe_predict import snapshot_id
-
             self._pca_source = (name, snapshot_id(self._frame(name), {}) if chart_kinds is None else source_snapshot)
             self._pca_model = result
         if method == 'discriminant_analysis':
@@ -2580,7 +2567,6 @@ class Workspace:
         return response
 
     def create_taguchi_confirmation(self, name, column, parameters, snapshot):
-        from doe_predict import snapshot_id
         from doe_taguchi_analysis import create_confirmation_frame
 
         record = self._unfiltered_record(name)
@@ -2628,7 +2614,11 @@ class Workspace:
         for axis in axes:
             axis.view_init(elev=axis.elev + elevation_delta, azim=axis.azim + azimuth_delta, roll=axis.roll)
         png = figure_png(figure)
+        figure_id = self._layout_figure_uid(record)
         record['png'] = png
+        if '_live_figure_id' in record:
+            self._archived_figure(record, figure_id)['png'] = png
+        self._refresh_layout_png(record, figure_id, png)
         return b64encode(png).decode('ascii')
 
     def plot_region_rows(self, index, result_id, bounds):
@@ -2652,7 +2642,6 @@ class Workspace:
         return dict(rows=sorted(selected), snapshot=snapshot)
 
     def pick_result(self, index, x, y):
-        from doe_predict import snapshot_id
         from matplotlib.backend_bases import MouseEvent
 
         history = self._project['meta'].get('results', [])
@@ -2726,6 +2715,7 @@ class Workspace:
     def _record_result(self, name, method, columns, blocks, *,
                        parameters, png=None, chart=None, figures=None, cancel=None):
         from project_results import report_block, report_bytes
+        from stat_table import StatTable
 
         if method in ('scatter', 'plot_builder', 'time_anomalies'):
             title = {'scatter': '散点图', 'plot_builder': '通用绘图器',
@@ -2737,6 +2727,9 @@ class Workspace:
                       parameters={key: str(value) for key, value in parameters.items()},
                       time=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                       blocks=[report_block(block, '\n') for block in blocks])
+        for index, block in enumerate(blocks):
+            if isinstance(block, StatTable) and block.result_role is not None:
+                record['parameters'][f'{block.result_role}_block'] = str(index)
         if record['blocks']:
             report_bytes(record['blocks'], title)
         # Track the exact working frame without retaining a full old worksheet
@@ -3244,8 +3237,6 @@ class Workspace:
             write_details(csv.writer(stream), result)
 
     def export_mca_result(self, index, filename):
-        from doe_predict import snapshot_id
-
         record = self._result(index)
         if self._mca_details is not None and self._mca_details[0] is record:
             self._write_mca_details(self._mca_details[1], filename)
@@ -3258,8 +3249,6 @@ class Workspace:
         self.export_correspondence_details(name, columns, filename)
 
     def _cluster_plot_source(self, index):
-        from doe_predict import snapshot_id
-
         record = self._result(index)
         name = record['source']
         parameters = record['parameters']
@@ -3271,12 +3260,41 @@ class Workspace:
             raise ValueError('来源工作表已更改，请恢复原数据或重新运行聚类。')
         return name, frame, record
 
+    @staticmethod
+    def _result_role_table(result, role, legacy_title):
+        blocks = result['blocks']
+        position = result['parameters'].get(f'{role}_block')
+        if position is None:
+            return next((block for block in blocks if block.get('title') == legacy_title), None)
+        try:
+            index = int(position)
+        except ValueError:
+            return None
+        if 0 <= index < len(blocks) and 'headers' in blocks[index]:
+            return blocks[index]
+        return None
+
+    @staticmethod
+    def _cluster_assignment_table(result):
+        role = 'cluster_assignments'
+        block = Workspace._result_role_table(result, role, '聚类归属')
+        if block is None or len(block['headers']) not in (2, 3):
+            raise ValueError('聚类归属结果无效。')
+        legacy_headers = ['来源行号', '聚类编号', '中心距离'][:len(block['headers'])]
+        if f'{role}_block' not in result['parameters'] and block['headers'] != legacy_headers:
+            raise ValueError('聚类归属结果无效。')
+        return block
+
     def cluster_plot_data(self, index):
         _, frame, record = self._cluster_plot_source(index)
         x, y = map(int, record['parameters']['cluster_plot_columns'].split(','))
-        block = next(block for block in record['blocks'] if block.get('title') == '聚类归属')
+        block = self._cluster_assignment_table(record)
+        if len(block['headers']) != 3:
+            raise ValueError('聚类归属结果无效。')
         grouped = {}
         for row, cluster, _ in block['values']:
+            if not isinstance(row, Integral) or not 1 <= row <= len(frame) or not isinstance(cluster, Integral):
+                raise ValueError('聚类归属结果包含无效行号或编号。')
             grouped.setdefault(cluster, []).append(row)
         groups = []
         for cluster, rows in sorted(grouped.items()):
@@ -3302,8 +3320,6 @@ class Workspace:
         return name
 
     def write_factor_scores(self, index):
-        from doe_predict import snapshot_id
-
         result = self._result(index)
         name = result['source']
         expected = result['parameters'].get('factor_source_snapshot')
@@ -3313,8 +3329,11 @@ class Workspace:
         frame = record['table']
         if snapshot_id(frame, {}) != expected:
             raise ValueError('来源工作表已更改，请重新运行因子分析。')
-        block = next((block for block in result['blocks'] if block.get('title') == '因子得分'), None)
-        if block is None or not block['headers'] or block['headers'][0] != '来源行号':
+        role = 'factor_scores'
+        block = self._result_role_table(result, role, '因子得分')
+        if block is None or len(block['headers']) < 2:
+            raise ValueError('因子得分结果无效。')
+        if f'{role}_block' not in result['parameters'] and block['headers'][0] != '来源行号':
             raise ValueError('因子得分结果无效。')
         scores = np.full((len(frame), len(block['headers']) - 1), np.nan)
         for row, *values in block['values']:
@@ -3333,8 +3352,6 @@ class Workspace:
         return name
 
     def write_cluster_assignments(self, index):
-        from doe_predict import snapshot_id
-
         result = self._result(index)
         name = result['source']
         snapshot = result['parameters'].get('cluster_source_snapshot')
@@ -3344,9 +3361,7 @@ class Workspace:
         frame = record['table']
         if snapshot_id(frame, {}) != snapshot:
             raise ValueError('来源工作表已更改，请重新聚类。')
-        block = next((block for block in result['blocks'] if block.get('title') == '聚类归属'), None)
-        if block is None or block['headers'] not in (['来源行号', '聚类编号'], ['来源行号', '聚类编号', '中心距离']):
-            raise ValueError('聚类归属结果无效。')
+        block = self._cluster_assignment_table(result)
         updated = frame.copy(deep=False)
         has_distance = len(block['headers']) == 3
         labels = pd.array([pd.NA] * len(frame), dtype='Int64')
@@ -3870,8 +3885,6 @@ class Workspace:
             names = [self._series(name, column).name for column in columns]
             model = None
             if fit_index is not None:
-                from doe_predict import snapshot_id
-
                 fit = self._result(fit_index)
                 controls = self._binary_followup(fit)
                 if (method == 'doe_binary' or controls is None or controls['source'] != name
@@ -4064,8 +4077,6 @@ class Workspace:
             raise ValueError('请指定 .txt 或 .xlsx 文件')
 
     def scatter_data(self, name, x_column, y_column, group_column=None, options=None):
-        from doe_predict import snapshot_id
-
         options = dict(options or {})
         frame = self._frame(name)
         x_series = self._series(name, x_column)
@@ -4393,7 +4404,6 @@ class Workspace:
                                      if is_numeric_y_candidate(series)])
 
     def time_trend_data(self, name, columns, options):
-        from doe_predict import snapshot_id
         from web_basic_plots import trend_chart_data
 
         frame = self._frame(name)
@@ -4403,7 +4413,6 @@ class Workspace:
         return chart
 
     def create_time_trend_result(self, name, columns, options):
-        from doe_predict import snapshot_id
         from project_results import figure_png
         from web_basic_plots import trend_chart_data
 
@@ -4504,8 +4513,6 @@ class Workspace:
         return self._add({f'{name[:67]} {suffix}': subset})[0]
 
     def plot_source_row(self, name, snapshot, row):
-        from doe_predict import snapshot_id
-
         frame = self._frame(name)
         if snapshot_id(frame, {}) != snapshot:
             raise ValueError('来源工作表已更改或筛选视图已变化，请重新绘图。')

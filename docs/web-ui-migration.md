@@ -1,6 +1,6 @@
 # MiniJMP V2.0 迁移基线
 
-本文记录各阶段的实测结果。早期 `tools/smoke_web_ui.py` 的长流程针对迁移时的工具栏和菜单，不能作为现行菜单的验收结果。当前工作区交互检查见 `tools/verify_ux_behavior.py`，发布包窗口启动检查见 `tools/smoke_launch.py`。
+本文记录各阶段的实测结果。文中早期交互结果对应各自提交。现行工作区交互检查运行 `tools/smoke_web_ui.py`，`tools/verify_ux_behavior.py` 是同一探针的兼容入口，发布包窗口启动检查见 `tools/smoke_launch.py`。
 
 ## Phase 1
 

@@ -147,14 +147,6 @@ def AD(rv, data):
     return ad_stat
 
 
-def p_simulation(rv, a2, n, TTL=10000):
-    cnt = 0
-    for i in range(TTL):
-        if AD(rv, rv.rvs(size=n)) >= a2:
-            cnt += 1
-    return cnt / TTL
-
-
 # Stephens calibration for a zero-location exponential with sample-estimated scale.
 def exponential_ad_p(ad_stat, n):
     adjusted = ad_stat * (1 + 0.6 / n)

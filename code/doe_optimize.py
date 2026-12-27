@@ -10,7 +10,7 @@ from scipy.special import expit
 
 import doe_ccd
 import doe_rsm
-from doe_predict import snapshot_id as _snapshot_id
+from worksheet_core.snapshot import snapshot_id as _snapshot_id
 
 
 _TARGET_TOLERANCE = 1e-8

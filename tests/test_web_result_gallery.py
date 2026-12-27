@@ -443,7 +443,7 @@ def test_identical_graph_links_survive_round_trip_without_cross_update(gallery_w
     Workspace().open_project(path)
 
 
-def test_gallery_uses_original_prediction_after_live_view_switch(gallery_workspace, monkeypatch):
+def test_gallery_uses_original_prediction_after_live_view_switch(gallery_workspace, monkeypatch, tmp_path):
     workspace = gallery_workspace
     workspace._add({'Other prediction': pd.DataFrame({'x': [18, 26], 'z': [3, 7]})})
     result = workspace.analyze('Training', 'regression_ols', [2, 0, 1],
@@ -472,6 +472,32 @@ def test_gallery_uses_original_prediction_after_live_view_switch(gallery_workspa
     cells = workspace._layout('Layout')['cells']
     assert cells[0]['png'] == arch_after and cells[1]['png'] == b64decode(live['png'])
     assert styled['pickable'] == live['pickable']
+
+    path = tmp_path / 'prediction-figures.dexpl'
+    workspace.save_project(path)
+    reopened = Workspace()
+    reopened.open_project(path)
+    selected_path, primary_path = tmp_path / 'selected.png', tmp_path / 'primary.png'
+    reopened.export_result_figure(index, 'prediction', selected_path)
+    reopened.export_result(index, primary_path)
+    assert selected_path.read_bytes() == arch_after
+    assert primary_path.read_bytes() == b64decode(live['png'])
+    assert reopened.result_figure(index, 'qq') == sibling
+    assert reopened._layout('Layout')['cells'] == cells
+
+    pdf_inputs = []
+    snapshot_figure = project_results.snapshot_figure
+
+    def observe_pdf(png):
+        pdf_inputs.append(png)
+        return snapshot_figure(png)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project_results, 'snapshot_figure', observe_pdf)
+        pdf = tmp_path / 'report.pdf'
+        reopened.export_project_graphs(pdf)
+    assert pdf.read_bytes().startswith(b'%PDF-')
+    assert pdf_inputs == [primary_path.read_bytes()]
 
 
 def test_pca_restyle_keeps_live_categories_and_archive_axes(gallery_workspace, monkeypatch):

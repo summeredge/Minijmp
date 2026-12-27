@@ -22,6 +22,7 @@ import TaguchiDesignDialog from './TaguchiDesignDialog.vue'
 import ReportTable from './ReportTable.vue'
 import GraphLayouts from './GraphLayouts.vue'
 import PcaExplorer from './PcaExplorer.vue'
+import PiImportDialogs from './PiImportDialogs.vue'
 import type { ChartStyle, ChartStyleControls, PcaChartOptions, Snapshot } from './bridge'
 import ScatterPlot from './ScatterPlot.vue'
 import PlotSelection from './PlotSelection.vue'
@@ -53,7 +54,7 @@ import { desktop, type Analysis, type ChartData, type Column, type DisplaySettin
   type Cell, type CategoricalFactor, type ContinuousFactor, type CsvOptions, type Dataset, type DuplicateRows, type AnalysisOption, type ParameterValue, type GridOperation, type QueryResult,
   type DesignModification, type DesignOperation, type NewSheet, type PredictionFactor, type ResultItem, type RsmDesignFamily, type RsmDesignOptions,
   type SplitPlotFactor, type TrendData, type FormulaInfo,
-  type AnomalyWrite, type DesktopApi, type PiConfigInfo, type ReportTableFormat, type IndexOperation
+  type AnomalyWrite, type DesktopApi, type ReportTableFormat, type IndexOperation
 } from './bridge'
 
 const datasets = ref<Dataset[]>([])
@@ -84,6 +85,8 @@ const busy = ref('')
 const error = ref('')
 const notice = ref('')
 const analysisError = ref('')
+const analysisErrorSummary = ref<HTMLParagraphElement>()
+const cancelableAnalysis = shallowRef<{ label: string }>()
 const connected = ref(false)
 const panel = ref<'data' | 'result'>('data')
 const findReplace = ref<InstanceType<typeof FindReplaceDialog>>()
@@ -92,8 +95,7 @@ const queryMark = shallowRef<{ bits: Uint8Array; color: string }>()
 const cellSearch = shallowRef<{ query: string; caseSensitive: boolean }>()
 watch([revision, () => selected.value?.name], () => { queryMark.value = cellSearch.value = undefined })
 const dataGrid = ref<InstanceType<typeof DataGrid>>()
-type GridViewState = { anchor?: { row: number; column: number }; endpoint?: { row: number; column: number }
-  selectionKind: 'cell' | 'row' | 'column'; scrollTop: number; scrollLeft: number }
+type GridViewState = ReturnType<InstanceType<typeof DataGrid>['viewState']>
 const sheetViews = new Map<string, GridViewState>()
 
 function saveGridView(name = selected.value?.name, beforePanelChange = false) {
@@ -109,8 +111,8 @@ async function restoreGridView(name = selected.value?.name) {
   if (state) await dataGrid.value?.restoreView(state)
 }
 
-watch(panel, async (next, previous) => {
-  if (next === previous) return
+watch([panel, gridInstance], async ([next, instance], [previous, previousInstance]) => {
+  if (next === previous || instance !== previousInstance) return
   if (next === 'result' && previous === 'data') saveGridView(undefined, true)
   if (next === 'data' && previous === 'result') await restoreGridView()
 })
@@ -477,7 +479,7 @@ const menus = computed<MenuDefinition[]>(() => {
         group('导入', [
           command('导入 CSV', () => importData('csv'), !!busy.value || !connected.value),
           command('导入 Excel', () => importData('excel'), !!busy.value || !connected.value),
-          command('导入 PI 数据', openPi, !!busy.value || !connected.value),
+          command('导入 PI 数据', () => piDialogs.value?.openPi(), !!busy.value || !connected.value),
           command('高级导入', importAdvancedData, !!busy.value || !connected.value),
         ]),
         command('导出工作表', exportData, !!busy.value || !selected.value),
@@ -506,7 +508,7 @@ const menus = computed<MenuDefinition[]>(() => {
         command('查找/替换', openFindReplace,
           !!busy.value || panel.value !== 'data' || !selected.value, 'Ctrl+F'),
         { separator: true },
-        command('首选项', openSettings, !!busy.value),
+        command('首选项', () => piDialogs.value?.openSettings(), !!busy.value),
       ],
     },
     {
@@ -557,6 +559,7 @@ const menus = computed<MenuDefinition[]>(() => {
         ]),
         group('筛选与拆分', [
           command('筛选行', () => showTableAction('filter'), !!busy.value || !columns.value.length),
+          command('清除筛选', clearFilter, !!busy.value || !selected.value?.filtered),
           command('子集化工作表', () => worksheetTools.value?.show('subset'), !!busy.value || !columns.value.length),
           command('按类别拆分工作表', () => worksheetTools.value?.show('split'), !!busy.value || !columns.value.length),
         ]),
@@ -1033,8 +1036,7 @@ function applyChartStyle(style: ChartStyle) {
     }
   })
 }
-const settings = ref<HTMLDialogElement>()
-const pi = ref<HTMLDialogElement>()
+const piDialogs = ref<InstanceType<typeof PiImportDialogs>>()
 const csv = ref<HTMLDialogElement>()
 const tableDialog = ref<HTMLDialogElement>()
 const worksheetCalculation = ref<InstanceType<typeof WorksheetCalculation>>()
@@ -1078,32 +1080,6 @@ const csvCustomEncoding = ref('')
 const csvHeaderRow = ref(1)
 const csvPreview = shallowRef<{ headers: string[]; rows: Cell[][] }>()
 const csvError = ref('')
-const configPath = ref('')
-const piConfigInfo = shallowRef<PiConfigInfo>()
-const piConfigConfirmed = ref(false)
-let piConfigEdit = 0
-const piConfigEditable = computed(() => piConfigConfirmed.value
-  && (piConfigInfo.value?.loaded || piConfigInfo.value?.missing)
-  && configPath.value.trim() === piConfigInfo.value.config_path)
-const piConfigQueryable = computed(() => piConfigEditable.value && piConfigInfo.value?.exists)
-const piServer = ref('')
-const piUser = ref('')
-const piPassword = ref('')
-const piSdk = ref('AF')
-const tags = ref('')
-const start = ref('*-1d')
-const end = ref('*')
-const interval = ref('1m')
-const customPiInterval = ref('')
-const tagMask = ref('')
-const foundTags = ref<string[]>([])
-const checkedTags = ref<string[]>([])
-const tagStatus = ref('')
-const piBusy = ref(false)
-const piCommitting = ref(false)
-let piRequestId = 0
-const piImportSession = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-let activePiImportId: string | null = null
 const title = computed(() => selected.value?.name ?? '工作区')
 const hasResults = computed(() => Boolean(report.value || scatter.value || trend.value || resultImage.value))
 const hasGraph = computed(() => Boolean(scatter.value || trend.value || resultImage.value || savedFigures.value.length))
@@ -1750,27 +1726,48 @@ function importCauses() {
   })
 }
 
-async function action(label: string, fn: () => Promise<void>, recover?: (reason: Error) => void) {
+async function action(label: string, fn: () => Promise<void>, recover?: (reason: Error) => void,
+                      cancelLabel?: string) {
   if (busy.value) return
   busy.value = label
+  cancelableAnalysis.value = cancelLabel ? { label: cancelLabel } : undefined
   error.value = ''
   notice.value = ''
   try {
     await fn()
   } catch (reason) {
     const failure = reason as Error
-    error.value = failure.message || String(reason)
-    recover?.(failure)
+    if (recover) recover(failure)
+    else error.value = failure.message || String(reason)
   } finally {
+    cancelableAnalysis.value = undefined
     busy.value = ''
   }
 }
 
-async function select(item: Dataset | undefined) {
-  if (selected.value && panel.value === 'data') saveGridView(selected.value.name)
-  const api = await desktop()
-  columns.value = item ? await api.schema(item.name) : []
-  display.value = item ? await api.display_settings(item.name, true) : undefined
+async function select(item: Dataset | undefined, resetSelection = false) {
+  const previous = selected.value
+  if (previous && panel.value === 'data') saveGridView(previous.name)
+  const updatingCurrentFilter = resetSelection && item && item.name === previous?.name
+  let schema = columns.value
+  let settings = display.value
+  // A filter changes the visible rows without changing the active sheet or schema.
+  if (!updatingCurrentFilter) {
+    const api = await desktop()
+    schema = item ? await api.schema(item.name) : []
+    settings = item ? await api.display_settings(item.name, true) : undefined
+  }
+  if (item && item.name === previous?.name && (updatingCurrentFilter || item.filtered !== previous.filtered
+      || columns.value.some((column, i) => column.name !== schema[i]?.name))) {
+    const view = sheetViews.get(item.name)
+    if (view) {
+      view.anchor = view.endpoint = undefined
+      view.selectionKind = 'cell'
+    }
+  }
+  columns.value = schema
+  if (item) pruneAnalysisColumns(item.name)
+  display.value = settings
   selected.value = item
   queryMark.value = undefined
   gridInstance.value++
@@ -1860,6 +1857,12 @@ function toggleHeaderWrap() {
   wrapHeaders.value = !wrapHeaders.value
 }
 
+function resetProjectSheetState() {
+  selected.value = undefined
+  sheetViews.clear()
+  rememberedAnalysisColumns.clear()
+}
+
 async function replace(items: Dataset[], last = false) {
   datasets.value = items
   await select(last ? items.at(-1) : items[0])
@@ -1918,6 +1921,7 @@ function openProject() {
     const api = await desktop()
     const items = await api.open_project()
     if (items) {
+      resetProjectSheetState()
       const active = await api.active_sheet()
       await updateDataset(items, active ?? '')
       report.value = scatter.value = undefined
@@ -1952,6 +1956,7 @@ function newProject() {
   void action('正在新建工程…', async () => {
     const api = await desktop()
     if (!await api.new_project()) return
+    resetProjectSheetState()
     await replace(await api.datasets())
     results.value = []
     report.value = scatter.value = undefined
@@ -1959,8 +1964,6 @@ function newProject() {
     resultImage.value = ''
     resultIndex.value = undefined
     showResultNavigation.value = true
-    panel.value = 'data'
-    gridInstance.value++
     notice.value = '已新建工程'
   })
 }
@@ -2035,6 +2038,17 @@ async function showSavedPlot(index: number) {
   showResult(index)
 }
 
+const rememberedAnalysisColumns = new Map<string, Map<string, string>>()
+const singleNumericAnalysis = new Set(['describe', 'histogram'])
+
+function pruneAnalysisColumns(sheet: string) {
+  const remembered = rememberedAnalysisColumns.get(sheet)
+  if (!remembered) return
+  for (const [method, name] of remembered) {
+    if (!columns.value.some(column => column.name === name && realNumericColumn(column))) remembered.delete(method)
+  }
+}
+
 function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
   chartBatch.value = { enabled: false, kinds: [] }
   scatterFits.value = {}
@@ -2097,10 +2111,11 @@ function switchAnalysisInput(id: string) {
         || (field.choices && (typeof value !== 'string' || !field.choices.includes(value)))) return []
     return [[field.id, value]]
   }))
-  setupAnalysisInput(next, { ...saved?.parameters, ...defaults })
+  setupAnalysisInput(next, saved?.parameters ?? defaults)
   if (saved) {
     analysisColumns.value = saved.columns
     analysisMultiple.value = saved.multiple
+    chartBatch.value = { enabled: saved.chartBatch.enabled, kinds: [...saved.chartBatch.kinds] }
     if (id === 'regression_ols') olsModelSpec.value = saved.olsSpec
   } else if (regressionModel.value || previous.id === 'doe_definitive_screening' || previous.id === 'doe_dsd_selection') {
     analysisColumns.value = selection.columns
@@ -2151,6 +2166,15 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  if (singleNumericAnalysis.has(which) && selected.value) {
+    const view = dataGrid.value?.viewState()
+    const selection = view?.selectionKind === 'column' ? dataGrid.value?.selection : undefined
+    const remembered = rememberedAnalysisColumns.get(selected.value.name)?.get(which)
+    const column = columns.value.findIndex((item, i) => realNumericColumn(item)
+      && Boolean(selection && i >= selection.column && i < selection.column + selection.width))
+    const previous = columns.value.findIndex(item => realNumericColumn(item) && item.name === remembered)
+    if (column >= 0 || previous >= 0) analysisColumns.value = [column >= 0 ? column : previous]
+  }
   if (advancedTimeSeries.value) {
     parameters.value = { ...parameters.value, analysis: 'correlation', interval: '1min', period: 12, ...presets }
   }
@@ -2511,19 +2535,22 @@ function runAnalysis() {
   dialog.value?.close()
   const fittingRegression = regressionModel.value || fixedEffects.value
   const hoeffdingMatrix = choice.id === 'correlation_matrix' && parameters.value.hoeffding === true
-  const [status, canceled] = choice.id === 'doe_binary_optimization' ? ['正在优化二元响应…', '二元响应优化']
+  const [status, canceled]: [string, string?] = choice.id === 'doe_binary_optimization' ? ['正在优化二元响应…', '二元响应优化']
     : choice.id === 'attribute_agreement' ? ['正在计算属性一致性…', '属性一致性分析']
       : fittingRegression ? ['正在拟合回归…', '回归拟合'] : choice.id === 'pca' ? ['正在拟合 PCA…', 'PCA 拟合']
         : advancedTimeSeries.value ? ['正在分析时间序列…', '时间序列分析']
           : advancedSpc.value ? ['正在分析控制图…', '控制图分析']
             : capabilityAnalysis.value ? ['正在分析过程能力…', '过程能力分析']
-              : hoeffdingMatrix ? ['正在计算相关矩阵…', '相关矩阵分析'] : ['正在计算…', choice.label]
+              : hoeffdingMatrix ? ['正在计算相关矩阵…', '相关矩阵分析'] : ['正在计算…', undefined]
+  const cancelLabel = canceled ? (choice.id === 'doe_binary_optimization' ? '取消优化' : '取消分析') : undefined
+  const usedColumn = singleNumericAnalysis.has(choice.id) ? columns.value[indices[0]] : undefined
+  let committed = false
   void action(status, async () => {
     const api = await desktop()
     if (choice.id === 'scatter') {
       const [x, y, group] = indices
       const index = await api.create_scatter(name, x, y, group, { ...parameters.value, trendlines: scatterFits.value })
-      results.value = await api.result_history()
+      committed = true
       await loadResult(index, false)
     } else if (choice.id === 'time_trend' || choice.id === 'line') {
       const request = guideRequest()
@@ -2531,7 +2558,7 @@ function runAnalysis() {
       const index = choice.id === 'time_trend'
         ? await api.create_time_trend(name, request.columns, lineOptions)
         : await api.create_line_plot(name, request.columns, lineOptions, request.settings)
-      results.value = await api.result_history()
+      committed = true
       await loadResult(index, false)
     } else {
       const options = advancedTimeSeries.value || choice.id === 'basic_power' || choice.id === 'doe_definitive_screening'
@@ -2560,8 +2587,14 @@ function runAnalysis() {
         : await api.analyze(name, phaseRequest?.method ?? choice.id,
           phaseRequest?.columns ?? indices, analysisOptions, fitIndex)
       if (!result) {
-        notice.value = canceled + '已取消'
+        notice.value = (canceled ?? choice.label) + '已取消'
         return
+      }
+      committed = true
+      if (usedColumn && realNumericColumn(usedColumn)) {
+        const remembered = rememberedAnalysisColumns.get(name) ?? new Map<string, string>()
+        remembered.set(choice.id, usedColumn.name)
+        rememberedAnalysisColumns.set(name, remembered)
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
       report.value = result
@@ -2571,22 +2604,23 @@ function runAnalysis() {
       } : undefined
       resultIndex.value = result.result_index
       resultImage.value = result.png ? `data:image/png;base64,${result.png}` : ''
-      results.value = await api.result_history()
       scatter.value = undefined
       trend.value = undefined
     }
     resultTitle.value = phaseRequest ? `${phaseRequest.options.chart} 阶段比较` : choice.label
     resultSource.value = name
     panel.value = 'result'
+    results.value = await api.result_history()
   }, reason => {
+    if (committed) {
+      error.value = '分析已完成，结果刷新失败：' + (reason.message || String(reason))
+      return
+    }
     analysisError.value = reason.message || String(reason)
     if (!dialog.value?.open) dialog.value?.showModal()
-  })
+    void nextTick(() => analysisErrorSummary.value?.focus())
+  }, cancelLabel)
 }
-
-const cancelableAnalysis = computed(() => ['正在优化二元响应…', '正在计算属性一致性…', '正在拟合回归…',
-  '正在计算相关矩阵…',
-  '正在拟合 PCA…', '正在分析时间序列…', '正在分析控制图…', '正在分析过程能力…'].includes(busy.value))
 
 const canRotate = computed(() => resultIndex.value !== undefined
   && report.value?.result_index === resultIndex.value && report.value?.rotatable)
@@ -2658,8 +2692,10 @@ function finishRotation(event: PointerEvent) {
 }
 
 async function cancelAnalysis() {
-  if (await (await desktop()).cancel_analysis() && cancelableAnalysis.value) {
-    busy.value = '正在取消…'
+  const task = cancelableAnalysis.value
+  if (task && await (await desktop()).cancel_analysis() && cancelableAnalysis.value === task) {
+    cancelableAnalysis.value = undefined
+    busy.value = '已请求取消…'
   }
 }
 
@@ -2897,9 +2933,9 @@ function showRowAction(kind: 'insert-rows' | 'copy-rows' | 'delete-rows' | 'appe
 }
 
 function showColumnAction(kind: 'filter' | 'formula' | 'rename-column', column: number) {
+  if (kind === 'formula') return openFormulaDialog(column)
   showTableAction(kind)
   tableColumn.value = column
-  if (kind === 'formula') loadFormulaExpression()
   if (kind === 'rename-column') tableText.value = columns.value[column]?.name ?? ''
 }
 
@@ -2937,14 +2973,16 @@ function loadFormulaExpression() {
   formulaLink.value = true
 }
 
-function openFormulaDialog() {
+function openFormulaDialog(column = 0) {
   if (!selected.value) return
   const name = selected.value.name
   void action('正在读取列公式…', async () => {
-    formulaInfo.value = await (await desktop()).formula_info(name)
-    formulaAuto.value = formulaInfo.value.auto
+    const info = await (await desktop()).formula_info(name)
+    if (selected.value?.name !== name) return
+    formulaInfo.value = info
+    formulaAuto.value = info.auto
     tableAction.value = 'formula'
-    tableColumn.value = 0
+    tableColumn.value = column
     tableRow.value = 0
     filterOperator.value = '包含文本'
     filterUpper.value = ''
@@ -3016,15 +3054,13 @@ function gridRangeAction(operation: GridOperation, row: number, column: number, 
       return
     }
     if (operation === 'copy' || operation === 'cut') await api.copy_cells(name, row, column, height, width)
-    if (operation === 'clear' || operation === 'cut') await api.clear_cells(name, row, column, height, width)
-    if (operation === 'paste' || operation === 'paste-exact') {
-      await api.paste_cells(name, row, column, height, width, operation === 'paste-exact')
-    }
-    if (operation === 'fill') await api.fill_down(name, row, column, height, width)
-    if (operation !== 'copy') {
-      columns.value = await api.schema(name)
-      revision.value++
-    }
+    if (operation === 'copy') return
+    const schema = operation === 'clear' || operation === 'cut'
+      ? await api.clear_cells(name, row, column, height, width)
+      : operation === 'fill'
+        ? await api.fill_down(name, row, column, height, width)
+        : await api.paste_cells(name, row, column, height, width, operation === 'paste-exact')
+    refreshEditedGrid(name, schema)
   })
 }
 
@@ -3035,22 +3071,28 @@ function editCell(row: number, column: number, value: string) {
   tableText.value = value
 }
 
+function refreshEditedGrid(name: string, schema: Column[]) {
+  if (selected.value?.name !== name) return
+  if (columns.value.length !== schema.length || schema.some(({ name, dtype }, i) =>
+    name !== columns.value[i].name || dtype !== columns.value[i].dtype)) {
+    columns.value = schema
+    pruneAnalysisColumns(name)
+  }
+  revision.value++
+}
+
 function applyCellEdit(row: number, column: number, value: string) {
   const name = selected.value?.name
   if (!name) return
   void action('正在保存单元格…', async () => {
     const api = await desktop()
-    await api.edit_cell(name, row, column, value)
-    if (selected.value?.name === name) {
-      columns.value = await api.schema(name)
-      revision.value++
-    }
+    refreshEditedGrid(name, await api.edit_cell(name, row, column, value))
   })
 }
 
-async function updateDataset(items: Dataset[], name: string) {
+async function updateDataset(items: Dataset[], name: string, resetSelection = false) {
   datasets.value = items
-  await select(items.find(item => item.name === name) || items[0])
+  await select(items.find(item => item.name === name) || items[0], resetSelection)
 }
 
 function newSheet(copy = false) {
@@ -3234,11 +3276,9 @@ function applyTableAction() {
     const api = await desktop()
     if (tableAction.value === 'filter') {
       await updateDataset(await api.filter_sheet(name, tableColumn.value, tableText.value,
-        filterOperator.value, filterUpper.value), name)
+        filterOperator.value, filterUpper.value), name, true)
     } else if (tableAction.value === 'edit') {
-      await api.edit_cell(name, tableRow.value, tableColumn.value, tableText.value)
-      columns.value = await api.schema(name)
-      revision.value++
+      refreshEditedGrid(name, await api.edit_cell(name, tableRow.value, tableColumn.value, tableText.value))
     } else if (tableAction.value === 'formula') {
       const items = await api.define_formula(name, tableColumn.value, formulaColumn.value.trim(), tableText.value, formulaLink.value)
       await updateDataset(items, name)
@@ -3255,13 +3295,21 @@ function applyTableAction() {
       await updateDataset(result.datasets, name)
       columns.value = result.columns
     } else if (tableAction.value === 'rename-column') {
-      columns.value = await api.rename_column(name, tableColumn.value, tableText.value)
+      refreshEditedGrid(name, await api.rename_column(name, tableColumn.value, tableText.value))
       display.value = await api.display_settings(name)
-      revision.value++
     } else {
       const active = report.value?.result_id, index = resultIndex.value
       const newName = tableText.value
-      await updateDataset(await api.rename_sheet(name, newName), newName)
+      const renamed = await api.rename_sheet(name, newName)
+      saveGridView(name)
+      const view = sheetViews.get(name)
+      sheetViews.delete(name)
+      if (view) sheetViews.set(newName, view)
+      const remembered = rememberedAnalysisColumns.get(name)
+      rememberedAnalysisColumns.delete(name)
+      if (remembered) rememberedAnalysisColumns.set(newName, remembered)
+      selected.value = undefined
+      await updateDataset(renamed, newName)
       remapPredictionTarget(name, newName)
       results.value = await api.result_history()
       if (active && index !== undefined) await loadResult(index, false, active)
@@ -3272,7 +3320,7 @@ function applyTableAction() {
 function applyWorksheetQuery(result: QueryResult, color: string) {
   const name = selected.value!.name
   void action('正在显示查询结果…', async () => {
-    await updateDataset(result.datasets, name)
+    await updateDataset(result.datasets, name, true)
     if (result.row_mask) {
       queryMark.value = { bits: Uint8Array.from(atob(result.row_mask), character => character.charCodeAt(0)), color }
       if (result.first !== null && result.first !== undefined) {
@@ -3288,7 +3336,7 @@ function clearFilter() {
   const name = selected.value!.name
   void action('正在清除筛选…', async () => {
     const api = await desktop()
-    await updateDataset(await api.filter_sheet(name, 0, ''), name)
+    await updateDataset(await api.filter_sheet(name, 0, ''), name, true)
   })
 }
 
@@ -3317,13 +3365,13 @@ function removeSheet(name = selected.value?.name) {
     const keepResultPanel = panel.value === 'result'
     const items = await api.remove_sheet(name)
     if (items) {
+      sheetViews.delete(name)
+      rememberedAnalysisColumns.delete(name)
       if (selected.value?.name === name) {
         selected.value = undefined
-        sheetViews.delete(name)
         await updateDataset(items, '')
       } else {
         datasets.value = items
-        sheetViews.delete(name)
       }
       remapPredictionTarget(name)
       if (taguchiConfirmation.value?.name === name) taguchiConfirmation.value = undefined
@@ -3333,278 +3381,12 @@ function removeSheet(name = selected.value?.name) {
   })
 }
 
-function showPiConfig(info: PiConfigInfo, keepDraft = false) {
-  const previous = piConfigInfo.value
-  const changed = previous?.config_path !== info.config_path
-    || previous?.connection_revision !== info.connection_revision
-  piConfigInfo.value = info
-  configPath.value = info.config_path
-  piConfigConfirmed.value = true
-  if (!keepDraft || changed) {
-    piServer.value = info.server
-    piUser.value = info.user
-    piPassword.value = ''
-    piSdk.value = info.sdk === 'PI' ? 'PI' : 'AF'
-  }
-  if (changed) {
-    foundTags.value = []
-    checkedTags.value = []
-  }
-  tagStatus.value = info.missing ? 'PI 配置文件不存在，请填写连接信息后保存。'
-    : !info.loaded ? '无法读取 PI 配置文件，请检查路径后重试。'
-    : info.exists ? '已加载 PI 配置。' : '已读取配置文件，请先填写并保存 PI Server。'
-}
-
-function openSettings() {
-  void action('正在读取设置…', async () => {
-    showPiConfig(await (await desktop()).pi_config_info())
-    settings.value?.showModal()
-  })
-}
-
-function openPi() {
-  piRequestId += 1
-  piBusy.value = false
-  void action('正在读取 PI 配置…', async () => {
-    showPiConfig(await (await desktop()).pi_config_info())
-    tagMask.value = ''
-    tags.value = ''
-    start.value = '*-1d'
-    end.value = '*'
-    interval.value = '1m'
-    customPiInterval.value = ''
-    foundTags.value = []
-    checkedTags.value = []
-    pi.value?.showModal()
-  })
-}
-
-function choosePiConfig() {
-  const edit = piConfigEdit
-  void action('正在选择 PI 配置…', async () => {
-    const api = await desktop()
-    const path = await api.choose_pi_config()
-    if (path !== null && edit === piConfigEdit && (pi.value?.open || settings.value?.open)) {
-      await loadPiConfig(api, path)
-    }
-  })
-}
-
-async function loadPiConfig(api: DesktopApi, path: string) {
-  const edit = ++piConfigEdit
-  configPath.value = path
-  piConfigConfirmed.value = false
-  tagStatus.value = '正在加载所选 PI 配置…'
-  const info = await api.set_pi_config(path)
-  if (edit !== piConfigEdit || (!pi.value?.open && !settings.value?.open)) return
-  showPiConfig(info, true)
-}
-
-function editPiConfig(event: Event) {
-  const path = (event.target as HTMLInputElement).value
-  if (path !== configPath.value) {
-    configPath.value = path
-    piConfigConfirmed.value = false
-    piConfigEdit++
-    tagStatus.value = path.trim() ? '请加载输入的 PI 配置后再操作。' : '请先选择 PI 配置文件。'
-  }
-}
-
-function applyPiConfig() {
-  const path = configPath.value.trim()
-  if (!path) {
-    tagStatus.value = '请先选择 PI 配置文件。'
-    return
-  }
-  const edit = piConfigEdit
-  void action('正在加载 PI 配置…', async () => {
-    const api = await desktop()
-    if (edit === piConfigEdit && (pi.value?.open || settings.value?.open)) await loadPiConfig(api, path)
-  }, reason => { tagStatus.value = reason.message || String(reason) })
-}
-
-function activePiPath(forQuery = false) {
-  const ready = forQuery ? piConfigQueryable.value : piConfigEditable.value
-  if (ready) return piConfigInfo.value?.config_path
-  tagStatus.value = !configPath.value.trim() ? '请先选择 PI 配置文件。'
-    : '请先加载有效的 PI 配置文件并保存 PI Server。'
-  return undefined
-}
-
-function savePiConnection() {
-  if (busy.value || piBusy.value) return
-  const path = activePiPath()
-  if (!path) return
-  const edit = piConfigEdit
-  const [server, user, password, sdk] = [piServer.value, piUser.value, piPassword.value, piSdk.value]
-  void action('正在保存 PI 配置…', async () => {
-    const info = await (await desktop()).save_pi_connection(server, user, password, path, sdk)
-    if (edit !== piConfigEdit || (!pi.value?.open && !settings.value?.open)) return
-    showPiConfig(info)
-    notice.value = 'PI 配置已保存'
-    tagStatus.value = 'PI 配置已保存。'
-  }, reason => { tagStatus.value = reason.message || String(reason) })
-}
-
-function normalizePiTags(values: string[]) {
-  const seen = new Set<string>()
-  const normalized: string[] = []
-  for (const value of values) {
-    const tag = value.trim()
-    if (tag && !tag.startsWith('#') && !seen.has(tag.toLowerCase())) {
-      normalized.push(tag)
-      seen.add(tag.toLowerCase())
-    }
-  }
-  if (!normalized.length) throw new Error('请至少提供一个位号')
-  if (normalized.length > 30) throw new Error('位号数量不能超过30个')
-  return normalized
-}
-
-function estimatePiPoints(list: string[], begin: string, finish: string, rule: string) {
-  const match = /^([0-9]{1,12})([smhdw])$/.exec(rule)
-  const units: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }
-  const seconds = match ? Number(match[1]) * units[match[2]] : 0
-  if (seconds <= 0 || seconds > 922337203685) {
-    throw new Error('采样间隔请输入正整数和单位 s、m、h、d 或 w，例如 45s')
-  }
-  const now = Date.now()
-  const timestamp = (value: string) => {
-    const relative = /^\*(?:-(\d+)([smhd]))?$/.exec(value)
-    if (relative) {
-      const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[relative[2] as 's' | 'm' | 'h' | 'd'] ?? 1000
-      return now - (relative[1] ? Number(relative[1]) * unit : 0)
-    }
-    if (value.startsWith('*')) return null
-    const parsed = new Date(value).getTime()
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  const first = timestamp(begin)
-  const last = timestamp(finish)
-  if (first === null || last === null) return null
-  if (last <= first) throw new Error('结束时间必须晚于开始时间')
-  const step = seconds * 1000
-  return (Math.floor((last - first) / step) + 1) * list.length
-}
-
-function toggleCheckedTag(tag: string) {
-  checkedTags.value = checkedTags.value.includes(tag)
-    ? checkedTags.value.filter(item => item !== tag)
-    : [...checkedTags.value, tag]
-}
-
-function addCheckedTags() {
-  try {
-    const next = normalizePiTags([...tags.value.split('\n'), ...checkedTags.value])
-    tags.value = next.join('\n')
-    checkedTags.value = []
-    tagStatus.value = '已添加 ' + next.length + ' 个位号。'
-  } catch (reason) {
-    tagStatus.value = (reason as Error).message
-  }
-}
-
-function piConnectionDirty() {
-  return Boolean(piConfigInfo.value) && (piServer.value !== piConfigInfo.value!.server
-    || piUser.value !== piConfigInfo.value!.user || Boolean(piPassword.value)
-    || piSdk.value !== (piConfigInfo.value!.sdk === 'PI' ? 'PI' : 'AF'))
-}
-
-async function searchPi() {
-  if (busy.value || piBusy.value) return
-  const path = activePiPath(true)
-  if (!path) return
-  if (piConnectionDirty()) {
-    tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
-    return
-  }
-  const request = ++piRequestId
-  piBusy.value = true
-  tagStatus.value = '正在查询…（最多等待 300 秒）'
-  try {
-    const found = await (await desktop()).search_pi(tagMask.value, path)
-    if (request !== piRequestId) return
-    foundTags.value = [...found.tags]
-    checkedTags.value = []
-    tagStatus.value = '找到 ' + found.count + ' 个 Tag。' + (found.message
-      || (found.truncated ? '结果已截断，请缩小 Mask。' : ''))
-  } catch (reason) {
-    if (request !== piRequestId) return
-    tagStatus.value = '查询失败：' + ((reason as Error).message || String(reason))
-  } finally {
-    if (request === piRequestId) piBusy.value = false
-  }
-}
-
-async function importPi() {
-  if (busy.value || piBusy.value) return
-  const path = activePiPath(true)
-  if (!path) return
-  if (piConnectionDirty()) {
-    tagStatus.value = '连接参数有未保存的修改，请先点击「保存配置」。'
-    return
-  }
-  const request = ++piRequestId
-  const requestId = `${piImportSession}-${request}`
-  let committed = false
-  piBusy.value = true
-  try {
-    const list = normalizePiTags(tags.value.split(/[\n,]/))
-    const rule = interval.value === 'custom' ? customPiInterval.value.trim().toLowerCase() : interval.value
-    const size = estimatePiPoints(list, start.value.trim(), end.value.trim(), rule)
-    if (size === null || size > 1_000_000) {
-      const text = size === null ? '无法估算该 PI 时间表达式的数据量。'
-        : '预计约 ' + size.toLocaleString() + ' 个数据点。'
-      if (!window.confirm(text + '\n大查询可能耗时且占用较多内存，是否继续？')) return
-    }
-    tags.value = list.join('\n')
-    tagStatus.value = '正在查询…（最多等待 300 秒）'
-    const api = await desktop()
-    if (request !== piRequestId) return
-    activePiImportId = requestId
-    const ready = await api.read_pi(
-      requestId, list, start.value.trim(), end.value.trim(), rule, path)
-    if (request !== piRequestId) return
-    if (!ready) throw new Error('PI 查询结果已取消。')
-    piCommitting.value = true
-    tagStatus.value = '正在写入工作区…'
-    const items = await api.commit_pi(requestId)
-    if (request !== piRequestId) return
-    if (!items) throw new Error('PI 导入已取消。')
-    committed = true
-    activePiImportId = null
-    pi.value?.close()
-    await replace(items, true)
-    notice.value = 'PI 数据已导入'
-    tagStatus.value = ''
-  } catch (reason) {
-    if (request !== piRequestId) return
-    const detail = (reason as Error).message || String(reason)
-    if (committed) notice.value = 'PI 数据已导入，但工作表刷新失败：' + detail
-    else tagStatus.value = '查询失败：' + detail
-  } finally {
-    if (request === piRequestId) {
-      if (activePiImportId === requestId) activePiImportId = null
-      piCommitting.value = false
-      piBusy.value = false
-    }
-  }
-}
-
-function cancelPi() {
-  if (piCommitting.value) return
-  const requestId = activePiImportId
-  activePiImportId = null
-  piRequestId += 1
-  piBusy.value = false
-  if (requestId) void desktop().then(api => api.cancel_pi(requestId))
-  pi.value?.close()
-}
-
 function exportData() {
   const name = selected.value?.name
   if (!name) return
-  void action('正在导出工作表…', async () => { await (await desktop()).export_dataset_dialog(name) })
+  void action('正在导出工作表…', async () => {
+    if (await (await desktop()).export_dataset_dialog(name)) notice.value = '工作表已导出'
+  })
 }
 
 function copyTable() {
@@ -3685,6 +3467,15 @@ onMounted(async () => {
           </div>
           <div class="result-actions" v-if="resultIndex !== undefined || scatter || trend">
             <button v-if="report?.report.length" :disabled="!!busy" @click="exportReport()">导出报告</button>
+            <button v-if="!showSavedFigures && (report?.chart || resultImage)" :disabled="!!busy" @click="exportReport(true)"
+                    :title="scatter || trend
+                      ? '导出当前缩放与图例状态；工程登记的标准快照不受影响'
+                      : '导出工程登记的标准图形快照'">
+              {{ scatter || trend ? '导出当前视图' : '导出图形' }}
+            </button>
+            <button v-if="!showSavedFigures && (resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
+                    @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
+            <button v-if="canEditFigure" :disabled="!!busy" @click="openChartOptions()">图形选项…</button>
             <button v-if="report?.factor_writeback" :disabled="!!busy" @click="writeFactorScores">写回因子得分</button>
             <button v-if="report?.discriminant_prediction" :disabled="!!busy || !selected"
                     @click="openAnalysis('discriminant_prediction')">预测新观测</button>
@@ -3693,22 +3484,14 @@ onMounted(async () => {
             <button v-if="report?.cluster_writeback" :disabled="!!busy" @click="writeClusterAssignments">写回聚类归属</button>
             <button v-if="report?.confirmation_snapshot && taguchiConfirmation?.result === resultIndex"
                     :disabled="!!busy" @click="createTaguchiConfirmation">创建确认试验工作表</button>
-            <button v-if="!showSavedFigures && (resultImage || report?.chart) && resultIndex !== undefined" :disabled="!!busy"
-                    @click="graphLayouts?.show(resultIndex)">加入多图布局</button>
             <PlotSelection v-if="!showSavedFigures && report?.result_id && resultIndex !== undefined &&
               ((scatter?.source_snapshot && (scatter.groups || scatter.source_rows)) || trend?.source_snapshot || (canPick && resultImage))"
               :key="report.result_id + ':' + scatterRevision + ':' + trendRevision + ':' + (resultImage ?? '')"
               :source="{kind: scatter || trend ? 'chart' : 'image', id: report.result_id, index: resultIndex,
                 snapshot: scatter?.source_snapshot ?? trend?.source_snapshot}"
               :target="currentPlotTarget" :disabled="!!busy" @created="showCreated" />
-            <button v-if="canEditFigure" :disabled="!!busy" @click="openChartOptions()">图形选项…</button>
-            <button v-if="!showSavedFigures && (report?.chart || resultImage)" :disabled="!!busy" @click="exportReport(true)"
-                    :title="scatter || trend
-                      ? '导出当前缩放与图例状态；工程登记的标准快照不受影响'
-                      : '导出工程登记的标准图形快照'">
-              {{ scatter || trend ? '导出当前视图' : '导出图形' }}
-            </button>
-            <button v-if="resultIndex !== undefined" :disabled="!!busy" @click="removeResult()">删除结果</button>
+            <button v-if="resultIndex !== undefined" class="remove-result" :disabled="!!busy"
+                    @click="removeResult()">删除结果</button>
           </div>
         </div>
         <p v-if="!report && !scatter && !trend && !resultImage" class="result-empty">
@@ -3741,7 +3524,7 @@ onMounted(async () => {
           <button :disabled="!!busy || !regressionPredictionSheet"
                   @click="updateRegressionResult(report.regression.chart, regressionPredictionSheet)">预测</button>
         </div>
-        <label v-if="report?.time_series_chart" class="result-actions">图形
+        <label v-if="!showSavedFigures && report?.time_series_chart" class="result-actions">图形
           <select :value="report.time_series_chart.chart" :disabled="!!busy" @change="changeTimeSeriesChart">
             <option v-for="chart in report.time_series_chart.charts" :key="chart" :value="chart">
               {{ chart === 'decomposition' ? '季节分解' : timeSeriesLabels[chart] ?? chart }}
@@ -3844,7 +3627,7 @@ onMounted(async () => {
   </div>
   <footer>
     <span role="status">{{ busy || notice || (connected ? '就绪' : error ? '启动失败' : '正在启动…') }}</span>
-    <button v-if="cancelableAnalysis" @click="cancelAnalysis">{{ busy === '正在优化二元响应…' ? '取消优化' : '取消分析' }}</button>
+    <button v-if="cancelableAnalysis" @click="cancelAnalysis">{{ cancelableAnalysis.label }}</button>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
@@ -3913,7 +3696,8 @@ onMounted(async () => {
           aria-labelledby="analysis-dialog-title">
     <form @submit.prevent="runAnalysis" @invalid.capture="revealInvalidAnalysisField">
       <h2 id="analysis-dialog-title">{{ inputModeGroup?.title ?? method?.label }}</h2>
-      <p v-if="analysisError" class="error analysis-error" role="alert">参数需要修正：{{ analysisError }}</p>
+      <p v-if="analysisError" ref="analysisErrorSummary" class="error analysis-error"
+         role="alert" tabindex="-1">{{ analysisError }}</p>
       <div class="role-fields">
       <label v-if="method?.id === 'pca_projection'">投影工作表
         <select v-model="pcaProjectionTarget" required>
@@ -4632,10 +4416,9 @@ onMounted(async () => {
     </form>
   </dialog>
 
-  <dialog ref="settings" aria-labelledby="settings-dialog-title">
-    <form @submit.prevent="savePiConnection">
-      <h2 id="settings-dialog-title">首选项</h2>
-      <h3 class="analysis-section">工作表显示（即时生效）</h3>
+  <PiImportDialogs ref="piDialogs" :busy="!!busy" :run-action="action"
+                   :accept-datasets="items => replace(items, true)" @notice="notice = $event">
+    <h3 class="analysis-section">工作表显示（即时生效）</h3>
       <div class="paired-fields">
         <label>行高（像素）<input v-model.number="tableRowHeight" type="number" min="18" max="60" required
           @change="tableRowHeight = setTableSetting('minijmp-row-height', tableRowHeight, 18, 60)"></label>
@@ -4646,90 +4429,7 @@ onMounted(async () => {
         <label class="checkbox"><input :checked="thousandsSeparator" type="checkbox"
           @change="thousandsSeparator = setThousands(($event.target as HTMLInputElement).checked)">显示千分位</label>
       </div>
-      <h3 class="analysis-section">PI 连接</h3>
-      <label class="wide">PIReader 配置<span class="field-inline">
-        <input :value="configPath" :disabled="!!busy" @input="editPiConfig" @change="applyPiConfig" placeholder="PIReader config.txt">
-        <button type="button" :disabled="!!busy" @click="choosePiConfig">选择…</button>
-      </span></label>
-      <div class="paired-fields">
-        <label>PI Server<input :value="piConfigEditable ? piServer : ''" @input="piServer = ($event.target as HTMLInputElement).value" :disabled="!!busy || !piConfigEditable" required></label>
-        <label>用户<input :value="piConfigEditable ? piUser : ''" @input="piUser = ($event.target as HTMLInputElement).value" :disabled="!!busy || !piConfigEditable"></label>
-        <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off" :disabled="!!busy || !piConfigEditable"
-          :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
-        <label>取数引擎<select v-model="piSdk" :disabled="!!busy || !piConfigEditable">
-          <option value="AF">AF SDK（默认，失败回退 PI SDK）</option>
-          <option value="PI">PI SDK</option>
-        </select></label>
-      </div>
-      <p v-if="tagStatus" role="status">{{ tagStatus }}</p>
-      <div class="dialog-actions">
-        <button type="button" @click="settings?.close()">关闭</button>
-        <button class="primary" :disabled="!!busy || !piConfigEditable || !piServer.trim()">保存 PI 连接</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog ref="pi" class="pi-import" aria-labelledby="pi-dialog-title" @cancel.prevent="cancelPi">
-    <form @submit.prevent="importPi">
-      <h2 id="pi-dialog-title">导入 PI 数据</h2>
-      <div class="pi-config-row">
-        <label>config.txt<input :value="configPath" :disabled="!!busy || piBusy"
-          @input="editPiConfig" @change="applyPiConfig" placeholder="PIReader config.txt"></label>
-        <button type="button" :disabled="!!busy || piBusy" @click="choosePiConfig">浏览…</button>
-      </div>
-      <div class="pi-connection">
-        <label>PI Server<input :value="piConfigEditable ? piServer : ''" @input="piServer = ($event.target as HTMLInputElement).value" :disabled="!!busy || piBusy || !piConfigEditable" required></label>
-        <label>用户<input :value="piConfigEditable ? piUser : ''" @input="piUser = ($event.target as HTMLInputElement).value" :disabled="!!busy || piBusy || !piConfigEditable"></label>
-        <label>密码<input :value="piConfigEditable ? piPassword : ''" @input="piPassword = ($event.target as HTMLInputElement).value" type="password" autocomplete="off"
-          :disabled="!!busy || piBusy || !piConfigEditable"
-          :placeholder="piConfigEditable && piConfigInfo?.password_set ? '已保存，留空保持不变' : '未设置'"></label>
-        <label>取数引擎<select v-model="piSdk" :disabled="!!busy || piBusy || !piConfigEditable">
-          <option value="AF">AF SDK（默认）</option>
-          <option value="PI">PI SDK</option>
-        </select></label>
-        <button type="button" :disabled="!!busy || piBusy || !piConfigEditable || !piServer.trim()" @click="savePiConnection">保存配置</button>
-      </div>
-      <div class="pi-search-row">
-        <label>Tag 搜索<input v-model="tagMask" placeholder="标签匹配条件" @keydown.enter.prevent="searchPi"></label>
-        <button type="button" :disabled="!!busy || piBusy || !piConfigQueryable" @click="searchPi">搜索</button>
-      </div>
-      <div class="pi-times">
-        <label>开始时间<input v-model="start" required></label>
-        <label>结束时间<input v-model="end" required></label>
-        <label>采样间隔<select v-model="interval">
-          <option v-for="choice in ['30s', '1m', '5m', '10m', '30m', '1h']" :key="choice">{{ choice }}</option>
-          <option value="custom">自定义</option>
-        </select></label>
-        <label v-if="interval === 'custom'" class="pi-custom-interval">
-          自定义间隔<input v-model="customPiInterval" placeholder="45s" required>
-        </label>
-      </div>
-      <div class="pi-selected-header">
-        <span>已查询位号</span>
-        <button type="button" :disabled="!!busy" @click="addCheckedTags">添加勾选 Tag</button>
-      </div>
-      <div class="pi-tags" role="group" aria-label="已查询位号">
-        <div class="pi-tag-header"><span>勾选</span><span>Tag</span></div>
-        <div class="pi-tag-list">
-          <label v-for="tag in foundTags" :key="tag" class="pi-tag">
-            <input type="checkbox" :checked="checkedTags.includes(tag)" @change="toggleCheckedTag(tag)">
-            <span>{{ tag }}</span>
-          </label>
-        </div>
-      </div>
-      <label class="pi-batch">待导入 Tag（每行一个，最多 30 个）
-        <textarea v-model="tags" rows="8"></textarea>
-      </label>
-      <div class="pi-footer">
-        <span v-if="tagStatus" class="pi-status" role="status" :title="tagStatus">{{ tagStatus }}</span>
-        <div class="dialog-actions">
-          <button class="primary" :disabled="!!busy || piBusy || !piConfigQueryable">导入数据</button>
-          <button type="button" :disabled="piCommitting" @click="cancelPi">取消</button>
-        </div>
-      </div>
-    </form>
-    <div class="dialog-resize" aria-hidden="true"></div>
-  </dialog>
+  </PiImportDialogs>
   <dialog ref="tableDialog" aria-labelledby="table-dialog-title">
     <form @submit.prevent="applyTableAction">
       <h2 id="table-dialog-title">{{ { filter: '筛选工作表', edit: '编辑单元格', rename: '重命名工作表', 'rename-column': '重命名列', formula: '列公式',

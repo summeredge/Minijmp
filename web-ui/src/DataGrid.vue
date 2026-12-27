@@ -69,20 +69,20 @@ const range = computed(() => {
   const cols = Math.min(props.columns.length - col, Math.ceil((lastCol + 1 - col) / 16) * 16)
   return [row + rowOffset.value, rows, col, cols].join(':')
 })
-const page = shallowRef<GridPage & { row: number; col: number }>()
+const page = shallowRef<GridPage & { row: number; col: number; revision: number }>()
 const formatRevision = ref(0)
 function columnWidth(index: number) {
   return Math.max(60, (props.widths?.[props.columns[index]?.name] ?? (props.baseColumnWidth ?? 148)) * zoomFactor.value)
 }
 
-watch([range, () => props.revision, formatRevision, () => props.cellSearch], ([key, , , search], _, onCleanup) => {
+watch([range, () => props.revision, formatRevision, () => props.cellSearch], ([key, revision, , search], _, onCleanup) => {
   if (!key) return
   let current = true
   const request = window.setTimeout(async () => {
     const [row, rows, col, cols] = key.split(':').map(Number)
     try {
       const data = await (await desktop()).grid_page(props.dataset.name, row, rows, col, cols, search)
-      if (current) page.value = { row, col, ...data }
+      if (current) page.value = { row, col, revision, ...data }
     } catch (error) {
       if (current) emit('error', (error as Error).message)
     }
@@ -135,7 +135,7 @@ const endpoint = ref<Position>()
 type SelectionKind = 'cell' | 'row' | 'column'
 const selectionKind = ref<SelectionKind>('cell')
 type GridViewState = { anchor?: Position; endpoint?: Position; selectionKind: SelectionKind
-  scrollTop: number; scrollLeft: number }
+  segment: number; scrollTop: number; scrollLeft: number }
 const wholeColumns = computed(() => selectionKind.value === 'column')
 const context = ref<{ kind: SelectionKind; row: number; column: number; x: number; y: number }>()
 const columnNameDialog = ref<HTMLDialogElement>()
@@ -232,7 +232,7 @@ watch(page, () => {
 function beginCellEdit(row: number, column: number, selectText = false, initial?: string) {
   if (props.busy || props.dataset.filtered) return
   // Both pointer and keyboard targets are absolute. Only cell() takes a segment-local row.
-  const value = cell(row - rowOffset.value, column)
+  const value = page.value?.revision === props.revision ? cell(row - rowOffset.value, column) : undefined
   if (value === undefined) {
     if (initial !== undefined && pendingEdit?.row === row && pendingEdit.column === column) {
       initial = (pendingEdit.initial ?? '') + initial
@@ -272,6 +272,7 @@ function cancelCellEdit() {
 }
 
 function editorKey(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter') {
     event.preventDefault()
     void commitCellEdit('down')
@@ -296,8 +297,19 @@ function editorKey(event: KeyboardEvent) {
   }
 }
 
+function beginCellFromEnter(event: KeyboardEvent, row: number, column: number) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (pendingEdit) handleKey(event)
+  else {
+    event.preventDefault()
+    beginCellEdit(row, column)
+  }
+}
+
 function activeCell(): Position {
-  return endpoint.value ?? anchor.value ?? { row: rowOffset.value, column: 0 }
+  return endpoint.value ?? anchor.value ?? {
+    row: locatedRows.value.values().next().value ?? rowOffset.value, column: 0,
+  }
 }
 
 async function revealCell(row: number, column: number) {
@@ -352,6 +364,7 @@ function viewState(): GridViewState {
     anchor: anchor.value ? { ...anchor.value } : undefined,
     endpoint: endpoint.value ? { ...endpoint.value } : undefined,
     selectionKind: selectionKind.value,
+    segment: segment.value,
     scrollTop: scroller.value?.scrollTop ?? 0,
     scrollLeft: scroller.value?.scrollLeft ?? 0,
   }
@@ -359,23 +372,20 @@ function viewState(): GridViewState {
 
 async function restoreView(state?: GridViewState) {
   if (!state) return
-  selectionKind.value = state.selectionKind ?? 'cell'
-  anchor.value = state.anchor ? { ...state.anchor } : undefined
-  endpoint.value = state.endpoint ? { ...state.endpoint } : undefined
-  const active = activeCell()
-  const target = Math.floor(active.row / SEGMENT)
-  if (target !== segment.value) {
-    segment.value = target
-    await nextTick()
+  const valid = (position?: Position): position is Position => !!position && position.row < props.dataset.rows
+    && position.column < props.columns.length
+  selectionKind.value = 'cell'
+  anchor.value = endpoint.value = undefined
+  if (valid(state.anchor) && valid(state.endpoint)) {
+    selectionKind.value = state.selectionKind
+    anchor.value = { ...state.anchor }
+    endpoint.value = { ...state.endpoint }
   }
+  segment.value = Math.min(state.segment, Math.max(0, segmentCount.value - 1))
   await nextTick()
   if (!scroller.value) return
   scroller.value.scrollTop = state.scrollTop
   scroller.value.scrollLeft = state.scrollLeft
-  const relativeRow = active.row - rowOffset.value
-  const rowVisible = relativeRow >= Math.floor(scroller.value.scrollTop / ROW.value) - 2
-    && relativeRow <= Math.floor((scroller.value.scrollTop + scroller.value.clientHeight) / ROW.value) + 2
-  if (!rowVisible) rowVirtual.value.scrollToIndex(active.row - rowOffset.value, { align: 'center' })
   scroller.value.focus({ preventScroll: true })
 }
 
@@ -477,7 +487,7 @@ function contextRange(op: GridOperation) {
 }
 
 function handleKey(event: KeyboardEvent) {
-  if (editing.value) return
+  if (editing.value || event.isComposing || event.keyCode === 229) return
   const key = event.key.toLowerCase()
   if (pendingEdit) {
     if (key === 'escape') {
@@ -567,21 +577,22 @@ async function locateRow(row: number) {
   await locateRows([row])
 }
 
-async function locateRows(rows: number[]) {
+async function locateRows(rows: number[], column?: number) {
   const row = rows[0]
   if (row === undefined) return
+  cancelPendingEdit()
+  anchor.value = endpoint.value = column === undefined ? undefined : { row, column }
+  selectionKind.value = 'cell'
   segment.value = Math.floor(row / SEGMENT)
   locatedRows.value = new Set(rows)
   await nextTick()
   rowVirtual.value.scrollToIndex(row - rowOffset.value, { align: 'center' })
+  if (column !== undefined) colVirtual.value.scrollToIndex(column, { align: 'center' })
   scroller.value?.focus({ preventScroll: true })
 }
 
 async function locateCell(row: number, column: number) {
-  anchor.value = endpoint.value = { row, column }
-  selectionKind.value = 'cell'
-  await locateRow(row)
-  colVirtual.value.scrollToIndex(column, { align: 'center' })
+  await locateRows([row], column)
 }
 
 defineExpose({ locateRow, locateRows, locateCell, runRange, selection, viewState, restoreView })
@@ -681,7 +692,7 @@ watch(ROW, () => rowVirtual.value.measure())
               :title="String(displayCell(cell(row.index, col.index)) ?? '')"
               :tabindex="row.index === 0 && col.index === 0 ? 0 : -1"
               @dblclick="beginCellEdit(row.index + rowOffset, col.index)"
-              @keydown.enter.stop.prevent="pendingEdit ? handleKey($event) : beginCellEdit(row.index + rowOffset, col.index)">
+              @keydown.enter.stop="beginCellFromEnter($event, row.index + rowOffset, col.index)">
           <input v-if="editing && editing.row === row.index + rowOffset && editing.column === col.index"
                  v-model="editing.value" class="cell-editor"
                  @keydown.stop="editorKey" @pointerdown.stop @dblclick.stop @blur="commitCellEdit()">

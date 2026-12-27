@@ -50,6 +50,8 @@ def report_factor(result, columns, names, parameters, emit, rows=None):
          list(zip(names, (result.loadings**2).sum(0), (result.rotated**2).sum(0),
                   (result.rotated**2).sum(0)/p))),
         ('得分系数', ['变量', *names], [[c, *row] for c, row in zip(columns, result.score_coefficients)]),
-        ('因子得分', ['来源行号', *names], [[i, *score] for i, score in zip(rows, result.scores)]),
     ]:
         emit(StatTable(title=title, headers=headers, values=values))
+    emit(StatTable(title='因子得分', headers=['来源行号', *names],
+                   values=[[i, *score] for i, score in zip(rows, result.scores)],
+                   result_role='factor_scores'))

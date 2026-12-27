@@ -37,7 +37,8 @@ def report_hierarchical(result, columns, parameters, mode, title, emit, rows=Non
     emit(StatTable(title='聚类成员数', headers=['聚类编号', '成员数'],
                              values=list(result.sizes.items())))
     emit(StatTable(title='聚类归属', headers=['来源行号' if observations else '变量', '聚类编号'],
-                             values=list(zip(rows.tolist() if observations else labels, result.labels.tolist()))))
+                             values=list(zip(rows.tolist() if observations else labels, result.labels.tolist())),
+                             result_role='cluster_assignments' if observations else None))
     if observations:
         emit(StatTable(title='聚类均值（原始量纲）', headers=['聚类编号', *map(str, columns)],
                                  values=list(result.means.itertuples(index=True, name=None))))
@@ -123,4 +124,5 @@ def report_kmeans(result, cols, parameters, silhouette, emit, rows=None):
     if rows is None:
         rows = np.flatnonzero(result.valid) + 1
     emit(StatTable(title='聚类归属', headers=['来源行号', '聚类编号', '中心距离'],
-                             values=list(zip(rows, result.labels, result.distances))))
+                             values=list(zip(rows, result.labels, result.distances)),
+                             result_role='cluster_assignments'))

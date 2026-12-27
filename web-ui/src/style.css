@@ -215,6 +215,8 @@ h2 { font-size: 13px; }
 .result-heading p { color: var(--muted); overflow-wrap: anywhere; }
 .result-actions, .input-action { display: flex; gap: 6px; }
 .result-heading, .result-heading > .result-actions { flex-wrap: wrap; }
+.result-heading > .result-actions { flex-basis: 100%; }
+.result-actions .remove-result:not(:disabled) { border-color: transparent; color: var(--ui-danger); }
 .input-action input { flex: 1; }
 .result-image { display: block; max-width: 100%; width: fit-content; }
 .report-table { overflow: auto; flex: 0 0 auto; }
@@ -392,8 +394,14 @@ textarea { resize: vertical; }
 .pi-tag:hover { background: var(--grid-hover); }
 .pi-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-batch textarea { min-height: 112px; resize: vertical; }
-.pi-footer { display: flex; align-items: end; gap: 10px; }
-.pi-footer .dialog-actions { margin-left: auto; }
+.pi-footer { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; border-top: 1px solid var(--ui-border); background: var(--paper); }
+.pi-footer .dialog-actions { position: static; margin: 0 0 0 auto; padding: 0; border: 0; }
+@media (max-width: 680px) {
+  .pi-connection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pi-connection label { display: grid; grid-template-columns: 5em minmax(0, 1fr); }
+  .pi-connection > button { grid-column: 2; justify-self: end; }
+}
 .pi-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 
 /* Allow the text to stay readable before giving up the aligned field layout. */

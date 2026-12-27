@@ -5,10 +5,10 @@ import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 
 // Run the shipping Vue functions with a fake bridge; never contact a PI installation.
-const app = readFileSync(new URL('../web-ui/src/App.vue', import.meta.url), 'utf8')
+const dialogs = readFileSync(new URL('../web-ui/src/PiImportDialogs.vue', import.meta.url), 'utf8')
 const names = ['normalizePiTags', 'estimatePiPoints', 'importPi']
 const functions = names.map(name => {
-  const match = app.match(new RegExp('^(?:async )?function ' + name + '\\([^]*?^}', 'm'))
+  const match = dialogs.match(new RegExp('^(?:async )?function ' + name + '\\([^]*?^}', 'm'))
   assert.ok(match, name)
   return stripTypeScriptTypes(match[0])
 }).join('\n')
@@ -18,7 +18,7 @@ function runProbe({ rule = '45s', end = '*', start = '*-90s', confirm = false } 
   const calls = []
   const prompts = []
   const context = {
-    busy: box(false), piBusy: box(false), piRequestId: 0, piImportSession: 1,
+    props: { busy: false }, piBusy: box(false), piRequestId: 0, piImportSession: 1,
     activePiImportId: null, piCommitting: box(false), activePiPath: () => 'mock-config',
     piConnectionDirty: () => false, tags: box('A,B'), start: box(start), end: box(end),
     interval: box('custom'), customPiInterval: box(rule), tagStatus: box(''),
@@ -30,7 +30,7 @@ function runProbe({ rule = '45s', end = '*', start = '*-90s', confirm = false } 
 }
 
 test('one-minute default; inclusive 45-second grid for two tags; rejects zero', () => {
-  assert.match(app, /const interval = ref\('1m'\)/)
+  assert.match(dialogs, /const interval = ref\('1m'\)/)
   const { estimatePiPoints } = runProbe()
   assert.equal(estimatePiPoints(['A','B'], '*-90s', '*', '45s'), 6)
   assert.throws(() => estimatePiPoints(['A'], '*-90s', '*', '0s'), /正整数/)

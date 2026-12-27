@@ -503,7 +503,7 @@ def analyze_binary_doe(frame, metadata, events_column, trials_column, family,
             + ("PB 主效应可能与未拟合交互混杂。" if design.spec.design_type == "plackett_burman" else "")),
     })
     if family == "rsm":
-        from doe_predict import snapshot_id
+        from worksheet_core.snapshot import snapshot_id
         result["model_snapshot"] = snapshot_id(frame, metadata)
     return result
 

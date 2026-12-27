@@ -21,10 +21,11 @@ class StatTable(str):
     兼容 StatTable(text, title, headers, values)。省略 text 时由显示数据生成
     PrettyTable；传入 text（含 PrettyTable 对象）时原样保留其字符串。
     number_formats 为逐列 Excel 格式；不改变原始数值精度或 display。
+    result_role 标记供工作区引用的表格语义。
     """
 
     def __new__(cls, text=None, title='', headers=(), values=(), *,
-                display=None, number_formats=None):
+                display=None, number_formats=None, result_role=None):
         if isinstance(headers, (str, bytes)):
             raise TypeError('列名必须为字符串序列，不能为单个字符串')
         headers = list(headers)
@@ -71,6 +72,7 @@ class StatTable(str):
         obj.values = values
         obj.display = display
         obj.number_formats = number_formats
+        obj.result_role = result_role
         return obj
 
 
