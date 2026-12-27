@@ -134,6 +134,22 @@ def check_workspace(window, *, large_scatter=False, large_trend=False, screensho
     until(f"document.activeElement==={editor} && {editor}.value==='C2 * 2' && {editor}.selectionStart===2")
     click_button('取消')
 
+    # The sheet menu uses all visible rows, while the grid command intentionally plots the selection.
+    rows_in_one = next(s['rows'] for s in read_bridge('window.pywebview.api.datasets()') if s['name'] == 'One')
+    assert rows_in_one > 1
+    js(first + ".dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,buttons:1}))")
+    scope = "document.querySelector('dialog[open] .plot-scope select')"
+    menu('图形', '通用绘图器')
+    until(f"{scope}?.selectedOptions[0]?.textContent.includes('全部 {rows_in_one} 行')")
+    click_button('取消')
+    js(first + ".dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))")
+    plot_selection = "Array.from(document.querySelectorAll('.grid-context button')).find(b=>b.textContent.trim()==='绘制选区')"
+    until("Boolean(" + plot_selection + ")")
+    js(plot_selection + ".click()")
+    until(f"{scope}?.selectedOptions[0]?.textContent.includes('第 1–1 行')")
+    until("!!document.querySelector('dialog[open] .plot-preview')")
+    click_button('取消')
+
     menu('图形', '散点图')
     until("!!document.querySelector('dialog[open]')")
     click_button('运行')

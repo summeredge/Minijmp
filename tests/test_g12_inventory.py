@@ -188,6 +188,7 @@ def test_all_python_files_and_production_sites_are_classified():
 
 def test_inventory_metadata_and_real_test_references():
     data = inventory()
+    functions_by_path = {}
     for key, row in data['producers'].items():
         assert row['classification'] in ('statistical', 'compatibility', 'data_matrix',
                                           'error_box')
@@ -203,9 +204,11 @@ def test_inventory_metadata_and_real_test_references():
         assert row['tests'], key
         for reference in row['tests']:
             path, _, function = reference.partition('::')
-            tree = ast.parse((ROOT / path).read_bytes())
-            assert any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function
-                       for n in ast.walk(tree)), reference
+            if path not in functions_by_path:
+                tree = ast.parse((ROOT / path).read_bytes())
+                functions_by_path[path] = {n.name for n in ast.walk(tree)
+                                           if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            assert function in functions_by_path[path], reference
     assert data['counting_rules']['source_positions']
     assert data['counting_rules']['logical_tables']
 

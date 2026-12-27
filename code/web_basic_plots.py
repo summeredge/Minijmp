@@ -265,21 +265,19 @@ ANALYSES['box_hue'] = dict(ANALYSES['box_grouped'], label='按颜色分组的箱
 
 def _trend(frame, columns, parameters, emit):
     import json
-    import numpy as np
     import pandas as pd
-    from time_series import axis_assignments, default_time_column, prepare_time_series
+    from time_series import axis_assignments, prepare_ordered_series
 
     options = dict(parameters)
     time_column = options.pop('time_column') or None
-    if options.pop('sample_order'):
+    sample_order = options.pop('sample_order')
+    if sample_order:
         time_column = None
     elif time_column is not None:
         matches = [column for column in frame.columns if str(column) == time_column]
         if len(matches) != 1:
             raise ValueError('请选择唯一的时间列名称。')
         time_column = matches[0]
-    elif frame.columns.is_unique:
-        time_column = default_time_column(frame)
 
     def mapping(key):
         text = options.pop(key)
@@ -297,13 +295,8 @@ def _trend(frame, columns, parameters, emit):
     label_map = mapping('ylabels')
     ylabels = {axis: str(label_map[str(axis)]) for axis in set(assignments.values())
                if str(axis) in label_map}
-    prepared = prepare_time_series(frame, columns, time_column)
-    if time_column is None:
-        source_rows = np.arange(1, len(frame) + 1, dtype='<u4')
-    else:
-        from time_series import time_values
-
-        source_rows = np.argsort(time_values(frame[time_column]).to_numpy(), kind='stable') + 1
+    prepared, order, time_column = prepare_ordered_series(frame, columns, time_column, auto_time=not sample_order)
+    source_rows = prepared[0].astype('<u4', copy=False) if order is None else order + 1
     gaps = {str(column): int(pd.isna(values).sum()) for column, values in prepared[1].items()}
     emit(f'观测数：{len(prepared[0])}；曲线缺口：{sum(gaps.values())}。')
     return dict(frame=frame, columns=columns, time_column=time_column, assignments=assignments,

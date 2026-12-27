@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { desktop, type Column, type TrendSpecs } from './bridge'
+import { desktop, type Column, type Dataset, type TrendSpecs } from './bridge'
 import ScatterTrends from './ScatterTrends.vue'
 import LineGuides from './LineGuides.vue'
 import DistributionOptions from './DistributionOptions.vue'
@@ -13,8 +13,13 @@ import { defaultLineAxes, lineAxesError, selectedGuides, selectedLineAxes } from
 const props = defineProps<{ columns: Column[] }>()
 const emit = defineEmits<{ saved: [index: number] }>()
 const dialog = ref<HTMLDialogElement>()
-const source = ref('')
-const rows = ref<[number, number] | null>(null)
+const sheet = ref<Dataset>()
+const source = computed(() => sheet.value?.name ?? '')
+const selectionRows = ref<[number, number] | null>(null)
+const selectionOnly = ref(false)
+const rows = computed(() => selectionOnly.value ? selectionRows.value : null)
+const inputCount = computed(() => rows.value?.[1] ?? sheet.value?.rows ?? 0)
+const viewLabel = computed(() => sheet.value?.filtered ? '筛选视图' : '工作表')
 const kind = ref('line')
 const x = ref(-1)
 const ys = ref<number[]>([])
@@ -155,11 +160,12 @@ const rolePrompt = computed(() => {
 })
 
 
-function open(name: string, selection?: { row: number; height: number; column: number; width: number },
-              temporal: number[] = []) {
-  source.value = name
+function open(dataset: Dataset, selection: { row: number; height: number; column: number; width: number } | undefined,
+              temporal: number[], useSelection: boolean) {
+  sheet.value = dataset
   comparisonTimes.value = temporal
-  rows.value = selection ? [selection.row, selection.height] : null
+  selectionRows.value = selection ? [selection.row, selection.height] : null
+  selectionOnly.value = !!selection && useSelection
   x.value = group.value = group2.value = -1
   xyzY.value = xyzZ.value = -1
   options.value.panels = 'none'
@@ -196,7 +202,7 @@ function schedulePreview() {
 // Series keys follow the plotted order, not the worksheet column number.
 watch([kind, x, plotYs, group, group2, panelMode], () => { scatterFits.value = {} }, { deep: true })
 watch([x, ys, group, group2, () => options.value.group_mean], () => { guides.value = {} }, { deep: true })
-watch([kind, x, plotYs, group, group2, options, axisOptions, lineAxes, scatterFits, guides, histogramDraft, boxDraft, barDraft, matrixDraft], schedulePreview, { deep: true })
+watch([rows, kind, x, plotYs, group, group2, options, axisOptions, lineAxes, scatterFits, guides, histogramDraft, boxDraft, barDraft, matrixDraft], schedulePreview, { deep: true })
 onUnmounted(cancelPreview)
 
 function plotSettings() {
@@ -205,6 +211,7 @@ function plotSettings() {
   const secondGroup = roles.group !== null && group2.value >= 0 && kind.value !== 'radviz' ? group2.value : null
   const editableLine = kind.value === 'line' && panelMode.value === 'none'
   const settings = { ...options.value, panels: panelMode.value, group2: secondGroup,
+    ...(kind.value === 'line' && inputCount.value === 1 && !options.value.marker ? { marker: 'o' } : {}),
     ...(editableLine ? { line_axes: selectedLineAxes(lineAxes.value, lineNames.value, options.value.logy) } : {}),
     group_mean: options.value.group_mean && roles.group !== null && panelMode.value !== 'group'
       && groupMeanKinds.includes(kind.value),
@@ -273,6 +280,7 @@ defineExpose({ open })
             <option v-for="(label, value) in kinds" :key="value" :value="value">{{ label }}</option>
           </select></label>
           <p id="plot-role-hint" class="role-hint">{{ roleHint }}</p>
+          <p v-if="kind === 'line' && inputCount === 1" class="role-hint">只有一行输入，折线以单点显示。</p>
           <label v-if="usesX">{{ kind === 'pie' ? '扇区名称（X）' : 'X 列' }}<select v-model="x">
             <option :value="-1">{{ needsX ? '请选择数值 X 列' : '使用行索引' }}</option>
             <option v-for="(column, index) in columns" :key="index" :value="index" :disabled="takenElsewhere(index, 'x')">{{ column.name }}</option>
@@ -393,7 +401,13 @@ defineExpose({ open })
         </section>
       </div>
       <footer class="dialog-actions">
-        <span class="plot-hint">{{ source }}{{ rows ? ` · 第 ${rows[0] + 1}–${rows[0] + rows[1]} 行` : '' }}</span>
+        <label v-if="selectionRows" class="plot-scope" :title="source">取数范围
+          <select v-model="selectionOnly" :disabled="saving">
+            <option :value="false">{{ viewLabel }}全部 {{ sheet?.rows.toLocaleString() }} 行</option>
+            <option :value="true">{{ viewLabel }}选区：第 {{ selectionRows[0] + 1 }}–{{ selectionRows[0] + selectionRows[1] }} 行（{{ selectionRows[1].toLocaleString() }} 行）</option>
+          </select>
+        </label>
+        <span v-else class="plot-scope" :title="source">取数范围：{{ viewLabel }}全部 {{ inputCount.toLocaleString() }} 行</span>
         <button type="button" :disabled="saving" @click="dialog?.close()">取消</button>
         <button type="button" :disabled="busy || !!rolePrompt" @click="render(false)">预览</button>
         <button class="primary" :disabled="busy || !!rolePrompt">确认图形</button>
@@ -428,8 +442,9 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; 
   background: var(--paper); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-panel); padding: 10px; }
 .plot-preview { display: block; width: 100%; height: 100%; object-fit: contain; margin: auto; }
 .role-hint, .plot-status { margin: 0; color: var(--ui-text-muted); }
-.plot-hint { margin-right: auto; align-self: center; color: var(--ui-text-muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot-workbench .plot-scope { display: flex; align-items: center; gap: 6px; margin-right: auto;
+  min-width: 0; max-width: 100%; font-size: 12px; color: var(--ui-text-secondary); }
+.plot-scope select { width: auto; min-width: 0; max-width: 100%; }
 /* The shared sticky footer uses negative side margins for full-bleed; inside a
    fixed-height workbench that extra height must not push the dialog over. */
 .plot-workbench footer { position: static; margin: 0; padding: 10px 0 12px; flex: 0 0 auto; }
@@ -439,7 +454,6 @@ dialog { width: min(1320px, 96vw); height: min(86vh, 780px); max-height: 92dvh; 
     overscroll-behavior: contain; }
   .plot-panel { border-right: 0; padding-right: 0; overflow: visible; flex: 0 0 auto; }
   .plot-stage { flex: 0 0 auto; min-height: 320px; }
-  .plot-hint { display: none; }
 }
 @media (max-height: 480px) {
   dialog { height: 96dvh; max-height: 96dvh; }

@@ -122,6 +122,7 @@ async function create(exclude: boolean) {
   <button type="button" :disabled="disabled || pending" @click="toggle">{{ active ? '取消框选' : '框选数据' }}</button>
   <template v-if="active">
     <span role="status" class="selection-count">已选 {{ rows?.length ?? 0 }} 行</span>
+    <span class="brush-hint">拖动替换，Ctrl+拖动追加。</span>
     <button type="button" :disabled="disabled || pending || !rows?.length" @click="create(false)">选中行新建表</button>
     <button type="button" :disabled="disabled || pending || !rows?.length" @click="create(true)">剔除选中行并新建表</button>
   </template>
@@ -136,7 +137,9 @@ async function create(exclude: boolean) {
 </template>
 
 <style scoped>
-.selection-count { align-self: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.selection-count, .brush-hint { align-self: center; }
+.selection-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.brush-hint { color: var(--ui-text-secondary); font-size: 12px; }
 .plot-brush { position: fixed; z-index: 20; cursor: crosshair; touch-action: none; }
 .plot-brush > div { position: absolute; border: 2px dashed #087f74; background: #087f7426; pointer-events: none; }
 </style>

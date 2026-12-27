@@ -266,12 +266,13 @@ def evaluate(formulas, df):
 def signature(formulas, df):
     """Cheap change detector for manual mode; result columns are excluded."""
     marks = []
+    by_source = {}
     for target, formula in formulas.items():
         for name in formula['sources'].values():
             if name in df.columns and name not in formulas:
-                marks.append((target, name,
-                              pd.util.hash_pandas_object(df[name], index=False)
-                              .to_numpy().tobytes()))
+                if name not in by_source:
+                    by_source[name] = pd.util.hash_pandas_object(df[name], index=False).to_numpy().tobytes()
+                marks.append((target, name, by_source[name]))
     return marks
 
 

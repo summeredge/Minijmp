@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from worksheet_formulas import FormulaError, cycle_message, evaluate, make_formula
+from worksheet_formulas import FormulaError, cycle_message, evaluate, make_formula, signature
 
 
 def assign(table, target='结果', expression='(C1-C2)/C2*100', link=True):
@@ -65,6 +65,28 @@ def test_close_large_integer_operands_are_subtracted_before_float_conversion():
     df = pd.DataFrame({'left': [2**60 + 1], 'right': [2**60], 'result': [0.]})
     formula = make_formula('result', '-(C1 - C2) * (C1 - C2)', df)
     assert evaluate({'result': formula}, df)['result'].tolist() == [-1.]
+
+
+def test_manual_signature_preserves_source_identity_and_only_hashes_each_source_once(monkeypatch):
+    df = pd.DataFrame({'A': pd.array([2**60, None], dtype='Int64'), 'B': [2, 4], 'X': [1, 1]})
+    formulas = {'X': {'sources': {'C1': 'A', 'C2': 'B'}},
+                'Y': {'sources': {'C1': 'A', 'C3': 'X', 'C4': 'removed'}}}
+    original = pd.util.hash_pandas_object
+    seen = []
+
+    def counting_hash(series, **kwargs):
+        seen.append(series.name)
+        return original(series, **kwargs)
+
+    monkeypatch.setattr(pd.util, 'hash_pandas_object', counting_hash)
+    before = signature(formulas, df)
+    assert [(target, source) for target, source, _ in before] == [('X', 'A'), ('X', 'B'), ('Y', 'A')]
+    assert seen == ['A', 'B']
+    df['X'] = [9, 9]  # Derived columns are not input changes.
+    assert signature(formulas, df) == before
+    df.loc[0, 'A'] = 2**60 + 1
+    after = signature(formulas, df)
+    assert [a != b for a, b in zip(before, after)] == [True, False, True]
 
 
 def test_chained_formulas_recalculate_in_dependency_order():

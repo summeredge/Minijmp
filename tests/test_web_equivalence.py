@@ -191,6 +191,38 @@ def test_plot_builder_preview_is_transient_until_confirmed():
     assert desktop.save_plot_builder('A', [0, 1], {'kind': 'scatter'}, png) == 0
     assert desktop._dirty
     assert desktop._workspace.result_history()[0]['has_graph']
+    # A previously rendered PNG with no original scope must not be labelled as all rows.
+    assert not desktop._workspace.result_snapshot(0)['report']
+
+
+def test_builder_input_scope_survives_filter_changes_redraw_and_reopen(tmp_path):
+    desktop = Desktop(None)
+    ws = desktop._workspace
+    ws._add({'A': pd.DataFrame({'x': [0, 1, 2, 3, 4], 'y': [9., 2., None, 6., 7.]})})
+    whole = desktop.preview_plot_builder('A', None, 'area', 0, [1], None, {})
+    index = desktop.save_plot_builder('A', [0, 1], {'kind': 'area', 'rows': ''}, whole)
+    assert '工作表全部可见行（可见第 1–5 行，输入 5 行）' in ws.result_snapshot(index)['report'][0]['text']
+
+    ws.filter_dataset('A', 0, '0', operator='>')
+    selected = [1, 3]  # DataFrame indices 2,3,4; three rows, two usable Y values.
+    preview = desktop.preview_plot_builder('A', selected, 'hist', None, [1], None, {})
+    result = desktop.save_plot_builder('A', [1], {'kind': 'hist', 'rows': '1,3'}, preview,
+                                       dict(x=None, ys=[1], group=None, rows=selected))
+    saved = ws.result_snapshot(result)
+    scope = saved['report'][0]
+    assert '筛选视图选区（可见第 2–4 行，输入 3 行）' in scope['text']
+    assert '有效 n=2' in str(saved['report'])
+
+    static = desktop.preview_plot_builder('A', selected, 'area', 0, [1], None, {})
+    snapshot = desktop.save_plot_builder('A', [0, 1], {'kind': 'area', 'rows': '1,3'}, static)
+    assert ws.result_snapshot(snapshot)['report'][0] == scope
+    ws.filter_dataset('A', 0, '')
+    edited = ws.update_chart_style(result, {'distribution_options': {'bins': 3}})
+    assert edited['report'][0] == scope
+    path = tmp_path / 'range.dexpl'
+    ws.save_project(path)
+    ws.open_project(path)
+    assert ws.result_snapshot(result)['report'][0] == ws.result_snapshot(snapshot)['report'][0] == scope
 
 
 @pytest.mark.parametrize(('kind', 'x', 'ys', 'group'), [

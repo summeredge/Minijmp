@@ -93,24 +93,6 @@ def _coded_bounds(factors, bounds):
     return result
 
 
-def _model_value_gradient(coefficients, coded):
-    """用 RSM 正式模型矩阵预测，并按其项顺序求二次模型解析梯度。"""
-    coded = np.asarray(coded, dtype=float)
-    coefficients = np.asarray(coefficients, dtype=float)
-    k = len(coded)
-    with np.errstate(over="ignore", invalid="ignore"):
-        row = np.asarray(doe_rsm.model_matrix(coded.reshape(1, -1)), dtype=float)[0]
-        value = float(row @ coefficients)
-        gradient = coefficients[1:k + 1] + 2 * coefficients[k + 1:2 * k + 1] * coded
-        index = 1 + 2 * k
-        for i in range(k):
-            for j in range(i + 1, k):
-                gradient[i] += coefficients[index] * coded[j]
-                gradient[j] += coefficients[index] * coded[i]
-                index += 1
-    return value, gradient
-
-
 def _term_value_gradient(model, coefficients, coded, block=None):
     """用正式模型项求值；分类与区组项固定为参考水平，不送入连续求解变量。"""
     coefficients = np.asarray(coefficients, dtype=float)

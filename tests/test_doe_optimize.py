@@ -7,7 +7,8 @@ import doe_optimize
 from doe_ccd import create_ccd
 from doe_bbd import create_bbd
 from doe_core import DesignSpec, FactorSpec
-from doe_optimize import _candidate_rank, _model_value_gradient, optimize_rsm
+from doe_optimize import _candidate_rank, _term_value_gradient, optimize_rsm
+from doe_rsm_model import TermModel
 
 
 def _design(response_names=("Y",), factors=None):
@@ -38,7 +39,8 @@ def _objective(mode, low=-10, high=10, target=None, power_low=1, power_high=1, w
 def test_two_factor_prediction_and_analytic_gradient_reference():
     coefficients = np.array([40, 3, -2, 5, -1.5, 4], dtype=float)
     a, b = 0.25, -0.4
-    predicted, gradient = _model_value_gradient(coefficients, np.array([a, b]))
+    model = TermModel([FactorSpec(name, name, -1, 1) for name in ('A', 'B')])
+    predicted, gradient = _term_value_gradient(model, coefficients, {'A': a, 'B': b})
     reference = 40 + 3*a - 2*b + 4*a*b + 5*a*a - 1.5*b*b
     reference_gradient = np.array([3 + 4*b + 10*a, -2 + 4*a - 3*b])
     assert predicted == pytest.approx(reference, abs=1e-13)

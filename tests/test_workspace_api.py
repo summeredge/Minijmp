@@ -37,6 +37,10 @@ def test_workspace_raw_time_trend_preserves_order_gaps_and_axes(tmp_path):
     assert points[:, 2].tolist() == [2, 5, 8, 7]
     import struct
     assert struct.unpack('<4I', b64decode(live['source_rows'])) == (2, 3, 1, 4)
+    automatic = workspace.time_trend_data(name, [1, 2], {})
+    assert (automatic['data'], automatic['source_rows']) == (live['data'], live['source_rows'])
+    sequential = workspace.time_trend_data(name, [1], {'sample_order': True})
+    assert struct.unpack('<4I', b64decode(sequential['source_rows'])) == (1, 2, 3, 4)
     assert live['source'] == name
     workspace.filter_dataset(name, 1, '故障')
     assert workspace.time_trend_options(name)['numeric_columns'] == [2]

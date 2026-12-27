@@ -109,7 +109,7 @@ button:disabled { color: var(--ui-text-disabled); background: var(--surface); cu
 }
 nav, .pane-tabs { display: flex; align-items: center; gap: 3px; }
 nav details { position: relative; }
-summary, .menu-button { list-style: none; border-color: transparent; background: transparent; }
+summary { list-style: none; border-color: transparent; background: transparent; }
 summary::-webkit-details-marker { display: none; }
 .menu {
   position: absolute;
@@ -213,11 +213,10 @@ h2 { font-size: 13px; }
 .results { flex: 1; overflow: auto; padding: 12px 15px; display: flex; flex-direction: column; gap: 9px; }
 .result-heading { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .result-heading p { color: var(--muted); overflow-wrap: anywhere; }
-.result-actions, .input-action { display: flex; gap: 6px; }
+.result-actions { display: flex; gap: 6px; }
 .result-heading, .result-heading > .result-actions { flex-wrap: wrap; }
 .result-heading > .result-actions { flex-basis: 100%; }
 .result-actions .remove-result:not(:disabled) { border-color: transparent; color: var(--ui-danger); }
-.input-action input { flex: 1; }
 .result-image { display: block; max-width: 100%; width: fit-content; }
 .report-table { overflow: auto; flex: 0 0 auto; }
 table { border-collapse: collapse; max-width: 100%; }
@@ -292,8 +291,6 @@ dialog h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 0 9px
 .analysis-grid > .wide, dialog form > .wide { grid-column: 1 / -1; }
 /* Analysis dialogs: compact tracks; multi-selects, lists and grouped rows take
    their own full-width block inside it. */
-.analysis-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.analysis-body > h3 { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--ui-text-secondary); }
 .analysis-section { grid-column: 1 / -1; margin: 4px 0 0; padding-top: 8px;
   border-top: 1px solid var(--ui-border); font-size: 12px; font-weight: 600;
   color: var(--ui-text-muted); }
@@ -355,7 +352,6 @@ fieldset > p, fieldset > div:not(.paired-fields):not(.optimization-factor) { gri
 .optimization-factor:first-child { border-top: 0; padding-top: 0; }
 .optimization-factor strong { grid-column: 1 / -1; }
 .objective-enable { grid-column: 1 / -1; }
-.design-fields { display: grid; gap: 10px; padding: 0; margin: 0; border: 0; min-width: 0; }
 input, select, textarea { min-height: 28px; min-width: 0; border: 1px solid var(--ui-control-border);
   border-radius: var(--ui-radius-control); color: inherit; background: var(--paper); padding: 3px 7px; }
 input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--ui-control-border-hover); }

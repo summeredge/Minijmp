@@ -4252,7 +4252,8 @@ class Workspace:
         data = record['chart']['data']
         options = data['options'] | style['distribution_options']
         updated = dict(data, options=options)
-        report = []
+        scope = record['parameters'].get('plot_input_scope')
+        report = [scope] if scope else []
         figure, _, _ = render(updated, report.append)
         png = figure_png(figure)
         if len(png) > MAX_RESULT_FIGURE_BYTES:
@@ -4527,7 +4528,13 @@ class Workspace:
             raise ValueError('图形快照超过大小限制。')
         data = b64decode(encoded, validate=True)
         png_image(data, verify=True)
-        return self._record_result(name, method, columns, [], parameters=options, png=data)
+        blocks = []
+        if method == 'plot_builder' and 'rows' in options:  # Legacy PNGs may carry no range.
+            bounds = options['rows']
+            if isinstance(bounds, str):
+                bounds = tuple(map(int, bounds.split(','))) if bounds else None
+            blocks.append(self._builder_scope_text(name, bounds))
+        return self._record_result(name, method, columns, blocks, parameters=options, png=data)
 
     @staticmethod
     def _editable_line_chart(data):
@@ -4662,6 +4669,18 @@ class Workspace:
         figure, _ = self._plot_builder_result(name, rows, kind, x, ys, group, options, freeze_single=False)
         return b64encode(figure_png(figure)).decode('ascii')
 
+    def _builder_scope_text(self, name, rows):
+        frame = self._frame(name)
+        if rows is None:
+            first, count, selection = 0, len(frame), '全部可见行'
+        else:
+            first, count = rows
+            self._check_cell_range(frame, first, 0, count, 1)
+            selection = '选区'
+        view = '筛选视图' if name in self._views else '工作表'
+        interval = f'可见第 {first + 1}–{first + count} 行，' if count else ''
+        return f'绘图输入范围：{view}{selection}（{interval}输入 {count} 行）。'
+
     def save_plot_builder_result(self, name, columns, options, encoded, request=None):
         from project_results import MAX_RESULT_FIGURE_BYTES, figure_png
 
@@ -4669,7 +4688,8 @@ class Workspace:
             return self.save_plot_snapshot(name, 'plot_builder', columns, options, encoded)
         rows, x, ys, group = (request[key] for key in ('rows', 'x', 'ys', 'group'))
         settings = {key: value for key, value in options.items() if key not in ('rows', 'x', 'group', 'kind')}
-        blocks = []
+        scope = self._builder_scope_text(name, rows)
+        blocks = [scope]
         figure, data = self._plot_builder_result(name, rows, options['kind'], x, ys, group, settings,
                                                  distribution_blocks=blocks)
         png = figure_png(figure)
@@ -4688,6 +4708,8 @@ class Workspace:
         if columns != expected:
             raise ValueError('图形来源与所选绘图变量不一致。')
         parameters = {key: value for key, value in options.items() if key not in ('line_axes', 'trendlines', 'line_guides')}
+        if chart and chart['kind'] in ('distribution', 'comparison'):
+            parameters['plot_input_scope'] = scope  # Rebuild reports from frozen data, not the current worksheet.
         return self._record_result(name, 'plot_builder', columns, blocks, parameters=parameters, png=png, chart=chart)
 
     def save_scatter_snapshot(self, name, x, y, encoded, group=None, parameters=None):

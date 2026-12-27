@@ -38,6 +38,7 @@ import TimeAnomalyDialog from './TimeAnomalyDialog.vue'
 import AppMenu from './AppMenu.vue'
 import { installFieldMatrices } from './fieldGrid'
 import { analysisFormGroups } from './analysisFormLayout'
+import { bindColumns, columnResolver, realNumericColumn, type ColumnBinding } from './analysisColumnMemory'
 import Phase3VariablePicker from './Phase3VariablePicker.vue'
 import ResultFigureGallery from './ResultFigureGallery.vue'
 import ChartOptionsDialog from './ChartOptionsDialog.vue'
@@ -75,7 +76,7 @@ const dark = ref(readTheme())
 const wrapHeaders = ref(true)
 const tableRowHeight = ref(readTableSetting('minijmp-row-height', 27))
 const tableCellWidth = ref(readTableSetting('minijmp-cell-width', 148))
-const numberPrecision = ref(readNonnegativeSetting('minijmp-number-precision', 3))
+const numberPrecision = ref(readTableSetting('minijmp-number-precision', 3, 0, 12))
 const thousandsSeparator = ref(readTableSetting('minijmp-thousands', 0) > 0)
 const showResultNavigation = ref(true)
 watchEffect(() => {
@@ -1481,9 +1482,6 @@ const clusterLabels: Record<string, string> = {
   ward: 'Ward 法', single: '单连接', complete: '完全连接', average: '平均连接',
   clusters: '聚类数', height: '切割高度',
 }
-function realNumericColumn(column: Column) {
-  return /^(?:u?int\d+|float\d+|double|decimal\d+)(?:\[|$)/i.test(column.dtype)
-}
 watch([proportionFit, method, selectedAnalysisColumns], async ([enabled, option, indices], _, onCleanup) => {
   probabilityLevels.value = []
   probabilityError.value = ''
@@ -1766,7 +1764,6 @@ async function select(item: Dataset | undefined, resetSelection = false) {
     }
   }
   columns.value = schema
-  if (item) pruneAnalysisColumns(item.name)
   display.value = settings
   selected.value = item
   queryMark.value = undefined
@@ -1793,10 +1790,6 @@ function setZoom(value: number) {
   zoom.value = Math.max(.75, Math.min(2, Math.round(value * 100) / 100))
 }
 
-function toggleTheme() {
-  setTheme(!dark.value)
-}
-
 function setTheme(value: boolean) {
   dark.value = value
   try {
@@ -1806,19 +1799,11 @@ function setTheme(value: boolean) {
   }
 }
 
-function readTableSetting(key: string, fallback: number) {
+function readTableSetting(key: string, fallback: number, minimum = 1, maximum = Infinity) {
   try {
-    const value = Number(window.localStorage.getItem(key))
-    return Number.isFinite(value) && value > 0 ? value : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function readNonnegativeSetting(key: string, fallback: number) {
-  try {
-    const value = Number(window.localStorage.getItem(key))
-    return Number.isFinite(value) && value >= 0 ? value : fallback
+    const raw = window.localStorage.getItem(key)
+    const value = raw?.trim() ? Number(raw) : NaN
+    return Number.isInteger(value) && minimum <= value && value <= maximum ? value : fallback
   } catch {
     return fallback
   }
@@ -1828,16 +1813,6 @@ function setTableSetting(key: string, value: number, minimum: number, maximum: n
   const bounded = Math.max(minimum, Math.min(maximum, Math.round(value)))
   try {
     window.localStorage.setItem(key, String(bounded))
-  } catch {
-    // The embedded about:blank page may not expose a storage origin.
-  }
-  return bounded
-}
-
-function setNumberPrecision(value: number) {
-  const bounded = Math.max(0, Math.min(12, Math.round(value)))
-  try {
-    window.localStorage.setItem('minijmp-number-precision', String(bounded))
   } catch {
     // The embedded about:blank page may not expose a storage origin.
   }
@@ -2021,13 +1996,13 @@ async function openDesignAnalysis(entry: string) {
   if (destination && selected.value?.name === name) openAnalysis(destination)
 }
 
-function openPlotBuilder() {
-  const name = selected.value?.name
-  if (!name) return
+function openPlotBuilder(useSelection = false) {
+  const dataset = selected.value
+  if (!dataset) return
   const selection = dataGrid.value?.selection
   void action('正在读取绘图变量…', async () => {
-    const temporal = await (await desktop()).comparison_time_columns(name)
-    plotBuilder.value?.open(name, selection, temporal)
+    const temporal = await (await desktop()).comparison_time_columns(dataset.name)
+    plotBuilder.value?.open(dataset, selection, temporal, useSelection)
   })
 }
 
@@ -2038,16 +2013,19 @@ async function showSavedPlot(index: number) {
   showResult(index)
 }
 
-const rememberedAnalysisColumns = new Map<string, Map<string, string>>()
+const rememberedAnalysisColumns = new Map<string, Map<string, ColumnBinding[]>>()
 const singleNumericAnalysis = new Set(['describe', 'histogram'])
+const recalledRoles = ref(false)
 
-function pruneAnalysisColumns(sheet: string) {
-  const remembered = rememberedAnalysisColumns.get(sheet)
+watch([columns, () => selected.value?.name], ([, name]) => {
+  const remembered = name && rememberedAnalysisColumns.get(name)
   if (!remembered) return
-  for (const [method, name] of remembered) {
-    if (!columns.value.some(column => column.name === name && realNumericColumn(column))) remembered.delete(method)
+  const position = columnResolver(columns.value)
+  for (const [id, bindings] of remembered) {
+    const valid = bindings.filter(binding => position(binding, singleNumericAnalysis.has(id)) >= 0)
+    if (valid.length !== bindings.length) remembered.set(id, valid)
   }
-}
+})
 
 function setupAnalysisInput(option: AnalysisOption, presets: Record<string, ParameterValue> = {}) {
   chartBatch.value = { enabled: false, kinds: [] }
@@ -2082,6 +2060,7 @@ function switchAnalysisInput(id: string) {
   const previous = method.value
   const next = methodOption(id)
   if (!previous || !next || previous.id === next.id) return
+  recalledRoles.value = false
   const shared = { ...parameters.value }
   const selection = {
     columns: [...analysisColumns.value], multiple: [...analysisMultiple.value], parameters: shared, olsSpec: olsModelSpec.value,
@@ -2147,6 +2126,7 @@ function changeDiscriminantTarget(event: Event) {
 function openAnalysis(which: string, presets: Record<string, ParameterValue> = {},
                       binaryFit?: NonNullable<Analysis['binary_followup']> & { index: number }, responseColumn?: string) {
   analysisError.value = ''
+  recalledRoles.value = false
   binaryFitIndex.value = binaryFit?.index
   if (which === 'pca_explore') {
     explorePcaSamples()
@@ -2166,14 +2146,21 @@ function openAnalysis(which: string, presets: Record<string, ParameterValue> = {
   fixedFactorColumns.value = []
   fixedInteractions.value = []
   setupAnalysisInput(option, presets)
+  const bindings = selected.value && rememberedAnalysisColumns.get(selected.value.name)?.get(which)
   if (singleNumericAnalysis.has(which) && selected.value) {
     const view = dataGrid.value?.viewState()
     const selection = view?.selectionKind === 'column' ? dataGrid.value?.selection : undefined
-    const remembered = rememberedAnalysisColumns.get(selected.value.name)?.get(which)
     const column = columns.value.findIndex((item, i) => realNumericColumn(item)
       && Boolean(selection && i >= selection.column && i < selection.column + selection.width))
-    const previous = columns.value.findIndex(item => realNumericColumn(item) && item.name === remembered)
+    const previous = bindings?.[0] ? columnResolver(columns.value)(bindings[0], true) : -1
     if (column >= 0 || previous >= 0) analysisColumns.value = [column >= 0 ? column : previous]
+  } else if (bindings && (which === 'describe_multiple' || which === 'regression_ols')) {
+    const position = columnResolver(columns.value)
+    const resolved = bindings.map(binding => ({ role: binding.role, i: position(binding) })).filter(({ i }) => i >= 0)
+    recalledRoles.value = resolved.length > 0
+    analysisColumns.value = which === 'regression_ols' ? [resolved.find(b => b.role === 'first')?.i ?? -1] : []
+    analysisMultiple.value = resolved.filter(b => b.role === 'variable').map(b => b.i)
+    regressionCategorical.value = resolved.filter(b => b.role === 'factor').map(b => b.i)
   }
   if (advancedTimeSeries.value) {
     parameters.value = { ...parameters.value, analysis: 'correlation', interval: '1min', period: 12, ...presets }
@@ -2543,7 +2530,10 @@ function runAnalysis() {
             : capabilityAnalysis.value ? ['正在分析过程能力…', '过程能力分析']
               : hoeffdingMatrix ? ['正在计算相关矩阵…', '相关矩阵分析'] : ['正在计算…', undefined]
   const cancelLabel = canceled ? (choice.id === 'doe_binary_optimization' ? '取消优化' : '取消分析') : undefined
-  const usedColumn = singleNumericAnalysis.has(choice.id) ? columns.value[indices[0]] : undefined
+  const rememberVariables = choice.id === 'regression_ols' || choice.id === 'describe_multiple'
+    || (singleNumericAnalysis.has(choice.id) && columns.value[indices[0]] && realNumericColumn(columns.value[indices[0]]))
+  const usedVariables = rememberVariables
+    ? bindColumns(columns.value, analysisColumns.value[0], analysisMultiple.value, regressionCategorical.value) : undefined
   let committed = false
   void action(status, async () => {
     const api = await desktop()
@@ -2591,9 +2581,9 @@ function runAnalysis() {
         return
       }
       committed = true
-      if (usedColumn && realNumericColumn(usedColumn)) {
-        const remembered = rememberedAnalysisColumns.get(name) ?? new Map<string, string>()
-        remembered.set(choice.id, usedColumn.name)
+      if (usedVariables) {
+        const remembered = rememberedAnalysisColumns.get(name) ?? new Map<string, ColumnBinding[]>()
+        remembered.set(choice.id, usedVariables)
         rememberedAnalysisColumns.set(name, remembered)
       }
       if (choice.id === 'pca') pcaModelAvailable.value = true
@@ -2616,9 +2606,19 @@ function runAnalysis() {
       error.value = '分析已完成，结果刷新失败：' + (reason.message || String(reason))
       return
     }
-    analysisError.value = reason.message || String(reason)
+    const message = reason.message || String(reason)
+    const missing = visibleParameters.value?.some(field => field.id === 'missing' && field.choices?.includes('drop'))
+      && ['数据含缺失值；请明确选择 missing="drop" 删除不完整行。', '变量含缺失值；可明确选择 missing="drop" 删除不完整行。']
+        .some(text => message.endsWith(text))
+    analysisError.value = missing ? '数据含缺失值。请修正数据，或在「缺失值」中选择「跳过」以排除不完整行，再运行。' : message
     if (!dialog.value?.open) dialog.value?.showModal()
-    void nextTick(() => analysisErrorSummary.value?.focus())
+    void nextTick(() => {
+      const field = missing && dialog.value?.querySelector<HTMLSelectElement>('select[data-missing-policy]')
+      if (!field) return analysisErrorSummary.value?.focus()
+      const group = field.closest('details')
+      if (group) group.open = true
+      field.focus()
+    })
   }, cancelLabel)
 }
 
@@ -3019,17 +3019,6 @@ function deleteCurrentFormula() {
   })
 }
 
-function recalculateFormulas() {
-  if (!selected.value) return
-  const name = selected.value.name
-  void action('正在重新计算公式…', async () => {
-    const api = await desktop()
-    formulaInfo.value = await api.recalculate_formulas(name)
-    columns.value = await api.schema(name)
-    revision.value++
-  })
-}
-
 function openFindReplace() {
   if (selected.value) findReplace.value?.open(selected.value.name, selected.value.filtered)
 }
@@ -3076,7 +3065,6 @@ function refreshEditedGrid(name: string, schema: Column[]) {
   if (columns.value.length !== schema.length || schema.some(({ name, dtype }, i) =>
     name !== columns.value[i].name || dtype !== columns.value[i].dtype)) {
     columns.value = schema
-    pruneAnalysisColumns(name)
   }
   revision.value++
 }
@@ -3449,7 +3437,7 @@ onMounted(async () => {
                 @edit-value="applyCellEdit"
                 @convert-numeric="range => columnConversion?.show('numeric', range)"
                 @row-action="showRowAction" @column-action="showColumnAction" @sort="sortGridColumns"
-                @index-action="changeWorksheetIndex" @plot="openPlotBuilder" @history="editHistory"
+                @index-action="changeWorksheetIndex" @plot="openPlotBuilder(true)" @history="editHistory"
                 @display-change="(name, settings) => { if (selected?.name === name) display = settings }"
                 @worksheet-text="mode => worksheetText?.show(mode, dataGrid?.selection)"
                 @resize="setColumnWidth" :row-height="tableRowHeight" :base-column-width="tableCellWidth"
@@ -3629,6 +3617,7 @@ onMounted(async () => {
     <span role="status">{{ busy || notice || (connected ? '就绪' : error ? '启动失败' : '正在启动…') }}</span>
     <button v-if="cancelableAnalysis" @click="cancelAnalysis">{{ cancelableAnalysis.label }}</button>
     <span v-if="error" class="error" role="alert">{{ error }}</span>
+    <span v-if="selected?.filtered && panel === 'data'">筛选视图只读。要计算可见行，请先用「数据 → 筛选与拆分 → 子集化工作表」。</span>
     <span v-if="selected" class="shape">{{ selected.rows.toLocaleString() }} 行 · {{ selected.columns.toLocaleString() }} 列{{ selected.filtered ? '（已筛选）' : '' }}</span>
   </footer>
   <WorksheetCalculation v-if="selected" ref="worksheetCalculation" :active="selected"
@@ -3698,6 +3687,7 @@ onMounted(async () => {
       <h2 id="analysis-dialog-title">{{ inputModeGroup?.title ?? method?.label }}</h2>
       <p v-if="analysisError" ref="analysisErrorSummary" class="error analysis-error"
          role="alert" tabindex="-1">{{ analysisError }}</p>
+      <p v-if="recalledRoles" class="analysis-field-hint">已沿用本表上次成功分析中仍有效的变量，请核对后运行。</p>
       <div class="role-fields">
       <label v-if="method?.id === 'pca_projection'">投影工作表
         <select v-model="pcaProjectionTarget" required>
@@ -4217,7 +4207,7 @@ onMounted(async () => {
           </fieldset>
         </template>
         <label v-else-if="field.type === 'select'" :class="section.placement[field.id] ?? parameterColumn(field.id)">{{ field.label }}
-          <select v-model="parameters[field.id]">
+          <select v-model="parameters[field.id]" :data-missing-policy="field.id === 'missing' ? '' : undefined">
             <option v-for="choice in field.choices" :key="choice" :value="choice"
                     :disabled="method?.id === 'doe_mixture_plot' && field.id === 'kind'
                       && designFactors.length < 3 && choice !== 'Trace'
@@ -4425,7 +4415,7 @@ onMounted(async () => {
         <label>基础列宽（像素）<input v-model.number="tableCellWidth" type="number" min="60" max="500" required
           @change="tableCellWidth = setTableSetting('minijmp-cell-width', tableCellWidth, 60, 500)"></label>
         <label>小数显示位数<input v-model.number="numberPrecision" type="number" min="0" max="12" required
-          @change="numberPrecision = setNumberPrecision(numberPrecision)"></label>
+          @change="numberPrecision = setTableSetting('minijmp-number-precision', numberPrecision, 0, 12)"></label>
         <label class="checkbox"><input :checked="thousandsSeparator" type="checkbox"
           @change="thousandsSeparator = setThousands(($event.target as HTMLInputElement).checked)">显示千分位</label>
       </div>

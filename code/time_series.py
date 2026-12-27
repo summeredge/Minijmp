@@ -32,18 +32,21 @@ def time_values(series):
     return values
 
 
-def default_time_column(data):
+def _default_time_values(data):
     # Prefer native datetimes; only inspect text columns after them.
     columns = sorted(data.columns, key=lambda c: not is_datetime64_any_dtype(data[c].dtype))
     for column in columns:
         if is_numeric_dtype(data[column].dtype) or data.empty:
             continue
         try:
-            time_values(data[column])
+            return column, time_values(data[column])
         except ValueError:
             continue
-        return column
-    return None
+    return None, None
+
+
+def default_time_column(data):
+    return _default_time_values(data)[0]
 
 
 def axis_assignments(columns, assignments=None, mode=AXIS_MODES[0]):
@@ -97,14 +100,21 @@ def _mixed_numeric_y(series):
     return values
 
 
+def _native_numeric_y(dtype):
+    return is_numeric_dtype(dtype) and not is_bool_dtype(dtype) and not is_complex_dtype(dtype)
+
+
 def is_numeric_y_candidate(series):
     """Shared criterion for time-series Y selection and rendering."""
-    if is_bool_dtype(series.dtype) or is_complex_dtype(series.dtype):
-        return False
-    return is_numeric_dtype(series.dtype) or _mixed_numeric_y(series) is not None
+    return _native_numeric_y(series.dtype) or _mixed_numeric_y(series) is not None
 
 
 def prepare_time_series(data, columns, time_column=None):
+    return prepare_ordered_series(data, columns, time_column)[0]
+
+
+def prepare_ordered_series(data, columns, time_column=None, *, auto_time=False):
+    """Return (x, ys), stable source permutation (None for sample order), and resolved time column."""
     if data.empty:
         raise ValueError('没有可绘制的数据。')
     if not data.columns.is_unique:
@@ -115,28 +125,33 @@ def prepare_time_series(data, columns, time_column=None):
         raise ValueError('Y 变量不能重复。')
     ys = {}
     for column in columns:
-        if column not in data or not is_numeric_y_candidate(data[column]):
-
+        if column not in data:
             raise ValueError(f'Y 变量“{column}”必须是实数数值列。')
         # 原生数值数组无需装箱；扩展类型保留 object 以免大整数缺失值转成浮点。
         dtype = data[column].dtype
-        if is_numeric_dtype(dtype):
+        if _native_numeric_y(dtype):
             values = data[column].to_numpy(dtype=None if isinstance(dtype, np.dtype) else object,
                                            na_value=np.nan)
         else:
             values = _mixed_numeric_y(data[column])
+            if values is None:
+                raise ValueError(f'Y 变量“{column}”必须是实数数值列。')
         if pd.isna(values).all():
             raise ValueError(f'Y 变量“{column}”全部缺失。')
         if is_numeric_dtype(dtype) and np.isinf(data[column]).any():
             raise ValueError(f'Y 变量“{column}”包含无穷值。')
         ys[column] = values
+    times = None
+    if auto_time and time_column is None:
+        time_column, times = _default_time_values(data)
     if time_column is None:
-        return np.arange(1, len(data) + 1), ys
+        return (np.arange(1, len(data) + 1), ys), None, None
     if time_column not in data:
         raise ValueError('请选择有效的时间列。')
-    times = time_values(data[time_column])
+    if times is None:
+        times = time_values(data[time_column])
     order = np.argsort(times.to_numpy(), kind='stable')
-    return times.iloc[order].to_numpy(), {c: y[order] for c, y in ys.items()}
+    return (times.iloc[order].to_numpy(), {c: y[order] for c, y in ys.items()}), order, time_column
 
 
 def time_series_plot(figure, data, columns, time_column=None, assignments=None,
